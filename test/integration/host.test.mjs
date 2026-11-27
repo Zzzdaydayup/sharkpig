@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost } from '../../standalone/create-host.mjs';
@@ -75,6 +75,50 @@ test('放弃：离开 focus 并释放宠物锁', async () => {
   await sleep(400);
   const pet = await get('/dsh-pet-7340/_now');
   assert.equal(pet.lockId, null, '放弃后锁没释放');
+});
+
+test('暂停/继续：暂停期间不倒数，继续后从剩余处接着走', async () => {
+  const started = await post('/sharkpig-games/start', { focusSec: 60 });
+  assert.equal(started.body.phase, 'focus');
+
+  const paused = await post('/sharkpig-games/pause');
+  assert.equal(paused.body.phase, 'paused');
+  const left = paused.body.remainMs;
+  assert.ok(left > 0 && left <= 60_000, '暂停剩余不对：' + left);
+
+  await sleep(1200);
+  const still = await get('/sharkpig-games/state');
+  assert.equal(still.phase, 'paused');
+  assert.equal(still.remainMs, left, '暂停期间倒计时不该走');
+
+  const resumed = await post('/sharkpig-games/resume');
+  assert.equal(resumed.body.phase, 'focus');
+  assert.ok(resumed.body.remainMs > left - 2000 && resumed.body.remainMs <= left, '继续后没从剩余处接着算：' + resumed.body.remainMs);
+
+  await post('/sharkpig-games/abandon');
+});
+
+test('完成一轮：tick 触发结算，相位切 break、轮数 +1、发奖', async () => {
+  await post('/sharkpig-games/start', { focusSec: 60 });
+  // 把磁盘上的 endsAt 拨到过去，再让插件重读存档 —— 等价于"这一轮时间到了"，但不用真等 60 秒
+  const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+  const j = JSON.parse(readFileSync(savePath, 'utf8'));
+  j.pomodoro.phase = 'focus';
+  j.pomodoro.endsAt = Date.now() - 1000;
+  writeFileSync(savePath, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+
+  const before = await get('/sharkpig-games/state');
+  const roundsBefore = before.roundsTotal;
+  let s = before;
+  for (let i = 0; i < 24 && s.phase === 'focus'; i += 1) {
+    await sleep(250);
+    s = await get('/sharkpig-games/state');
+  }
+  assert.equal(s.phase, 'break', '结算后没进休息：' + s.phase);
+  assert.equal(s.roundsTotal, roundsBefore + 1, '轮数没 +1');
+  assert.ok(s.lastReward && s.lastReward.type, '没有发奖记录');
+  assert.ok(s.breakLong === false || s.breakLong === true, 'breakLong 字段缺失');
 });
 
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
