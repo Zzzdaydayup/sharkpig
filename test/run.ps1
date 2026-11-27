@@ -42,6 +42,10 @@ function Invoke-PluginReload {
 # 用法: pwsh -File D:\pet\dsh-pet-games\test\run.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# 2026-11-27 事故后加固：任何脚本都先过 DSH_HOME 校验，路径算错一级就在这里停下，
+# 而不是等到某段清理代码把真实 home 删掉。见 docs/INCIDENT-2026-11-27.md
+. (Join-Path $root 'scripts\dsh-home-guard.ps1')
+[void](Assert-DshHomeSafe (Get-DshHomePath) 'test/run.ps1')
 $harness = Join-Path $PSScriptRoot 'harness'
 $harnessUrl = 'file:///' + ($harness -replace '\\', '/') + '/index.html'
 $api = "http://127.0.0.1:3080/sharkpig-games"
@@ -165,8 +169,31 @@ if (Test-Path $savePre) {
     $pre = Get-Content $savePre -Raw | ConvertFrom-Json
     $kindsPre = @($pre.inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
     if ($kindsPre -lt 8) {
-      Write-Host ("  [中止] 库存只剩 " + $kindsPre + " 种，存档疑似被清空。先执行：Copy-Item test\fixtures\user-save-good.json " + $savePre) -ForegroundColor Red
-      exit 1
+      # 上一次测试被强杀时，存档可能停在测试值（库存种类掉到个位数）。
+      # 正确的恢复源是「测试前的硬备份」（用户真实数据），**不是** test\fixtures 里的示例档 ——
+      # 拷 fixture 等于把用户库存换成示例数据（2026-11-27 差点踩到）。
+      $hardPre = Join-Path $PSScriptRoot 'out\_usersave-before-test.json'
+      $recovered = $false
+      if (Test-Path $hardPre) {
+        try {
+          $hb = Get-Content $hardPre -Raw -Encoding UTF8 | ConvertFrom-Json
+          $hk = @($hb.inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
+          if ($hk -ge 8) {
+            Copy-Item $savePre ($savePre + '.dirty-' + (Get-Date -Format 'HHmmss')) -Force
+            Copy-Item $hardPre $savePre -Force
+            try { (Invoke-WebRequest "$api/reload" -Method Post -Headers @{ 'x-dsh-games-dev' = '1' } -Body $enc.GetBytes('{}') -ContentType 'application/json' -UseBasicParsing -TimeoutSec 10) | Out-Null } catch { }
+            Start-Sleep -Milliseconds 800
+            $kindsAfter = @((Get-Content $savePre -Raw -Encoding UTF8 | ConvertFrom-Json).inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
+            Write-Host ("  [自愈] 存档已被上次测试弄脏（" + $kindsPre + " 种），已从测试前硬备份还原为 " + $kindsAfter + " 种") -ForegroundColor Yellow
+            $recovered = ($kindsAfter -ge 8)
+          }
+        } catch { }
+      }
+      if (-not $recovered) {
+        Write-Host ("  [中止] 库存只剩 " + $kindsPre + " 种，存档疑似被清空，且没有可用的测试前硬备份。") -ForegroundColor Red
+        Write-Host ("         人工处理：备份目录 " + (Join-Path (Split-Path $savePre -Parent) 'backups') + " 里挑一份最近的 json 覆盖回去（先另存当前档）。") -ForegroundColor Red
+        exit 1
+      }
     }
   } catch { }
 }
@@ -838,6 +865,66 @@ try {
     Ok ("SPEC-A3 菜单点击 → 本实例收到事件 " + $msA3 + "ms（events " + $eventsBefore + "→" + ([int64]$beforeA3.debug.clicks.events + 1) + "）")
   }
 } catch { Bad ("SPEC-A3 执行异常: " + $_.Exception.Message.Split("`n")[0]) }
+
+# SPEC-A2/A1 补充：宠物本体在播「工作状态-*」时，强制姿态必须**让路到底**
+#   —— 否则超预算后会被强制续投，肉眼就是「工作状态 / 昏迷」疯狂跳变（2026-11-27 用户报）。
+try {
+  $null = PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 10; thirst = 10 }
+  $faintOn = $false
+  for ($i = 0; $i -lt 40; $i++) {
+    Start-Sleep -Milliseconds 300
+    $ss = GetState
+    if ($ss.canteen.mood.code -eq 'faint' -and $ss.debug.moodAnim.code -eq 'faint') { $faintOn = $true; break }
+  }
+  if (-not $faintOn) {
+    Bad "工作让路前置失败：没进入 faint 姿态"
+  } else {
+    $petAnim = @{ name = '工作状态-忙碌' } | ConvertTo-Json -Compress
+    $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 8
+    $badWork = @()
+    $sawWork = 0
+    # 13 秒（> 让路预算 10.5s），并且每 3 秒重投一次工作片段 —— 模拟"宠物本体在持续干活"。
+    # 8 秒版测不出问题：旧逻辑的预算就是 10.5s，8 秒内本来就不会强投（这种断言等于空跑）。
+    for ($i = 0; $i -lt 26; $i++) {
+      if ($i -gt 0 -and ($i % 6) -eq 0) {
+        try { $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 6 } catch { }
+      }
+      $pp = Get-PetSnap
+      if ($pp -and $pp.Clip) {
+        if ($pp.Clip.StartsWith('状态-昏迷')) { $badWork += $pp.Clip }
+        if ($pp.Clip.StartsWith('工作状态')) { $sawWork++ }
+      }
+      Start-Sleep -Milliseconds 500
+    }
+    $st2 = GetState
+    $cancelled = ($null -eq $st2.debug.moodAnim.code)
+    if ($badWork.Count -gt 0) {
+      Bad ("工作状态期间仍出现昏迷（13s）" + $badWork.Count + " 次：" + (($badWork | Group-Object | ForEach-Object { $_.Name + '×' + $_.Count }) -join ', '))
+    } elseif (-not $cancelled) {
+      Bad ("工作状态期间没有取消昏迷：moodAnim.code=" + $st2.debug.moodAnim.code + " phase=" + $st2.debug.moodAnim.phase)
+    } elseif ($st2.debug.moodAnim.pose.blocked.by -ne 'work') {
+      Bad ("blocked 不是 work：" + ($st2.debug.moodAnim.pose.blocked | ConvertTo-Json -Compress) + "（采样到工作片段 " + $sawWork + " 次）")
+    } else {
+      # 工作结束：把宠物送回待机，昏迷应在几秒内自动恢复
+      $idleBody = @{ name = '待机' } | ConvertTo-Json -Compress
+      try { $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($idleBody) -UseBasicParsing -TimeoutSec 6 } catch { }
+      $resumed = $false
+      $s3 = $null
+      for ($i = 0; $i -lt 12; $i++) {
+        Start-Sleep -Milliseconds 400
+        $s3 = GetState
+        if ($s3.debug.moodAnim.code -eq 'faint') { $resumed = $true; break }
+      }
+      if ($resumed) {
+        Ok ("工作状态期间取消昏迷（13s 内 0 次昏迷、code=null、blocked=work）；回到待机后自动恢复")
+      } else {
+        Bad ("工作结束后昏迷没有恢复：" + ($s3.debug.moodAnim | ConvertTo-Json -Compress))
+      }
+    }
+    $null = PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 70; thirst = 70 }
+    Start-Sleep -Milliseconds 600
+  }
+} catch { Bad ("工作让路断言异常: " + $_.Exception.Message.Split("`n")[0]) }
 
 # SPEC-A6：菜单文案必须跟实际状态一致（勿扰 开/关），并且能自愈
 try {

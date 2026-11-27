@@ -5,6 +5,11 @@
 
 ## 0. 铁律（读之前先记住）
 
+0. **永远不要递归删除 `~/.dsh` 或它下面任何东西**。2026-11-27 有个探针把 `DSH_HOME` 算成了
+   `%USERPROFILE%`（少一层 `.dsh`），清理时把真实 home 整目录删了：367 轮会话、插件安装、角色包全没，
+   而且**无法恢复**。要清理只能在 `%TEMP%` 下用 `scripts/dsh-home-guard.ps1` 的 `New-SandboxDshHome`
+   建目录、用 `Remove-SandboxDshHome` 删；取 home 一律 `Assert-DshHomeSafe (Get-DshHomePath)`。
+   动 `~/.dsh` 之前先跑 `scripts/backup-dsh-home.ps1`。复盘见 [`docs/INCIDENT-2026-11-27.md`](docs/INCIDENT-2026-11-27.md)。
 1. **绝对不要手改** `~/.dsh/profiles/<name>/cordis.patch.yml`（Windows 是 `%USERPROFILE%\.dsh\profiles\<name>\cordis.patch.yml`）。
    曾有人在这里加了一行 `disabled: true` 又被打断，导致整个 DSH Web 起不来。
    任何时候只通过 `dsh plugin` 命令改 profile；唯一例外是 `scripts/reload.ps1` 的 disable/enable 窗口，它必须 `finally` 还原。
@@ -145,5 +150,8 @@ dsh plugin --profile web remove dsh-pet-games
 | `scripts/install-hooks.ps1` | 安装 `.git/hooks/pre-commit`（钩子不进版本库，clone 后必跑一次） |
 | `scripts/precommit.ps1` | 提交前门禁：BOM / doc-gate / ESM 语法 / 任务范围 |
 | `scripts/doc-gate.ps1` | neat-freak 机械子集：文档尺寸、相对时间词、路径真实性、反膨胀、脱敏 |
+| `scripts/dsh-home-guard.ps1` | DSH_HOME 守卫：拒绝把用户主目录当 home；沙箱删除只认 `.spg-sandbox` 标记 |
+| `scripts/backup-dsh-home.ps1` | 备份 `~/.dsh` 的会话/存档/profile 清单（保留 10 份，在 `.dsh-backups/`） |
+| `docs/INCIDENT-2026-11-27.md` | 事故复盘：`~/.dsh` 被整目录删除的根因、时间线与三条铁律 |
 | `scripts/hooks/pre-commit` | 钩子权威副本（进版本库，由 install-hooks 安装到 `.git/hooks/`） |
 | `CHANGELOG-optimization.md` | 逐轮改动记录 |

@@ -34,7 +34,13 @@ function Get-Sha([string]$p) {
 }
 
 $fix = Read-Fix
-$relFile = if ($File) { $File.Replace('\', '/') } else { '' }
+# -Verify / -Abort / -Pass 的文档用法都不带 -File：文件一律以 fix.json 里记录的为准。
+# 2026-11-27 修：原来 $absFile 只在传 -File 时才有值，-Verify 失败时回退目标是空串；
+# PS 5.1 下 Copy-Item/Test-Path 收到空路径会抛异常（"Cannot overwrite the item ... with itself"），
+# 于是"失败自动回退"从未真正执行过，而且成功分支也会在打印"验证通过"后崩掉。
+$relFile = if ($File) { $File.Replace('\', '/') }
+  elseif ($fix -and $fix.file) { ("$($fix.file)").Replace('\', '/') }
+  else { '' }
 $absFile = if ($relFile) { Join-Path $repo $relFile } else { '' }
 
 # ── 放弃 ────────────────────────────────────────────────────────────
@@ -42,6 +48,11 @@ if ($Abort) {
   if (-not $fix) { Write-Host "没有在修的 bug。" -ForegroundColor Yellow; exit 1 }
   if (Test-Path $fix.baselineCopy) {
     Copy-Item $fix.baselineCopy (Join-Path $repo $fix.file) -Force
+    $backHash = Get-Sha (Join-Path $repo $fix.file)
+    if ($backHash -ne $fix.baselineHash) {
+      Write-Host ("  ✗ 回退后 hash 不符：期望 " + $fix.baselineHash + "，实际 " + $backHash) -ForegroundColor Red
+      exit 1
+    }
     Write-Host ("已还原 " + $fix.file + " 到开修前的字节（" + $fix.baselineHash + "）") -ForegroundColor Yellow
   }
   Remove-Item $fixFile -Force
@@ -73,14 +84,18 @@ if ($Pass) {
 if ($Verify) {
   if (-not $fix) { Write-Host "先开修：-Issue N1 -Hypothesis '...' -File lib/index.js" -ForegroundColor Yellow; exit 1 }
   Write-Host ("验证 " + $fix.issue + "：" + $fix.file) -ForegroundColor Cyan
+  if (-not $absFile -or -not (Test-Path -LiteralPath $absFile)) {
+    Write-Host ("  ✗ 找不到要验证的文件（fix.json 记录：" + $fix.file + "）——拒绝继续，避免回退到空路径") -ForegroundColor Red
+    exit 1
+  }
   $deployOk = $false
   Write-Host "  [1/2] 部署（语法 + 构建 hash + 健康）…" -ForegroundColor DarkGray
-  & powershell -NoProfile -File (Join-Path $repo 'scripts\deploy.ps1')
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\deploy.ps1')
   $deployOk = ($LASTEXITCODE -eq 0)
   $testOk = $true
   if ($deployOk -and -not $SkipTests) {
     Write-Host "  [2/2] 回归（test\run.ps1）…" -ForegroundColor DarkGray
-    & powershell -NoProfile -File (Join-Path $repo 'test\run.ps1')
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'test\run.ps1')
     $testOk = ($LASTEXITCODE -eq 0)
   }
   if ($deployOk -and $testOk) {
@@ -93,12 +108,22 @@ if ($Verify) {
   Write-Host "  ✗ 验证失败 —— 自动回退，不在坏的基础上继续加补丁（SPEC-C4）" -ForegroundColor Red
   if (Test-Path $fix.baselineCopy) {
     Copy-Item $fix.baselineCopy $absFile -Force
+    $backHash = Get-Sha $absFile
+    if ($backHash -ne $fix.baselineHash) {
+      Write-Host ("  ✗ 回退后 hash 不符：期望 " + $fix.baselineHash + "，实际 " + $backHash + "——已停止，fix.json 保留") -ForegroundColor Red
+      exit 1
+    }
     Write-Host ("  已还原 " + $fix.file + " 到 " + $fix.baselineHash) -ForegroundColor Yellow
-    & powershell -NoProfile -File (Join-Path $repo 'scripts\deploy.ps1') | Out-Null
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\deploy.ps1') | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "  ! 回退后的重新部署失败：线上可能仍是失败版本，请手动执行 scripts\deploy.ps1 并核对" -ForegroundColor Red
+    }
+  } else {
+    Write-Host ("  ! 找不到基线副本（" + $fix.baselineCopy + "），无法自动回退；文件未改动，fix.json 保留") -ForegroundColor Red
   }
   Write-Host "  下一步：换个假设重新 -Issue 开修，或写清楚为什么原假设不成立。" -ForegroundColor Yellow
   Write-Host "  严禁：在旁边再实现一个新机制绕过它（那正是历史事故的做法）。" -ForegroundColor Yellow
-  Remove-Item $fixFile -Force
+  Write-Host "  （fix.json 故意保留：回退失败时它是唯一的取证/重试依据；确认无误后用 -Abort 收尾）" -ForegroundColor DarkGray
   exit 1
 }
 
