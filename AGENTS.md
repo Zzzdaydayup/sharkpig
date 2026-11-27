@@ -142,6 +142,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `test/run.ps1` | 回归：前端真机 harness + 宿主 API + 构建自证 |
 | `test/load-plugin.mjs` | 模块加载自检：桩 ctx 真跑一次 `apply()`（`node --check` 验不出的引用错误） |
 | `test/guard-save.ps1` | 存档守卫：判定/修复被测试污染的存档 |
+| `standalone/` | **独立运行**：最小宿主 + 假宠物 + 开发页，不启动 DSH 就能跑业务逻辑（见其 README） |
 | `test/harness/` | 无头 Chrome 跑的测试页（含 React UMD） |
 | `scripts/task.ps1` | 任务闸门：目标 + 允许改动的文件清单 |
 | `scripts/fix.ps1` | 修 bug：单假设 + 单文件 + 失败自动回退 |

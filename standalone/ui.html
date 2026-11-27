@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲨猪 · 独立开发台</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161a; --panel:#1c2026; --line:#2b3138; --fg:#e6e9ee; --dim:#8b94a0; --acc:#ff8fab; --ok:#5bd6a2; --warn:#ffcc66; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
+  header b { color:var(--acc); }
+  header small { color:var(--dim); }
+  main { display:grid; grid-template-columns: 260px 1fr 420px; gap:12px; padding:12px; height:calc(100vh - 44px); }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; overflow:auto; }
+  h3 { margin:2px 0 8px; font-size:12px; color:var(--dim); font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+  button { background:#262c34; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:5px 9px; margin:0 4px 4px 0; cursor:pointer; font-size:12px; }
+  button:hover { border-color:var(--acc); }
+  button.hot { background:var(--acc); color:#1a1013; border-color:var(--acc); font-weight:600; }
+  pre { margin:0; font:11px/1.45 "Cascadia Mono", Consolas, monospace; white-space:pre-wrap; word-break:break-all; }
+  #stage { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; position:relative; min-height:360px; }
+  #bubble { position:relative; max-width:80%; background:#fff; color:#222; border-radius:14px; padding:7px 12px; margin-bottom:10px; font-size:13px; opacity:0; transition:opacity .18s; }
+  #bubble.on { opacity:1; }
+  #bubble:after { content:''; position:absolute; left:50%; bottom:-8px; transform:translateX(-50%); border:8px solid transparent; border-top-color:#fff; border-bottom:0; }
+  #pet { width:300px; height:300px; object-fit:contain; image-rendering:auto; }
+  #clip { color:var(--dim); font-size:11px; margin-top:6px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; font-size:12px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .bar { height:6px; background:#0d0f12; border-radius:3px; overflow:hidden; margin:2px 0 6px; }
+  .bar i { display:block; height:100%; background:var(--ok); }
+  #log { margin-top:8px; max-height:170px; overflow:auto; font:11px/1.5 monospace; color:var(--dim); }
+  .err { color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <b>鲨猪 · 独立开发台</b>
+  <small id="hdr">连不上宿主</small>
+</header>
+
+<main>
+  <section>
+    <h3>番茄钟</h3>
+    <button class="hot" onclick="post('/start',{focusSec:1500})">25 分钟</button>
+    <button onclick="post('/start',{focusSec:300})">5 分钟</button>
+    <button onclick="post('/start',{focusSec:60})">1 分钟</button>
+    <div></div>
+    <button onclick="post('/pause')">暂停</button>
+    <button onclick="post('/resume')">继续</button>
+    <button onclick="post('/skip')">跳过</button>
+    <button onclick="post('/abandon')">放弃</button>
+
+    <h3>食堂</h3>
+    <button onclick="post('/feed',{key:'snack.corn'})">喂玉米</button>
+    <button onclick="post('/feed',{key:'drink.water'})">喂水</button>
+    <button onclick="post('/grant',{key:'snack.corn',n:3,satiety:60,thirst:60})">补库存</button>
+
+    <h3>调试</h3>
+    <button onclick="post('/mood/eval',{satiety:92,thirst:50,prev:null,now:Date.now()})">心情→好饱</button>
+    <button onclick="post('/mood/eval',{satiety:8,thirst:50,prev:null,now:Date.now()})">心情→昏迷</button>
+    <button onclick="post('/mood/stop')">退出强制状态</button>
+    <button onclick="post('/reload')">重读存档</button>
+    <button onclick="post('/reset')">重置存档</button>
+
+    <h3>菜单（模拟用户点击）</h3>
+    <div id="menu"><small style="color:#8b94a0">菜单还没注册上来</small></div>
+  </section>
+
+  <section id="stage">
+    <div id="bubble"></div>
+    <video id="pet" autoplay muted loop playsinline></video>
+    <div id="clip">—</div>
+  </section>
+
+  <section>
+    <h3>状态</h3>
+    <div class="kv" id="kv"></div>
+    <h3 style="margin-top:12px">原始 /state</h3>
+    <pre id="raw" style="max-height:40%">—</pre>
+    <h3 style="margin-top:12px">宠物调用</h3>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+const P = location.port;
+const ROUTE = '/sharkpig-games';
+const PET = '/dsh-pet-7340';
+const DEV = { 'x-dsh-games-dev': '1' };
+let state = null;
+
+async function post(path, body) {
+  const r = await fetch(ROUTE + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...DEV },
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch((e) => null);
+  if (!r) return log('请求失败 ' + path);
+  const j = await r.json().catch(() => null);
+  log(path + ' → ' + (j ? (j.ok === false ? '拒绝：' + (j.reason || '') : 'ok') : r.status));
+  tick();
+}
+
+function log(s) {
+  const el = document.getElementById('log');
+  el.insertAdjacentHTML('afterbegin', '<div>' + new Date().toLocaleTimeString() + ' ' + s + '</div>');
+}
+
+function bar(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
+
+function renderKV(s) {
+  const p = s.pomodoro || {};
+  const c = s.canteen || {};
+  const inv = Object.entries(s.inventory || {}).filter(([, v]) => v > 0);
+  document.getElementById('kv').innerHTML = [
+    ['阶段', p.phase || '-'],
+    ['剩余', p.remainSec != null ? p.remainSec + ' 秒' : '-'],
+    ['今日', (p.roundsToday || 0) + ' 个'],
+    ['饱食', bar(c.satiety).toFixed(0) + '%'], ['', '<div class="bar"><i style="width:' + bar(c.satiety) + '%"></i></div>'],
+    ['水分', bar(c.thirst).toFixed(0) + '%'], ['', '<div class="bar"><i style="width:' + bar(c.thirst) + '%;background:#66b6ff"></i></div>'],
+    ['心情', (c.mood && c.mood.code) || '-'],
+    ['库存', inv.length + ' 种 / ' + inv.reduce((a, [, v]) => a + v, 0) + ' 件'],
+    ['累计专注', Math.round((s.focusTotalSec || 0) / 60) + ' 分钟'],
+    ['实例', s.debug?.life?.activeId || '-'],
+  ].map(([k, v]) => '<span>' + k + '</span><span>' + v + '</span>').join('');
+}
+
+async function tick() {
+  const r = await fetch(ROUTE + '/state', { cache: 'no-store' }).catch(() => null);
+  if (!r || !r.ok) { document.getElementById('hdr').textContent = '连不上 ' + location.host; return; }
+  state = await r.json();
+  document.getElementById('hdr').textContent = location.host + ' · 独立模式（没有 DSH）';
+  renderKV(state);
+  document.getElementById('raw').textContent = JSON.stringify(state, null, 1).slice(0, 4000);
+}
+
+let lastClip = '';
+async function petTick() {
+  const r = await fetch(PET + '/_now', { cache: 'no-store' }).catch(() => null);
+  if (!r || !r.ok) return;
+  const j = await r.json();
+  const clip = j.anim && j.anim.name ? String(j.anim.name) : '';
+  if (clip && clip !== lastClip) {
+    lastClip = clip;
+    const v = document.getElementById('pet');
+    v.src = PET + '/thumb/' + encodeURIComponent('鲨猪') + '/' + encodeURIComponent(clip) + '.webm?v=' + Date.now();
+    v.play().catch(() => {});
+    document.getElementById('clip').textContent = clip;
+  }
+  const b = document.getElementById('bubble');
+  if (j.say && Date.now() - j.say.at < (j.say.duration || 4000)) {
+    b.textContent = j.say.text;
+    b.classList.add('on');
+  } else b.classList.remove('on');
+
+  if ((j.items || []).length) {
+    document.getElementById('menu').innerHTML = j.items
+      .map((it) => '<button onclick="click(' + JSON.stringify(it.label) + ')">' + it.label + '</button>')
+      .join('');
+  }
+}
+
+async function click(label) {
+  await fetch(PET + '/_click', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label }),
+  }).catch(() => null);
+  log('点击菜单：' + label);
+}
+
+tick();
+petTick();
+setInterval(tick, 1000);
+setInterval(petTick, 700);
+</script>
+</body>
+</html>

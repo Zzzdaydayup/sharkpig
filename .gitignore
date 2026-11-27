@@ -13,6 +13,9 @@ test/out/
 # 任务闸门状态（task.ps1 / fix.ps1 / guard-save.ps1）
 .task/
 
+# 独立运行的数据目录（standalone/host.mjs 写这里，删了就回新手档）
+standalone/.data/
+
 # 用户数据根的备份（scripts/backup-dsh-home.ps1 生成，可能含会话日志，不进仓库）
 .dsh-backups/
 *.zip

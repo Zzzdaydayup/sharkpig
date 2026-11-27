@@ -1,0 +1,202 @@
+/**
+ * 假宠物（dsh-pet 的公开 HTTP 面）
+ *
+ * 独立运行时用它顶替真的 dsh-pet：插件对宠物只做 HTTP，所以把那一面实现出来，
+ * 宿主半边就能完整跑起来——不发一条假数据，走的还是线上那套协议。
+ *
+ * 实现范围（与 lib/pet.js + lib/index.js 实际调用严格对齐）：
+ *   GET  /dsh-pet-7340/config                  → 发现实例（插件按 key 含「鲨猪」挑一只能用的）
+ *   GET  /dsh-pet-7340/state                   → 菜单/气泡快照（插件用它做菜单自愈）
+ *   POST /dsh-pet-7340/anim                    → 播片段（{name} 或 {url}）
+ *   POST /dsh-pet-7340/broadcast               → 说话
+ *   POST /dsh-pet-7340/lock [+ /lock/release]  → 抢/放站岗锁
+ *   POST /dsh-pet-7340/menu/item               → 注册菜单项
+ *   GET  /dsh-pet-7340/menu/events?wait=       → 长轮询点击事件（我们在这里注入"用户点击"）
+ *   GET  /dsh-pet-7340/thumb/:pet/:name.webm   → 真素材（从角色包读）
+ *
+ * 额外给开发页用的私有接口（真宠物没有，真实运行也不会调到）：
+ *   GET  /dsh-pet-7340/_now      → 当前在播的片段 / 最后一句台词
+ *   POST /dsh-pet-7340/_click    → 模拟用户点菜单
+ *   GET  /dsh-pet-7340/_events   → 最近调用流水（便于确认插件到底发了什么）
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const ROUTE = '/dsh-pet-7340';
+const OWNER = '🐷 鲨猪';
+
+export function createPetStub({ packDir, log = () => {} } = {}) {
+  /** @type {{items: {owner:string,label:string}[], anim: {name:string,at:number}|null, say: {text:string,duration:number,at:number}|null, waiters: Function[]}} */
+  const s = { items: [], anim: null, say: null, lockId: null, waiters: [], events: [] };
+
+  const push = (kind, detail) => {
+    s.events.push({ at: Date.now(), kind, detail });
+    if (s.events.length > 200) s.events.shift();
+    log(`[pet] ${kind} ${detail ?? ''}`);
+  };
+
+  const json = (res, code, body) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+    return true;
+  };
+
+  function takeName(payload) {
+    if (payload && typeof payload.name === 'string' && payload.name) return payload.name;
+    if (payload && typeof payload.url === 'string' && payload.url) {
+      // .../thumb/鲨猪/<name>.webm?v=13 → <name>
+      try {
+        const u = new URL(payload.url);
+        const seg = u.pathname.split('/').pop() || '';
+        return decodeURIComponent(seg.replace(/\.webm$/i, '')) || payload.url;
+      } catch {
+        return payload.url;
+      }
+    }
+    return '';
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (!url.pathname.startsWith(ROUTE)) return false;
+    const rest = url.pathname.slice(ROUTE.length) || '/';
+
+    // ── 素材：真 webm，从角色包读 ──────────────────────────────
+    if (rest.startsWith('/thumb/') && req.method === 'GET') {
+      const parts = rest.split('/').filter(Boolean); // ['thumb', pet, file]
+      const petName = decodeURIComponent(parts[1] || '');
+      const file = decodeURIComponent((parts[2] || '').replace(/\.webm$/i, '')) + '.webm';
+      for (const dir of [`${petName}-animation`, `${petName}-memes`, 'main-animation']) {
+        try {
+          const buf = await readFile(join(packDir, dir, file));
+          res.writeHead(200, { 'content-type': 'video/webm', 'cache-control': 'no-cache' });
+          return res.end(buf);
+        } catch { /* 换下一个目录 */ }
+      }
+      push('thumb-miss', file);
+      return json(res, 404, { ok: false, reason: 'no-asset', file, packDir }), true;
+    }
+
+    if (rest === '/config' && req.method === 'GET') {
+      return json(res, 200, {
+        main: { pets: [{ id: 'main', name: '蓝毛小女仆', display: 'none' }] },
+        鲨猪: { pets: [{ id: 'sharkpig1', name: '鲨猪', display: 'web' }] },
+      }), true;
+    }
+
+    if (rest === '/state' && req.method === 'GET') {
+      return json(res, 200, {
+        ok: true,
+        sections: { menu: { counter: Date.now(), data: { items: s.items } } },
+        pets: { sharkpig1: { say: s.say ? { text: s.say.text } : null, anim: s.anim } },
+      }), true;
+    }
+
+    if (rest === '/anim' && req.method === 'POST') {
+      const payload = await readBody(req);
+      const name = takeName(payload);
+      s.anim = { name, at: Date.now() };
+      push('anim', name);
+      return json(res, 200, { ok: true, name }), true;
+    }
+
+    if (rest === '/broadcast' && req.method === 'POST') {
+      const payload = await readBody(req);
+      s.say = { text: String(payload?.text ?? ''), duration: Number(payload?.duration) || 4000, at: Date.now() };
+      push('say', `「${s.say.text}」`);
+      return json(res, 200, { ok: true }), true;
+    }
+
+    if (rest === '/lock' && req.method === 'POST') {
+      const payload = await readBody(req);
+      const asked = String(payload?.lockId ?? '');
+      if (s.lockId && asked !== s.lockId) {
+        return json(res, 200, { ok: false, reason: 'locked' }), true;
+      }
+      if (!s.lockId) s.lockId = 'lk-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+      push('lock', s.lockId);
+      return json(res, 200, { ok: true, lockId: s.lockId }), true;
+    }
+
+    if (rest === '/lock/release' && req.method === 'POST') {
+      const payload = await readBody(req);
+      if (payload?.force || String(payload?.lockId ?? '') === s.lockId || !payload) {
+        s.lockId = null;
+        push('unlock', payload?.force ? 'force' : 'ok');
+        return json(res, 200, { ok: true }), true;
+      }
+      return json(res, 200, { ok: false, reason: 'lock-lost' }), true;
+    }
+
+    if (rest === '/menu/item') {
+      if (req.method === 'POST') {
+        const payload = await readBody(req);
+        const labels = Array.isArray(payload?.labels) ? payload.labels.map(String) : [];
+        s.items = labels.map((label) => ({ owner: String(payload?.owner ?? OWNER), label, action: 'third-party' }));
+        push('menu', labels.join(' | '));
+        return json(res, 200, { ok: true, items: s.items }), true;
+      }
+      return json(res, 200, { ok: true, items: s.items }), true;
+    }
+
+    // 长轮询：有人注入点击就立刻返回；否则按 wait 超时返回空
+    if (rest === '/menu/events' && req.method === 'GET') {
+      const wait = Math.min(Number(url.searchParams.get('wait')) || 0, 25_000);
+      const owner = url.searchParams.get('owner') || '';
+      const item = await takeClick(owner, wait);
+      return json(res, 200, { ok: true, items: item ? [item] : [] }), true;
+    }
+
+    if (rest === '/_now' && req.method === 'GET') {
+      return json(res, 200, { ok: true, anim: s.anim, say: s.say, items: s.items, lockId: s.lockId }), true;
+    }
+
+    if (rest === '/_events' && req.method === 'GET') {
+      return json(res, 200, { ok: true, events: s.events.slice(-80) }), true;
+    }
+
+    if (rest === '/_click' && req.method === 'POST') {
+      const payload = await readBody(req);
+      const label = String(payload?.label ?? '');
+      const item = { owner: String(payload?.owner ?? OWNER), label, action: 'third-party' };
+      const w = s.waiters.shift();
+      if (w) w(item);
+      else s.pendingClicks = (s.pendingClicks || 0) + 1;
+      push('click', label);
+      return json(res, 200, { ok: true, delivered: !!w }), true;
+    }
+
+    return json(res, 404, { ok: false, reason: 'pet-route-not-found', rest }), true;
+  }
+
+  function takeClick(owner, wait) {
+    if (s.pendingClicks > 0) {
+      s.pendingClicks -= 1;
+      return Promise.resolve({ owner, label: s.items[0]?.label ?? '' });
+    }
+    return new Promise((resolve) => {
+      const done = (item) => {
+        clearTimeout(t);
+        resolve(item);
+      };
+      const t = setTimeout(() => {
+        s.waiters = s.waiters.filter((x) => x !== done);
+        resolve(null);
+      }, wait || 1);
+      s.waiters.push(done);
+    });
+  }
+
+  return { handle, state: s, ROUTE };
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
