@@ -22,6 +22,7 @@ import { recordRound } from '../../core/progress.js';
 import { applyReward } from '../../core/stock.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { settingsPatch } from '../../core/settings.js';
+import { USER_ACTION_MS } from '../../core/pose.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { BACKUP_DIR, BACKUP_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow } from '../../lib/save.js';
 import { PET_ROUTE } from '../../lib/pet.js';
@@ -161,6 +162,12 @@ export function createRouteHandler(deps) {
             persist();
             await syncMenu(true);
             return json(res, 200, { ok: true, restored: want, inventory: Object.keys(state.inventory || {}).length });
+          }
+          // 用户点了宠物身体（由本插件客户端上报）：dsh-pet 的点击动作是纯客户端播放，
+          // 宿主 /state 看不到，所以这里开一个「用户动作窗口」，让姿态引擎彻底让路。
+          if (rest === '/click' && req.method === 'POST') {
+            markAction(USER_ACTION_MS, 'pet-click');
+            return json(res, 200, { ok: true, untilMs: USER_ACTION_MS });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());
           // 纯函数探针：传入数值 + 上一次状态 + now，只返回判定结果，不碰存档

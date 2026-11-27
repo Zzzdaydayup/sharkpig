@@ -18,9 +18,8 @@ export function createSnapshot(deps) {
   const {
     P, pet, pose, life, nowMs, remainMs, moodStateView, catalogView, log,
     alive, diag, buildSnapshot, FETCH_WATCH, BEG_BELOW, moodDiagCounts, clickDiag,
-    lastTickError, moodWatchDiag, actionBusyUntil, lastGuardPost, lastAnimResult,
-    moodWatchTimer, nextMutterAt, port, lastClick, openAt, openPanel, selftest, lastPos, selftestAt,
   } = deps;
+  // 会变的值一律现读：解构会在工厂创建那一刻把值定死（state 被 /reset 换掉、actionBusyUntil 被 markAction 改）
 
   const json = (res, status, obj) => {
     res.statusCode = status;
@@ -166,8 +165,8 @@ export function createSnapshot(deps) {
           };
         })(),
       },
-      selftestAt,
-      lastPos,
+      selftestAt: deps.selftestAt,
+      lastPos: deps.lastPos,
       selftest: deps.selftest,
       debug: {
         // 构建指纹（SPEC-C2）：测试脚本拿它比对仓库文件，不一致即"测的不是这版代码"
@@ -202,8 +201,8 @@ export function createSnapshot(deps) {
           },
         },
       locked: !!pet.getLockHandle(),
-        lastPostAt: lastGuardPost,
-        lastAnim: lastAnimResult,
+        lastPostAt: deps.lastGuardPost,
+        lastAnim: deps.lastAnimResult,
         moodAnim: (() => {
           const ps = pose.snapshot();
           return {
@@ -218,20 +217,20 @@ export function createSnapshot(deps) {
             deferred: ps.deferred,
             lastSnap: ps.lastSnap,
             lastForeignAt: ps.lastForeignAt,
-            watch: moodWatchDiag,
-            watchTimer: !!moodWatchTimer,
+            watch: deps.moodWatchDiag,
+            watchTimer: !!deps.moodWatchTimer,
             counts: moodDiagCounts,
-            lastTickError,
+            lastTickError: deps.lastTickError,
             lastPetError: pet.getLastPetError(),
             pose: ps.pose,
             lastPoseFail: ps.lastPoseFail,
-            actionBusyFor: Math.max(0, actionBusyUntil - nowMs()),
+            actionBusyFor: Math.max(0, deps.actionBusyUntil - nowMs()),
             log: ps.log,
             holdLocked: pet.isHoldLocked(),
           };
         })(),
         mutter: {
-          nextAt: nextMutterAt,
+          nextAt: deps.nextMutterAt,
           hourly: Array.isArray(deps.state.canteen.mutterLog)
             ? deps.state.canteen.mutterLog.filter((t) => nowMs() - Number(t) < 3_600_000).length
             : 0,

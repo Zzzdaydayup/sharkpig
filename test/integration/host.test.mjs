@@ -187,6 +187,33 @@ test('工作状态：不进入昏迷姿态（否则会和工作动画来回切�
   assert.ok(entered.includes('状态-昏迷'), '不工作之后没有回到昏迷，最后片段=' + entered);
 });
 
+test('点宠物：开一个用户动作窗口，期间不再投昏迷（避免把点击动作顶掉）', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 5, thirst: 5 });
+  // 等它躺下
+  let clip = '';
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(250);
+    clip = String((await get('/dsh-pet-7340/_now')).anim?.name || '');
+    if (clip.includes('状态-昏迷')) break;
+  }
+  assert.ok(clip.includes('状态-昏迷'), '前置失败：没进入昏迷，最后片段=' + clip);
+
+  const before = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim').length;
+  assert.equal((await post('/sharkpig-games/click')).status, 200);
+  await sleep(2200);
+  const after = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim').length;
+  assert.equal(after, before, '用户动作窗口内又投了姿态帧（会把点击动作顶掉）');
+});
+
+test('点宠物：用户动作窗口必须真的被 /state 看见（快照不能缓存旧值）', async () => {
+  // 回归：snapshot 曾把 actionBusyUntil 解构在工厂创建那一刻，之后 markAction 再怎么改，
+  // /state 读到的永远是 0 —— 表现就是「点了它，动作还是被姿态循环顶掉」。
+  const r = await post('/sharkpig-games/click');
+  assert.equal(r.status, 200);
+  const s = await get('/sharkpig-games/state');
+  assert.ok(s.debug.moodAnim.actionBusyFor > 8000, '/click 之后 actionBusyFor 应接近 11000，实际=' + s.debug.moodAnim.actionBusyFor);
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
