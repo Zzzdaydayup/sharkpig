@@ -183,6 +183,46 @@ test('心情：/mood/eval 是纯函数探针，不改真实数值', async () => 
   assert.equal(after.canteen.satiety, before.canteen.satiety);
 });
 
+test('设置：越界整份拒绝，合法值生效', async () => {
+  const bad = await post('/sharkpig-games/settings', { focusSec: 10 });
+  assert.equal(bad.body.ok, false);
+  assert.deepEqual(bad.body.fields, ['focusSec']);
+  const ok = await post('/sharkpig-games/settings', { focusSec: 300 });
+  assert.notEqual(ok.body.ok, false);
+  assert.equal(ok.body.settings.focusSec, 300);
+});
+
+test('转盘：没票拒绝，给了票能抽到并扣票', async () => {
+  await post('/sharkpig-games/meal/token', { n: 0 });   // 启动时会自动补一张，先清零
+  const none = await post('/sharkpig-games/meal');
+  assert.equal(none.body.ok, false);
+  assert.equal(none.body.reason, 'no-token');
+  await post('/sharkpig-games/meal/token', { n: 1 });
+  const got = await post('/sharkpig-games/meal');
+  assert.notEqual(got.body.ok, false, '抽奖失败：' + got.body.reason);
+  assert.ok(got.body.got && got.body.got.key, '没返回抽到的食材');
+  assert.equal(got.body.canteen.meal.tokens, 0);
+});
+
+test('合成：3 份普通合出 1 份稀有', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.noodle', n: 3 });
+  const r = await post('/sharkpig-games/exchange', { key: 'snack.noodle' });
+  assert.notEqual(r.body.ok, false, '合成失败：' + r.body.reason);
+  assert.equal(r.body.got.item.kind, 'snack');
+  assert.equal(r.body.got.item.rarity, 'rare');
+});
+
+test('撤销放弃：放弃后能按剩余时长恢复成 focus', async () => {
+  // 「没有记录时拒绝」由 core/pomodoro 的单测覆盖（这里受前面用例的 abandon 记录影响，不适合断言）
+  await post('/sharkpig-games/start', { focusSec: 60 });
+  await sleep(300);
+  await post('/sharkpig-games/abandon');
+  const back = await post('/sharkpig-games/undo');
+  assert.notEqual(back.body.ok, false, '撤销失败：' + back.body.reason);
+  assert.equal(back.body.phase, 'focus');
+  await post('/sharkpig-games/abandon');
+});
+
 test('非法 body 被拒', async () => {
   const r = await fetch(host.url + '/sharkpig-games/start', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null',

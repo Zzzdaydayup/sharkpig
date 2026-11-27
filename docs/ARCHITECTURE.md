@@ -6,8 +6,8 @@
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | 686 | `economy.js`（食材/饭票/奖励抽取）、`mood.js`（阈值/回滞/强制状态）、`pomodoro.js`（相位与计时）、`canteen.js`（衰减/喂食）、`progress.js`（日统计/连签/里程碑）、`stock.js`（背包与发奖落账）、`pose.js`（姿态时序规则） | ✅ 纯函数，零 IO |
-| `lib/` 宿主 | 5693 | `index.js` 1693（路由+tick+错误兜底）、`pose.js` 443（HTTP/定时器/锁）、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 路由与调度仍待拆 |
+| `core/` | 811 | `economy.js`（食材/饭票/奖励抽取）、`mood.js`（阈值/回滞/强制状态）、`pomodoro.js`（相位/计时/撤销放弃）、`canteen.js`（衰减/喂食）、`progress.js`（日统计/连签/里程碑）、`stock.js`（背包与发奖落账）、`pose.js`（姿态时序）、`settings.js`（设置校验）、`wheel.js`（转盘与合成） | ✅ 纯函数，零 IO |
+| `lib/` 宿主 | 5641 | `index.js` 1641（路由分发+tick+错误兜底）、`pose.js` 443（HTTP/定时器/锁）、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 路由表仍是一大段 if |
 | 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
 | 工装 | 3300（scripts）+ 6369（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
 
@@ -41,8 +41,9 @@ test/integration/ 经 standalone 的契约测试（已存在）
 | 2 ✅ | 番茄钟状态机抽成 `core/pomodoro.js`：`clampFocusSec`/`remainMsOf`/`start`/`pause`/`resume`/`abandon`/`complete`/`focusExpired`/`sleepGapShift`。纯函数只返回状态增量，`index.js` 负责落盘与宠物指令 | 14 条单测 + 集成测试新增「暂停不倒数、继续接着走」；52 条全绿 |
 | 3 ✅ | 食堂与记账抽成 `core/canteen.js`（8 小时封顶衰减、时间回拨、95 拒食、喂食涨幅）、`core/progress.js`（日统计 30 天、连签/断签、里程碑、累计专注）、`core/stock.js`（99 封顶换货、奖励历史 12 条、图鉴成就）。顺带修掉第 2 步引入的一个回归：`interruptsTotal` 在 `completeFocusState` 清零之后才取值，导致永远 +0 | 26 条新单测；集成测试新增「打断计数进总账」「专注中快速投喂带实际涨幅」；83 条全绿 |
 | 4 ✅ | 姿态时序抽成 `core/pose.js`：片段时长猜测、`poseIsOursClip`（待机集与强制状态表由调用方传入）、`yieldBudget`（让路预算）、`guardAction`（兜底 guard 的判定）、`dueAfterEnter`/`dueAfterLoop`/`isLoopDue`/`nextLoopTimerMs`（片尾前 60ms 投递、失败 1s 重试、巡检夹 60~400ms）。`lib/pose.js` 只留 HTTP、定时器、锁与状态字段 | 9 条单测（含 guard 在 entering 段会接手的既有张力）；集成测试新增「好饱时真的播状态-好饱」，跑通姿态引擎；94 条全绿 |
-| 5 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 700 行 | `run.ps1` 的宿主断言全部仍通过 |
-| 6 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
+| 5 ✅ | 剩下的路由内规则：`core/settings.js`（布尔/数值区间/发放时间点，要么全改要么全不改）、`core/wheel.js`（转盘抽格与扣票、3 合 1 且优先补未解锁）、`pomodoro.undoAbandonState`（只认服务端记录的剩余、封顶 24h）、`stock.grantItem`（背包唯一入口，完成/转盘/合成共用） | 18 条新单测；集成新增设置/转盘/合成/撤销 4 条；122 条全绿 |
+| 6 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 700 行 | `run.ps1` 的宿主断言全部仍通过 |
+| 7 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 
 每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。
 

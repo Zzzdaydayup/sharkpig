@@ -177,3 +177,38 @@ export function sleepGapShift(pomodoro, { gapMs, thresholdMs = SLEEP_GAP_MS }) {
   if (p.phase !== 'focus' || !(Number(p.endsAt) > 0)) return null;
   return { endsAt: Number(p.endsAt) + Number(gapMs) };
 }
+
+/** 撤销放弃最多能恢复多久（防止改档开出 24 小时的一轮） */
+export const UNDO_MAX_SEC = 86_400;
+
+/**
+ * 撤销放弃：按服务端记下的剩余时长恢复一轮。
+ * 只认 `lastAbandonRemainMs`——客户端传什么都不影响，也杜绝"开一个 24h 的一轮"。
+ * @returns {{ok:boolean, reason?:string, leftSec?:number, patch?:object}}
+ */
+export function undoAbandonState(pomodoro, { now }) {
+  const p = pomodoro || {};
+  const serverLeft = Number(p.lastAbandonRemainMs) || 0;
+  if (serverLeft <= 0) return { ok: false, reason: 'nothing-to-undo' };
+  if (p.phase !== 'idle') return { ok: false, reason: 'busy' };
+
+  const t = Number(now);
+  const leftSec = Math.max(1, Math.min(UNDO_MAX_SEC, Math.ceil(serverLeft / 1000)));
+  const planned = Number(p.focusSec ?? p.settings?.focusSec ?? DEFAULT_FOCUS_SEC);
+  return {
+    ok: true,
+    leftSec,
+    patch: {
+      phase: 'focus',
+      endsAt: t + leftSec * 1000,
+      // 把开轮时间往前推，保证「实际已专注」= 计划时长 − 恢复的剩余
+      roundStartedAt: t - Math.max(0, planned * 1000 - leftSec * 1000),
+      pausedRemainMs: 0,
+      pausedTotalMs: 0,
+      pausedAt: 0,
+      interrupts: 0,
+      lastBeatMin: Math.ceil(leftSec / 60),
+      lastAbandonRemainMs: 0,
+    },
+  };
+}

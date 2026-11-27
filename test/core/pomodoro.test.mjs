@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clampFocusSec, remainMsOf, startFocusState, pauseFocusState, pausedTooLong, resumeFocusState,
   elapsedFocusMs, abandonFocusState, completeFocusState, focusExpired, sleepGapShift,
+  undoAbandonState, UNDO_MAX_SEC,
   FOCUS_MIN_SEC, FOCUS_MAX_SEC, PAUSED_MAX_MS,
 } from '../../core/pomodoro.js';
 
@@ -122,4 +123,29 @@ test('休眠顺延：只在 focus 且间隔够大时把 endsAt 往后挪', () =>
   assert.equal(sleepGapShift({ phase: 'focus', endsAt: T }, { gapMs: 30_000 }), null);
   assert.equal(sleepGapShift({ phase: 'break', endsAt: T }, { gapMs: 10 * 60_000 }), null);
   assert.deepEqual(sleepGapShift({ phase: 'focus', endsAt: T }, { gapMs: 10 * 60_000 }), { endsAt: T + 10 * 60_000 });
+});
+
+test('撤销放弃：只认服务端记的剩余，没记录就拒绝', () => {
+  assert.equal(undoAbandonState({ phase: 'idle', lastAbandonRemainMs: 0 }, { now: T }).reason, 'nothing-to-undo');
+});
+
+test('撤销放弃：非 idle 相位拒绝（正在专注时不叠一轮）', () => {
+  assert.equal(undoAbandonState({ phase: 'focus', lastAbandonRemainMs: 90_000 }, { now: T }).reason, 'busy');
+});
+
+test('撤销放弃：按剩余秒数恢复，并把开轮时间往前推', () => {
+  const r = undoAbandonState({ phase: 'idle', lastAbandonRemainMs: 90_000, focusSec: 1500 }, { now: T });
+  assert.equal(r.ok, true);
+  assert.equal(r.leftSec, 90);
+  assert.equal(r.patch.phase, 'focus');
+  assert.equal(r.patch.endsAt, T + 90_000);
+  // 已专注 = 计划 1500s − 恢复的 90s
+  assert.equal(r.patch.roundStartedAt, T - (1500 - 90) * 1000);
+  assert.equal(r.patch.lastAbandonRemainMs, 0);
+  assert.equal(r.patch.lastBeatMin, 2);
+});
+
+test('撤销放弃：最多恢复到 24 小时，且不足 1 秒按 1 秒', () => {
+  assert.equal(undoAbandonState({ phase: 'idle', lastAbandonRemainMs: 99 * 3600_000 }, { now: T }).leftSec, UNDO_MAX_SEC);
+  assert.equal(undoAbandonState({ phase: 'idle', lastAbandonRemainMs: 200 }, { now: T }).leftSec, 1);
 });
