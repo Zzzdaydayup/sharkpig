@@ -1,0 +1,110 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHost } from '../../standalone/create-host.mjs';
+
+// 一个进程只能有一个宿主（DSH_HOME 是进程级变量），所以整个文件共用一个
+const dataHome = mkdtempSync(join(tmpdir(), 'spg-it-'));
+const host = await createHost({ port: 0, dataHome });
+
+after(async () => {
+  await host.close();
+  rmSync(dataHome, { recursive: true, force: true });
+});
+
+const get = async (p) => {
+  const r = await fetch(host.url + p);
+  assert.equal(r.status, 200, 'GET ' + p + ' 状态码');
+  return r.json();
+};
+const post = async (p, body) => {
+  const r = await fetch(host.url + p, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-games-dev': '1' },
+    body: JSON.stringify(body ?? {}),
+  });
+  return { status: r.status, body: await r.json() };
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('/state 契约：扁平快照、idle 起步、目录 12 种', async () => {
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.ok, true);
+  assert.equal(s.phase, 'idle');
+  assert.equal(Object.keys(s.catalog).length, 12);
+  for (const k of ['remainMs', 'totalMs', 'focusSec', 'canteen', 'inventory', 'settings', 'debug']) {
+    assert.ok(k in s, '/state 缺字段：' + k);
+  }
+  assert.equal(typeof s.canteen.satiety, 'number');
+  assert.equal(typeof s.canteen.thirst, 'number');
+  assert.equal(s.remainMs, 0);
+});
+
+test('存档写在独立数据目录，不碰 ~/.dsh', async () => {
+  const save = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+  assert.equal(existsSync(save), true, '独立存档没落盘：' + save);
+});
+
+test('番茄钟：/start → focus，时长被夹到 ≥60s', async () => {
+  const r = await post('/sharkpig-games/start', { focusSec: 3 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.phase, 'focus');
+  assert.equal(r.body.totalMs, 60_000);
+  assert.ok(r.body.remainMs > 57_000 && r.body.remainMs <= 60_000, '倒计时不对：' + r.body.remainMs);
+});
+
+test('专注态：宠物拿到锁、被要求播站岗、菜单三项已注册', async () => {
+  // 站岗不是立刻发的：姿态引擎要先等宠物让路，实测 1~2 秒，别假设精确时刻
+  let pet = await get('/dsh-pet-7340/_now');
+  for (let i = 0; i < 16 && pet.anim?.name !== '番茄钟-站岗'; i += 1) {
+    await sleep(250);
+    pet = await get('/dsh-pet-7340/_now');
+  }
+  assert.equal(pet.anim?.name, '番茄钟-站岗');
+  assert.ok(pet.lockId, '专注态没拿到宠物锁');
+  assert.equal(pet.items.length, 3, '菜单项数量不对：' + JSON.stringify(pet.items));
+  assert.ok(pet.items.some((i) => i.label.includes('番茄钟')), '菜单里没有番茄钟项');
+  assert.ok(pet.items.every((i) => i.owner === '🐷 鲨猪'), '菜单 owner 不对');
+});
+
+test('放弃：离开 focus 并释放宠物锁', async () => {
+  const r = await post('/sharkpig-games/abandon');
+  assert.notEqual(r.body.phase, 'focus');
+  await sleep(400);
+  const pet = await get('/dsh-pet-7340/_now');
+  assert.equal(pet.lockId, null, '放弃后锁没释放');
+});
+
+test('食堂：补库存 + 喂食会抬高饱食度', async () => {
+  const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
+  assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
+  const before = g.body.canteen.satiety;
+  const f = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.notEqual(f.body.ok, false, 'feed 被拒绝：' + f.body.reason);
+  assert.ok(f.body.canteen.satiety > before, `喂食没生效：${before} → ${f.body.canteen.satiety}`);
+});
+
+test('心情：/mood/eval 是纯函数探针，不改真实数值', async () => {
+  const before = await get('/sharkpig-games/state');
+  const r = await post('/sharkpig-games/mood/eval', { satiety: 95, thirst: 50, prev: null, now: Date.now() });
+  assert.equal(r.body.mood.code, 'full');
+  const after = await get('/sharkpig-games/state');
+  assert.equal(after.canteen.satiety, before.canteen.satiety);
+});
+
+test('非法 body 被拒', async () => {
+  const r = await fetch(host.url + '/sharkpig-games/start', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null',
+  });
+  const body = await r.json().catch(() => ({}));
+  assert.ok(r.status === 400 || body.ok === false, '非法 body 既没 400 也没 ok:false（status=' + r.status + '）');
+});
+
+test('开发态接口需要 x-dsh-games-dev 头', async () => {
+  const r = await fetch(host.url + '/sharkpig-games/grant', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  });
+  assert.equal(r.status, 403);
+});

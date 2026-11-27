@@ -5,7 +5,8 @@
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
-    "standalone": "node standalone/host.mjs"
+    "standalone": "node standalone/host.mjs",
+    "test": "node --test test/core/ test/integration/"
   },
   "exports": {
     ".": "./lib/index.js",
@@ -14,6 +15,7 @@
   },
   "files": [
     "lib",
+    "core",
     "assets",
     "cordis.patch.yml",
     "README.md",

@@ -22,7 +22,7 @@
 
 - 服务：`http://127.0.0.1:3080`；插件前缀 `/sharkpig-games`；宠物前缀 `/dsh-pet-7340`
 - 代码结构（**原文写的"index.js 约 2800 行"已过时**）：`lib/index.js`（宿主主体）、
-  `lib/lifecycle.js`（唯一实例权威）、`lib/mood.js`（心情/阈值/强制状态常量）、`lib/client.js`（浏览器侧）
+  `lib/lifecycle.js`（唯一实例权威）、`core/mood.js`（心情/阈值/强制状态常量）、`lib/client.js`（浏览器侧）
 
 ## 1. 必须遵守的流程（原文没有，这一节是新增的）
 

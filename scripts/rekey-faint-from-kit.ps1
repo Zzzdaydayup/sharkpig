@@ -13,7 +13,7 @@
 # 11-22 这一版：1280x720 / 7.7~9.0 Mb/s，晕倒 + 头顶转星星 + 吐舌头，边缘锐利。
 # 三段都是 4.04s。
 #
-# 与引擎时序的关系（lib/mood.js 的 MOOD_ANIM.faint）：
+# 与引擎时序的关系（core/mood.js 的 MOOD_ANIM.faint）：
 #   enterMs 3965 ≤ 4.04s ✓   loopMs 3965 ≤ 4.04s ✓   exitMs 4000 ≤ 4.04s ✓
 #   exitMs 原来是 1835（老素材的退出段只有 1.8s），换成长片后必须改成 4000，
 #   否则"醒来"只播一半就切回待机。
@@ -50,5 +50,5 @@ foreach ($name in @('状态-昏迷-进入', '状态-昏迷-循环', '状态-昏�
   Write-Host ("  {0,-16} {1,6} KB" -f $name, $kb)
 }
 Write-Host ''
-Write-Host '记得：lib/mood.js 的 MOOD_ANIM.faint.exitMs 要 = 4000（原 1835 是给 1.8s 老片用的）'
+Write-Host '记得：core/mood.js 的 MOOD_ANIM.faint.exitMs 要 = 4000（原 1835 是给 1.8s 老片用的）'
 Write-Host '然后 bump ?v= → deploy → test\run.ps1'

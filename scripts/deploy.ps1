@@ -35,6 +35,13 @@ if ($files.Count -eq 0) {
 }
 $names = $files | ForEach-Object { $_.Name }
 
+# 纯业务层 core/ 一起部署：lib/*.js 以 ../core/ 引用它，漏了整插件起不来
+$coreDir = Join-Path $root 'core'
+$coreFiles = @()
+if (Test-Path $coreDir) { $coreFiles = @(Get-ChildItem $coreDir -File | Where-Object { $_.Extension -eq '.js' } | Sort-Object Name) }
+$coreNames = @($coreFiles | ForEach-Object { $_.Name })
+$targetCore = Join-Path (Split-Path $target -Parent) 'core'
+
 function Get-CodeHash([string]$path) {
   return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
 }
@@ -113,6 +120,12 @@ if (Test-Path $target) {
     $src = Join-Path $target $n
     if (Test-Path $src) { Copy-Item $src (Join-Path $goodDir $n) -Force }
   }
+  $goodCore = Join-Path $goodDir 'core'
+  New-Item -ItemType Directory -Force -Path $goodCore | Out-Null
+  foreach ($n in $coreNames) {
+    $src = Join-Path $targetCore $n
+    if (Test-Path $src) { Copy-Item $src (Join-Path $goodCore $n) -Force }
+  }
   $all = Get-ChildItem $goodRoot -Directory | Sort-Object Name -Descending
   if ($all.Count -gt 5) { $all | Select-Object -Skip 5 | ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue } }
 }
@@ -122,6 +135,13 @@ function Restore-Previous {
   Write-Host "  回滚到部署前版本…" -ForegroundColor Yellow
   foreach ($f in (Get-ChildItem $goodDir -File -Filter *.js)) {
     Copy-Item $f.FullName (Join-Path $target $f.Name) -Force
+  }
+  $goodCore = Join-Path $goodDir 'core'
+  if (Test-Path $goodCore) {
+    New-Item -ItemType Directory -Force -Path $targetCore | Out-Null
+    foreach ($f in (Get-ChildItem $goodCore -File -Filter *.js)) {
+      Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
+    }
   }
   try { & (Join-Path $root 'scripts\reload.ps1') | Out-Null } catch { }
   Write-Host "  已回滚（线上恢复为部署前版本）" -ForegroundColor Yellow
@@ -136,6 +156,19 @@ foreach ($f in $files) {
   $localHash[$f.Name] = $want
   Write-Host ("  " + $f.Name + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
   if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
+}
+
+if ($coreFiles.Count -gt 0) {
+  New-Item -ItemType Directory -Force -Path $targetCore | Out-Null
+  foreach ($f in $coreFiles) {
+    Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
+    $want = Get-CodeHash $f.FullName
+    $got = Get-CodeHash (Join-Path $targetCore $f.Name)
+    $localHash[$f.Name] = $want
+    $ok = ($want -eq $got)
+    Write-Host ("  core/" + $f.Name + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+    if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
+  }
 }
 
 if (-not $NoReload) {

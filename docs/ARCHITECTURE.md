@@ -1,0 +1,52 @@
+# 架构：纯业务 / 薄适配 / 两套宿主
+
+目标只有一句：**业务规则能在没有 DSH、没有浏览器、没有真宠物的环境里秒级验证**，而 DSH 插件只是它的一个宿主。
+
+## 1. 现状（2026-11-27 的体量）
+
+| 层 | 行数 | 内容 | 判定 |
+|---|---:|---|---|
+| `core/` | 270 | `economy.js`（食材表/饭票/奖励/解锁）、`mood.js`（阈值/回滞/强制状态/碎碎念门禁） | ✅ 纯函数，零 IO |
+| `lib/` 宿主 | 5773 | `index.js` 1773（路由+tick+番茄钟+食堂+姿态+错误兜底）、`pose.js` 454、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 业务与 IO 混在一起 |
+| 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
+| 工装 | 3300（scripts）+ 5726（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
+
+`index.js` 里 1773 行中，真正的业务规则（时长夹取、奖励发放、饱食衰减、跨天重置、强制状态仲裁）不到 400 行，其余是 HTTP 分发、定时器、持久化、菜单长轮询、异常兜底。**业务被 IO 稀释了，所以只能靠真机验证。**
+
+## 2. 目标分层
+
+```
+core/            纯函数 + 数据表。零 IO、零定时器、零环境变量。node --test 毫秒级
+adapters/        薄壳，每个宿主一份：
+  dsh/           Cordis 插件：apply(ctx) → 挂路由、起 tick、转发给 core
+  standalone/    最小宿主（已存在）：伪 ctx + 假宠物 + 开发页
+ui/              客户端（先维持现状，后续再换真组件）
+test/core/       业务单测（已存在）
+test/integration/ 经 standalone 的契约测试（已存在）
+```
+
+## 3. 依赖规则（可机械检查）
+
+1. `core/` **不许** import `node:fs`/`node:http`、不许 `fetch(`、不许 `setInterval`、不许读 `process.env`。
+   → `test/core/architecture.test.mjs` 已经在盯这条，改坏了立刻红。
+2. 依赖方向单向：`core ← adapters ← 宿主入口`。`core` 不认识 DSH，也不认识宠物 HTTP。
+3. 时间一律由调用方传入（`now`），`core` 里不出现 `Date.now()` 的业务分支（默认值可以）。
+4. 随机一律可注入：`rollReward(state, rand = Math.random)`，测试用固定序列，不再靠概率断言。
+
+## 4. 迁移顺序（每步都能单独验收）
+
+| 步 | 做什么 | 验收 |
+|---|---|---|
+| 1 ✅ | `meal.js`/`mood.js` → `core/`，加 `node --test`（36 条）、加 `standalone` 集成测试、架构约束测试 | `npm test` 全绿；`node standalone/host.mjs` 行为不变 |
+| 2 | 把番茄钟状态机（start/pause/resume/abandon/finish）从 `index.js` 抽成 `core/pomodoro.js`：纯函数算「下一步是什么 + 应发生哪些副作用」，`index.js` 只负责执行副作用 | 新增单测覆盖 6 条转移；集成测试不变 |
+| 3 | 把饱食/水分衰减、跨天重置、库存增减抽成 `core/canteen.js` | 同上 |
+| 4 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 300 行 | `run.ps1` 的宿主断言全部仍通过 |
+
+每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。
+
+## 5. 明确不做
+
+- 不引框架、不引状态库：`core` 是纯函数，不需要。
+- 不重写客户端：`parts` 拼接的问题单独排期，先把宿主业务解耦。
+- 不拆包：仍是单个 npm 包，只是目录分层。
+- 不动补丁链（`patch-client.mjs`）：它属于「脱离 dsh-pet」这个大议题，等业务层稳定后再动。

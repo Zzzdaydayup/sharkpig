@@ -133,9 +133,9 @@ dsh plugin --profile web remove dsh-pet-games
 |---|---|
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
+| `core/` | **纯业务层**：食材/饭票/奖励（`economy.js`）、心情阈值（`mood.js`）——零 IO，`npm test` 秒级验证 |
 | `lib/index.js` | 宿主半侧（路由、计时、状态机、宠物桥接） |
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
-| `lib/mood.js` | 心情/阈值/回滞/强制状态/碎碎念门禁（纯函数） |
 | `lib/client.js` | 浏览器半侧（面板 UI、样式、交互） |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
