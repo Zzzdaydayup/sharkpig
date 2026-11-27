@@ -22,7 +22,8 @@
     "README.md",
     "AGENTS.md",
     "LICENSE",
-    "CHANGELOG-optimization.md"
+    "CHANGELOG-optimization.md",
+    "config"
   ],
   "license": "MIT",
   "repository": {

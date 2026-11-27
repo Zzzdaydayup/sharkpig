@@ -24,6 +24,7 @@ import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/l
 import { settingsPatch } from '../../core/settings.js';
 import { USER_ACTION_MS } from '../../core/pose.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
+import { character } from '../../lib/character.js';
 import { BACKUP_DIR, BACKUP_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow } from '../../lib/save.js';
 import { PET_ROUTE } from '../../lib/pet.js';
 
@@ -345,7 +346,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const gainDrink = item.kind === 'drink' ? val : 2;
 
             const placeMode = PLACE_MODE_ENABLED && body.mode === 'place' && Number.isFinite(Number(body.x)) && Number.isFinite(Number(body.y));
-            const eatUrl = `http://127.0.0.1:${port}${PET_ROUTE}/thumb/${encodeURIComponent('鲨猪')}/${encodeURIComponent(GOBBLE_ANIM)}.webm?v=2`;
+            const eatUrl = pet.clipUrl(port, GOBBLE_ANIM, 2);
 
             if (port) {
               if (placeMode) {
@@ -370,7 +371,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 const dist = Math.hypot(tx - sx, ty - sy);
                 const dur = Math.round(Math.max(1500, Math.min(3600, 1100 + dist * 2200)));
                 // 赶路专用：裁掉了原片段开头 1.75 秒静止，避免人未走、位置先飘
-                const walkUrl = `http://127.0.0.1:${port}${PET_ROUTE}/thumb/${encodeURIComponent('鲨猪')}/${encodeURIComponent('移动-赶路')}.webm?v=1`;
+                const walkUrl = pet.clipUrl(port, character().clips.walk, 1);
                 // ② 走路本身也要占住窗口：不然姿态循环会在半路把它按回躺姿
                 markAction(dur + 600, 'walk');
                 pose.noteOurClip('移动-赶路', dur + 2500);

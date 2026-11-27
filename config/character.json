@@ -1,0 +1,14 @@
+{
+  "name": "鲨猪",
+  "petId": "",
+  "route": "/dsh-pet-7340",
+  "assetVersion": 14,
+  "menuOwner": "🐷 鲨猪",
+  "clips": {
+    "eat": "进食-快吃",
+    "aftertaste": "吃什么-舔嘴回味-短",
+    "walk": "移动-赶路",
+    "guard": "番茄钟-站岗",
+    "idle": ["待机"]
+  }
+}

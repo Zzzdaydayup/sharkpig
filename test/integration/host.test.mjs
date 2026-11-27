@@ -34,6 +34,11 @@ test('/state 契约：扁平快照、idle 起步、目录 12 种', async () => {
   assert.equal(s.ok, true);
   assert.equal(s.phase, 'idle');
   assert.equal(Object.keys(s.catalog).length, 12);
+  // 角色档案由宿主下发：前端靠它找 DOM / 拼素材 URL（换角色包时不用改代码）
+  assert.equal(typeof s.character, 'object');
+  assert.equal(s.character.name.length > 0, true);
+  assert.equal(s.character.route.startsWith('/'), true);
+  assert.ok(s.character.assetVersion >= 1);
   for (const k of ['remainMs', 'totalMs', 'focusSec', 'canteen', 'inventory', 'settings', 'debug', 'catalog']) {
     assert.ok(k in s, '/state 缺字段：' + k);
   }

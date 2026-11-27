@@ -13,6 +13,7 @@ import {
   MOOD_ANIM, MOOD_FORCED, MOOD_HOLD_MS, MOOD_LABEL, MUTTER_HOURLY_MAX, quietHourValue, reconcileMood, resolveMood,
 } from '../../core/mood.js';
 import { FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
+import { character } from '../../lib/character.js';
 
 export function createSnapshot(deps) {
   const {
@@ -240,6 +241,11 @@ export function createSnapshot(deps) {
           quiet: quietHourValue(new Date(nowMs()).getHours()),
         },
       },
+      // 角色档案：前端拿它找 DOM（aria-label）、拼素材 URL，换角色包时无需改前端代码
+      character: (() => {
+        const c = character();
+        return { name: c.name, route: c.route, assetVersion: c.assetVersion, petId: pet.getPetId() || '' };
+      })(),
       petId: pet.getPetId(),
       lastClick: deps.lastClick,
       catalog: catalogView(),
