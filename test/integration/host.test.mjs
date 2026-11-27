@@ -340,6 +340,33 @@ test('食物插图：/pic/<key>.png 必须真的返回图片（搬路由时少�
   assert.deepEqual([buf[0], buf[1], buf[2]], [0x89, 0x50, 0x4e], '不是 PNG');
 });
 
+test('强制姿态期间被塞进一个"随机动作"：姿态要在 3 秒内抢回画面（转盘/碎碎念的副作用）', async () => {
+  for (let i = 0; i < 80; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 6, satiety: 96, thirst: 96 });
+  for (let i = 0; i < 60; i += 1) {
+    await sleep(250);
+    const s = await get('/sharkpig-games/state');
+    if (s.canteen.mood.code === 'full' && s.debug.moodAnim.phase === 'looping') break;
+  }
+  // 不经我们同意，直接给宠物塞一段随机动作（客户端附带动作就是这么来的）
+  await fetch(host.url + '/dsh-pet-7340/anim?pet=sharkpig1&surface=web', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '小动作-挠头' }),
+  });
+  let clip = '';
+  for (let i = 0; i < 16; i += 1) {
+    await sleep(250);
+    const evs = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
+    clip = String(evs.at(-1)?.detail || '');
+    if (clip.includes('好饱') || clip.includes('昏迷')) break;
+  }
+  assert.ok(clip.includes('好饱') || clip.includes('昏迷'), '被随机动作带走了，3 秒内没抢回来，最后片段=' + clip);
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);

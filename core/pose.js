@@ -16,6 +16,10 @@ export const DURATION_HINTS = {
   '番茄钟-站岗': 10100,
 };
 
+/** 用户动作窗口之外，别人（宠物自己的随机动作/残留帧）最多占这么久，然后姿态抢回来。
+ *  转盘、碎碎念这类客户端附带动作就属于这一类：它们不是用户点的动作，不该把躺姿顶掉。 */
+export const FOREIGN_GRACE_MS = 700;
+
 /** 一次用户动作最长按 10.6 秒算 */
 export const YIELD_MAX_MS = 10_600;
 export const YIELD_MARGIN_MS = 400;
