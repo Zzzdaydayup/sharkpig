@@ -7,7 +7,8 @@
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
 | `core/` | 958 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
-| `lib/` 宿主 | 5580 | `index.js` 1580（路由分发+tick+错误兜底）、`pose.js` 443（HTTP/定时器/锁）、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 路由表仍是一大段 if |
+| `adapters/dsh/` | 569 | `routes.js`：HTTP 分发（31 个接口），只做「读请求 → 调 core/宿主 → 写响应」 | ✅ 薄壳 |
+| `lib/` 宿主 | 5081 | `index.js` 1089（装配 + tick + 引擎 + 错误兜底）、`pose.js` 446、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 调度与引擎仍待搬 |
 | 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
 | 工装 | 3300（scripts）+ 6369（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
 
@@ -44,7 +45,8 @@ test/integration/ 经 standalone 的契约测试（已存在）
 | 5 ✅ | 剩下的路由内规则：`core/settings.js`（布尔/数值区间/发放时间点，要么全改要么全不改）、`core/wheel.js`（转盘抽格与扣票、3 合 1 且优先补未解锁）、`pomodoro.undoAbandonState`（只认服务端记录的剩余、封顶 24h）、`stock.grantItem`（背包唯一入口，完成/转盘/合成共用） | 18 条新单测；集成新增设置/转盘/合成/撤销 4 条；122 条全绿 |
 | 6 ✅ | 台词与说话节流抽成 `core/lines.js`：强制状态回应（6 秒节流、不重复上一句）、碎碎念（12~25 分钟随机、每小时 ≤3 次、23–07 静默、面板开着不说、小时上限退避 5 分钟、日志只留一小时）。`MOOD_SAY` 台词表一并搬走 | 13 条新单测；136 条全绿 |
 | 7 ✅ | `pose.sync` 的仲裁拆成两层纯判定：`syncAction`（等动作演完 / 退姿态 / 需要读片段 / 什么都不做，含 120ms 最小等待与 80ms 余量）、`forcedAction`（工作状态优先取消 / code 变化或 idle、exit 重进 / 锁租约 ≥10s 续租）。读当前片段这一步仍留在 `lib/pose.js` | 7 条新单测；143 条全绿（含好饱真的开播那条端到端） |
-| 8 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 700 行 | `run.ps1` 的宿主断言全部仍通过 |
+| 8a ✅ | 路由处理器整段搬到 `adapters/dsh/routes.js`（569 行，31 个接口）。`index.js` 用 `routeDeps` 提供依赖：函数/常量直接给引用，可变运行时状态（state/port/openAt/openPanel/pendingFeed/actionBusyUntil/lastPos/selftest/selftestAt/feedSeq）走 getter/setter；`deploy.ps1` 与 `package.json.files` 同步 `adapters/`，构建自证加入 `routes.js` | 143 条全绿 + 31 个接口冒烟（无 500）；`deploy -NoReload` 显示 `adapters/dsh/routes.js OK` |
+| 8b | 把 tick / 菜单刷新 / 点击长轮询 / 站岗重投搬进 `adapters/dsh/scheduler.js`，`index.js` 只留装配 | 同上 |
 | 9 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 
 每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。

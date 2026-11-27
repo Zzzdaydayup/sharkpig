@@ -16,6 +16,7 @@
   "files": [
     "lib",
     "core",
+    "adapters",
     "assets",
     "cordis.patch.yml",
     "README.md",

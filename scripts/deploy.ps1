@@ -42,6 +42,12 @@ if (Test-Path $coreDir) { $coreFiles = @(Get-ChildItem $coreDir -File | Where-Ob
 $coreNames = @($coreFiles | ForEach-Object { $_.Name })
 $targetCore = Join-Path (Split-Path $target -Parent) 'core'
 
+# 适配层 adapters/（含子目录，例如 adapters/dsh/routes.js）：lib/index.js 会 import 它
+$adapterDir = Join-Path $root 'adapters'
+$adapterFiles = @()
+if (Test-Path $adapterDir) { $adapterFiles = @(Get-ChildItem $adapterDir -Recurse -File | Where-Object { $_.Extension -eq '.js' } | Sort-Object FullName) }
+$targetAdapter = Join-Path (Split-Path $target -Parent) 'adapters'
+
 function Get-CodeHash([string]$path) {
   return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
 }
@@ -167,6 +173,21 @@ if ($coreFiles.Count -gt 0) {
     $localHash[$f.Name] = $want
     $ok = ($want -eq $got)
     Write-Host ("  core/" + $f.Name + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+    if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
+  }
+}
+
+if ($adapterFiles.Count -gt 0) {
+  foreach ($f in $adapterFiles) {
+    $rel = $f.FullName.Substring($adapterDir.Length).TrimStart('\')
+    $dest = Join-Path $targetAdapter $rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+    Copy-Item $f.FullName $dest -Force
+    $want = Get-CodeHash $f.FullName
+    $got = Get-CodeHash $dest
+    $localHash[$f.Name] = $want
+    $ok = ($want -eq $got)
+    Write-Host ("  adapters/" + ($rel -replace '\\', '/') + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
     if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
   }
 }
