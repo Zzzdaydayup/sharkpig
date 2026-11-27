@@ -306,6 +306,31 @@ test('放桌上：小猪会走过去、再吃起来（不能只扣食物不演�
   assert.ok(ate, '走过去之后没有投进食动画');
 });
 
+test('放桌上吃完之后：自己回到好饱/昏迷，不能停在待机（收尾不许盖姿态）', async () => {
+  for (let i = 0; i < 80; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 8, satiety: 96, thirst: 96 });
+  for (let i = 0; i < 60; i += 1) {
+    await sleep(250);
+    const s = await get('/sharkpig-games/state');
+    if (s.canteen.mood.code === 'full' && s.debug.moodAnim.phase === 'looping') break;
+  }
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn', mode: 'place', x: 0.75, y: 0.6, from: { x: 0.5, y: 0.5 } });
+  assert.equal(r.body.ok, true, '放桌上失败：' + (r.body.reason || ''));
+
+  // 吃完（含回味）之后必须回到姿态，不能停在待机
+  let last = '';
+  for (let i = 0; i < 80; i += 1) {
+    await sleep(300);
+    const evs = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
+    last = String(evs.at(-1)?.detail || '');
+    if (last.includes('好饱') || last.includes('昏迷')) break;
+  }
+  assert.ok(last.includes('好饱') || last.includes('昏迷'), '吃完停在：' + last + '（应该回到姿态）');
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);

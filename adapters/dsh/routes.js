@@ -372,6 +372,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 const walkUrl = `http://127.0.0.1:${port}${PET_ROUTE}/thumb/${encodeURIComponent('鲨猪')}/${encodeURIComponent('移动-赶路')}.webm?v=1`;
                 // ② 走路本身也要占住窗口：不然姿态循环会在半路把它按回躺姿
                 markAction(dur + 600, 'walk');
+                pose.noteOurClip('移动-赶路', dur + 2500);
                 await pet.lock(port);
                 await new Promise((r) => setTimeout(r, 120));
                 // ③ 走路片段
@@ -401,7 +402,11 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 }
               }
               // 原地背身猛吃
-              markAction(7500, 'eat');   // 进食 4.2s + 舔嘴回味 2.6s + 余量：整段都不许抢
+              // 整个演出（进食 4.2s + 回味 2.6s + 收尾）都不许抢：窗口短了姿态会在回味前插回来，
+              // 用户看到的就是「吃两口就被按回去」。收尾那条 setTimeout 会在 11.8s 处 reassert。
+              markAction(11500, 'eat');
+              // 进食是我们自己投的：登记一下，别让姿态循环把它当成「别人的动作」白等预算
+              pose.noteOurClip(GOBBLE_ANIM, 8000);
               const eatRes = await pet.fetch(port, '/anim', { body: { url: eatUrl }, lock: true }); // 持锁期间必须带 lock
               if (!eatRes || eatRes.ok === false) {
                 // 动画没播成：把库存还回去，别让玩家白丢一份（白盒 BUG-27）
@@ -422,7 +427,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 if (P().phase !== 'idle') return;   // A-9：站岗在跑时别插回味动作
                 void (async () => {
                   try {
-                    markAction(3300, 'aftertaste');
+                    markAction(2800, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
+                    pose.noteOurClip('吃什么-舔嘴回味-短', 6000);
                     // 喂食收尾动作：绕过「强制状态不许插动作」的闸门（否则被自己的 mood-locked 挡掉且不留痕）
                     await pet.fetch(port, '/anim', { body: { url: pet.aftertasteUrl(port) }, lock: true });
                   } catch { /* ignore */ }
@@ -435,6 +441,9 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 if (P().phase !== 'idle') return;
                 void (async () => {
                   await pet.unlock(port);
+                  // 强制姿态（昏迷/好饱）时绝不投「待机」：那一帧会把刚补上的姿态盖掉，
+                  // 用户看到的就是「吃完就呆站着」。直接让姿态引擎立刻补一帧。
+                  if (moodView(nowMs()).forced) { pose.reassert(); return; }
                   await pet.fetch(port, '/anim', { body: { name: '待机' } });
                 })();
               }, 11800);
