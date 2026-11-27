@@ -34,12 +34,14 @@ test('/state 契约：扁平快照、idle 起步、目录 12 种', async () => {
   assert.equal(s.ok, true);
   assert.equal(s.phase, 'idle');
   assert.equal(Object.keys(s.catalog).length, 12);
-  for (const k of ['remainMs', 'totalMs', 'focusSec', 'canteen', 'inventory', 'settings', 'debug']) {
+  for (const k of ['remainMs', 'totalMs', 'focusSec', 'canteen', 'inventory', 'settings', 'debug', 'catalog']) {
     assert.ok(k in s, '/state 缺字段：' + k);
   }
   assert.equal(typeof s.canteen.satiety, 'number');
   assert.equal(typeof s.canteen.thirst, 'number');
   assert.equal(s.remainMs, 0);
+  assert.equal(typeof s.canteen.decayMin?.satiety, 'number');   // 前端画进度条要用
+  assert.equal(typeof s.canteen.fullGuard, 'number');
 });
 
 test('存档写在独立数据目录，不碰 ~/.dsh', async () => {
@@ -119,6 +121,36 @@ test('完成一轮：tick 触发结算，相位切 break、轮数 +1、发奖', 
   assert.equal(s.roundsTotal, roundsBefore + 1, '轮数没 +1');
   assert.ok(s.lastReward && s.lastReward.type, '没有发奖记录');
   assert.ok(s.breakLong === false || s.breakLong === true, 'breakLong 字段缺失');
+});
+
+test('打断计数：暂停过的这一轮，完成时 interruptsTotal 会累加', async () => {
+  const before = await get('/sharkpig-games/state');
+  await post('/sharkpig-games/start', { focusSec: 60 });
+  await post('/sharkpig-games/pause');    // 打断 +1
+  await post('/sharkpig-games/resume');
+  const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+  const j = JSON.parse(readFileSync(savePath, 'utf8'));
+  j.pomodoro.phase = 'focus';
+  j.pomodoro.endsAt = Date.now() - 1000;
+  writeFileSync(savePath, JSON.stringify(j, null, 2), 'utf8');
+  await post('/sharkpig-games/reload');
+
+  let s = await get('/sharkpig-games/state');
+  for (let i = 0; i < 24 && s.phase === 'focus'; i += 1) { await sleep(250); s = await get('/sharkpig-games/state'); }
+  assert.notEqual(s.phase, 'focus');
+  assert.equal(s.interruptsTotal, before.interruptsTotal + 1, '打断数没进总账（清零后才能取值的坑）');
+});
+
+test('专注中快速投喂：数值立刻上涨，并返回实际涨幅', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  await post('/sharkpig-games/start', { focusSec: 60 });
+  const before = await get('/sharkpig-games/state');
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.notEqual(r.body.ok, false, '快速投喂被拒：' + r.body.reason);
+  assert.equal(r.body.quick, true, '专注中应该走快速投喂');
+  assert.ok(r.body.canteen.satiety > before.canteen.satiety, '快速投喂没涨饱食');
+  assert.ok(r.body.applied && r.body.applied.food > 0, '缺少实际涨幅字段');
+  await post('/sharkpig-games/abandon');
 });
 
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {

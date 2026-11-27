@@ -6,10 +6,10 @@
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | 423 | `economy.js`（食材表/饭票/奖励/解锁）、`mood.js`（阈值/回滞/强制状态）、`pomodoro.js`（相位与计时转移） | ✅ 纯函数，零 IO |
-| `lib/` 宿主 | 5746 | `index.js` 1746（路由+tick+食堂+姿态+错误兜底）、`pose.js` 454、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 业务与 IO 混在一起 |
+| `core/` | 615 | `economy.js`（食材/饭票/奖励抽取）、`mood.js`（阈值/回滞/强制状态）、`pomodoro.js`（相位与计时）、`canteen.js`（衰减/喂食）、`progress.js`（日统计/连签/里程碑）、`stock.js`（背包与发奖落账） | ✅ 纯函数，零 IO |
+| `lib/` 宿主 | 5693 | `index.js` 1693（路由+tick+姿态+错误兜底）、`pose.js` 454、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 业务与 IO 混在一起 |
 | 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
-| 工装 | 3300（scripts）+ 6143（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
+| 工装 | 3300（scripts）+ 6369（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
 
 `index.js` 里 1746 行中，真正的业务规则（时长夹取、奖励发放、饱食衰减、跨天重置、强制状态仲裁）不到 400 行，其余是 HTTP 分发、定时器、持久化、菜单长轮询、异常兜底。**业务被 IO 稀释了，所以只能靠真机验证。**
 
@@ -39,8 +39,9 @@ test/integration/ 经 standalone 的契约测试（已存在）
 |---|---|---|
 | 1 ✅ | `meal.js`/`mood.js` → `core/`，加 `node --test`、`standalone` 集成测试、架构约束测试 | `npm test` 全绿；`node standalone/host.mjs` 行为不变 |
 | 2 ✅ | 番茄钟状态机抽成 `core/pomodoro.js`：`clampFocusSec`/`remainMsOf`/`start`/`pause`/`resume`/`abandon`/`complete`/`focusExpired`/`sleepGapShift`。纯函数只返回状态增量，`index.js` 负责落盘与宠物指令 | 14 条单测 + 集成测试新增「暂停不倒数、继续接着走」；52 条全绿 |
-| 3 | 把饱食/水分衰减、跨天重置、库存增减、每日统计/连签/里程碑抽成 `core/canteen.js` 与 `core/progress.js` | 同上 |
-| 4 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 300 行 | `run.ps1` 的宿主断言全部仍通过 |
+| 3 ✅ | 食堂与记账抽成 `core/canteen.js`（8 小时封顶衰减、时间回拨、95 拒食、喂食涨幅）、`core/progress.js`（日统计 30 天、连签/断签、里程碑、累计专注）、`core/stock.js`（99 封顶换货、奖励历史 12 条、图鉴成就）。顺带修掉第 2 步引入的一个回归：`interruptsTotal` 在 `completeFocusState` 清零之后才取值，导致永远 +0 | 26 条新单测；集成测试新增「打断计数进总账」「专注中快速投喂带实际涨幅」；83 条全绿 |
+| 4 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 700 行 | `run.ps1` 的宿主断言全部仍通过 |
+| 5 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 
 每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。
 
