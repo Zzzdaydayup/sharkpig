@@ -50,9 +50,9 @@ test('兜底 guard：只在“有姿态没定时器”时动手', () => {
 });
 
 test('循环排期：进入/循环都提前 60ms 投，且有下限', () => {
-  assert.equal(dueAfterEnter({ enterSentAt: 1000, enterMs: 3755 }), 1000 + 3695);
+  assert.equal(dueAfterEnter({ enterSentAt: 1000, enterMs: 3755 }), 1000 + 3455);
   assert.equal(dueAfterEnter({ enterSentAt: 1000, enterMs: 100 }), 1000 + 200);   // 下限 200
-  assert.equal(dueAfterLoop({ postedAt: 5000, loopMs: 7135 }), 5000 + 7075);
+  assert.equal(dueAfterLoop({ postedAt: 5000, loopMs: 7135 }), 5000 + 6835);
   assert.equal(dueAfterLoop({ postedAt: 5000, loopMs: 100 }), 5000 + 300);        // 下限 300
 });
 

@@ -216,6 +216,7 @@ export function createSnapshot(deps) {
             lastAt: ps.lastAt,
             error: ps.error,
             deferred: ps.deferred,
+            lastSnap: ps.lastSnap,
             lastForeignAt: ps.lastForeignAt,
             watch: moodWatchDiag,
             watchTimer: !!moodWatchTimer,
