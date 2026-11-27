@@ -1,7 +1,7 @@
 ﻿param(
   [string]$Repo = 'git@github.com:Zzzdaydayup/dsh-pet.git',
   [string]$Prefix = 'plugins/dsh-pet-games',
-  [string]$CloneDir = 'D:\pet\.publish\dsh-pet',
+  [string]$CloneDir = (Join-Path $env:TEMP 'dsh-pet-publish'),
   [switch]$DryRun
 )
 # 发布：把本仓库（独立开发仓）同步到 dsh-pet 仓库的 plugins/dsh-pet-games 子目录。
@@ -12,7 +12,7 @@
 #   正确做法是 subtree 合并：在目标仓库里把它合进一个子目录，只新增文件、不删任何东西。
 #
 # 做的事：
-#   1. 维护一个目标仓库的缓存克隆（默认 D:\pet\.publish\dsh-pet，可用 -CloneDir 改）
+#   1. 维护一个目标仓库的缓存克隆（默认 %TEMP%\dsh-pet-publish，可用 -CloneDir 改）
 #   2. 把它复位到 origin/main，避免本地缓存漂移
 #   3. `git subtree pull --prefix=<Prefix> <本仓库> main` → 生成一次 merge 提交
 #   4. 有变化就 push；没变化就如实说"无变化"

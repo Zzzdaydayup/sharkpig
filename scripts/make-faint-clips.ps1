@@ -13,7 +13,8 @@ param(
 # Split one locked-camera 10s "faint" take into the three state clips dsh-pet uses.
 # Output: 640x360 vp9 webm (same shape as the other clips in the pet folder).
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 $dir = Join-Path $env:USERPROFILE '.dsh\dsh-pet\pet\鲨猪-animation'
 if (-not (Test-Path $In)) { throw "input not found: $In" }
 if (-not (Test-Path $dir)) { throw "pet animation dir not found: $dir" }
@@ -31,11 +32,8 @@ Cut '状态-昏迷-进入' $EnterFrom $EnterLen
 Cut '状态-昏迷-循环' $LoopFrom  $LoopLen
 Cut '状态-昏迷-退出' $ExitFrom  $ExitLen
 
-# measure first-frame bbox of each output so we can compare with 待机 (198x265)
-$py = 'D:\pet\audit\bb3_size.py'
 Write-Host ""
 Write-Host "done. next steps:"
-Write-Host ("  1) bump the state-clip version in lib/index.js (?v={0})" -f $Version)
-Write-Host "  2) deploy: powershell -File D:\pet\dsh-pet-games\scripts\deploy.ps1"
-Write-Host "  3) re-measure sizes (待机 should still be 198x265):"
-Write-Host ("     python $py")
+Write-Host ("  1) bump the asset version in config/character.json (assetVersion={0})" -f $Version)
+Write-Host "  2) deploy: powershell -File <仓库>\scripts\deploy.ps1"
+Write-Host "  3) 量一下首帧内容框，和待机对比（别让猪看起来大小不一致）"

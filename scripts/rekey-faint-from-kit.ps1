@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$KitDir = 'D:\pet\dsh-pet-kit\video',
+  [string]$KitDir = $env:SHARKPIG_KIT_DIR,   # 素材母片目录：参数 > 环境变量 SHARKPIG_KIT_DIR
   [string]$Dir = "$env:USERPROFILE\.dsh\dsh-pet\pet\鲨猪-animation",
   [int]$Crf = 18,
   [double]$Scale = 0.742,
@@ -23,7 +23,8 @@
 #   而好饱（同样是躺姿）是 294x171、待机是 198x268 —— 面积大了 82%，肉眼就是"猪变大了"。
 #   按面积等效：sqrt((294*171)/(411*222)) = 0.742，所以先把整帧缩到 74.2% 再补绿边到 640x360。
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 if (-not (Test-Path $ff)) { throw "ffmpeg not found: $ff" }
 if (-not (Test-Path $Dir)) { throw "pet animation dir not found: $Dir" }
 

@@ -1,7 +1,7 @@
 ﻿# 【已废弃 2026-11-27】它依赖 faint-10s-v2.mp4（11-25 另生成的「安静睡觉」版）——那段画风偏软、
 #   描边发虚，且看不出晕倒，已决定放弃。改用 scripts\rekey-faint-from-kit.ps1（11-22 星星晕倒原片）。
 param(
-  [string]$In = 'D:\pet\来料\faint-10s-v2.mp4',
+  [string]$In = $env:SHARKPIG_FAINT_MASTER,   # 10 秒母片：参数 > 环境变量 SHARKPIG_FAINT_MASTER
   [string]$Dir = "$env:USERPROFILE\.dsh\dsh-pet\pet\鲨猪-animation",
   [double]$EnterFrom = 0.0,
   [double]$EnterLen = 4.0,
@@ -25,7 +25,8 @@ param(
 # 并加 despill 去绿：把半透明过渡像素里的绿色成分压掉，避免合成到浅色桌面上发灰发绿。
 # 实测对比（同机位、同帧、5 倍放大）：旧片有重影+灰麻边；新版轮廓干净、无灰边。
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 if (-not (Test-Path $ff)) { throw "ffmpeg not found: $ff" }
 if (-not (Test-Path $In)) { throw "master not found: $In" }
 if (-not (Test-Path $Dir)) { throw "pet animation dir not found: $Dir" }

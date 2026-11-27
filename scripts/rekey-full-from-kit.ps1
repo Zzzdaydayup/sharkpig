@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$KitDir = 'D:\pet\dsh-pet-kit\video',
+  [string]$KitDir = $env:SHARKPIG_KIT_DIR,   # 素材母片目录：参数 > 环境变量 SHARKPIG_KIT_DIR
   [string]$Dir = "$env:USERPROFILE\.dsh\dsh-pet\pet\鲨猪-animation",
   [int]$Crf = 18,
   [switch]$DryRun
@@ -11,7 +11,8 @@
 # 注意：原「循环」段被刻意放慢到 2 倍时长（3.58s → 7.13s，呼吸更慢），这里必须保留，
 #      否则 MOOD_ANIM.full.loopMs=7135 会和片段长度对不上（播完停在末帧）。
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 if (-not (Test-Path $ff)) { throw "ffmpeg not found: $ff" }
 if (-not (Test-Path $Dir)) { throw "pet animation dir not found: $Dir" }
 

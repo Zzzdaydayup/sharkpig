@@ -9,7 +9,7 @@
 #
 # 用法：
 #   powershell -File scripts/install-hooks.ps1
-#   powershell -File scripts/install-hooks.ps1 -Repo D:\pet\dsh-pet-games
+#   powershell -File scripts/install-hooks.ps1 -Repo C:\path\to\dsh-pet-games
 #
 # 幂等：重复运行只会覆盖成同一内容。
 

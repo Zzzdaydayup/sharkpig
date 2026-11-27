@@ -5,7 +5,8 @@ param(
 )
 # 给绿幕片补 VP9 alpha：chromakey 抠绿 → yuva420p → libvpx-vp9 带 alpha
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 foreach ($n in $Names) {
   $src = Join-Path $Dir "$n.webm"
   if (-not (Test-Path $src)) { Write-Host "  skip $n"; continue }

@@ -2,11 +2,12 @@
 param(
   [string]$Dir = "$env:USERPROFILE\.dsh\dsh-pet\pet\鲨猪-animation",
   [string[]]$Names = @('状态-昏迷-进入','状态-昏迷-循环','状态-昏迷-退出'),
-  [string]$OutDir = 'D:\pet\来料\keyed'
+  [string]$OutDir = (Join-Path $env:TEMP 'sharkpig-keyed')   # 默认放临时目录，需要保留就显式传 -OutDir
 )
 # 把绿幕片里的"阴影/暗绿"统一压成纯绿，避免宠物端抠像后留下黑块。
 $ErrorActionPreference = 'Stop'
-$ff = 'D:\pet\_tools\npm-ffmpeg\node_modules\@ffmpeg-installer\win32-x64\ffmpeg.exe'
+. (Join-Path $PSScriptRoot 'lib-ffmpeg.ps1')
+$ff = Resolve-Ffmpeg
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 foreach ($n in $Names) {
