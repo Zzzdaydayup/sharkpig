@@ -63,7 +63,8 @@ export function createRouteHandler(deps) {
           if (rest.startsWith('/pic/') && req.method === 'GET') {
             const name = decodeURIComponent(rest.slice(5)).replace(/[^A-Za-z0-9._-]/g, '');
             try {
-              const buf = await readFile(new URL('../assets/food/' + name, import.meta.url));
+              // 本文件在 adapters/dsh/，素材在包根的 assets/food/ —— 要退两层（搬出 lib/index.js 时这里少退了一层，全站图片 404）
+        const buf = await readFile(new URL('../../assets/food/' + name, import.meta.url));
               res.statusCode = 200;
               res.setHeader('content-type', 'image/png');
               res.setHeader('cache-control', 'no-cache');

@@ -331,6 +331,15 @@ test('放桌上吃完之后：自己回到好饱/昏迷，不能停在待机（�
   assert.ok(last.includes('好饱') || last.includes('昏迷'), '吃完停在：' + last + '（应该回到姿态）');
 });
 
+test('食物插图：/pic/<key>.png 必须真的返回图片（搬路由时少退一层目录会导致全站图片 404）', async () => {
+  const r = await fetch(host.url + '/sharkpig-games/pic/snack.corn.png');
+  assert.equal(r.status, 200, '食物插图 404 了');
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  const buf = new Uint8Array(await r.arrayBuffer());
+  assert.ok(buf.length > 1000, '图片太小：' + buf.length);
+  assert.deepEqual([buf[0], buf[1], buf[2]], [0x89, 0x50, 0x4e], '不是 PNG');
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
