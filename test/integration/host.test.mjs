@@ -245,6 +245,39 @@ test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗�
   assert.equal(s.debug.moodAnim.phase, 'looping', '喂完必须还在昏迷循环里，不能站起来');
 });
 
+test('强制姿态期间：除了「点宠物」没有任何接口能把动作窗口压长（举一反三）', async () => {
+  // 这是 2026-11-27 那一串 bug 的总闸：任何新接口只要忘了判断 mood，这里就会红。
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 4, satiety: 5, thirst: 5 });
+  for (let i = 0; i < 80; i += 1) {
+    await sleep(250);
+    const s = await get('/sharkpig-games/state');
+    if (s.debug.moodAnim.phase === 'looping' && s.debug.moodAnim.actionBusy.forMs === 0) break;
+  }
+  assert.equal((await get('/sharkpig-games/state')).canteen.mood.code, 'faint', '前置失败：不是昏迷');
+
+  const endpoints = [
+    ['/sharkpig-games/feed', { key: 'snack.corn' }],
+    ['/sharkpig-games/exchange', { key: 'snack.noodle' }],
+    ['/sharkpig-games/menu/action', { label: '🐷 猪猪食堂' }],
+    ['/sharkpig-games/menu/action', { label: '🍅 番茄钟' }],
+    ['/sharkpig-games/mood/say', { kind: 'click' }],
+    ['/sharkpig-games/meal/token', { n: 1 }],
+    ['/sharkpig-games/settings', { quiet: true }],
+    ['/sharkpig-games/pos', { x: 0.5, y: 0.5 }],
+  ];
+  for (const [p, b] of endpoints) {
+    await post(p, b);
+    const s = await get('/sharkpig-games/state');
+    const busy = s.debug.moodAnim.actionBusy;
+    assert.ok(busy.forMs <= 2500, p + ' 在昏迷期间压了 ' + busy.forMs + 'ms（name=' + busy.name + '），姿态会被按住');
+  }
+
+  // 只有「点宠物」可以开长窗口
+  await post('/sharkpig-games/click');
+  const s2 = await get('/sharkpig-games/state');
+  assert.ok(s2.debug.moodAnim.actionBusy.forMs > 8000, '/click 应该仍然开长窗口');
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
