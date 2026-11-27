@@ -222,6 +222,29 @@ test('菜单里的「猪猪食堂」只是开面板：让路窗口要短，不�
   assert.ok(busy <= 2400 || s.debug.moodAnim.actionBusy.name === 'menu-ui', 'UI 菜单项窗口应约 2200ms，实际=' + busy);
 });
 
+test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗口），小猪不该站起来演 12 秒', async () => {
+  // 前面的用例可能还压着 11 秒的用户动作窗口，先等它清空
+  for (let i = 0; i < 60; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 4, satiety: 5, thirst: 5 });
+  let phase = '';
+  for (let i = 0; i < 60; i += 1) {
+    await sleep(250);
+    phase = (await get('/sharkpig-games/state')).debug.moodAnim.phase;
+    if (phase === 'looping') break;
+  }
+  assert.equal(phase, 'looping', '前置失败：没有进入昏迷循环');
+
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.quick, true, '昏迷时应走快速投喂，实际 quick=' + r.body.quick);
+  const s = await get('/sharkpig-games/state');
+  assert.notEqual(s.debug.moodAnim.actionBusy.name, 'eat', '昏迷时不该开 eat 动作窗口');
+  assert.equal(s.debug.moodAnim.phase, 'looping', '喂完必须还在昏迷循环里，不能站起来');
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);

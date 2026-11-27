@@ -280,7 +280,10 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
           if (rest === '/feed' && req.method === 'POST') {
             if (pendingFeed) return json(res, 200, { ...snapshot(), ok: false, reason: 'busy-eating', retryInMs: 2200 });
             // 专注/休息中允许"快速投喂"：直接加数值、不播进食动画（否则会顶掉站岗并解掉锁）
-            const quickFeed = P().phase !== 'idle' || pose.isPosing();   // 姿态播放中走快速投喂，不抢姿态
+            // 强制姿态（昏迷/好饱）也算：那一刻小猪正躺着，绝不该为了吃饭站起来演 12 秒。
+            // 快速投喂只改数值、不投动画、不开动作窗口。
+            const forcedNow = !!moodView(nowMs()).forced;
+            const quickFeed = P().phase !== 'idle' || pose.isPosing() || forcedNow;
             pendingFeed = deps.pendingFeed = true;
             try {
             const body = await readJsonBody(req);
