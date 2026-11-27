@@ -138,6 +138,10 @@ dsh plugin --profile web remove dsh-pet-games
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
 | `lib/client.js` | 浏览器半侧（面板 UI、样式、交互） |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
+| `pet/` | **角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
+| `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；dsh-pet 升级或重装后重跑 |
+| `install.ps1` | **一键安装**：dsh-pet → 角色素材 → 补丁 → 插件（新机器上就是这一条命令） |
+| `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
 | `test/run.ps1` | 回归：前端真机 harness + 宿主 API + 构建自证 |
 | `test/load-plugin.mjs` | 模块加载自检：桩 ctx 真跑一次 `apply()`（`node --check` 验不出的引用错误） |

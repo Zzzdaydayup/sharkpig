@@ -1,32 +1,36 @@
-# dsh-pet-games
+# sharkpig
 
-给 DSH 桌宠「鲨猪」做的小游戏套件：**番茄钟 + 猪猪食堂**。
-专注赚食材，饭点转一次盘，慢慢把 12 种吃的集齐。
+给 DSH 桌宠「鲨猪」做的小游戏套件：**番茄钟 + 猪猪食堂 + 饭点转盘 + 心情姿态**。
+专注赚食材，饭点转一次盘，慢慢把 12 种吃的集齐；饿到昏迷、吃到好饱都会躺下。
 
-> 装完不需要构建、不需要解压、不需要下载 release —— 这个仓库就是可运行的插件本体。
+> 这一个仓库就是完整项目：**插件代码 + 角色素材 + 一键安装脚本**。
+> 装完不需要构建、不需要解压、不需要下载 release。
 
 ## 安装
 
-### 方式一：不 clone，直接从 GitHub 装（推荐给新电脑）
-
-```powershell
-dsh plugin --profile web add dsh-pet                        # 桌宠本体，已装可跳过
-dsh plugin --profile web add github:<owner>/dsh-pet-games
-```
-
-### 方式二：clone 后本地装（开发用）
+前置：`node >= 22`、`dsh` 已安装（`npm i -g @deepseek-ai/dsh`）。
 
 ```bash
-git clone https://github.com/<owner>/dsh-pet-games.git
-cd dsh-pet-games
+git clone https://github.com/<owner>/sharkpig.git
+cd sharkpig
 ```
 
 ```powershell
-powershell -File scripts/install.ps1 -Source file          # Windows
+powershell -ExecutionPolicy Bypass -File .\install.ps1        # Windows
 ```
 ```bash
-bash scripts/install.sh                                     # macOS / Linux
+bash scripts/install.sh                                       # macOS / Linux（素材需手动拷，见下）
 ```
+
+`install.ps1` 依次做四件事（每步都会打印结果）：
+
+1. 检查 `node` / `dsh`；
+2. 没装 `dsh-pet` 就装它（桌宠本体，上游 npm 包）；
+3. 把 `pet/` 里的角色素材拷进 `%USERPROFILE%\.dsh\dsh-pet\pet\`（旧版本自动备份成 `*.bak-时间戳`）；
+4. 跑 `tools/patch-client.mjs` 修 dsh-pet 的两个已知问题（白闪 / 工作状态卡死）；
+5. `dsh plugin --profile web add file:<本仓库>` 把插件装进 profile。
+
+只想装插件、不动素材：`-SkipAssets`；已经装过桌宠本体：`-SkipPet`。
 
 ### 装完必须做
 

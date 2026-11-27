@@ -36,10 +36,18 @@ function Read-Task {
 
 function Get-ChangedFiles {
   $out = @()
-  $tracked = & git -C $repo diff --name-only HEAD 2>$null
-  if ($LASTEXITCODE -eq 0) { $out += @($tracked) }
-  $untracked = & git -C $repo ls-files --others --exclude-standard 2>$null
-  if ($LASTEXITCODE -eq 0) { $out += @($untracked) }
+  # 中文路径必须关掉 quotepath：git 默认会把「鲨猪-animation」输出成 \351\262... 八进制转义，
+  # 既看不懂，也和任务清单里的中文路径对不上（合并角色素材时踩到过）。
+  $prevEnc = [Console]::OutputEncoding
+  try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $tracked = & git -c core.quotepath=false -C $repo diff --name-only HEAD 2>$null
+    if ($LASTEXITCODE -eq 0) { $out += @($tracked) }
+    $untracked = & git -c core.quotepath=false -C $repo ls-files --others --exclude-standard 2>$null
+    if ($LASTEXITCODE -eq 0) { $out += @($untracked) }
+  } finally {
+    [Console]::OutputEncoding = $prevEnc
+  }
   return @($out | Where-Object { $_ -and "$_".Trim() } |
     ForEach-Object { ("$_").Trim().Replace('\', '/') } |
     Sort-Object -Unique)
