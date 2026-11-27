@@ -285,6 +285,27 @@ test('强制姿态期间：除了「点宠物」没有任何接口能把动作�
   assert.ok(s2.debug.moodAnim.actionBusy.forMs > 8000, '/click 应该仍然开长窗口');
 });
 
+test('放桌上：小猪会走过去、再吃起来（不能只扣食物不演）', async () => {
+  for (let i = 0; i < 60; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 20, thirst: 20 });
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn', mode: 'place', x: 0.72, y: 0.62, from: { x: 0.5, y: 0.5 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true, '放桌上失败：' + (r.body.reason || ''));
+  await sleep(1000);
+  const evs = (await get('/dsh-pet-7340/_events')).events;
+  assert.ok(evs.some((e) => e.kind === 'position'), '没有走过去：' + JSON.stringify(evs.slice(-3)));
+  let ate = false;
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(400);
+    const anim = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
+    if (anim.some((e) => String(e.detail).includes('进食'))) { ate = true; break; }
+  }
+  assert.ok(ate, '走过去之后没有投进食动画');
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);

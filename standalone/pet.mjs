@@ -107,6 +107,20 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
       return json(res, 200, { ok: true, name }), true;
     }
 
+    // 位置：放桌上（place）会把小猪一路挪到食物旁边，这里必须真的应答，
+    // 否则 /position 404 会让投喂走 preempted 分支（食物被扣、却没有吃——正是用户报的那个 bug）
+    if (rest === '/position' && req.method === 'POST') {
+      const payload = await readBody(req);
+      const x = Number(payload?.x);
+      const y = Number(payload?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        return json(res, 400, { ok: false, reason: 'bad-position' }), true;
+      }
+      s.position = { x, y, at: Date.now() };
+      push('position', `${x.toFixed(2)},${y.toFixed(2)}`);
+      return json(res, 200, { ok: true, x, y }), true;
+    }
+
     if (rest === '/broadcast' && req.method === 'POST') {
       const payload = await readBody(req);
       s.say = { text: String(payload?.text ?? ''), duration: Number(payload?.duration) || 4000, at: Date.now() };
