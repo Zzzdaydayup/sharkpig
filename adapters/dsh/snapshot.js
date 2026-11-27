@@ -225,6 +225,7 @@ export function createSnapshot(deps) {
             pose: ps.pose,
             lastPoseFail: ps.lastPoseFail,
             actionBusyFor: Math.max(0, deps.actionBusyUntil - nowMs()),
+            actionBusy: { name: deps.actionBusyName || '', forMs: Math.max(0, deps.actionBusyUntil - nowMs()) },
             log: ps.log,
             holdLocked: pet.isHoldLocked(),
           };

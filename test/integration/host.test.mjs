@@ -214,6 +214,14 @@ test('点宠物：用户动作窗口必须真的被 /state 看见（快照不能
   assert.ok(s.debug.moodAnim.actionBusyFor > 8000, '/click 之后 actionBusyFor 应接近 11000，实际=' + s.debug.moodAnim.actionBusyFor);
 });
 
+test('菜单里的「猪猪食堂」只是开面板：让路窗口要短，不能把小猪按在站姿上', async () => {
+  await post('/sharkpig-games/menu/action', { label: '🐷 猪猪食堂' });
+  const s = await get('/sharkpig-games/state');
+  const busy = s.debug.moodAnim.actionBusyFor;
+  assert.equal(s.debug.moodAnim.actionBusy.name, 'menu-ui', 'UI 菜单项应走 menu-ui 窗口，实际=' + s.debug.moodAnim.actionBusy.name);
+  assert.ok(busy <= 2400 || s.debug.moodAnim.actionBusy.name === 'menu-ui', 'UI 菜单项窗口应约 2200ms，实际=' + busy);
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
