@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   durationHint, poseIsOursClip, yieldBudget, guardAction,
   dueAfterEnter, dueAfterLoop, isLoopDue, nextLoopTimerMs, isWorkClip,
+  syncAction, forcedAction, ACTION_MIN_WAIT_MS, ACTION_WAKE_MARGIN_MS, LOCK_RENEW_MS,
   YIELD_MAX_MS, RETRY_MS,
 } from '../../core/pose.js';
 import { MOOD_ANIM } from '../../core/mood.js';
@@ -76,4 +77,48 @@ test('工作状态前缀', () => {
 
 test('重试间隔是个常量，别在代码里写魔数', () => {
   assert.equal(RETRY_MS, 1000);
+});
+
+// ---------------------------------------------------------------- sync 的两层判定
+
+test('sync 第一层：有动作在播就等它演完（带最小等待与余量）', () => {
+  const r = syncAction({ forced: true, anim: {}, now: 1000, actionUntil: 1600 });
+  assert.equal(r.action, 'wait');
+  assert.equal(r.waitMs, 600 + ACTION_WAKE_MARGIN_MS);
+  // 动作马上结束也要至少等 120ms，避免同一 tick 反复唤醒
+  assert.equal(syncAction({ forced: true, anim: {}, now: 1000, actionUntil: 1010 }).waitMs, ACTION_MIN_WAIT_MS);
+});
+
+test('sync 第一层：不强制时，有姿态没退就去退，否则什么都不做', () => {
+  assert.equal(syncAction({ forced: false, anim: { code: 'faint', phase: 'looping' }, now: 1 }).action, 'exit');
+  assert.equal(syncAction({ forced: false, anim: { code: 'faint', phase: 'exiting' }, now: 1 }).action, 'none');
+  assert.equal(syncAction({ forced: false, anim: { code: null, phase: 'idle' }, now: 1 }).action, 'none');
+});
+
+test('sync 第一层：强制状态要先读片段才能决定', () => {
+  assert.equal(syncAction({ forced: true, anim: { code: 'faint', phase: 'looping' }, now: 1 }).action, 'inspect');
+});
+
+test('sync 第二层：工作状态优先取消（即使是我们的片段也不算）', () => {
+  const r = forcedAction({ moodCode: 'faint', anim: { code: 'faint', phase: 'looping' }, currentClip: '工作状态-思考', isWork: true, ours: false });
+  assert.equal(r.action, 'cancel-work');
+  assert.equal(r.clip, '工作状态-思考');
+});
+
+test('sync 第二层：code 变了 / 回到 idle / 正在退出 → 重新进入', () => {
+  assert.equal(forcedAction({ moodCode: 'full', anim: { code: 'faint', phase: 'looping' } }).action, 'enter');
+  assert.equal(forcedAction({ moodCode: 'full', anim: { code: 'full', phase: 'idle' } }).action, 'enter');
+  assert.equal(forcedAction({ moodCode: 'full', anim: { code: 'full', phase: 'exiting' } }).action, 'enter');
+});
+
+test('sync 第二层：一切正常时只在锁租约到期才续租', () => {
+  const base = { moodCode: 'full', anim: { code: 'full', phase: 'looping' }, currentClip: '状态-好饱-循环', isWork: false, ours: true };
+  assert.equal(forcedAction({ ...base, hasLock: true, lockRenewAgeMs: 5000 }).action, 'none');
+  assert.equal(forcedAction({ ...base, hasLock: true, lockRenewAgeMs: LOCK_RENEW_MS }).action, 'renew-lock');
+  assert.equal(forcedAction({ ...base, hasLock: false, lockRenewAgeMs: 99_999 }).action, 'none');
+});
+
+test('sync 第二层：没有工作片段时不会误取消', () => {
+  const r = forcedAction({ moodCode: 'faint', anim: {}, currentClip: '点击回应-挥手', isWork: false, ours: false });
+  assert.equal(r.action, 'enter');
 });

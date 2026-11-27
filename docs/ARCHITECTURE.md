@@ -6,7 +6,7 @@
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | 926 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`、`settings.js`、`wheel.js`、`lines.js`（台词与说话节流） | ✅ 纯函数，零 IO |
+| `core/` | 958 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
 | `lib/` 宿主 | 5580 | `index.js` 1580（路由分发+tick+错误兜底）、`pose.js` 443（HTTP/定时器/锁）、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 路由表仍是一大段 if |
 | 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
 | 工装 | 3300（scripts）+ 6369（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
@@ -43,7 +43,7 @@ test/integration/ 经 standalone 的契约测试（已存在）
 | 4 ✅ | 姿态时序抽成 `core/pose.js`：片段时长猜测、`poseIsOursClip`（待机集与强制状态表由调用方传入）、`yieldBudget`（让路预算）、`guardAction`（兜底 guard 的判定）、`dueAfterEnter`/`dueAfterLoop`/`isLoopDue`/`nextLoopTimerMs`（片尾前 60ms 投递、失败 1s 重试、巡检夹 60~400ms）。`lib/pose.js` 只留 HTTP、定时器、锁与状态字段 | 9 条单测（含 guard 在 entering 段会接手的既有张力）；集成测试新增「好饱时真的播状态-好饱」，跑通姿态引擎；94 条全绿 |
 | 5 ✅ | 剩下的路由内规则：`core/settings.js`（布尔/数值区间/发放时间点，要么全改要么全不改）、`core/wheel.js`（转盘抽格与扣票、3 合 1 且优先补未解锁）、`pomodoro.undoAbandonState`（只认服务端记录的剩余、封顶 24h）、`stock.grantItem`（背包唯一入口，完成/转盘/合成共用） | 18 条新单测；集成新增设置/转盘/合成/撤销 4 条；122 条全绿 |
 | 6 ✅ | 台词与说话节流抽成 `core/lines.js`：强制状态回应（6 秒节流、不重复上一句）、碎碎念（12~25 分钟随机、每小时 ≤3 次、23–07 静默、面板开着不说、小时上限退避 5 分钟、日志只留一小时）。`MOOD_SAY` 台词表一并搬走 | 13 条新单测；136 条全绿 |
-| 7 | `pose.sync` 的仲裁规则（工作状态优先取消 / code 变化重进 / 锁续租 / 退出）抽成纯判定 | 新增单测；集成不变 |
+| 7 ✅ | `pose.sync` 的仲裁拆成两层纯判定：`syncAction`（等动作演完 / 退姿态 / 需要读片段 / 什么都不做，含 120ms 最小等待与 80ms 余量）、`forcedAction`（工作状态优先取消 / code 变化或 idle、exit 重进 / 锁租约 ≥10s 续租）。读当前片段这一步仍留在 `lib/pose.js` | 7 条新单测；143 条全绿（含好饱真的开播那条端到端） |
 | 8 | `index.js` 只留装配：路由表 → `adapters/dsh/routes.js`，tick → `adapters/dsh/scheduler.js`，目标 `index.js` < 700 行 | `run.ps1` 的宿主断言全部仍通过 |
 | 9 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 

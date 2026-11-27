@@ -94,3 +94,47 @@ export const isLoopDue = (dueAt, now, epsilon = DUE_EPSILON_MS) => Number(now) >
 export function nextLoopTimerMs({ dueAt, now, min = 60, max = 400 } = {}) {
   return Math.max(min, Math.min(max, Number(dueAt) - Number(now)));
 }
+
+// ---------------------------------------------------------------- 强制状态仲裁（sync 的决策部分）
+
+/** 有动作在播时要等它演完，最少等这么久、留这么多余量 */
+export const ACTION_MIN_WAIT_MS = 120;
+export const ACTION_WAKE_MARGIN_MS = 80;
+/** 持锁时每隔这么久续一次租（防止外部踢锁后没人续） */
+export const LOCK_RENEW_MS = 10_000;
+
+/**
+ * sync 第一层：现在该干什么？
+ *   wait   —— 有动作正在播，等它演完再来（带上要等多久）
+ *   exit   —— 不在强制状态但有姿态没退，去退
+ *   inspect—— 在强制状态，需要先读一次当前片段才能决定（读片段是 IO，留在调用方）
+ *   none   —— 什么都不用做
+ */
+export function syncAction({ forced, anim = {}, now, actionUntil = 0 } = {}) {
+  const t = Number(now);
+  if (t < Number(actionUntil)) {
+    return { action: 'wait', waitMs: Math.max(ACTION_MIN_WAIT_MS, Number(actionUntil) - t + ACTION_WAKE_MARGIN_MS) };
+  }
+  if (!forced) {
+    const hasPose = !!anim.code && anim.phase !== 'exiting';
+    return { action: hasPose ? 'exit' : 'none' };
+  }
+  return { action: 'inspect' };
+}
+
+/**
+ * sync 第二层：强制状态下，按"当前宠物在播什么"决定。
+ *   cancel-work —— 宠物本体在播「工作状态-*」：取消强制姿态（不投、不排定时器）
+ *   enter       —— code 变了 / 已回到 idle / 正在退出：重新进
+ *   renew-lock  —— 一切正常，只是锁租约到期了，续一下
+ *   none        —— 由各自的定时器推进即可
+ */
+export function forcedAction({
+  moodCode, anim = {}, currentClip, isWork = false, ours = false,
+  hasLock = false, lockRenewAgeMs = 0, renewAfterMs = LOCK_RENEW_MS,
+} = {}) {
+  if (isWork && !ours) return { action: 'cancel-work', clip: currentClip || '' };
+  if (anim.code !== moodCode || anim.phase === 'idle' || anim.phase === 'exiting') return { action: 'enter' };
+  if (hasLock && Number(lockRenewAgeMs) >= renewAfterMs) return { action: 'renew-lock' };
+  return { action: 'none' };
+}
