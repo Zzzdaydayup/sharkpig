@@ -170,7 +170,8 @@ if ($coreFiles.Count -gt 0) {
     Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
     $want = Get-CodeHash $f.FullName
     $got = Get-CodeHash (Join-Path $targetCore $f.Name)
-    $localHash[$f.Name] = $want
+    # 键带目录：core/pose.js 与 lib/pose.js 同名，只用 basename 会互相覆盖，自证会对错行
+    $localHash[('core/' + $f.Name)] = $want
     $ok = ($want -eq $got)
     Write-Host ("  core/" + $f.Name + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
     if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }

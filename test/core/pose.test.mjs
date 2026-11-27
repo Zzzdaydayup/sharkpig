@@ -122,3 +122,14 @@ test('sync 第二层：没有工作片段时不会误取消', () => {
   const r = forcedAction({ moodCode: 'faint', anim: {}, currentClip: '点击回应-挥手', isWork: false, ours: false });
   assert.equal(r.action, 'enter');
 });
+test('sync 第二层：只要在「工作状态」，就不进强制姿态（哪怕当前片段是待机）', () => {
+  // 这是 2026-11-27 的 BUG：工作动画播完的间隙里片段回到待机（不是工作片段），
+  // 仲裁就重新进入昏迷；随后工作动画又顶掉它 → 每 2 秒来回切。
+  const r = forcedAction({ moodCode: 'faint', anim: {}, currentClip: '待机', isWork: false, ours: true, working: true });
+  assert.equal(r.action, 'cancel-work');
+});
+
+test('sync 第二层：不在工作状态时，idle 片段照常重新进入', () => {
+  const r = forcedAction({ moodCode: 'faint', anim: {}, currentClip: '待机', isWork: false, ours: true, working: false });
+  assert.equal(r.action, 'enter');
+});

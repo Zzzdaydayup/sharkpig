@@ -27,7 +27,9 @@ const OWNER = '🐷 鲨猪';
 
 export function createPetStub({ packDir, log = () => {} } = {}) {
   /** @type {{items: {owner:string,label:string}[], anim: {name:string,at:number}|null, say: {text:string,duration:number,at:number}|null, waiters: Function[]}} */
-  const s = { items: [], anim: null, say: null, lockId: null, waiters: [], events: [] };
+  // currentClip 初值是待机：真宠物永远有在播的片段，不会返回空。
+  // 空的语义是「未知」，姿态引擎会当成「别人的动作」并等满预算，测试里就会白等 12 秒。
+  const s = { items: [], anim: null, currentClip: '待机', say: null, lockId: null, waiters: [], events: [], workState: 'idle' };
 
   const push = (kind, detail) => {
     s.events.push({ at: Date.now(), kind, detail });
@@ -87,8 +89,12 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
     if (rest === '/state' && req.method === 'GET') {
       return json(res, 200, {
         ok: true,
-        sections: { menu: { counter: Date.now(), data: { items: s.items } } },
-        pets: { sharkpig1: { say: s.say ? { text: s.say.text } : null, anim: s.anim } },
+        sections: {
+          menu: { counter: Date.now(), data: { items: s.items } },
+          // 工作状态：真宠物由 DSH 会话事件驱动；这里给个可切换的开关，供测试与开发页用
+          workStatus: { counter: Date.now(), data: { state: s.workState, task: null, sessionId: '' } },
+        },
+        pets: { sharkpig1: { say: s.say ? { text: s.say.text } : null, anim: { counter: 0, data: { name: s.currentClip } } } },
       }), true;
     }
 
@@ -96,6 +102,7 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
       const payload = await readBody(req);
       const name = takeName(payload);
       s.anim = { name, at: Date.now() };
+      if (name) s.currentClip = name;
       push('anim', name);
       return json(res, 200, { ok: true, name }), true;
     }
@@ -149,6 +156,13 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
 
     if (rest === '/_now' && req.method === 'GET') {
       return json(res, 200, { ok: true, anim: s.anim, say: s.say, items: s.items, lockId: s.lockId }), true;
+    }
+
+    if (rest === '/_work' && req.method === 'POST') {
+      const payload = await readBody(req);
+      s.workState = String(payload?.state || 'idle') === 'working' ? 'working' : 'idle';
+      push('work', s.workState);
+      return json(res, 200, { ok: true, state: s.workState }), true;
     }
 
     if (rest === '/_events' && req.method === 'GET') {

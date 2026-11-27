@@ -130,9 +130,12 @@ export function syncAction({ forced, anim = {}, now, actionUntil = 0 } = {}) {
  *   none        —— 由各自的定时器推进即可
  */
 export function forcedAction({
-  moodCode, anim = {}, currentClip, isWork = false, ours = false,
+  moodCode, anim = {}, currentClip, isWork = false, ours = false, working = false,
   hasLock = false, lockRenewAgeMs = 0, renewAfterMs = LOCK_RENEW_MS,
 } = {}) {
+  // 「正在工作」是状态，不是片段：工作动画播完的间隙里片段会回到待机，
+  // 只看片段就会在这里重新进入强制姿态，随后又被工作动画顶掉 → 每 2 秒来回切。
+  if (working) return { action: 'cancel-work', clip: currentClip || '' };
   if (isWork && !ours) return { action: 'cancel-work', clip: currentClip || '' };
   if (anim.code !== moodCode || anim.phase === 'idle' || anim.phase === 'exiting') return { action: 'enter' };
   if (hasLock && Number(lockRenewAgeMs) >= renewAfterMs) return { action: 'renew-lock' };

@@ -166,6 +166,27 @@ test('强制状态：好饱时真的播「状态-好饱」段（走姿态引擎�
   assert.ok(String(pet.anim?.name || '').includes('状态-好饱'), '没进好饱姿态，最后片段=' + String(pet.anim?.name || '无'));
 });
 
+test('工作状态：不进入昏迷姿态（否则会和工作动画来回切）', async () => {
+  // 先喂成昏迷（satiety/thirst 都 <15），再打开"工作状态"开关
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 5, thirst: 5 });
+  await post('/dsh-pet-7340/_work', { state: 'working' });
+  await sleep(1500);
+
+  const pet = await get('/dsh-pet-7340/_now');
+  const clip = String(pet.anim?.name || '');
+  assert.ok(!clip.includes('状态-昏迷'), '工作状态下不该投昏迷，实际投了：' + clip);
+
+  // 关掉工作状态后，下一次 tick 应该重新躺下
+  await post('/dsh-pet-7340/_work', { state: 'idle' });
+  let entered = '';
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(250);
+    entered = String((await get('/dsh-pet-7340/_now')).anim?.name || '');
+    if (entered.includes('状态-昏迷')) break;
+  }
+  assert.ok(entered.includes('状态-昏迷'), '不工作之后没有回到昏迷，最后片段=' + entered);
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
