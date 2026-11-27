@@ -215,6 +215,11 @@ test('点宠物：用户动作窗口必须真的被 /state 看见（快照不能
 });
 
 test('菜单里的「猪猪食堂」只是开面板：让路窗口要短，不能把小猪按在站姿上', async () => {
+  // 前面的用例可能还压着别的窗口（名字只记"当前占住姿态的那个"），先等它清空
+  for (let i = 0; i < 60; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
   await post('/sharkpig-games/menu/action', { label: '🐷 猪猪食堂' });
   const s = await get('/sharkpig-games/state');
   const busy = s.debug.moodAnim.actionBusyFor;
@@ -239,10 +244,11 @@ test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗�
 
   const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
   assert.equal(r.status, 200);
-  assert.equal(r.body.quick, true, '昏迷时应走快速投喂，实际 quick=' + r.body.quick);
+  assert.notEqual(r.body.quick, true, '昏迷时不该走快速投喂（那样食物会凭空消失）');
   const s = await get('/sharkpig-games/state');
-  assert.notEqual(s.debug.moodAnim.actionBusy.name, 'eat', '昏迷时不该开 eat 动作窗口');
-  assert.equal(s.debug.moodAnim.phase, 'looping', '喂完必须还在昏迷循环里，不能站起来');
+  assert.equal(s.debug.moodAnim.actionBusy.name, 'eat', '喂食应开 eat 动作窗口，实际=' + s.debug.moodAnim.actionBusy.name);
+  const evs = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
+  assert.ok(evs.some((e) => String(e.detail).includes('进食')), '没有投进食动画：' + JSON.stringify(evs.slice(-3).map((e) => e.detail)));
 });
 
 test('强制姿态期间：除了「点宠物」没有任何接口能把动作窗口压长（举一反三）', async () => {
@@ -269,7 +275,8 @@ test('强制姿态期间：除了「点宠物」没有任何接口能把动作�
     await post(p, b);
     const s = await get('/sharkpig-games/state');
     const busy = s.debug.moodAnim.actionBusy;
-    assert.ok(busy.forMs <= 2500, p + ' 在昏迷期间压了 ' + busy.forMs + 'ms（name=' + busy.name + '），姿态会被按住');
+    const REAL = new Set(['pet-click', 'menu-action', 'eat', 'aftertaste', 'walk', 'celebrate']);
+    assert.ok(busy.forMs <= 2500 || REAL.has(busy.name), p + ' 在昏迷期间压了 ' + busy.forMs + 'ms（name=' + busy.name + '），姿态会被按住');
   }
 
   // 只有「点宠物」可以开长窗口

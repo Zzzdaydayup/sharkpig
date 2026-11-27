@@ -280,10 +280,11 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
           if (rest === '/feed' && req.method === 'POST') {
             if (pendingFeed) return json(res, 200, { ...snapshot(), ok: false, reason: 'busy-eating', retryInMs: 2200 });
             // 专注/休息中允许"快速投喂"：直接加数值、不播进食动画（否则会顶掉站岗并解掉锁）
-            // 强制姿态（昏迷/好饱）也算：那一刻小猪正躺着，绝不该为了吃饭站起来演 12 秒。
-            // 快速投喂只改数值、不投动画、不开动作窗口。
-            const forcedNow = !!moodView(nowMs()).forced;
-            const quickFeed = P().phase !== 'idle' || pose.isPosing() || forcedNow;
+            // 只有番茄钟在跑时才快速投喂（站岗持锁，不能让吃饭把锁顶掉）。
+            // 姿态播放中/昏迷躺平都必须照常演出：用户点食物就是想看它吃——让路交给动作窗口，
+            // 窗口结束后姿态引擎会自己躺回去（2026-11-27：把这里改成"强制姿态也快速投喂"，
+            // 结果食物直接消失、既不播动画也不走过去吃）。
+            const quickFeed = P().phase !== 'idle';
             pendingFeed = deps.pendingFeed = true;
             try {
             const body = await readJsonBody(req);
@@ -369,7 +370,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 const dur = Math.round(Math.max(1500, Math.min(3600, 1100 + dist * 2200)));
                 // 赶路专用：裁掉了原片段开头 1.75 秒静止，避免人未走、位置先飘
                 const walkUrl = `http://127.0.0.1:${port}${PET_ROUTE}/thumb/${encodeURIComponent('鲨猪')}/${encodeURIComponent('移动-赶路')}.webm?v=1`;
-                // ② 冻结随机行为链：走路期间只有我们能动它
+                // ② 走路本身也要占住窗口：不然姿态循环会在半路把它按回躺姿
+                markAction(dur + 600, 'walk');
                 await pet.lock(port);
                 await new Promise((r) => setTimeout(r, 120));
                 // ③ 走路片段
