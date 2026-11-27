@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  durationHint, poseIsOursClip, yieldBudget, guardAction,
+  dueAfterEnter, dueAfterLoop, isLoopDue, nextLoopTimerMs, isWorkClip,
+  YIELD_MAX_MS, RETRY_MS,
+} from '../../core/pose.js';
+import { MOOD_ANIM } from '../../core/mood.js';
+
+test('时长猜测：已知片段优先，前缀规则兜底，未知返回 null', () => {
+  assert.equal(durationHint('番茄钟-站岗'), 10_100);
+  assert.equal(durationHint('进食-快吃'), 8400);
+  assert.equal(durationHint('点击回应-挥手'), 10_100);
+  assert.equal(durationHint('吃什么-啃玉米'), 10_100);
+  assert.equal(durationHint('小动作-挠头'), 10_100);
+  assert.equal(durationHint('工作状态-思考'), 10_100);
+  assert.equal(durationHint('用户乱点的东西'), null);
+  assert.equal(durationHint(null), null);
+});
+
+test('是不是我们的：待机片段 / 强制状态三段算，其它都不算', () => {
+  const idleClips = new Set(['待机', '待机呼吸休闲']);
+  assert.equal(poseIsOursClip('待机', { idleClips, moodAnims: MOOD_ANIM }), true);
+  assert.equal(poseIsOursClip('状态-昏迷-循环', { idleClips, moodAnims: MOOD_ANIM }), true);
+  assert.equal(poseIsOursClip('状态-好饱-退出', { idleClips, moodAnims: MOOD_ANIM }), true);
+  assert.equal(poseIsOursClip('点击回应-挥手', { idleClips, moodAnims: MOOD_ANIM }), false);
+  // 未知一律算别人的，避免抢用户动作
+  assert.equal(poseIsOursClip(null, { idleClips, moodAnims: MOOD_ANIM }), false);
+  assert.equal(poseIsOursClip('', { idleClips, moodAnims: MOOD_ANIM }), false);
+});
+
+test('让路预算：已知时长 + 400ms 余量，未知按 10.6s 上限', () => {
+  assert.equal(yieldBudget('吃什么-舔嘴回味-短'), 3300 + 400);
+  assert.equal(yieldBudget('用户乱点的东西'), YIELD_MAX_MS);
+  // 已知时长超过上限时也夹住
+  assert.equal(yieldBudget('番茄钟-站岗'), 10_500);   // 已知 10100 + 400，仍在上限内
+});
+
+test('兜底 guard：只在“有姿态没定时器”时动手', () => {
+  // 进入段也会被接上：这是刻意的兜底（进入过程卡死时只有它能救回来），代价见 core/pose.js 注释
+  assert.equal(guardAction({ code: 'faint', phase: 'entering', timer: null, busy: false }), 'loop');
+  assert.equal(guardAction({ code: 'faint', phase: 'entering', timer: null, busy: true }), 'none');
+  assert.equal(guardAction({ code: 'faint', phase: 'exiting', timer: null, busy: false }), 'stop');
+  assert.equal(guardAction({ code: 'faint', phase: 'looping', timer: null, busy: false }), 'loop');
+  // 没有姿态 / 已有定时器 → 什么都不做
+  assert.equal(guardAction({ code: null, phase: 'idle' }), 'none');
+  assert.equal(guardAction({ code: 'faint', phase: 'looping', timer: {}, busy: false }), 'none');
+  assert.equal(guardAction({ code: 'faint', phase: 'idle' }), 'none');
+});
+
+test('循环排期：进入/循环都提前 60ms 投，且有下限', () => {
+  assert.equal(dueAfterEnter({ enterSentAt: 1000, enterMs: 3755 }), 1000 + 3695);
+  assert.equal(dueAfterEnter({ enterSentAt: 1000, enterMs: 100 }), 1000 + 200);   // 下限 200
+  assert.equal(dueAfterLoop({ postedAt: 5000, loopMs: 7135 }), 5000 + 7075);
+  assert.equal(dueAfterLoop({ postedAt: 5000, loopMs: 100 }), 5000 + 300);        // 下限 300
+});
+
+test('到期判定带 30ms 容差', () => {
+  assert.equal(isLoopDue(10_000, 9_970), true);
+  assert.equal(isLoopDue(10_000, 9_969), false);
+  assert.equal(isLoopDue(10_000, 12_000), true);
+});
+
+test('下一次巡检定时器夹在 60~400ms', () => {
+  assert.equal(nextLoopTimerMs({ dueAt: 10_000, now: 9_000 }), 400);
+  assert.equal(nextLoopTimerMs({ dueAt: 10_000, now: 9_980 }), 60);
+  assert.equal(nextLoopTimerMs({ dueAt: 10_000, now: 9_900 }), 100);
+});
+
+test('工作状态前缀', () => {
+  assert.equal(isWorkClip('工作状态-思考'), true);
+  assert.equal(isWorkClip('工作状态'), true);
+  assert.equal(isWorkClip('状态-昏迷-循环'), false);
+  assert.equal(isWorkClip(null), false);
+});
+
+test('重试间隔是个常量，别在代码里写魔数', () => {
+  assert.equal(RETRY_MS, 1000);
+});

@@ -153,6 +153,19 @@ test('专注中快速投喂：数值立刻上涨，并返回实际涨幅', async
   await post('/sharkpig-games/abandon');
 });
 
+test('强制状态：好饱时真的播「状态-好饱」段（走姿态引擎的新纯规则）', async () => {
+  // 先清掉上一条用例留下的姿态/让路记账，再喂到好饱
+  await post('/sharkpig-games/mood/stop');
+  await sleep(300);
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 96, thirst: 60 });
+  let pet = await get('/dsh-pet-7340/_now');
+  for (let i = 0; i < 60 && !String(pet.anim?.name || '').includes('状态-好饱'); i += 1) {
+    await sleep(250);
+    pet = await get('/dsh-pet-7340/_now');
+  }
+  assert.ok(String(pet.anim?.name || '').includes('状态-好饱'), '没进好饱姿态，最后片段=' + String(pet.anim?.name || '无'));
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
