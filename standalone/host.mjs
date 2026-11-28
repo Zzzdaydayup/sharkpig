@@ -4,7 +4,7 @@
  *
  *   node standalone/host.mjs                       # http://127.0.0.1:8788
  *   PORT=9000 node standalone/host.mjs
- *   SHARKPIG_HOME=D:/tmp/spg PET_PACK_DIR=D:/pet/sharkpig-dsh-pet/pet node standalone/host.mjs
+ *   SHARKPIG_HOME=D:/tmp/spg PET_PACK_DIR=D:/pet/dsh-pet-games/pet node standalone/host.mjs
  *
  * 真正的装配在 create-host.mjs；这里只负责打印和收尾。
  */

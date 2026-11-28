@@ -48,8 +48,8 @@ powershell -File scripts/flatten-shadow.ps1 -Names 状态-昏迷-进入,状态-�
 ## 5. 昏迷三段：当前用的是哪一版（2026-11-27 定稿）
 
 **现行版本 = 11-22 母片（晕倒 + 头顶转星星 + 吐舌头）**，用 `scripts/rekey-faint-from-kit.ps1` 从
-`D:\pet\dsh-pet-kit\video\状态-昏迷-*.mp4` 重做，写进 `~/.dsh/dsh-pet/pet/鲨猪-animation/`
-并同步到角色包仓库 `D:\pet\sharkpig-dsh-pet\pet\鲨猪-animation\`。
+`D:\pet\dsh-pet-kit\video\状态-昏迷-*.mp4` 重做，产物直接写进本仓库的 `pet/鲨猪-animation/`，
+再由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/鲨猪-animation/`。
 
 | 片段 | 内容框 | 时长 | 尺寸 | 说明 |
 |---|---|---|---|---|
