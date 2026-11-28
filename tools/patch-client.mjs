@@ -231,8 +231,12 @@ function findClient() {
 }
 
 function progress(text) {
-  const n = PATCHES.filter(([, , to]) => text.includes(to)).length;
-  return n + (text.includes('/* [sharkpig] wait-first-frame */') ? 1 : 0);
+  const legacy = PATCHES.filter(([, , to]) => text.includes(to)).length;
+  // 用两条结构型补丁自己的判定：applied / already 都算就位（marker 只是"我们改过"的痕迹）
+  const ok = (st) => (st === 'already' ? 1 : 0);   // applied = 还没写进去，不算完成
+  const fadeOk = ok(applyNoCrossfade(text).status);
+  const frontOk = ok(applyFrontFrameWait(text).status);
+  return (fadeOk + frontOk) * 100 + legacy;
 }
 
 /**
@@ -251,6 +255,27 @@ function applyFrontFrameWait(text) {
   const replaced = text.replace(re, (_all, lead, name) =>
     `${lead}${FRONT_MARK} (typeof requestAnimationFrame === "function" ? new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) : Promise.resolve()).then(() => ${name}.classList.add("is-front"))`);
   return { text: replaced, status: 'applied' };
+}
+
+/**
+ * 结构型补丁：去掉 .dsh-pet-video 的 opacity 过渡（交叉淡入）。
+ *
+ * dsh-pet 的样式表在 video 上挂了 transition:opacity .18s；切换素材时前一帧还是透明的，
+ * 于是露出底色 = 白闪。整段锚点会随版本变，这里只认「.dsh-pet-video 规则里的 transition」。
+ */
+const FADE_MARK = '/* [sharkpig] no-crossfade */';
+function applyNoCrossfade(text) {
+  if (text.includes(FADE_MARK)) return { text, status: 'already' };
+  // 只处理"主规则"那一条：media query 里还有一个 .dsh-pet-video{transition:none}，不能误判
+  const i = text.indexOf('.dsh-pet-video{');
+  if (i < 0) return { text, status: 'miss' };
+  const end = text.indexOf('}', i);
+  if (end < 0) return { text, status: 'miss' };
+  const seg = text.slice(i, end + 1);
+  if (seg.includes('transition:none')) return { text, status: 'already' };
+  if (!/transition:opacity/.test(seg)) return { text, status: 'miss' };
+  const fixed = seg.replace(/transition:opacity[^;}]*;/, `${FADE_MARK}transition:none;`);
+  return { text: text.slice(0, i) + fixed + text.slice(end + 1), status: 'applied' };
 }
 
 function main() {
@@ -277,14 +302,17 @@ function main() {
   let text = fs.readFileSync(target, 'utf8');
   const done = progress(text);
 
-  if (done >= PATCHES.length + 1) {
-    console.log('[sharkpig] 插件修复已就位（白闪 + 工作状态卡死 + 点击打断）。');
-    return 0;
+  const structuralDone = Math.floor(done / 100);
+  if (structuralDone >= 2) {
+    console.log('[sharkpig] 白闪修复已就位（结构型 2/2：去过渡 + 首帧后切前台）。');
+    const legacy = done % 100;
+    if (legacy > 0) console.log(`[sharkpig] 另：旧版锚点补丁 ${legacy}/${PATCHES.length} 命中（仅老版本 dsh-pet 需要）。`);
+    return 0;   // 结构型齐了就是成功，旧版锚点缺不影响
   }
   if (listMode) {
     // 换 dsh-pet 版本后用它定位"哪一条失效、锚点长什么样"
     console.log(`[sharkpig] dsh-pet 客户端：${target}`);
-    console.log(`[sharkpig] 修复进度：${done}/${PATCHES.length + 1}`);
+    console.log(`[sharkpig] 白闪修复：结构型 ${Math.floor(done / 100)}/2，旧版锚点 ${done % 100}/${PATCHES.length}`);
     PATCHES.forEach(([label, from], i) => {
       const hit = text.includes(from);
       const preview = String(from).replace(/\s+/g, ' ').slice(0, 80);
@@ -295,7 +323,7 @@ function main() {
     return 0;
   }
   if (checkOnly) {
-    console.log(`[sharkpig] 插件修复进度：${done}/${PATCHES.length + 1}`);
+    console.log(`[sharkpig] 白闪修复：结构型 ${Math.floor(done / 100)}/2，旧版锚点 ${done % 100}/${PATCHES.length}`);
     console.log('[sharkpig] 想看每一条的命中情况：node tools/patch-client.mjs --list');
     return 2;
   }
@@ -309,14 +337,18 @@ function main() {
     }
   })();
 
-  // 结构型补丁先跑：它只认 is-front 这个形状，不依赖整段锚点
+  // 结构型补丁先跑：只认样式/调用形状，换 dsh-pet 版本也不会失效
+  const fade = applyNoCrossfade(text);
+  if (fade.status === 'applied') text = fade.text;
   const front = applyFrontFrameWait(text);
   if (front.status === 'applied') text = front.text;
 
   const applied = [];
   const missed = [];
-  if (front.status === 'applied') applied.push('切换动画白闪（首帧后才切前台，结构型）');
-  if (front.status === 'miss') missed.push('切换动画白闪（首帧后才切前台，结构型：找不到 is-front 形状）');
+  if (fade.status === 'applied') applied.push('白闪（去掉 video 的 opacity 过渡，结构型）');
+  if (front.status === 'applied') applied.push('白闪（首帧后才切前台，结构型）');
+  if (fade.status === 'miss') missed.push('白闪（结构型：找不到 .dsh-pet-video 的 transition）');
+  if (front.status === 'miss') missed.push('白闪（结构型：找不到 is-front 形状）');
   for (const [label, from, to] of PATCHES) {
     if (text.includes(to)) continue;                    // 已应用
     if (!text.includes(from)) { missed.push(label); continue; }
