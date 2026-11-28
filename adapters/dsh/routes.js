@@ -328,14 +328,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
               if (port) await pet.say(port, feedLineFor(item), 3000);
               return json(res, 200, { ...snapshot(), ok: true, fed: key, quick: true, applied: qApplied });
             }
-            if (item.kind === 'snack' && c.satiety >= FULL_GUARD && !fullNow) {
-              if (port) await pet.say(port, pick(CANTEEN_REFUSE), 3000);
-              return json(res, 200, { ...snapshot(), ok: false, reason: 'too-full' });
-            }
-            if (item.kind === 'drink' && c.thirst >= FULL_GUARD) {
-              if (port) await pet.say(port, pick(['喝不下了…', '先等一会儿再喝']), 3000);
-              return json(res, 200, { ...snapshot(), ok: false, reason: 'too-full' });
-            }
+            // 用户决定（2026-11-28）：取消「95 以上不许吃喝」的限制，吃到 100 也能继续点。
 
             // 先扣库存（避免连点重复投喂），数值等它真的开口吃再涨
             state.inventory[key] = (state.inventory[key] ?? 0) - 1;

@@ -231,11 +231,31 @@ function findClient() {
 }
 
 function progress(text) {
-  return PATCHES.filter(([, , to]) => text.includes(to)).length;
+  const n = PATCHES.filter(([, , to]) => text.includes(to)).length;
+  return n + (text.includes('/* [sharkpig] wait-first-frame */') ? 1 : 0);
+}
+
+/**
+ * 结构型补丁：把「切前台」这一步推迟到新视频真的画出第一帧之后。
+ *
+ * 为什么不用整段锚点：dsh-pet 每次改版都会动周围的代码，整段字符串锚点很容易 miss，
+ * 而白闪的根因就一条——先给新 video 加 is-front（变不透明）再等它渲染。
+ * 这里只认 `.classList.add("is-front")` 这个形状，跨版本稳定；重复执行安全。
+ */
+const FRONT_MARK = '/* [sharkpig] wait-first-frame */';
+function applyFrontFrameWait(text) {
+  if (text.includes(FRONT_MARK)) return { text, status: 'already' };
+  const re = /(^|[^\w$.])([A-Za-z_$][\w$]*)\.classList\.add\("is-front"\)/m;
+  const m = re.exec(text);
+  if (!m) return { text, status: 'miss' };
+  const replaced = text.replace(re, (_all, lead, name) =>
+    `${lead}${FRONT_MARK} (typeof requestAnimationFrame === "function" ? new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) : Promise.resolve()).then(() => ${name}.classList.add("is-front"))`);
+  return { text: replaced, status: 'applied' };
 }
 
 function main() {
   const checkOnly = process.argv.includes('--check');
+  const listMode = process.argv.includes('--list');
   const restore = process.argv.includes('--restore');
   const target = findClient();
   if (!target || !fs.existsSync(target)) {
@@ -257,12 +277,26 @@ function main() {
   let text = fs.readFileSync(target, 'utf8');
   const done = progress(text);
 
-  if (done === PATCHES.length) {
+  if (done >= PATCHES.length + 1) {
     console.log('[sharkpig] 插件修复已就位（白闪 + 工作状态卡死 + 点击打断）。');
     return 0;
   }
+  if (listMode) {
+    // 换 dsh-pet 版本后用它定位"哪一条失效、锚点长什么样"
+    console.log(`[sharkpig] dsh-pet 客户端：${target}`);
+    console.log(`[sharkpig] 修复进度：${done}/${PATCHES.length + 1}`);
+    PATCHES.forEach(([label, from], i) => {
+      const hit = text.includes(from);
+      const preview = String(from).replace(/\s+/g, ' ').slice(0, 80);
+      console.log(`  ${hit ? 'OK  ' : 'MISS'} ${String(i + 1).padStart(2)}. ${label}`);
+      if (!hit) console.log(`        锚点: ${preview}`);
+    });
+    console.log(`  ${text.includes(FRONT_MARK) ? 'OK  ' : 'MISS'} ++ 结构型（首帧后切前台）：${text.includes(FRONT_MARK) ? '已就位' : '未应用'}`);
+    return 0;
+  }
   if (checkOnly) {
-    console.log(`[sharkpig] 插件修复进度：${done}/${PATCHES.length}`);
+    console.log(`[sharkpig] 插件修复进度：${done}/${PATCHES.length + 1}`);
+    console.log('[sharkpig] 想看每一条的命中情况：node tools/patch-client.mjs --list');
     return 2;
   }
 
@@ -275,8 +309,14 @@ function main() {
     }
   })();
 
+  // 结构型补丁先跑：它只认 is-front 这个形状，不依赖整段锚点
+  const front = applyFrontFrameWait(text);
+  if (front.status === 'applied') text = front.text;
+
   const applied = [];
   const missed = [];
+  if (front.status === 'applied') applied.push('切换动画白闪（首帧后才切前台，结构型）');
+  if (front.status === 'miss') missed.push('切换动画白闪（首帧后才切前台，结构型：找不到 is-front 形状）');
   for (const [label, from, to] of PATCHES) {
     if (text.includes(to)) continue;                    // 已应用
     if (!text.includes(from)) { missed.push(label); continue; }

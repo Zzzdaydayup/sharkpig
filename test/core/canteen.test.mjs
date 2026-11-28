@@ -53,11 +53,13 @@ test('喂食增量：零食主涨饱食，饮料主涨水分', () => {
   assert.deepEqual(feedGain({ kind: 'snack', rarity: 'unknown' }), { food: 22, water: 3 });
 });
 
-test('能不能喂：95 阈值拦零食，但好饱状态例外', () => {
-  assert.deepEqual(canFeed({ satiety: FULL_GUARD, thirst: 0 }, { kind: 'snack' }), { ok: false, reason: 'too-full' });
-  assert.equal(canFeed({ satiety: FULL_GUARD, thirst: 0 }, { kind: 'snack' }, { fullNow: true }).ok, true);
-  assert.equal(canFeed({ satiety: 0, thirst: FULL_GUARD }, { kind: 'drink' }).ok, false);
+test('能不能喂：不再有 95 上限（用户决定 2026-11-28）', () => {
+  // 吃到 100 / 喝到 100 仍然可以继续点；数值由 applyFeed 夹在 100
+  assert.equal(canFeed({ satiety: 100, thirst: 0 }, { kind: 'snack' }).ok, true);
+  assert.equal(canFeed({ satiety: 0, thirst: 100 }, { kind: 'drink' }).ok, true);
+  assert.equal(canFeed({ satiety: FULL_GUARD, thirst: FULL_GUARD }, { kind: 'snack' }).ok, true);
   assert.equal(canFeed({ satiety: 50, thirst: 50 }, { kind: 'snack' }).ok, true);
+  assert.equal(canFeed({ satiety: 50, thirst: 50 }, null).ok, false, '没有食材还是要拒绝');
 });
 
 test('喂一口：封顶 100，并给出实际涨幅与溢出', () => {

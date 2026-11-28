@@ -372,6 +372,19 @@ test('强制姿态期间被塞进一个"随机动作"：姿态要在 3 秒内抢
   assert.ok(clip.includes('好饱') || clip.includes('昏迷'), '被随机动作带走了，3 秒内没抢回来，最后片段=' + clip);
 });
 
+test('饱到 100 也能继续吃：95 上限已取消（用户决定 2026-11-28）', async () => {
+  for (let i = 0; i < 80; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 99, thirst: 99 });
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true, '应允许继续吃，实际 reason=' + r.body.reason);
+  const s = await get('/sharkpig-games/state');
+  assert.ok(s.canteen.satiety <= 100, '数值必须夹在 100，实际=' + s.canteen.satiety);
+});
+
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);

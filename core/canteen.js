@@ -59,16 +59,14 @@ export function feedGain(item) {
 
 /**
  * 能不能喂。
- * 好饱（full）状态允许继续喂零食——用户否决过「好饱禁止喂食」，95 阈值不再拦。
+ *
+ * 用户决定（2026-11-28）：**取消 95 的「太饱/太渴就不许吃喝」限制**。
+ * 吃到 100 还点，就继续喂：数值封顶在 100（applyFeed 里夹），溢出的部分只用来给
+ * 前端显示"涨了多少"，不再变成"不能吃"的拒绝理由。
+ * 保留这个函数是给"未来可能的新规则"留一个单一入口，目前它只做最基本的合法性检查。
  */
-export function canFeed(canteen, item, { fullNow = false } = {}) {
-  const c = canteen || {};
-  if (item?.kind === 'snack' && (Number(c.satiety) || 0) >= FULL_GUARD && !fullNow) {
-    return { ok: false, reason: 'too-full' };
-  }
-  if (item?.kind === 'drink' && (Number(c.thirst) || 0) >= FULL_GUARD) {
-    return { ok: false, reason: 'too-full' };
-  }
+export function canFeed(canteen, item, _opts = {}) {
+  if (!item) return { ok: false, reason: 'unknown-item' };
   return { ok: true, reason: 'ok' };
 }
 
