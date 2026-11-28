@@ -31,7 +31,7 @@ test('是不是我们的：待机片段 / 强制状态三段算，其它都不�
 });
 
 test('让路预算：已知时长 + 400ms 余量，未知按 10.6s 上限', () => {
-  assert.equal(yieldBudget('吃什么-舔嘴回味-短'), 3300 + 400);
+  assert.equal(yieldBudget('吃什么-舔嘴回味-短'), 2900 + 400);   // 实测片长 2.83s
   assert.equal(yieldBudget('用户乱点的东西'), YIELD_MAX_MS);
   // 已知时长超过上限时也夹住
   assert.equal(yieldBudget('番茄钟-站岗'), 10_500);   // 已知 10100 + 400，仍在上限内

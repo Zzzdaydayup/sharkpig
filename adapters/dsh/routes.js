@@ -429,7 +429,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 if (P().phase !== 'idle') return;   // A-9：站岗在跑时别插回味动作
                 void (async () => {
                   try {
-                    markAction(2800, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
+                    markAction(3000, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
                     pose.noteOurClip('吃什么-舔嘴回味-短', 6000);
                     // 喂食收尾动作：绕过「强制状态不许插动作」的闸门（否则被自己的 mood-locked 挡掉且不留痕）
                     await pet.fetch(port, '/anim', { body: { url: pet.aftertasteUrl(port) }, lock: true });
