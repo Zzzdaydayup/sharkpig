@@ -41,9 +41,9 @@ function Get-ChangedFiles {
   $prevEnc = [Console]::OutputEncoding
   try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    $tracked = & git -c core.quotepath=false -C $repo diff --name-only HEAD 2>$null
+    $tracked = & git -c core.quotepath=false -C $repo diff --name-only HEAD 2>&1 | Where-Object { $_ -is [string] -and $_ -notmatch '^warning:' }
     if ($LASTEXITCODE -eq 0) { $out += @($tracked) }
-    $untracked = & git -c core.quotepath=false -C $repo ls-files --others --exclude-standard 2>$null
+    $untracked = & git -c core.quotepath=false -C $repo ls-files --others --exclude-standard 2>&1 | Where-Object { $_ -is [string] -and $_ -notmatch '^warning:' }
     if ($LASTEXITCODE -eq 0) { $out += @($untracked) }
   } finally {
     [Console]::OutputEncoding = $prevEnc

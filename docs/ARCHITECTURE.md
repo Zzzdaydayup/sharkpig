@@ -2,17 +2,17 @@
 
 目标只有一句：**业务规则能在没有 DSH、没有浏览器、没有真宠物的环境里秒级验证**，而 DSH 插件只是它的一个宿主。
 
-## 1. 现状（2026-11-27 的体量）
+## 1. 现状（2026-11-28 的体量）
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | 958 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
-| `adapters/dsh/` | 569 | `routes.js`：HTTP 分发（31 个接口），只做「读请求 → 调 core/宿主 → 写响应」 | ✅ 薄壳 |
-| `lib/` 宿主 | 5081 | `index.js` 1089（装配 + tick + 引擎 + 错误兜底）、`pose.js` 446、`save.js` 286、`pet.js` 205、`lifecycle.js` 79、`client.js` 产物 | ⚠️ 调度与引擎仍待搬 |
-| 客户端 | 2976 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
-| 工装 | 3300（scripts）+ 6369（test） | deploy/fix/reload/watchdog/task/precommit/doc-gate/run/harness | ⚠️ 比业务还厚，因为验证只能上真机 |
+| `core/` | 961 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
+| `adapters/dsh/` | 1100 | `routes.js` 578（31 个接口）、`snapshot.js` 241（`/state` 投影 + HTTP 工具）、`scheduler.js` 281（tick / 菜单自愈 / 点击长轮询） | ✅ 薄壳 |
+| `lib/` 宿主 | 1832 | `index.js` 678（装配 + 引擎函数 + 错误兜底）、`pose.js` 492、`save.js` 286、`pet.js` 211、`character.js` 86、`lifecycle.js` 79 | ✅ 只剩装配与 IO |
+| 客户端 | 2983 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
+| 角色素材 | 44 个 webm | `pet/鲨猪-animation/` + `鲨猪-config.jsonc` + memes，由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` | ✅ 单仓库自带 |
 
-`index.js` 里 1746 行中，真正的业务规则（时长夹取、奖励发放、饱食衰减、跨天重置、强制状态仲裁）不到 400 行，其余是 HTTP 分发、定时器、持久化、菜单长轮询、异常兜底。**业务被 IO 稀释了，所以只能靠真机验证。**
+`index.js` 从 2614 行降到 678 行：业务规则在 `core/`（961 行、162 条测试），路由/投影/调度在 `adapters/`，`index.js` 只剩"读存档 → 建 life/pet/pose → 接路由 → 起调度 → 收尾"。
 
 ## 2. 目标分层
 
@@ -46,7 +46,7 @@ test/integration/ 经 standalone 的契约测试（已存在）
 | 6 ✅ | 台词与说话节流抽成 `core/lines.js`：强制状态回应（6 秒节流、不重复上一句）、碎碎念（12~25 分钟随机、每小时 ≤3 次、23–07 静默、面板开着不说、小时上限退避 5 分钟、日志只留一小时）。`MOOD_SAY` 台词表一并搬走 | 13 条新单测；136 条全绿 |
 | 7 ✅ | `pose.sync` 的仲裁拆成两层纯判定：`syncAction`（等动作演完 / 退姿态 / 需要读片段 / 什么都不做，含 120ms 最小等待与 80ms 余量）、`forcedAction`（工作状态优先取消 / code 变化或 idle、exit 重进 / 锁租约 ≥10s 续租）。读当前片段这一步仍留在 `lib/pose.js` | 7 条新单测；143 条全绿（含好饱真的开播那条端到端） |
 | 8a ✅ | 路由处理器整段搬到 `adapters/dsh/routes.js`（569 行，31 个接口）。`index.js` 用 `routeDeps` 提供依赖：函数/常量直接给引用，可变运行时状态（state/port/openAt/openPanel/pendingFeed/actionBusyUntil/lastPos/selftest/selftestAt/feedSeq）走 getter/setter；`deploy.ps1` 与 `package.json.files` 同步 `adapters/`，构建自证加入 `routes.js` | 143 条全绿 + 31 个接口冒烟（无 500）；`deploy -NoReload` 显示 `adapters/dsh/routes.js OK` |
-| 8b | 把 tick / 菜单刷新 / 点击长轮询 / 站岗重投搬进 `adapters/dsh/scheduler.js`，`index.js` 只留装配 | 同上 |
+| 8b ✅ | `/state` 投影与 HTTP 工具 → `adapters/dsh/snapshot.js`；tick / 菜单自愈 / 点击长轮询 → `adapters/dsh/scheduler.js`。`index.js` 1089 → 678 行 | 162 条全绿 + 31 接口冒烟 |
 | 9 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 
 每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。
@@ -56,4 +56,4 @@ test/integration/ 经 standalone 的契约测试（已存在）
 - 不引框架、不引状态库：`core` 是纯函数，不需要。
 - 不重写客户端：`parts` 拼接的问题单独排期，先把宿主业务解耦。
 - 不拆包：仍是单个 npm 包，只是目录分层。
-- 不动补丁链（`patch-client.mjs`）：它属于「脱离 dsh-pet」这个大议题，等业务层稳定后再动。
+- 补丁链只做"结构型"：`tools/patch-client.mjs` 不再堆整段锚点，白闪的两条补丁按"样式/调用形状"匹配（`--list` 可看逐条命中），换 dsh-pet 版本不用重写。

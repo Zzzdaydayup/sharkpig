@@ -1003,3 +1003,49 @@ petSettings = () => state.pomodoro;                      // mount 里注入
 新增 `test/load-plugin.mjs`（桩 ctx 真跑 `apply()`）。起因是一次批量删 import 的正则跨块吞掉了
 `node:fs`/`node:http`/`meal.js`/`save.js`/`pose.js`/`Lifecycle` —— `node --check` 与 deploy 的语法门禁
 全绿，但插件在 DSH 里激活失败（`/state` 404）。这个脚本 1 秒就能抓到。
+
+---
+
+## 2026-11-28 · 架构收尾与单仓库化
+
+### 架构（8a/8b/8c）
+
+- 路由处理器整段搬到 `adapters/dsh/routes.js`（31 个接口，可变状态走 getter/setter）
+- `/state` 投影与 HTTP 工具搬到 `adapters/dsh/snapshot.js`
+- tick / 菜单自愈 / 点击长轮询搬到 `adapters/dsh/scheduler.js`
+- `lib/index.js` 2614 → 678 行；`core/` 961 行、162 条测试
+
+### 可配置化
+
+- 新增 `config/character.json` 角色档案（名字/路由前缀/素材版本/片段名），支持
+  `$DSH_HOME/dsh-pet-games/character.json` 覆盖与 `DSH_PET_ROUTE`/`DSH_PET_NAME` 环境变量
+- 素材脚本不再写死本机 ffmpeg 与素材目录：`scripts/lib-ffmpeg.ps1` + `SHARKPIG_KIT_DIR` 等
+
+### 单仓库化
+
+- `pet/`（44 个 webm + 配置 + memes）与 `tools/patch-client.mjs` 并入主仓库
+- 根目录 `install.ps1` 一键装：dsh-pet → 素材 → 补丁 → 插件；`scripts/install.ps1` 转发
+- 仓库发布为 `github.com/Zzzdaydayup/sharkpig`
+
+### 素材
+
+- 昏迷三段换回 11-22 母片（474×266 / 4.04s，晕倒+星星+吐舌），`assetVersion` 13 → 14
+- 补齐缺失的 `番茄钟-站岗`（10.04s）与 `吃什么-舔嘴回味-短`（2.83s）
+- 新增 `test/integration/assets.test.mjs`：代码引用的片段名逐个对 `pet/` 查存在性
+
+### 姿态与交互
+
+- 工作状态作为「状态」参与仲裁（不再只看当前片段）
+- 用户动作窗口：点宠物 11s、UI 菜单项 2.2s；窗口外的外来片段最多让 700ms 再抢回
+- 吃完整场演出（进食 4.6s + 回味 2.8s）后由 `pose.reassert()` 直接补帧，不再投「待机」盖姿态
+- 取消「95 以上不许吃喝」的限制（服务端 + 前端三处）
+
+### 补丁链
+
+- 白闪修理由整段锚点改成两条结构型补丁（去 video opacity 过渡 / 首帧后切前台），
+  对 dsh-pet 0.4.8 与 0.4.9 都验证过；`patch-client.mjs --list` 逐条打印命中
+
+### 修复
+
+- 食物插图全 404：`/pic/` 路由搬进 `adapters/dsh` 后相对路径少退一层
+- 投放提示变成整屏「巨大气泡」：`.spg-placehint` 被定义两次，`top` 与 `bottom` 同时生效

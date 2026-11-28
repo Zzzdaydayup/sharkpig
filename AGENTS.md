@@ -1,6 +1,7 @@
 # AGENTS.md —— 给 AI agent 的安装手册
 
-> 你在一台新电脑上，要把 `dsh-pet-games`（鲨猪桌宠的番茄钟插件）装进 DSH。
+> 你在一台新电脑上，要把 `sharkpig`（鲨猪桌宠的番茄钟/食堂套件）装进 DSH。
+> 一个仓库包含三样东西：**插件代码 + 角色素材(`pet/`) + 一键安装脚本**。
 > 按本文件从上往下做，**不要跳步**，每步都有验证命令。
 
 ## 0. 铁律（读之前先记住）
@@ -39,27 +40,34 @@ dsh --profile web --dump-config | Select-String "dsh-pet"   # 看已装了什么
 
 ## 2. 安装
 
-### 方案 A（推荐，目标机不 clone，直接从 GitHub 装）
-
-```powershell
-dsh plugin --profile web add dsh-pet                       # 若已装可跳过
-dsh plugin --profile web add github:<owner>/dsh-pet-games   # 换成实际仓库地址
+```bash
+git clone https://github.com/Zzzdaydayup/sharkpig.git
+cd sharkpig
 ```
 
-### 方案 B（本机开发：已经 clone 过）
-
 ```powershell
-dsh plugin --profile web add file:<clone 的绝对路径>         # 例：file:D:/pet/dsh-pet-games
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-仓库里有一键脚本，等价于上面两步：
+根目录 `install.ps1` 依次做：检查 `node>=22`/`dsh` → 没装 `dsh-pet` 就装 → 把 `pet/` 拷进
+`%USERPROFILE%\.dsh\dsh-pet\pet\`（旧版本备份成 `*.bak-时间戳`）→ 跑 `tools/patch-client.mjs`
+修 dsh-pet 的白闪/工作状态问题 → `dsh plugin --profile web add file:<本仓库>`。
 
-```powershell
-powershell -File scripts/install.ps1 -Source github -Repo <owner>/dsh-pet-games
-# 或： powershell -File scripts/install.ps1 -Source file
-```
+| 参数 | 用途 |
+|---|---|
+| `-SkipPet` | 已经装过桌宠本体 |
+| `-SkipAssets` | 只装插件，不动 `~/.dsh/dsh-pet/pet/` 里的素材 |
+| `-SkipPatch` | 不打 dsh-pet 的两个补丁 |
+| `-SkipPlugin` | 只装素材/补丁，不装插件 |
 
-macOS / Linux：`bash scripts/install.sh --source github --repo <owner>/dsh-pet-games`
+> **不要用 `dsh plugin add github:<owner>/sharkpig` 代替这一步**：那样只会拉插件代码
+> （`package.json.files` 不含 `pet/`），素材和补丁都不会装。
+>
+> 只装插件（已经手工拷过素材）时，也可以直接：
+> `dsh plugin --profile web add file:<clone 的绝对路径>`，例 `file:D:/pet/dsh-pet-games`。
+
+macOS / Linux：`bash scripts/install.sh` 装插件；**素材要手动拷**
+（`cp -r pet/* ~/.dsh/dsh-pet/pet/`），再 `node tools/patch-client.mjs`。
 
 ## 3. 重启并验证（三条硬指标）
 
@@ -133,13 +141,17 @@ dsh plugin --profile web remove dsh-pet-games
 |---|---|
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
-| `core/` | **纯业务层**：食材/饭票/奖励（`economy.js`）、心情阈值（`mood.js`）——零 IO，`npm test` 秒级验证 |
-| `lib/index.js` | 宿主半侧（路由、计时、状态机、宠物桥接） |
+| `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`npm test` 秒级验证 |
+| `adapters/dsh/routes.js` | HTTP 分发（31 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
+| `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
+| `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（678 行） |
+| `lib/character.js` | 角色档案加载（包内默认 → `$DSH_HOME/dsh-pet-games/character.json` → 环境变量） |
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
-| `lib/client.js` | 浏览器半侧（面板 UI、样式、交互） |
+| `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 `parts/` 生成，别手改 |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
 | `pet/` | **角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
-| `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；dsh-pet 升级或重装后重跑 |
+| `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，dsh-pet 升级后重跑 |
 | `install.ps1` | **一键安装**：dsh-pet → 角色素材 → 补丁 → 插件（新机器上就是这一条命令） |
 | `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
@@ -151,7 +163,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `scripts/task.ps1` | 任务闸门：目标 + 允许改动的文件清单 |
 | `scripts/fix.ps1` | 修 bug：单假设 + 单文件 + 失败自动回退 |
 | `scripts/deploy.ps1` | 部署：语法门禁 + 快照 + 重载 + 构建 hash 自证 + 失败回滚 |
-| `scripts/install.ps1` | 一键安装（含自动装 git 钩子） |
+| `scripts/install.ps1` | 转发到根目录 `install.ps1`（兼容旧命令；参数透传） |
 | `scripts/install-hooks.ps1` | 安装 `.git/hooks/pre-commit`（钩子不进版本库，clone 后必跑一次） |
 | `scripts/precommit.ps1` | 提交前门禁：BOM / doc-gate / ESM 语法 / 任务范围 |
 | `scripts/doc-gate.ps1` | neat-freak 机械子集：文档尺寸、相对时间词、路径真实性、反膨胀、脱敏 |

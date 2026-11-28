@@ -141,6 +141,7 @@ powershell -File scripts/publish.ps1 -DryRun    # 只合并不推送，先看 di
 
 | 位置 | 是什么 |
 |---|---|
+| `origin` → `https://github.com/Zzzdaydayup/sharkpig` | 公开仓库（仓库名 `sharkpig`，包名仍是 `dsh-pet-games`）；`git push origin main` |
 | `D:\pet\repos\dsh-pet-games.git` | 本地裸镜像；`git push mirror main` 可更新 |
 | `D:\pet\dsh-pet-games.bundle` | 单文件 bundle，含完整历史；`git bundle verify` 通过 |
 
