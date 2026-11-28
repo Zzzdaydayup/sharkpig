@@ -126,7 +126,7 @@ powershell -File scripts/publish.ps1            # 真发布
 powershell -File scripts/publish.ps1 -DryRun    # 只合并不推送，先看 diff
 ```
 
-脚本做的事：维护一个目标仓库的缓存克隆（默认 `D:\pet\.publish\dsh-pet`，可用 `-CloneDir` 改）
+脚本做的事：维护一个目标仓库的缓存克隆（默认 `%TEMP%\dsh-pet-publish`，可用 `-CloneDir` 改）
 → 复位到 `origin/main` → `git subtree pull --prefix=plugins/dsh-pet-games <本仓库> main`
 → 有变化就 push、没变化就说"无变化"。**本仓库有未提交改动时直接拒绝**（避免把半成品发上去）。
 

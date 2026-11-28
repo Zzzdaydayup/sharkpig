@@ -17,14 +17,14 @@
 
 ```powershell
 # 1) 取「待机」首帧当参考图（锁画风）
-ffmpeg -ss 0.8 -i 待机.webm -frames:v 1 D:\pet\来料\idle-frame.png
+ffmpeg -ss 0.8 -i 待机.webm -frames:v 1 idle-frame.png   # 输出到当前目录
 
 # 2) 生成 10 秒母片（脚本里已写死：绿幕 + 2D 卡通 + 固定机位）
 $env:ARK_API_KEY = "..."
 node scripts/gen-faint-clip-v2.mjs --model doubao-seedance-2-5-260628
 
 # 3) 切三段（进入 4s / 循环 4s / 退出 1.8s），压成 640x360 vp9
-powershell -File scripts/make-faint-clips.ps1 -In D:\pet\来料\faint-10s-v2.mp4 -Version 8
+powershell -File scripts/make-faint-clips.ps1 -In <那个 10 秒母片>.mp4 -Version 8
 
 # 4) 抹平阴影（重要：新片的暗绿像素要压到和老素材同一量级）
 powershell -File scripts/flatten-shadow.ps1 -Names 状态-昏迷-进入,状态-昏迷-循环,状态-昏迷-退出
@@ -133,7 +133,7 @@ powershell -File scripts/rekey-faint-from-master.ps1  # 昏迷三段（母片是
 > 所以会看到"两种睡觉状态"。要统一成一套，改 `core/mood.js` 里 `MOOD_ANIM` 的一行即可。
 ## 昏迷素材：11-25 的「安静睡觉」版已弃用（2026-11-27 决定）
 
-11-25 曾为「昏迷」另外生成过一段 10 秒长镜头（`来料\faint-10s-v2.mp4`，画的是侧躺安静睡觉），
+11-25 曾为「昏迷」另外生成过一段 10 秒长镜头（画的是侧躺安静睡觉），
 并从它切出三段。用户看过成片后否掉了这段素材，理由有两条：
 
 1. **边缘对不上**：描边偏粗、外圈带浅灰晕，和待机/好饱的状态不是一套观感；
