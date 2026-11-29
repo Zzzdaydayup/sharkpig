@@ -4,19 +4,19 @@
 
 ## 1. 一句话结论
 
-插件已拆成 **`core/`（961 行业务）+ `adapters/`（1100 行薄壳）+ `lib/index.js`（678 行装配）**，
-`node --test` 秒级跑 **162 条**测试；仓库合并成 **一个 `sharkpig`**（插件 + 44 个角色素材 + 一键安装脚本）。
+插件已拆成 **`core/`（~1080 行业务）+ `adapters/`（~1240 行薄壳）+ `lib/index.js`（~800 行装配）**，
+`npm test` 跑 **164 条**测试（整体约 110 秒，core 部分毫秒级）；仓库合并成 **一个 `sharkpig`**（插件 + 45 个角色素材 + 一键安装脚本）。
 线上跑的是同一份代码（deploy 用构建 hash 自证），桌面表现与业务规则都能各自独立验证。
 
 ## 2. 结构现状
 
 | 层 | 规模 | 说明 |
 |---|---|---|
-| `core/` | 961 行 / 10 个模块 | 纯函数、零 IO；`test/core/*` 毫秒级 |
-| `adapters/dsh/` | `routes.js` 578、`snapshot.js` 241、`scheduler.js` 281 | HTTP 分发 / `/state` 投影 / tick 与长轮询 |
-| `lib/` | `index.js` 678、`pose.js` 492、`save.js` 286、`pet.js` 211、`character.js` 86、`lifecycle.js` 79 | 只剩装配与 IO |
-| 客户端 | `parts/` 10 个片段 → `client.js` 2983 行 | 片段式拆分，产物由 `scripts/build-client.mjs` 生成 |
-| 角色素材 | `pet/` 44 个 webm + 配置 + memes | 由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
+| `core/` | ~1080 行 / 10 个模块 | 纯函数、零 IO；`test/core/*` 毫秒级 |
+| `adapters/dsh/` | `routes.js` ~690（33 个接口）、`snapshot.js` ~250、`scheduler.js` ~303 | HTTP 分发 / `/state` 投影 / tick 与长轮询 |
+| `lib/` | `index.js` ~800、`pose.js` ~590、`save.js` ~340、`pet.js` ~255、`character.js` ~105、`lifecycle.js` ~95 | 只剩装配与 IO |
+| 客户端 | `parts/` 10 个片段 → `client.js` ~3200 行 | 片段式拆分，产物由 `scripts/build-client.mjs` 生成 |
+| 角色素材 | `pet/` 45 个 webm + 配置 + memes | 由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
 | 角色档案 | `config/character.json` | 名字/路由前缀/素材版本/片段名；用户可在 `$DSH_HOME/dsh-pet-games/character.json` 覆盖 |
 
 ## 3. 关键行为（照这个判定"是不是 bug"）
@@ -28,14 +28,15 @@
 | 点宠物身体 | 完整播完动作（11s 用户动作窗口），播完自动躺回 |
 | 菜单里开面板（番茄钟/食堂/勿扰） | 只开 2.2s 窗口（盖住点击回应），面板开着也照躺 |
 | 用户动作窗口之外冒出别的片段 | 最多让 700ms，然后抢回躺姿 |
-| 喂食（昏迷/好饱下也一样） | 照常播进食 → 舔嘴 → 回到躺姿；不再有"95 以上不许吃"的限制 |
+| 喂食（任何相位：空闲/专注/暂停/昏迷/好饱都一样） | 照常播接食动画 → 咀嚼 → 舔嘴 → 回到躺姿；不再有"95 以上不许吃"的限制，也不再有"只加数值不播动画"的快速投喂 |
 
 ## 4. 已验证（有证据）
 
-- **162 条** `npm test` 全绿（core 单测 + standalone 集成 + 素材清点）；
-- `pet/` 里 44 个片段与代码引用逐个对齐（`test/integration/assets.test.mjs`，缺一个就红）；
-- 素材：昏迷三段 474×266 / 4.04s（11-22 母片重做）、站岗 10.04s、回味-短 2.83s；
-- 部署：`deploy.ps1` 语法门禁 + 快照 + 热重载 + 线上 hash 自证，失败自动回滚；
+- **164 条** `npm test` 全绿（core 单测 + standalone 集成 + 素材清点）；
+- `pet/` 里 45 个片段与代码引用逐个对齐（`test/integration/assets.test.mjs`，缺一个就红）；
+- 素材：昏迷三段 474×266 / 4.04s（11-22 母片重做）、站岗 10.04s、回味-短 2.83s；表情包 12 张里 6 张曾有左脸灰污，2026-11-29 已修（`scripts/regen-meme.mjs --check` 现为 0 检出）；
+- 部署：`deploy.ps1` 语法门禁 + 快照（含 `adapters/`）+ 热重载 + 线上 hash 自证 + **路由契约探针**，任一门禁失败自动回滚；
+- `run.ps1` 的断言数下限已钉死为 111/110，`GAP` 必须与 `KNOWN-GAPS.md` 登记对账，少测或私自新增缺口都会判红；
 - 白闪补丁两条（去 opacity 过渡 / 首帧后切前台）对 dsh-pet 0.4.8 与 0.4.9 都验证过，`--list` 可逐条看命中。
 
 ## 5. 收敛掉的历史缺口
@@ -62,8 +63,8 @@
 
 ## 7. 改动流程（踩坑后定下的规矩）
 
-1. **一次只改一处** → 2. `scripts/deploy.ps1`（双门禁）→ 3. 立刻量数字
-→ 4. 跑一次 `test/run.ps1`（前端 111 + 宿主 110）→ 5. 提交
+1. **一次只改一处** → 2. `scripts/deploy.ps1`（语法/快照/重载/hash 自证/路由契约，任一失败自动回滚）→ 3. 立刻量数字
+→ 4. 跑一次 `test/run.ps1`（前端 111 + 宿主 110，少一条即判红）→ 5. 提交
 
 **禁止**：边跑测试边部署、用 `/reset`（会清库存）、手改 `cordis.patch.yml`、
 在审计 agent 跑的同时做部署/测试。

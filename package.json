@@ -6,7 +6,7 @@
   "main": "lib/index.js",
   "scripts": {
     "standalone": "node standalone/host.mjs",
-    "test": "node --test test/core/ test/integration/"
+    "test": "node --test \"test/core/*.test.mjs\" \"test/integration/*.test.mjs\""
   },
   "exports": {
     ".": "./lib/index.js",

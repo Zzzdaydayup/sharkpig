@@ -91,6 +91,9 @@ if ($Start) {
     objective   = $Objective
     spec        = $Spec
     files       = @($Files | ForEach-Object { ("$_").Replace('\', '/') })
+    # 开工那一刻「工作树里本来就有哪些脏文件」。没有这一项时，-Check 会把别人留下的
+    # 未提交改动全算成本轮越界 —— 而"接手时树是脏的"是常态，于是这个门禁实际不可用。
+    filesAtStart = @(Get-ChangedFiles)
     startedAt   = (Get-Date).ToString('o')
     baseline    = "$commit".Trim()
   }
@@ -114,13 +117,24 @@ if (-not $task) {
 
 $age = (Get-Date) - [datetime]::Parse($task.startedAt)
 $changed = Get-ChangedFiles
-$outside = @($changed | Where-Object { -not (Test-Allowed $_ $task.files) -and -not $_.StartsWith('.task/') })
+# 只拦「开工之后新出现的改动」：开工前就存在的脏文件不算你头上（否则脏工作树里这个门禁永远红）。
+# 老任务文件没有 filesAtStart 字段时退回旧行为：全部改动都参与判定。
+$sinceStart = if ($null -ne $task.filesAtStart) {
+  @($changed | Where-Object { @($task.filesAtStart) -notcontains $_ })
+} else {
+  $changed
+}
+$outside = @($sinceStart | Where-Object { -not (Test-Allowed $_ $task.files) -and -not $_.StartsWith('.task/') })
 
 Write-Host "当前任务：" -ForegroundColor Cyan
 Write-Host ("  目标：" + $task.objective)
 Write-Host ("  已开：" + [math]::Round($age.TotalHours, 1) + " 小时（基线 " + $task.baseline + "）")
 Write-Host ("  允许改动：" + (@($task.files) -join ', '))
-Write-Host ("  实际改动：" + $(if ($changed.Count) { $changed -join ', ' } else { '（无）' }))
+Write-Host ("  实际改动：" + $(if ($sinceStart.Count) { $sinceStart -join ', ' } else { '（无）' }))
+$preDirty = @($changed | Where-Object { @($sinceStart) -notcontains $_ })
+if ($null -ne $task.filesAtStart -and $preDirty.Count) {
+  Write-Host ("  开工前已脏（不计入越界）：" + $preDirty.Count + " 个文件") -ForegroundColor DarkGray
+}
 
 if (-not $Check -and -not $Close) { exit 0 }
 

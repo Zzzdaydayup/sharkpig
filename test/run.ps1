@@ -52,6 +52,11 @@ $api = "http://127.0.0.1:3080/sharkpig-games"
 $enc = [Text.Encoding]::UTF8
 $fail = 0
 $script:okCount = 0
+# 断言条数下限（防"删断言即绿"）：必须与 README/AGENTS 声称的 111 / 110 对齐。
+# 原来写的是 100 / 90 —— 等于允许悄悄少测 11 / 20 条还报"全部通过"。
+# 有意删减用例时，必须在同一次提交里改这里 + 改文档，让"少测了"成为一次明确的决定。
+$floorFrontend = 111
+$floorHost = 110
 
 function Section($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 function Ok($t) { Write-Host ("  PASS  " + $t) -ForegroundColor Green; $script:okCount++ }
@@ -112,8 +117,7 @@ if (-not $m.Success) {
   $fails = $lines | Where-Object { $_ -match '^FAIL' }
   Write-Host ("  断言通过 " + $passCount + " 项")
   foreach ($line in $fails) { Bad $line }
-  if ($passCount -lt 100) { Bad ("harness 断言数不足：" + $passCount + " / 100（可能被中断）") }
-  elseif ($passCount -eq 0) { Bad "harness 没有产出断言（页面脚本可能报错）" }
+  if ($passCount -lt $floorFrontend) { Bad ("harness 断言数不足：" + $passCount + " / " + $floorFrontend + "（被中断，或有用例被删）") }
   elseif (-not $fails) { Ok "全部断言通过" }
   $errLines = ($lines | Where-Object { $_ -match '^\[' })
   if ($errLines) { Write-Host "  控制台错误:" -ForegroundColor Yellow; $errLines | ForEach-Object { Write-Host ("    " + $_) -ForegroundColor Yellow } }
@@ -197,9 +201,10 @@ if (Test-Path $savePre) {
     }
   } catch { }
 }
-# 数值归一到中等：若上一次手工操作把饱食吃到 100，喂食用例会以 too-full 失败（测试顺序依赖）
-try { PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 60; thirst = 60 } | Out-Null } catch { }
-Start-Sleep -Milliseconds 600
+# 〔数值归一已下移〕原来这里调 PostJson 'grant' 把饱食压到 60，但此时 PostJson 还没定义
+# （PowerShell 不提升函数，定义在第 275 行之后）→ CommandNotFoundException 被 catch 吞掉，
+# 这一步从来没执行过；而且它排在备份之前，真执行了反而会把脏数值写进「测试前硬备份」。
+# 现在挪到函数定义之后、第一个用例之前 —— 既真的生效，又保证备份里是用户原始存档。
 
 # 备份真实存档，测试结束后恢复（否则会把库存/饱食/设置改成测试值）
 $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE ".dsh" }
@@ -310,6 +315,11 @@ function PostRaw($path, $rawBody) {
 }
 
 try {
+  # 数值归一到中等：若上一次手工操作把饱食吃到 100，喂食用例会以 too-full 失败（测试顺序依赖）。
+  # 放在这里（函数都定义好、备份与指纹都已拍完之后）：备份里是用户原始存档，而用例跑起来前数值已归一。
+  try { PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 60; thirst = 60 } | Out-Null } catch { }
+  Start-Sleep -Milliseconds 600
+
   PostJson 'abandon' '{}' | Out-Null
   Start-Sleep -Milliseconds 400
   if ((GetState).phase -eq 'idle') { Ok "归零到 idle" } else { Bad "归零到 idle" }
@@ -615,10 +625,10 @@ try {
   } else {
     Bad ("幂等失败 → enters " + $entersBefore + " → " + $fa3.debug.moodAnim.enters + " phase=" + $fa3.debug.moodAnim.phase)
   }
-  # 好饱仍可喂：强制状态期间只结算数值，不让进食动画抢姿态
+  # 好饱仍可喂：现在也照常演动画（快速投喂已删除，不再有 quick 字段）
   $ff = PostJson 'feed' @{ key = 'snack.corn'; mode = 'direct' }
-  if ($ff.ok -eq $true -and $ff.quick -eq $true -and $ff.canteen.mood.code -eq 'full') {
-    Ok "好饱允许喂食，且强制状态期间走快速投喂（不抢姿态）"
+  if ($ff.ok -eq $true -and $null -eq $ff.quick -and $ff.canteen.mood.code -eq 'full') {
+    Ok "好饱允许喂食，且照常演动画（快速投喂已删除）"
   } else {
     Bad ("好饱喂食 → ok=" + $ff.ok + " quick=" + $ff.quick + " mood=" + $ff.canteen.mood.code)
   }
@@ -970,10 +980,27 @@ if ($hadState -and (Test-Path $stateBak)) {
     Bad "存档恢复失败"
   }
 }
-if ($okCount -lt 90) { Bad ("宿主断言数不足：" + $okCount + " / 90（可能被中断）") } else { Write-Host ("  宿主断言通过 " + $okCount + " 项") -ForegroundColor DarkGray }
+if ($okCount -lt $floorHost) { Bad ("宿主断言数不足：" + $okCount + " / " + $floorHost + "（被中断，或有用例被删）") } else { Write-Host ("  宿主断言通过 " + $okCount + " 项") -ForegroundColor DarkGray }
 if ($gapCount -gt 0) {
   Write-Host ("  已知缺口 " + $gapCount + " 项：" + (($gapSeen | Sort-Object -Unique) -join ', ')) -ForegroundColor Yellow
-  Write-Host "  这些必须在 docs/KNOWN-GAPS.md 里登记；某条转绿后请把登记删掉（只许减，不许增）" -ForegroundColor Yellow
+  # 光提醒没用：GAP 本身不判红，等于"SPEC 回归只要肯打一个 GAP 标记就能过"。这里做机械对账——
+  # 每个 GAP 的 id 必须出现在 KNOWN-GAPS.md 的「当前缺口」段里（**只认这一节**：文档的「已关闭」
+  # 和附注里都提到过 SPEC-A1，按整篇匹配会把新缺口冒充成"已登记"）。
+  # 没登记 = 偷偷放宽标准 = 判红，这才是"只许减，不许增"真正被执行的地方。
+  $gapFile = Join-Path $root 'docs\KNOWN-GAPS.md'
+  $currentGaps = ''
+  if (Test-Path $gapFile) {
+    $gapDoc = Get-Content $gapFile -Raw -Encoding UTF8
+    $gapMatch = [regex]::Match($gapDoc, '##\s*当前缺口([\s\S]*?)(?:\r?\n##\s|\z)')
+    if ($gapMatch.Success) { $currentGaps = $gapMatch.Groups[1].Value }
+  }
+  foreach ($gapId in ($gapSeen | Sort-Object -Unique)) {
+    if ($currentGaps -and $currentGaps -match [regex]::Escape([string]$gapId)) {
+      Write-Host ("    ✓ GAP [" + $gapId + "] 已在 KNOWN-GAPS.md 的「当前缺口」登记") -ForegroundColor DarkGray
+    } else {
+      Bad ("GAP [" + $gapId + "] 未在 docs/KNOWN-GAPS.md 的「当前缺口」登记（新增 GAP 视为回归）")
+    }
+  }
 }
 Write-Host ""
 if ($fail -eq 0) { Write-Host "===== 全部通过 =====" -ForegroundColor Green } else { Write-Host ("===== " + $fail + " 项失败 =====") -ForegroundColor Red; exit 1 }

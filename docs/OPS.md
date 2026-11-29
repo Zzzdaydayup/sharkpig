@@ -8,15 +8,23 @@
 powershell -File D:\pet\dsh-pet-games\scripts\deploy.ps1
 ```
 
-它做五件事：
+它按顺序过这些门禁：
 
-1. **语法门禁**：把新的 `lib\index.js` 复制成 `.mjs` 跑 `node --check`，**解析不过直接中止**（线上一个字节都不动）
-2. **快照当前在跑的版本** → `~\.dsh\dsh-pet\plugin-good\<时间戳>\`（保留最新 5 版，供回滚）
-3. 复制 `lib\*.js` 到 profile，并逐文件核对哈希
-4. 调用 `scripts\reload.ps1`：重载插件 → 检查 `debug.moodAnim.lastTickError`
-5. **健康门禁**：探活 10 次，接口不 200 → **自动回滚到第 2 步的快照**并重新重载
+1. **BOM 门禁**：`scripts/` 与 `test/` 下含中文的 `.ps1` 必须 UTF-8 with BOM（PS 5.1 按 ANSI 读会直接语法错）
+2. **产物门禁**：`lib/client.js` 由 `parts/` 重新生成（手改产物过不了这关）
+3. **语法门禁**：`lib/*.js` 逐个 ESM 解析，**解析不过直接中止**（线上一个字节都不动）
+   —— 注意 `core/`、`adapters/` 目前**只复制不解析**，改过它们请自己先 `node --check`
+4. **快照**：`lib/` + `core/` + `adapters/` → `~\.dsh\dsh-pet\plugin-good\<时间戳>\`（保留最新 5 版）
+5. 复制到 profile，并逐文件核对哈希
+6. 调用 `scripts\reload.ps1`：重载插件 → 检查 `debug.moodAnim.lastTickError`
+7. **构建自证**：线上 `/state.debug.build` 的 hash 必须等于仓库文件 hash（否则"跑的不是这版代码"）
+8. **路由契约**：跑 `scripts/probe-http.mjs`（全路由 + 12 张图 + dryRun 喂食），红了同样回滚
+
+任一门禁失败 → **自动回滚到第 4 步的快照**并重新重载（回滚现在覆盖 `adapters/`）。
 
 **它不再跑测试**（以前会，那正是“每次部署都冲掉存档”的元凶）。部署期间会写 `watchdog.pause`，让看门狗暂停回滚。
+
+`-NoReload` 只复制文件、**不重载也不跑任何校验**（脚本会明确打印"线上仍在跑旧代码"）——别把它当部署成功。
 
 ## 2. 看门狗（自动恢复）
 
@@ -55,6 +63,29 @@ powershell -File D:\pet\dsh-pet-games\scripts\restart-dsh-detached.ps1 -DelaySec
 | `pose.blocked` | 被别人的锁挡住时的 `{by:'lock', since}`（番茄钟站岗期间会出现） |
 | `lastPoseFail` | 真正的投递失败（`lock-required` 不算，那是正常让路） |
 | `lastPetError` / `lastTickError` | 最后一次宠物 HTTP 失败 / tick 异常 |
+
+## 2.6 客户端自检台（查前端问题先跑这个）
+
+```powershell
+powershell -File scripts\debug.ps1          # 文本视图 + 版本对齐
+powershell -File scripts\debug.ps1 -Json    # 原始 JSON
+```
+
+一条命令打印：服务端（相位/心情/数值/动作窗口/叠层计划/构建 hash）+ **客户端心跳**
+（最后上报距今、能力清单、`/state` 轮询健康、页面 href）+ 事件环里最新的 60 条。
+
+**它解决的第一个问题**：`客户端能力清单` 和仓库 `lib/client/parts/10-boot.js` 的
+`CLIENT_CAPS` 逐条比对——不一致就说明"浏览器在跑旧 bundle"，不用再猜缓存。
+
+**默认不上报**（诊断属于工具，不该让产品常驻发心跳）：只有地址带 `?spgdebug=1`
+（或 `localStorage.spgDebug='1'`）时才每 5 秒 `POST /debug/report`；事件环 300 条、只存内存。
+页面里随时能查：控制台 `__spgDbg.events` / `__spgDbg.caps`。
+
+完整工具表与判读流程见 [`DEBUG.md`](DEBUG.md)。
+
+事件类型：`boot`、`feed.result`（含 `ok/reason/applied/ms`）、`fly.start|fly.skip|fly.end`、
+`toast`、`js-error`、`js-rejection`。查"食物看不见"时看这三条是否齐全：
+`feed.result` → `fly.start` → `fly.end`；有 `fly.skip` 说明拿不到宠物矩形或 `feedFx`。
 
 
 ## 3. 测试（会改存档，非必要别跑）

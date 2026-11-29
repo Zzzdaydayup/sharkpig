@@ -94,8 +94,8 @@ curl.exe -s http://127.0.0.1:3080/sharkpig-games/state
 # ① 开任务：声明这一轮做什么、只许动哪些文件（越界会判红）
 powershell -File scripts/task.ps1 -Start -Objective "修 N38 点击被吞" -Files lib/index.js -Spec SPEC-A4
 
-# ② 部署：语法门禁 → 覆盖前快照 → 重载 → 校验线上 self-report 的源码 hash == 仓库 hash
-#     任何一步失败自动回滚，线上不会留坏版本
+# ② 部署：语法门禁 → 覆盖前快照（lib + core + adapters）→ 重载 → 校验线上 self-report 的源码 hash == 仓库 hash
+#     最后跑一遍路由契约探针（probe-http）；任何一步失败自动回滚，线上不会留坏版本
 powershell -File scripts/deploy.ps1
 
 # ③ 回归
@@ -107,6 +107,8 @@ powershell -File test\run.ps1
   历史事故的根源就是"改了代码，测的是内存里旧的那份，报绿"——这条断言把它堵死。
 - 期望输出：`断言通过 111 项` + `宿主断言通过 110 项` + `===== 全部通过 =====`，
   并且开头有 `PASS 构建自证通过：index=… client=…` 和 `PASS 单实例权威：active id=…`。
+- **少测就是红**：断言数下限钉死 111/110（不是"至少 100 条"）；`GAP` 必须能在
+  `docs/KNOWN-GAPS.md` 的「当前缺口」里对上号，否则判红——新增缺口等于回归。
 - 需要本机有 Chrome；可用 `CHROME_PATH` 指定。
 - 改的是"某个 bug"时走 `scripts/fix.ps1`：强制「一个假设 + 一个文件」，验证失败**自动回退**，
   并把文件还原到开修前的字节。细则见 [`docs/BUGFIX.md`](docs/BUGFIX.md)。
@@ -141,11 +143,11 @@ dsh plugin --profile web remove dsh-pet-games
 |---|---|
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
-| `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`npm test` 秒级验证 |
-| `adapters/dsh/routes.js` | HTTP 分发（31 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
+| `adapters/dsh/routes.js` | HTTP 分发（33 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
 | `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
 | `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
-| `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（678 行） |
+| `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（~800 行） |
 | `lib/character.js` | 角色档案加载（包内默认 → `$DSH_HOME/dsh-pet-games/character.json` → 环境变量） |
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
 | `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 `parts/` 生成，别手改 |
@@ -162,7 +164,13 @@ dsh plugin --profile web remove dsh-pet-games
 | `test/harness/` | 无头 Chrome 跑的测试页（含 React UMD） |
 | `scripts/task.ps1` | 任务闸门：目标 + 允许改动的文件清单 |
 | `scripts/fix.ps1` | 修 bug：单假设 + 单文件 + 失败自动回退 |
-| `scripts/deploy.ps1` | 部署：语法门禁 + 快照 + 重载 + 构建 hash 自证 + 失败回滚 |
+| `scripts/deploy.ps1` | 部署：语法门禁 + 快照（lib/core/adapters）+ 重载 + 构建 hash 自证 + 路由契约探针 + 失败回滚 |
+| `scripts/debug.ps1` | 客户端自检台：服务端状态 + 浏览器心跳 + 能力清单比对（查前端问题先跑它） |
+| `scripts/timeline.mjs` | 姿态时间线采样：谁在什么时刻投了什么片（闪切/卡住/该躺没躺） |
+| `scripts/inspect.mjs` | CDP 页面探针：DOM/命中测试/控制台/截图（`--attach` 连已登录的 Chrome） |
+| `scripts/probe-http.mjs` | 路由与静态资源契约探针（改过路由/图片路径后必跑） |
+| `scripts/regen-meme.mjs` | 表情包灰污：检测 / 重绘 / 合成 / 验收一体（`--check` 不联网，可当素材验收标准） |
+| `docs/DEBUG.md` | 排障工具箱：按 bug 类型查表（从历史修复反推） |
 | `scripts/install.ps1` | 转发到根目录 `install.ps1`（兼容旧命令；参数透传） |
 | `scripts/install-hooks.ps1` | 安装 `.git/hooks/pre-commit`（钩子不进版本库，clone 后必跑一次） |
 | `scripts/precommit.ps1` | 提交前门禁：BOM / doc-gate / ESM 语法 / 任务范围 |

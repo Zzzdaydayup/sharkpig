@@ -52,6 +52,19 @@ function Get-CodeHash([string]$path) {
   return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
 }
 
+# 取"相对于 baseDir 的子路径"。不要直接 $fullName.Substring($baseDir.Length)：
+# Get-ChildItem 返回的 FullName 与传进来的 baseDir 可能不是同一种写法（8.3 短路径 vs 长路径，
+# 例如 $env:TEMP 是 C:\Users\ADMINI~1\… 而 FullName 是 C:\Users\Administrator\…），
+# 长度一差就会从单词中间切开（实测切出 "pters\dsh\routes.js"），把文件拷到畸形路径上，
+# 而回滚恰恰依赖这条路径 —— 那会让"回滚成功"变成假的。
+function Get-RelPath([string]$baseDir, [string]$fullName) {
+  $base = (Get-Item -LiteralPath $baseDir).FullName
+  if ($fullName.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+    return $fullName.Substring($base.Length).TrimStart('\')
+  }
+  return (Split-Path $fullName -Leaf)
+}
+
 # ── 门禁 0：含中文的 .ps1 必须是 UTF-8 with BOM ──
 # PowerShell 5.1 读无 BOM 的脚本会按 ANSI(GBK) 解码，中文变乱码后直接语法错误。
 # 编辑工具保存时会静默丢 BOM，所以每次部署都查一遍。
@@ -132,6 +145,18 @@ if (Test-Path $target) {
     $src = Join-Path $targetCore $n
     if (Test-Path $src) { Copy-Item $src (Join-Path $goodCore $n) -Force }
   }
+  # 适配层也必须快照：adapters/ 是在下面才被覆盖的，漏了它就会出现「lib/core 回滚了、
+  # 而坏掉的 adapters 留在线上」—— 2026-11-28 的 /backup/restore 恒定 500 就是这一类的后果：
+  # 回滚提示写着"已恢复为部署前版本"，而真正坏掉的那个文件根本没被还原。
+  $goodAdapter = Join-Path $goodDir 'adapters'
+  if (Test-Path $targetAdapter) {
+    Get-ChildItem $targetAdapter -Recurse -File | Where-Object { $_.Extension -eq '.js' } | ForEach-Object {
+      $rel = Get-RelPath $targetAdapter $_.FullName
+      $dst = Join-Path $goodAdapter $rel
+      New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+      Copy-Item $_.FullName $dst -Force
+    }
+  }
   $all = Get-ChildItem $goodRoot -Directory | Sort-Object Name -Descending
   if ($all.Count -gt 5) { $all | Select-Object -Skip 5 | ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue } }
 }
@@ -147,6 +172,15 @@ function Restore-Previous {
     New-Item -ItemType Directory -Force -Path $targetCore | Out-Null
     foreach ($f in (Get-ChildItem $goodCore -File -Filter *.js)) {
       Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
+    }
+  }
+  $goodAdapter = Join-Path $goodDir 'adapters'
+  if (Test-Path $goodAdapter) {
+    Get-ChildItem $goodAdapter -Recurse -File -Filter *.js | ForEach-Object {
+      $rel = Get-RelPath $goodAdapter $_.FullName
+      $dst = Join-Path $targetAdapter $rel
+      New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+      Copy-Item $_.FullName $dst -Force
     }
   }
   try { & (Join-Path $root 'scripts\reload.ps1') | Out-Null } catch { }
@@ -180,7 +214,7 @@ if ($coreFiles.Count -gt 0) {
 
 if ($adapterFiles.Count -gt 0) {
   foreach ($f in $adapterFiles) {
-    $rel = $f.FullName.Substring($adapterDir.Length).TrimStart('\')
+    $rel = Get-RelPath $adapterDir $f.FullName
     $dest = Join-Path $targetAdapter $rel
     New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
     Copy-Item $f.FullName $dest -Force
@@ -241,8 +275,33 @@ if (-not $NoReload) {
     exit 1
   }
   Write-Host "  ✓ 接口健康 + 构建 hash 一致" -ForegroundColor Green
+
+  # ── 门禁 2d：路由/静态资源契约（probe-http）──
+  # 为什么必须在这里：hash 自证只证明"线上跑的是这版代码"，不证明"这版代码是可用的"。
+  # 2026-11-28 的实例——routes.js 少了三个 node: 内置函数的 import，/state 健康、hash 完全一致，
+  # 而 /backup/restore 一调用就 500。只验 /state 的门禁对这类事故是全盲的。
+  Write-Host "路由契约探针（probe-http）…" -ForegroundColor Cyan
+  $probeOk = $true
+  try {
+    & node (Join-Path $root 'scripts\probe-http.mjs')
+    $probeOk = ($LASTEXITCODE -eq 0)
+  } catch { $probeOk = $false }
+  if (-not $probeOk) {
+    Write-Host "  ✗ 路由契约探针未通过，自动回滚" -ForegroundColor Red
+    Restore-Previous
+    Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+    exit 1
+  }
+  Write-Host "  ✓ 路由契约全过" -ForegroundColor Green
 }
 
 Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
 Write-Host ""
-Write-Host "完成。请在浏览器里按 Ctrl+Shift+R 强制刷新页面（客户端脚本有缓存）。" -ForegroundColor Yellow
+if ($NoReload) {
+  # 以前这里是"完成。请刷新页面"——但 -NoReload 只复制文件，既不重载也没跑任何校验，
+  # 线上仍在跑旧代码。把"没验证"说成"完成"正是这类门禁最容易骗人的地方。
+  Write-Host "只复制了文件：**没有重载，也没有跑任何校验**。线上仍在跑旧代码，本次没有证明新代码可用。" -ForegroundColor Yellow
+  Write-Host "要验证请重跑一次不带 -NoReload 的 deploy。"
+} else {
+  Write-Host "完成。请在浏览器里按 Ctrl+Shift+R 强制刷新页面（客户端脚本有缓存）。" -ForegroundColor Yellow
+}

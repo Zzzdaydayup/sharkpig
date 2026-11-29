@@ -6,13 +6,20 @@
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | 961 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
-| `adapters/dsh/` | 1100 | `routes.js` 578（31 个接口）、`snapshot.js` 241（`/state` 投影 + HTTP 工具）、`scheduler.js` 281（tick / 菜单自愈 / 点击长轮询） | ✅ 薄壳 |
-| `lib/` 宿主 | 1832 | `index.js` 678（装配 + 引擎函数 + 错误兜底）、`pose.js` 492、`save.js` 286、`pet.js` 211、`character.js` 86、`lifecycle.js` 79 | ✅ 只剩装配与 IO |
-| 客户端 | 2983 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
-| 角色素材 | 44 个 webm | `pet/鲨猪-animation/` + `鲨猪-config.jsonc` + memes，由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` | ✅ 单仓库自带 |
+| `core/` | ~1080 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
+| `adapters/dsh/` | ~1240 | `routes.js` ~690（33 个接口）、`snapshot.js` ~250（`/state` 投影 + HTTP 工具）、`scheduler.js` ~303（tick / 菜单自愈 / 点击长轮询） | ✅ 薄壳 |
+| `lib/` 宿主 | ~2250 | `index.js` ~800（装配 + 引擎函数 + 错误兜底）、`pose.js` ~590、`save.js` ~340、`pet.js` ~255、`character.js` ~105、`lifecycle.js` ~95 | ✅ 只剩装配与 IO |
+| 客户端 | ~3200 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
+| 角色素材 | 45 个 webm | `pet/鲨猪-animation/` + `鲨猪-config.jsonc` + memes，由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` | ✅ 单仓库自带 |
 
-`index.js` 从 2614 行降到 678 行：业务规则在 `core/`（961 行、162 条测试），路由/投影/调度在 `adapters/`，`index.js` 只剩"读存档 → 建 life/pet/pose → 接路由 → 起调度 → 收尾"。
+`index.js` 从 2614 行降到 ~800 行：业务规则在 `core/`（~1080 行、164 条测试），路由/投影/调度在 `adapters/`，`index.js` 只剩"读存档 → 建 life/pet/pose → 接路由 → 起调度 → 收尾"。
+
+客户端两条硬约束（踩过坑，别再改回去）：
+
+- **浮层必须 `createPortal` 到 `document.body`**：DSH 的 overlay 槽位是个低层级层叠上下文，
+  在里面写 `z-index` 压不过宠物（40）。食物叠层和 toast 都走 portal。
+- **叠层时间轴用墙钟，不用宠物播放进度**：`petApi7340.progress().currentTime` 会随视频换源/缓冲跳变
+  （实测 0 → 5.12s，食物直接跳到终态）；素材张口窗口有 0.5–3.4s，墙钟 ±0.3s 足够。
 
 ## 2. 目标分层
 
@@ -45,11 +52,11 @@ test/integration/ 经 standalone 的契约测试（已存在）
 | 5 ✅ | 剩下的路由内规则：`core/settings.js`（布尔/数值区间/发放时间点，要么全改要么全不改）、`core/wheel.js`（转盘抽格与扣票、3 合 1 且优先补未解锁）、`pomodoro.undoAbandonState`（只认服务端记录的剩余、封顶 24h）、`stock.grantItem`（背包唯一入口，完成/转盘/合成共用） | 18 条新单测；集成新增设置/转盘/合成/撤销 4 条；122 条全绿 |
 | 6 ✅ | 台词与说话节流抽成 `core/lines.js`：强制状态回应（6 秒节流、不重复上一句）、碎碎念（12~25 分钟随机、每小时 ≤3 次、23–07 静默、面板开着不说、小时上限退避 5 分钟、日志只留一小时）。`MOOD_SAY` 台词表一并搬走 | 13 条新单测；136 条全绿 |
 | 7 ✅ | `pose.sync` 的仲裁拆成两层纯判定：`syncAction`（等动作演完 / 退姿态 / 需要读片段 / 什么都不做，含 120ms 最小等待与 80ms 余量）、`forcedAction`（工作状态优先取消 / code 变化或 idle、exit 重进 / 锁租约 ≥10s 续租）。读当前片段这一步仍留在 `lib/pose.js` | 7 条新单测；143 条全绿（含好饱真的开播那条端到端） |
-| 8a ✅ | 路由处理器整段搬到 `adapters/dsh/routes.js`（569 行，31 个接口）。`index.js` 用 `routeDeps` 提供依赖：函数/常量直接给引用，可变运行时状态（state/port/openAt/openPanel/pendingFeed/actionBusyUntil/lastPos/selftest/selftestAt/feedSeq）走 getter/setter；`deploy.ps1` 与 `package.json.files` 同步 `adapters/`，构建自证加入 `routes.js` | 143 条全绿 + 31 个接口冒烟（无 500）；`deploy -NoReload` 显示 `adapters/dsh/routes.js OK` |
+| 8a ✅ | 路由处理器整段搬到 `adapters/dsh/routes.js`（~690 行，33 个接口）。`index.js` 用 `routeDeps` 提供依赖：函数/常量直接给引用，可变运行时状态（state/port/openAt/openPanel/pendingFeed/actionBusyUntil/lastPos/selftest/selftestAt/feedSeq）走 getter/setter；`deploy.ps1` 与 `package.json.files` 同步 `adapters/`，构建自证加入 `routes.js` | 143 条全绿 + 33 个接口冒烟（无 500）；`deploy -NoReload` 显示 `adapters/dsh/routes.js OK` |
 | 8b ✅ | `/state` 投影与 HTTP 工具 → `adapters/dsh/snapshot.js`；tick / 菜单自愈 / 点击长轮询 → `adapters/dsh/scheduler.js`。`index.js` 1089 → 678 行 | 162 条全绿 + 31 接口冒烟 |
 | 9 | 客户端 `lib/client/parts` 换真组件、`standalone` 复用同一份 UI | 独立页与 DSH 页行为一致 |
 
-每步结束都跑：`npm test`（秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）。
+每步结束都跑：`npm test`（约 110 秒，core 部分毫秒级）→ `node standalone/host.mjs`（肉眼）→ 需要时 `run.ps1`（真机）；改过路由或静态资源路径再加跑 `node scripts/probe-http.mjs`（deploy 已内置这道门禁）。
 
 ## 5. 明确不做
 
