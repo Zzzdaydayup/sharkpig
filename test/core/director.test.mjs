@@ -84,12 +84,22 @@ test('用户手势可以即时打断任何演出（SPEC-A3：不许等它演完�
 });
 
 test('非用户手势必须在合法切换点才能抢（片尾前 LEAD）', () => {
-  const a = accept(createShow({ now: 0 }), { kind: 'guard', clips: [{ name: GUARD }] }, 0);
+  // 用「站岗抢强制状态」当例子：站岗不是用户触发，所以只能等片尾前 LEAD。
+  const a = accept(createShow({ now: 0 }), { kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true }, 0);
   const due = dueAt(a.show.lease);
-  assert.equal(due, CLIP_MS[GUARD] - LEAD_MS);
-  reject(a.show, { kind: 'feed', clips: [{ name: EAT }] }, 5000, 'switch-point');
-  const b = accept(a.show, { kind: 'feed', clips: [{ name: EAT }] }, due);
+  reject(a.show, { kind: 'guard', clips: [{ name: GUARD }] }, 1000, 'switch-point');
+  const b = accept(a.show, { kind: 'guard', clips: [{ name: GUARD }] }, due);
+  assert.equal(b.show.lease.kind, 'guard');
+});
+
+test('用户喂食可以立刻打断强制状态（哪怕正在播"进入"片，SPEC-A3/A7）', () => {
+  const a = accept(createShow({ now: 0 }), {
+    kind: 'forced-mood', token: 'mood:faint',
+    clips: [{ name: '状态-昏迷-进入' }, { name: '状态-昏迷-循环' }], loop: true, loopFrom: 1,
+  }, 0);
+  const b = accept(a.show, { kind: 'feed', token: 'feed:1', clips: [{ name: EAT }] }, 500);
   assert.equal(b.show.lease.kind, 'feed');
+  assert.deepEqual(b.effects.map((e) => e.type), ['preempt', 'play']);
 });
 
 test('interruptible=immediate 的租约可以被更高优先级随时接走', () => {
@@ -192,9 +202,12 @@ test('stop 只结束匹配的租约（防误杀别人的画面）', () => {
 test('canPreempt / dueAt 的边界', () => {
   const a = accept(createShow({ now: 0 }), { kind: 'guard', clips: [{ name: GUARD }] }, 0);
   const lease = a.show.lease;
-  assert.equal(canPreempt(lease, 'feed', CLIP_MS[GUARD] - LEAD_MS - 1), false);
-  assert.equal(canPreempt(lease, 'feed', CLIP_MS[GUARD] - LEAD_MS), true);
+  // 非用户触发（站岗/环境演出）要等片尾前 LEAD
+  assert.equal(canPreempt(lease, 'ambient', CLIP_MS[GUARD] - LEAD_MS - 1), false);
+  assert.equal(canPreempt(lease, 'ambient', CLIP_MS[GUARD] - LEAD_MS), true);
+  // 用户触发（点/喂）随时可以
   assert.equal(canPreempt(lease, 'user-touch', 0), true);
+  assert.equal(canPreempt(lease, 'feed', 0), true);
   assert.equal(priorityOf('user-touch') < priorityOf('feed'), true);
   assert.equal(KIND_PRIORITY['user-touch'], 1);
 });

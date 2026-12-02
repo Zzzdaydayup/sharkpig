@@ -109,11 +109,16 @@ export function dueAt(lease) {
   return Number(lease.endsAt) - LEAD_MS;
 }
 
-/** 还能不能抢：只有"片尾前 LEAD"或租约显式允许即时中断，或用户手势（SPEC-A3）可以。 */
+/**
+ * 还能不能抢：片尾前 LEAD、或租约显式允许即时中断、或**用户主动触发**（点/喂）随时可以。
+ *
+ * 最后一条是 SPEC-A3/A7：用户点了喂食，不能因为"昏迷进入片还剩 3 秒"就拒绝——
+ * 旧实现是直接投进食片（等于立刻打断），这里把它写成显式规则。
+ */
 export function canPreempt(lease, intentKind, now) {
   if (!lease) return true;
   if (lease.interruptible === 'immediate') return true;
-  if (intentKind === 'user-touch') return true;
+  if (userInitiated(intentKind)) return true;
   return Number(now) >= dueAt(lease);
 }
 
