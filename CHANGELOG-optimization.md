@@ -1369,3 +1369,21 @@ node scripts/regen-meme.mjs --in <png> [--install]    # 检测→重绘→合成
 
 `lib/director.js` 适配器（唯一持有锁 + 唯一发 `/anim` + `/state` 对账 + 单 tick），
 然后把强制状态、喂食、站岗依次迁进来，最后删掉 `lib/pose.js` 的旧引擎。
+---
+
+## 附录 H · 2026-12-02 编排器适配层：锁与 /anim 只有一个出口
+
+`lib/director.js`（第 3 步）。它只做三件事：执行 core 的决策、喂 `/state` 事实、报状态。
+
+- **唯一持锁**：`request()` 先 `pet.lock()` 再带锁投 `/anim`；`lock-lost` 自动重建锁重试一次；
+  锁被别人占着就不投帧，租约保留、每秒补投（取代旧的 30×800ms 轮询）。
+- **唯一出口**：业务层不再自己 `setTimeout` 投帧；`end` 释放锁，`dispose` 必放锁（锁泄漏门禁）。
+- **让位**：`observeNow()` 读 `/state`，宠物本体在「工作状态」时取消租约（用户手势/喂食不被掐）。
+- 效果串行执行（一条 promise 链），同一时刻只有一个 `/anim` 在飞。
+
+验收：`test/integration/director-adapter.test.mjs` 9 项（桩宠物：先锁后投、lock-lost 重试、
+锁被占保留租约并补投、结束放锁、工作状态让位、用户手势不让位、dispose 清两个定时器+放锁、
+life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全过**。
+
+下一步：把强制状态（好饱/昏迷）的 enter→loop→exit 迁进 Director，替换 `lib/pose.js`，
+用现有 SPEC-A1/A2 断言守住行为不变。
