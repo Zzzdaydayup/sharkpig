@@ -1910,3 +1910,38 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 不一致，`deploy` 都会红。
 
 验证：`load-plugin` 通过；干净树部署后 `debug.build.modules` 出现全部 10 个新键且 hash 与仓库一致。
+
+---
+
+## 附录 Z · 2026-12-03 跑了第三层验证：`test/run.ps1` 的 10 项失败不是回归，是"跑测试时有人在上班"
+
+`test/run.ps1`（真机 harness 166 项 + 宿主 114 项）在重构后第一次跑：**104 / 114** 通过，
+失败 10 项全部集中在"强制状态 / 站岗 / 循环重播"这类**需要宠物真的演动画**的用例。
+
+### 根因（同一份证据在每条失败日志里）
+
+每条失败快照都带 `lastSnap.working: true`。`test/run.ps1` 是**在 agent 的一轮对话期间**跑的，
+DSH 的 workStatus 因此是 `working`；而编排器的规则是「工作状态压过强制状态与随机演出」
+（SPEC-A1 的例外，2026-11-27 那次"躺 2 秒、起来 2 秒"就是这么修的）：
+
+```
+feed 结束 → forced full → 但 request(forced-mood) 被 working 拦下 → phase=idle
+```
+
+失败项里能看到 `request guard reason: busy`（被进食占着，之后正常接上）与
+`stop kind guard reason: stop`（focus 结束）。也就是说：**产品行为是对的，测试环境不对**。
+
+### 结论与后续
+
+1. `test/run.ps1` 必须在 **DSH 空闲**（没有 turn 在跑）时执行。agent 不可能制造这个环境——
+   这一层验证最终要由用户在空闲时跑一次，或由一个"只跑测试、不对话"的独立进程触发。
+2. 另有一处**真实的兼容缺口**：这些用例读的是旧姿态引擎的 `moodAnim.phase/since/enters/loops`，
+   而新的 `mood-show` 只把**强制状态**映射进这套投影，站岗/专注租约不填。于是即便环境空闲，
+   "站岗抢动画 / 循环重播"这类断言也会因为投影为空而失败。修法是让投影覆盖**所有租约**
+   （guard → focus 相位），或在 `docs/KNOWN-GAPS.md` 里把这条写清楚。
+   文档归一个人管，这里只记录，不擅自改。
+
+### 数据
+
+- 宿主断言：104 / 114（10 项失败，全部 `working: true`）
+- 前端 harness 同批次全过；存档备份/还原指纹复核通过（`20261203-010906-selftest.json`）
