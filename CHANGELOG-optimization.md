@@ -1293,3 +1293,243 @@ node scripts/regen-meme.mjs --in <png> [--install]    # 检测→重绘→合成
 
 **成品 webm 不能当"源"**：它已经是 yuv420p 视图，再编码只会把透明区写成不透明占位 alpha。
 要改已有片段，一律回绿幕母片重抠。
+---
+
+## 附录 F · 2026-12-02 切换动画白闪：根因是上一版补丁（v2 修复 + 逐帧探针）
+
+用户反馈：动作切换时经常白闪。
+
+### 根因（不是上游，是我们 2026-11-27 的补丁）
+
+- 上游 dsh-pet 客户端本来就是 A/B 双缓冲，切换顺序是「先给新层加 `is-front`（不透明）→ 再摘旧层」，
+  靠 0.18s 交叉淡入遮住首帧空档。
+- 我们的补丁为了“等首帧”，把「加 `is-front`」推迟到 `rAF×2`，却让「摘旧层」**同步**执行，
+  还顺手关掉了淡入 → **2~3 帧两个 `<video>` 的 opacity 都是 0**，露出页面底色（浅色主题=白闪）。
+- 旧补丁器只认 marker 是否存在，所以一直报“结构型 2/2 就位”，把这个 bug 藏了 5 天。
+
+### 证据（`scripts/flash-probe.mjs`，真 Chromium 逐帧采样 opacity）
+
+| 实现 | 换片 6 次 | 两层同时不可见 |
+|---|---|---|
+| 旧行为（rAF×2 加类 + 同步摘旧层） | 6/6 成功 | **6 次 × 2 帧 ≈ 16ms** |
+| v2（先加新层、旧层垫底、首帧后撤旧层） | 6/6 成功 | **0 次** |
+
+探针会主动把 `__spgReveal` 换回旧行为再跑一轮——第二轮必须看见空窗，否则说明探针是瞎的。
+
+### 修法
+
+- `tools/patch-client.mjs` v2：注入 `__spgReveal(el, outgoing)` —— 同步加新层、旧层保留 `is-front` 垫底
+  （显式 z-index 1/0，气泡 3 / tooltip 2 仍在上面），等新层 `requestVideoFrameCallback` 报出首帧后再撤旧层，
+  400ms 兜底。调用点改成 `__spgReveal(新层, outgoing)`，并删掉旧层的同步摘除。
+- `--check` 从“marker 存在”改成**顺序不变式**：helper 在、调用点走 v2、没有 rAF×2 延迟、没有同步摘除。
+  旧的假绿（标记在、bug 也在）复现不了。
+- `scripts/flash-probe.mjs`：CDP 驱动 DSH 页面，逐帧采样两个 video 的 opacity，报“空窗/叠影”。
+  裸地址 401 时自动从 `~/.dsh/dsh-pet/dsh-web.log` 取带 token 的 URL（不打印 token）。
+
+### 教训
+
+**“补丁已应用”不等于“问题已消失”**：用 marker 自证的检查等于没有检查。此后凡是补丁，都要有一条
+“行为不变式”断言（这里是“任何一帧至少一层有画面”），并用真机逐帧采样来验。
+---
+
+## 附录 G · 2026-12-02 演出编排器（地基）：实测时基目录 + 纯状态机
+
+按 `docs/DIRECTOR.md` 的 7 步迁移，这一步只做「地基」，不动任何现有行为。
+
+### 1) 时基：从"猜"改成"量"
+
+- `scripts/webm-meta.mjs`：纯 Node 读 WebM 容器（Info/Duration × TimecodeScale + Block 计数），
+  不解码、不依赖 ffmpeg，45 段素材毫秒级跑完。
+- `scripts/build-clip-catalog.mjs` → `core/clip-catalog.js`：45 段实测时长/帧数。
+  - 实测值与 ffprobe 一致：`进食-快吃` 8334ms、`吃什么-舔嘴回味-短` 2834ms、`番茄钟-站岗` 10042ms、`待机` 10042ms。
+  - 顺带暴露两个历史偏差：站岗片真长 10042ms（原按 9800ms 重播，每拍最多露 0.76s 待机）、
+    `移动-赶路` 真长 8292ms（`DURATION_HINTS` 写 8300）。
+- `test/core/clip-catalog.test.mjs`：反向校验「素材变了但目录没重建 → 红」，外加 3 条回归锚点。
+
+### 2) 核心：租约 + 优先级 + 合法切换点
+
+`core/director.js`（零 IO / 零定时器 / 时间由调用方传入）：
+
+- **租约**：任何演出先 `request()`，拿到 lease 才允许投帧；`tick(now)` 在**片尾前 300ms** 推进下一段，
+  天然没有"片尾回待机再被接上"的空窗；`stop()` 只结束匹配 kind/token 的租约，防误杀别人的画面。
+- **优先级**：`user-touch(1) > feed(2) > guard(3) > forced-mood(4) > work(5，只让位不投) > ambient(6) > idle(7)`；
+  同级不抢占；低优先级不许抢；非用户手势必须在片尾前 300ms 或租约声明 `interruptible` 才能抢。
+- **循环**：站岗/强制状态用 `loop + loopFrom` 表达，不再靠"每 9.8 秒重投一次"的拍子猜。
+- **让位**：`observe({working})` 在宠物本体播工作状态时取消租约（用户手势/喂食不被掐）。
+- **强制状态**：`setForced()` 记录事实；`ambient` 在强制状态期间一律拒绝（SPEC-A1）。
+
+### 验证
+
+- `node --test test/core/director.test.mjs test/core/clip-catalog.test.mjs` → **25 项全过**，
+  其中一条是 2000 步随机事件序列的不变量测试（有租约才投帧、clip 与 idx 自洽、lastPlayAt 单调、
+  两次投帧间隔 ≥150ms、流水不超上限）。
+- `npm test` 全量 → **310 项全过**（原有 285 + 新增 25）。
+
+### 下一步
+
+`lib/director.js` 适配器（唯一持有锁 + 唯一发 `/anim` + `/state` 对账 + 单 tick），
+然后把强制状态、喂食、站岗依次迁进来，最后删掉 `lib/pose.js` 的旧引擎。
+---
+
+## 附录 H · 2026-12-02 编排器适配层：锁与 /anim 只有一个出口
+
+`lib/director.js`（第 3 步）。它只做三件事：执行 core 的决策、喂 `/state` 事实、报状态。
+
+- **唯一持锁**：`request()` 先 `pet.lock()` 再带锁投 `/anim`；`lock-lost` 自动重建锁重试一次；
+  锁被别人占着就不投帧，租约保留、每秒补投（取代旧的 30×800ms 轮询）。
+- **唯一出口**：业务层不再自己 `setTimeout` 投帧；`end` 释放锁，`dispose` 必放锁（锁泄漏门禁）。
+- **让位**：`observeNow()` 读 `/state`，宠物本体在「工作状态」时取消租约（用户手势/喂食不被掐）。
+- 效果串行执行（一条 promise 链），同一时刻只有一个 `/anim` 在飞。
+
+验收：`test/integration/director-adapter.test.mjs` 9 项（桩宠物：先锁后投、lock-lost 重试、
+锁被占保留租约并补投、结束放锁、工作状态让位、用户手势不让位、dispose 清两个定时器+放锁、
+life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全过**。
+
+下一步：把强制状态（好饱/昏迷）的 enter→loop→exit 迁进 Director，替换 `lib/pose.js`，
+用现有 SPEC-A1/A2 断言守住行为不变。
+---
+
+## 附录 I · 2026-12-02 编排器接管强制状态：删掉 594 行的旧姿态引擎
+
+第 4 步。`lib/mood-show.js` 取代 `lib/pose.js`：强制状态（好饱/昏迷）现在只是编排器的一段租约
+（`进入 → 循环(loopFrom=1) → 退出`），不再有"每 loopMs 重投 + 让路预算 + 1s guard"这一整套。
+
+### 迁移中被回归测试逼出来的三个真问题
+
+1. **用户动作窗口没有对应的"事实"**。旧引擎在自己的 `actionUntil` 里看窗口，新模型里没有这个概念 →
+   点宠物后的 11 秒里，昏迷循环照样往下投（测试「点宠物：窗口内不再投昏迷」直接红）。
+   修法：`core/director.js` 新增 `occupy()` 与 `blockedUntil`——外部占地是一等公民，
+   `request()`/`tick()` 都要检查（且已有的租约会立刻让出）。这也顺带修掉了旧实现"检查完再 await，
+   回来时窗口已打开"的经典竞态。
+2. **工作状态的优先级放反了**。`work` 原本排在 `forced-mood` 之后（数字更大=更低），
+   于是"宠物在忙工作"时我们仍然先把昏迷投上去、下一拍才让位——肉眼就是工作动画与昏迷来回切。
+   修法：优先级改为 `user-touch(1) > feed(2) > guard(3) > work(4) > forced-mood(5) > ambient(6)`；
+   `observe({working})` 只让出比 work 低的租约；adapter 在 `request()` 时也直接用"上次读到的 work 事实"拒绝。
+3. **外来片段把画面顶掉后没人抢回**。旧引擎靠 `poseLoop` 每拍比对"屏幕上是不是我们的片"；
+   新模型只有租约，没有"画面被换了"的概念 → 宠物自己的随机动作（转盘/碎碎念带出来的）会一直占着画面。
+   修法：adapter 的 `refreshScreen()` 比对 `screen.clip` 与 `lease.clip`，宽限 700ms 后补投租约片段
+   （700ms = 旧 FOREIGN_GRACE_MS，太短会和刚投出去、/state 还没回写的自己打架）。
+
+### 与旧实现的差异（有意收敛）
+
+- 不再有"进入前先等外来动作演完（最多 12s）"的轮询：要么立刻拿画面，要么被占用拒绝、下一秒再试。
+- 不再有 `resync` 恒为 no-op 的死代码（新 `resync` 真的会把循环补回去）。
+- `/mood/stop` 仍立刻清屏回待机：`director.stop({ thenIdle: true })` 先投待机再放锁。
+- `/state.debug.moodAnim` 的形状保持不变（phase/code/enters/loops/pose/log），测试与排障都不受影响。
+
+### 验收
+
+- `npm test` 全量 **323 项全过**（含 SPEC-A1/A2 的 51 项宿主断言：工作状态不进入昏迷、
+  点宠物后 11 秒内零投帧、强制状态真的播、吃完回好饱/昏迷、随机动作 3 秒内抢回）。
+- `core/director.js` 21 项纯状态机测试；`lib/director.js` 11 项适配层测试。
+- `node test/load-plugin.mjs` 通过（删掉 `lib/pose.js` 后模块图仍然完整）。
+
+### 下一步
+
+第 5 步：把 `/feed` 的演出（走路 → 进食 → 回味）从 `routes.js` 的三个 `setTimeout` 迁进编排器，
+删掉 `actionBusyUntil` 的"手动延长"语义。
+---
+
+## 附录 J · 2026-12-02 编排器接管喂食演出：`/feed` 不再有 setTimeout
+
+第 5 步。`/feed` 的整段演出（走路 → 进食 → 回味）现在是一段**序列租约**，
+`routes.js` 里那三个 `setTimeout`（8300 回味 / 11800 解锁 / 6000 直接喂收尾）连同 `pet.lock` / `pet.unlock` 一起删掉。
+
+### 迁移中修掉的四个问题
+
+1. **喂食 token 退化成常量**：`feedSeq` 原来是 handler 里的 `let`（每个请求都重置成 `deps.feedSeq`），
+   于是每次喂食用同一个 token，编排器把它判成 `duplicate`。改成模块级计数器后，"连喂"才是真的新演出。
+2. **自己占的窗口把自己挡住了**：先 `markAction('eat')` 再 `request()` → 请求被自己的窗口判成 `occupied`。
+   现在外部占地带 kind（`user-touch` / `feed`）：喂食自己的窗口只压强制状态与随机动作，不压自己。
+3. **用户连点/连喂**：同类演出不再判 `same-priority` 拒绝，而是**替换旧尾巴**（不并发两段，也不留半截）。
+4. **锁易主后不能替别人释放**：`pet.lock` 的句柄是共享的（站岗也用它）。adapter 现在记住"这把锁是不是我拿的"，
+   借用别人的锁时收尾不释放——旧 `routes.js` 在喂食失败时 `unlock` 会把站岗的锁放掉（审计 R4）。
+
+### 行为对照
+
+| 场景 | 旧 | 新 |
+|---|---|---|
+| 回味何时播 | 固定 `setTimeout(8300)`，和进食片长无关 | 进食片尾前 300ms（按实测 8334ms 自动） |
+| 收尾 | 定时器投「待机」+ 解锁 | 租约结束 → 释放锁 → 强制状态由 mood-show 立刻补一帧 |
+| 连喂 | 前一次的回味/解锁被 `feedSeq` 静默取消 | 新租约替换旧尾巴，旧序列不会漏投一半 |
+| 专注中喂食 | 借站岗的锁投递，结束时可能把站岗的锁放掉 | 借锁可用、收尾不释放 |
+
+### 验收
+
+- `npm test` 全量 **324 项全过**（含「专注中喂食」「昏迷时喂食」「放桌上会走过去」「直接喂投接食片」
+  「吃完回好饱/昏迷」等 6 条喂食用例）。
+- `core/director.js` 22 项、适配层 11 项、`load-plugin` 通过。
+- 顺手删掉两处死代码：`pet.aftertasteUrl`（回味已走素材表）与 `pose.noteOurClip`（归属判断归租约）。
+
+### 下一步
+
+第 6 步：站岗 / 点击回应 / 菜单动作 / 随机动作也迁进编排器，然后删掉 `actionBusyUntil` 这套"手动延长窗口"。
+---
+
+## 附录 K · 2026-12-02 站岗/庆祝/碎碎念迁入编排器：锁续租也归它
+
+第 6 步（前半）。四条还在自己排期/自己抢锁的路径收进编排器：
+
+| 路径 | 旧 | 新 |
+|---|---|---|
+| 番茄钟站岗 | 每 tick 判 `now - lastGuardPost >= 9800` 重播一次（片长 10042ms，最差露 0.76s 待机） | 一段 `loop` 租约，编排器按**实测片长**在片尾前 300ms 重播；`interruptible: 'immediate'` 让喂食/点击随时打断 |
+| 庆祝片（一轮结束） | `markAction(2200,'click')` + `animByName` | `user-touch` 租约（优先级最高，强制状态抢不走） |
+| 碎碎念 / 放弃演出 | `markAction(...)` + `animByName` | `ambient` 租约（强制状态期间会被拒，符合 SPEC-A1） |
+| 锁续租 | `scheduler` 每 2.5s `pet.lock` | 编排器每 10s 续一次（只在自己持有租约时） |
+
+### 迁移中修掉的两个语义问题
+
+1. **站岗片长量化误差**：旧实现按 9800ms 重播 10042ms 的片，等于每轮留 0.24s 空窗（最差 0.76s）。
+   现在时长来自 `core/clip-catalog.js`，切换点在片尾前 300ms，没有空窗。
+2. **「用户刚点的操作被旧动画挡住」**：庆祝片是 10.1s 的 `user-touch` 租约，用户这时点喂食会被判 `busy`，
+   与 SPEC-A7「任何相位喂食都有演出」冲突。规则改为：**用户主动意图压过上一段用户演出**
+   （`feed` 可以替换 `user-touch` 的尾巴；反向 `user-touch` 本来就压 `feed`），且不产生并发两段。
+
+### 验收
+
+- `npm test` 全量 **324 项全过**（含站岗接回、专注中喂食、吃完全程回姿态）。
+- `lib/director.js` 适配层 11 项；`load-plugin` 通过；`core/director.js` 22 项。
+
+### 下一步
+
+宠物本体的随机动作（`animations.categories`）与点击回应（`animations.clicks`）还没关——它们会绕过编排器
+直接换片。要彻底做到「单一权威」，下一步是：把这两类关掉，由编排器自己驱动 ambient（小动作/玩耍/吃什么）
+与点击回应，然后删掉 `actionBusyUntil` 的手动延长语义。
+
+---
+
+## 附录 L · 2026-12-02 关掉宠物本体的自主动作：画面终于只有一个来源
+
+第 6 步（后半）。在这之前，dsh-pet 客户端自己还会挑片：随机的"小动作/玩耍/吃什么"、点击回应。
+它们绕过编排器直接换掉画面——这就是用户说的"打断/抢占"的最后一块地基。
+
+### 做法
+
+- `pet/鲨猪-config.jsonc`：
+  - `animations.clicks: []`（点击回应不再由客户端播）
+  - `animationWeights` 从 `25/5/10` 改成 `70/10/20` —— `idle+turn+move` 占满 100%，
+    客户端 `rollKind` 再也不会滚到 `action`，于是不再随机播 `categories` 里的片段。
+    注意**不能用 weight: 0 关类目**：`pickWeightedCategory` 的 `totalW || 1` 会让 0 权重退化成"总选最后一个"。
+  - `categories` 保留：右键菜单还要用它列出动作。
+- `core/ambient.js`：环境演出的纯调度规则（3–7 分钟一次；专注/勿扰/面板开着/静默时段/强制状态/编排器忙都不演；
+  离上次不足 60s 也不演）。
+- `lib/index.js`：`maybeAmbient()` 挂在每秒 tick 上，从 `config/character.json` 的 `ambient.pool` 选片，
+  用 `ambient` 租约播出。
+- `adapters/dsh/routes.js`：`/click` 现在自己播一段 `user-touch` 租约（`config/character.json` 的 `clicks` 池），
+  不再依赖客户端。
+
+### 效果
+
+- 宠物的每一次换片都经过编排器：随机的、点击的、站岗的、喂食的、强制状态的，全部是租约。
+- "被别人的随机动作顶掉"这一类问题不再有发生的地基（foreign-restore 只用于兜底第三方）。
+- 手感保留了：小动作仍会自己冒出来，只是变成 3–7 分钟一次、由我们控制节奏。
+
+### 验收
+
+- `npm test` 全量 **329 项全过**（新增 4 项 `planAmbient` 门禁/区间测试；`/click` 的用例改成
+  「窗口内允许点击回应、绝不允许姿态帧」）。
+- 全量宿主断言 51 项全过（含站岗、点击、喂食、强制状态）。
+
+### 下一步
+
+第 7 步：把白闪探针与时间线不变量接进门禁，合并回主树。

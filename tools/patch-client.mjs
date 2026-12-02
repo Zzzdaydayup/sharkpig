@@ -3,26 +3,25 @@
  * 安装角色包时顺带修复 dsh-pet 的已知问题（幂等，可重复运行）。
  *
  *  1. 切换动画时整只角色白闪
- *     原因：插件在 loadeddata 后立刻把新视频切到前台，此时首帧尚未渲染，
- *           会露出 1~2 帧空表面（浅色角色特别明显）。
- *     修法：切前台前先 play()，用 requestVideoFrameCallback 等首帧渲染；
- *           并取消 .dsh-pet-video 的 0.18s 交叉淡入（两层半透明叠加会整体变淡）。
+ *     根因（2026-12-02 审计）：dsh-pet 客户端确实做了 A/B 双缓冲，但上游是「先给新层加
+ *     is-front（不透明）、再摘旧层」，中间没有空窗；而本仓库 2026-11-27 的第一版补丁把
+ *     「加 is-front」推迟到 rAF×2，却让「摘 is-front」同步执行 —— 于是有 2~3 帧
+ *     两个 <video> 的 opacity 都是 0，露出的就是页面底色（浅色主题下=白闪）。
+ *     而且旧检查只认 marker 存在，所以补丁器会一直报"已就位"，把 bug 藏起来。
+ *     修法（v2）：**先加新层、旧层留着垫底**（同时给两层显式 z-index），等新层
+ *     requestVideoFrameCallback 报出首帧后再撤旧层 —— 任何一帧都至少有一层有画面。
  *
  *  2. 工作状态卡死（气泡常驻 + 动画无限循环）
- *     原因：workStatus 的 result / working 属于"非终态"，插件不倒计时气泡、
- *           动画 loop=true；一旦后续没有事件推进，就会永久卡住。
- *     修法：非终态 60 秒没变化就收起气泡、回落待机。
- *
  *  3. 点击打不断工作状态（点了它，动作做完又被拉回"忙起来了"）
- *     原因：resumeWorkStatusAnim() 会在任何互动动作结束后强行恢复工作状态动画。
- *     修法：用户互动后 5 分钟内不让工作状态抢动画；工作状态真的变化时立刻恢复。
+ *  4. 第三方菜单项被塞进「更多」
  *
  * 只改本机的 node_modules 内文件，不动 npm 包本身；插件更新后重跑本脚本即可。
  *
  * 用法：
  *   node tools/patch-client.mjs                # 自动定位 DSH_HOME 下的 dsh-pet
  *   node tools/patch-client.mjs <client.js>    # 指定文件
- *   node tools/patch-client.mjs --check        # 只检查，不写入
+ *   node tools/patch-client.mjs --check        # 只检查（不通过退出码 2），可当门禁
+ *   node tools/patch-client.mjs --list         # 逐条显示命中情况
  *   node tools/patch-client.mjs --restore      # 从备份回滚
  */
 
@@ -30,53 +29,114 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const OLD_CSS =
-  '.dsh-pet-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;' +
-  'pointer-events:none;opacity:0;transition:opacity .18s ease;transform-origin:center}';
-const NEW_CSS = OLD_CSS.replace('transition:opacity .18s ease', 'transition:none');
+// ────────────────────────────── 白闪（v2）：先加后撤 + 首帧门控 + 垫底层 ──────────────────────────────
 
-const OLD_ONREADY = `\t\t\tconst onReady = () => {
-\t\t\t\tel.removeEventListener("loadeddata", onReady);
-\t\t\t\tif (pendingRef.current?.gen !== gen) return;
-\t\t\t\tconst old = frontRef.current === 0 ? videoARef : videoBRef;
-\t\t\t\tel.classList.add("is-front");`;
+/** 补丁标记。同时作为「v2 已就位」的判据（但 --check 还会复核顺序，不只看标记）。 */
+const REVEAL_MARK = '/* [sharkpig] reveal-v2 */';
+/** 旧层的「立即摘 is-front」——只认"整行就是这一句"的形态（helper 里的 try{...} 不算） */
+const IMMEDIATE_REMOVE_RE = /^[ \t]*outgoing\.classList\.remove\("is-front"\);[ \t]*$/m;
+const REVEAL_CALL = /__spgReveal\(\s*([A-Za-z_$][\w$]*)\s*,\s*outgoing\s*\)/;
 
-const NEW_ONREADY = `\t\t\tconst onReady = () => {
-\t\t\t\tel.removeEventListener("loadeddata", onReady);
-\t\t\t\tif (pendingRef.current?.gen !== gen) return;
-\t\t\t\tconst old = frontRef.current === 0 ? videoARef : videoBRef;
-\t\t\t\t// [sharkpig patch] 先静默开播，等首帧真正渲染再切前台，避免白闪
-\t\t\t\tel.play().catch(() => {});
-\t\t\t\tlet revealed = false;
-\t\t\t\tconst reveal = () => {
-\t\t\t\t\tif (revealed) return;
-\t\t\t\t\trevealed = true;
-\t\t\t\t\tel.classList.add("is-front");`;
+/**
+ * 注入的双缓冲揭示函数。放在 bundle 的 IIFE 开头（与调用点同作用域）。
+ *
+ * 不变式：**任何一帧都至少有一个 <video> 是不透明的**。
+ *   · 加新层 → 立即（同步）。此时新元素可能还没有画面，但旧层仍在下面垫着，观众看到的是上一帧；
+ *   · 撤旧层 → 等新元素的 requestVideoFrameCallback（首帧已提交给合成器），再兜底 400ms。
+ * z-index：新层 1、旧层 0（气泡 3 / tooltip 2 在它们之上，不会被盖住）。
+ */
+function revealHelperSource() {
+  return `${REVEAL_MARK}(() => {
+	const spgReveal = (el, outgoing) => {
+		try {
+			if (!el) return;
+			const hasOut = !!outgoing && outgoing !== el;
+			el.style.zIndex = "1";
+			if (hasOut) outgoing.style.zIndex = "0";
+			el.classList.add("is-front");
+			let done = false;
+			const retire = () => {
+				if (done) return;
+				done = true;
+				if (hasOut) {
+					try { outgoing.classList.remove("is-front"); } catch {}
+					try { outgoing.style.zIndex = ""; } catch {}
+				}
+				try { el.style.zIndex = ""; } catch {}
+			};
+			if (typeof el.requestVideoFrameCallback === "function") {
+				el.requestVideoFrameCallback(() => retire());
+				setTimeout(retire, 400);
+			} else if (typeof requestAnimationFrame === "function") {
+				requestAnimationFrame(() => requestAnimationFrame(retire));
+				setTimeout(retire, 400);
+			} else {
+				setTimeout(retire, 32);
+			}
+		} catch {
+			try { if (el) el.classList.add("is-front"); } catch {}
+		}
+	};
+	if (typeof window !== "undefined") window.__spgReveal = spgReveal;
+	globalThis.__spgReveal = spgReveal;
+})();
+`;
+}
 
-const OLD_ONREADY_TAIL = `\t\t\t\tel.play().then(() => {
-\t\t\t\t\tif (cuePlaybackId !== null) reportPlayback(cuePlaybackId, "playing");
-\t\t\t\t}).catch(() => {
-\t\t\t\t\tif (cuePlaybackId === null) return;
-\t\t\t\t\tif (playingPlaybackRef.current === cuePlaybackId) playingPlaybackRef.current = null;
-\t\t\t\t\treportPlayback(cuePlaybackId, "failed", "play-rejected");
-\t\t\t\t});
-\t\t\t\tif (pendingSquashRef.current) {
-\t\t\t\t\tpendingSquashRef.current = false;
-\t\t\t\t\tstartSquash(el);
-\t\t\t\t}
-\t\t\t\tif (pendingMoveRef.current) startMoveDrive(el);
-\t\t\t};`;
+/** 上游/旧补丁的「加 is-front」形态 → __spgReveal(新层, 旧层) */
+function applyRevealSwap(text) {
+  const notes = [];
+  if (REVEAL_CALL.test(text)) {
+    notes.push('reveal: 调用点已是 v2');
+  } else {
+    // (a) 第一版补丁留下的延迟加类（rAF×2 的 promise）
+    const v1 = /\/\* \[sharkpig\] wait-first-frame \*\/[^\n]*?\.then\(\(\) => ([A-Za-z_$][\w$]*)\.classList\.add\("is-front"\)\);/;
+    const m1 = v1.exec(text);
+    if (m1) {
+      text = text.replace(v1, '__spgReveal($1, outgoing);');
+      notes.push('reveal: 拆掉旧补丁的 rAF×2 延迟');
+    } else {
+      // (b) 上游形态：紧跟在 `const outgoing = elementOf(front);` 之后的那次加类
+      const v0 = /const outgoing = elementOf\(front\);([\s\S]{0,600}?)\b([A-Za-z_$][\w$]*)\.classList\.add\("is-front"\);/;
+      const m0 = v0.exec(text);
+      if (!m0) return { text, status: 'miss', notes };
+      text = text.replace(m0[0], m0[0].replace(`${m0[2]}.classList.add("is-front");`, `__spgReveal(${m0[2]}, outgoing);`));
+      notes.push('reveal: 上游形态 → 先加后撤');
+    }
+  }
 
-const NEW_ONREADY_TAIL = `\t\t\t\tif (cuePlaybackId !== null) reportPlayback(cuePlaybackId, "playing");
-\t\t\t\tif (pendingSquashRef.current) {
-\t\t\t\t\tpendingSquashRef.current = false;
-\t\t\t\t\tstartSquash(el);
-\t\t\t\t}
-\t\t\t\tif (pendingMoveRef.current) startMoveDrive(el);
-\t\t\t\t};
-\t\t\t\tif (typeof el.requestVideoFrameCallback === "function") el.requestVideoFrameCallback(() => reveal());
-\t\t\t\twindow.setTimeout(reveal, 120);
-\t\t\t};`;
+  // 旧层的「立即摘 is-front」必须去掉：改由 reveal 在新层首帧后撤销
+  if (IMMEDIATE_REMOVE_RE.test(text)) {
+    text = text.replace(IMMEDIATE_REMOVE_RE, '/* [sharkpig] 旧层由 __spgReveal 在新层首帧后撤下（本行原为同步摘除，会造成 2~3 帧全空） */');
+    notes.push('reveal: 去掉旧层同步摘除');
+  }
+
+  // 注入 helper（放在 IIFE 开头，与调用点同作用域）
+  if (!text.includes(REVEAL_MARK)) {
+    const head = /^(;?\(\(\)=>\{\s*\n)/.exec(text);
+    if (!head) return { text, status: 'miss', notes: [...notes, 'reveal: 找不到 bundle IIFE 开头，无法注入 helper'] };
+    text = head[1] + revealHelperSource() + text.slice(head[1].length);
+    notes.push('reveal: 注入 helper');
+  }
+  return { text, status: 'applied', notes };
+}
+
+/** CSS：切前台时不要交叉淡入（半透明叠加会让整只角色变淡） */
+const FADE_MARK = '/* [sharkpig] no-crossfade */';
+function applyNoCrossfade(text) {
+  if (text.includes(FADE_MARK)) return { text, status: 'already' };
+  const i = text.indexOf('.dsh-pet-video{');
+  if (i < 0) return { text, status: 'miss' };
+  const end = text.indexOf('}', i);
+  if (end < 0) return { text, status: 'miss' };
+  const seg = text.slice(i, end + 1);
+  if (seg.includes('transition:none')) return { text, status: 'already' };
+  if (!/transition:opacity/.test(seg)) return { text, status: 'miss' };
+  const fixed = seg.replace(/transition:opacity[^;}]*;/, `${FADE_MARK}transition:none;`);
+  return { text: text.slice(0, i) + fixed + text.slice(end + 1), status: 'applied' };
+}
+
+// ────────────────────────────── 其它结构型补丁（与白闪无关，保持原样） ──────────────────────────────
 
 const OLD_WS = `\t\t\tconst rotating = !terminal && Array.isArray(slot) && slot.length > 1;
 \t\t\tsetOnce(terminal || rotating);
@@ -107,7 +167,6 @@ const NEW_WS = `\t\t\tconst rotating = !terminal && Array.isArray(slot) && slot.
 \t\t\t}
 \t\t}, [workStatusTick]);`;
 
-// 3) 互动优先：点击后不让工作状态抢回动画
 const OLD_HOLD_RESUME = `\t\tconst resumeWorkStatusAnim = () => {
 \t\t\tif (frozenRef.current) return false;`;
 const NEW_HOLD_RESUME = `\t\tconst resumeWorkStatusAnim = () => {
@@ -131,12 +190,9 @@ const NEW_HOLD_CLEAR = `\t\t\tconst stateChanged = prevWorkStateRef.current !== 
 
 const OLD_HOLD_WATCH = `\t\t\t\t\tif (cur.state === "success" || cur.state === "error") return;
 \t\t\t\t\tsetWorkBubbleOn(false);`;
-// 已在 NEW_WS 里写好的形态：新版打补丁后直接命中这里（老版本打过看门狗的则走上面那条）
 const NEW_HOLD_WATCH = `\t\t\t\t\tif (cur.state === "success" || cur.state === "error") return;
 \t\t\t\t\twindow.__dshPetWsHold = Date.now();`;
 
-
-// 4) 第三方菜单项被塞进「更多」→ 把鲨猪自己的项提到根级（0.4.8 起）
 const OLD_MENU_MORE = `\t\tconst handleContextMenu = (e) => {
 \t\t\tconst more = buildMoreBranch(menuItemsRef.current);`;
 const NEW_MENU_MORE = `\t\tconst handleContextMenu = (e) => {
@@ -164,55 +220,45 @@ const NEW_MORE_SKIP = `\tfor (const item of items) {
 \t\tif (item.owner === "🐷 鲨猪") continue; // [sharkpig patch] 已在根级
 \t\tif ((labelCount.get(item.label) ?? 0) === 1) {`;
 
-
-// 5) 直接删掉「更多」分支（根级已有我们的项；其余第三方项由用户明确要求隐藏）
 const OLD_DROP_MORE = `\t\t\t\t...hoisted,
 \t\t\t\t...more ? [more] : []`;
 const NEW_DROP_MORE = `\t\t\t\t...hoisted // [sharkpig patch] 隐藏「更多」`;
 
-
-// 5) 切换动画时的 0.18s 淡入淡出会让角色短暂半透明（后面的东西透出来）
-//    → 关掉过渡，并改成「等首帧渲染再切前台」（两者必须成对，否则关过渡会露白）
-const OLD_FADE = 'pointer-events:none;opacity:0;transition:opacity .18s ease;transform-origin:center';
-const NEW_FADE = 'pointer-events:none;opacity:0;transition:none;transform-origin:center';
-
-const OLD_READY_HEAD = `\t\t\tconst outgoing = elementOf(front);
-\t\t\tel$1.classList.add("is-front");`;
-const NEW_READY_HEAD = `\t\t\tconst outgoing = elementOf(front);
-\t\t\t// [sharkpig patch] 等首帧真正渲染再切前台，避免切换时半透明/白闪
-\t\t\tconst reveal = () => {
-\t\t\tif (pending?.gen !== swapGen) return;
-\t\t\tel$1.classList.add("is-front");`;
-
-const OLD_READY_TAIL = `\t\t\tdeps.onFrontReady(el$1);
-\t\t};
-\t\tel$1.addEventListener("loadeddata", onReady);`;
-const NEW_READY_TAIL = `\t\t\tdeps.onFrontReady(el$1);
-\t\t\t};
-\t\t\tvoid el$1.play().catch(() => {});
-\t\t\tif (typeof el$1.requestVideoFrameCallback === "function") el$1.requestVideoFrameCallback(() => reveal());
-\t\t\tsetTimeout(reveal, 60);
-\t\t\tsetTimeout(reveal, 200);
-\t\t};
-\t\tel$1.addEventListener("loadeddata", onReady);`;
-
 const PATCHES = [
-  ['切换动画白闪（取消交叉淡入）', OLD_CSS, NEW_CSS],
-  ['切换动画白闪（等首帧渲染再切前台）', OLD_ONREADY, NEW_ONREADY],
-  ['切换动画白闪（补齐首帧等待尾部）', OLD_ONREADY_TAIL, NEW_ONREADY_TAIL],
   ['工作状态卡死（60s 看门狗）', OLD_WS, NEW_WS],
   ['点击打断（互动优先）', OLD_HOLD_RESUME, NEW_HOLD_RESUME],
   ['点击打断（记录点击时间）', OLD_HOLD_CLICK, NEW_HOLD_CLICK],
   ['点击打断（状态变化时恢复）', OLD_HOLD_CLEAR, NEW_HOLD_CLEAR],
   ['点击打断（看门狗回落时保持）', OLD_HOLD_WATCH, NEW_HOLD_WATCH],
   ['菜单项提到根级（处理右键菜单）', OLD_MENU_MORE, NEW_MENU_MORE],
-  ['菜单项提到根级（组装菜单树）', OLD_MENU_TREE, NEW_MENU_TREE],
-  ['菜单项提到根级（从更多里排除）', OLD_MORE_SKIP, NEW_MORE_SKIP],
+  ['菜单项提根级（组装菜单树）', OLD_MENU_TREE, NEW_MENU_TREE],
+  ['菜单项提根级（从更多里排除）', OLD_MORE_SKIP, NEW_MORE_SKIP],
   ['去掉「更多」菜单分支', OLD_DROP_MORE, NEW_DROP_MORE],
-  ['关闭透明度过渡（切换时不半透明）', OLD_FADE, NEW_FADE],
-  ['等首帧渲染再切前台（配上一对）', OLD_READY_HEAD, NEW_READY_HEAD],
-  ['等首帧渲染（补齐尾部）', OLD_READY_TAIL, NEW_READY_TAIL],
 ];
+
+/**
+ * 白闪是否真的修好了：只看"顺序不变式"，不看 marker。
+ *
+ * 三个条件必须同时成立：
+ *   ① helper 已注入；
+ *   ② 调用点确实走 __spgReveal(新层, outgoing)（不是旧的 rAF×2 延迟）；
+ *   ③ 旧层没有同步摘除 is-front；
+ *   ④ 没有残留旧补丁的 wait-first-frame。
+ * 这样 2026-11-27 那版"标记在、bug 也在"的假绿就复现不了。
+ */
+function flashState(text) {
+  const helper = text.includes(REVEAL_MARK);
+  const call = REVEAL_CALL.test(text);
+  const deferred = text.includes('wait-first-frame');
+  const immediateRemove = IMMEDIATE_REMOVE_RE.test(text);
+  const ok = helper && call && !deferred && !immediateRemove;
+  return { helper, call, deferred, immediateRemove, ok };
+}
+
+function layerState(text) {
+  const noCrossfade = applyNoCrossfade(text).status === 'already';
+  return { noCrossfade, ok: noCrossfade };
+}
 
 function findClient() {
   const arg = process.argv.slice(2).find((a) => !a.startsWith('-'));
@@ -228,54 +274,6 @@ function findClient() {
   }
   const globalGuess = path.join(process.env.APPDATA || '', 'npm', 'node_modules', 'dsh-pet', 'lib', 'client.js');
   return fs.existsSync(globalGuess) ? globalGuess : null;
-}
-
-function progress(text) {
-  const legacy = PATCHES.filter(([, , to]) => text.includes(to)).length;
-  // 用两条结构型补丁自己的判定：applied / already 都算就位（marker 只是"我们改过"的痕迹）
-  const ok = (st) => (st === 'already' ? 1 : 0);   // applied = 还没写进去，不算完成
-  const fadeOk = ok(applyNoCrossfade(text).status);
-  const frontOk = ok(applyFrontFrameWait(text).status);
-  return (fadeOk + frontOk) * 100 + legacy;
-}
-
-/**
- * 结构型补丁：把「切前台」这一步推迟到新视频真的画出第一帧之后。
- *
- * 为什么不用整段锚点：dsh-pet 每次改版都会动周围的代码，整段字符串锚点很容易 miss，
- * 而白闪的根因就一条——先给新 video 加 is-front（变不透明）再等它渲染。
- * 这里只认 `.classList.add("is-front")` 这个形状，跨版本稳定；重复执行安全。
- */
-const FRONT_MARK = '/* [sharkpig] wait-first-frame */';
-function applyFrontFrameWait(text) {
-  if (text.includes(FRONT_MARK)) return { text, status: 'already' };
-  const re = /(^|[^\w$.])([A-Za-z_$][\w$]*)\.classList\.add\("is-front"\)/m;
-  const m = re.exec(text);
-  if (!m) return { text, status: 'miss' };
-  const replaced = text.replace(re, (_all, lead, name) =>
-    `${lead}${FRONT_MARK} (typeof requestAnimationFrame === "function" ? new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) : Promise.resolve()).then(() => ${name}.classList.add("is-front"))`);
-  return { text: replaced, status: 'applied' };
-}
-
-/**
- * 结构型补丁：去掉 .dsh-pet-video 的 opacity 过渡（交叉淡入）。
- *
- * dsh-pet 的样式表在 video 上挂了 transition:opacity .18s；切换素材时前一帧还是透明的，
- * 于是露出底色 = 白闪。整段锚点会随版本变，这里只认「.dsh-pet-video 规则里的 transition」。
- */
-const FADE_MARK = '/* [sharkpig] no-crossfade */';
-function applyNoCrossfade(text) {
-  if (text.includes(FADE_MARK)) return { text, status: 'already' };
-  // 只处理"主规则"那一条：media query 里还有一个 .dsh-pet-video{transition:none}，不能误判
-  const i = text.indexOf('.dsh-pet-video{');
-  if (i < 0) return { text, status: 'miss' };
-  const end = text.indexOf('}', i);
-  if (end < 0) return { text, status: 'miss' };
-  const seg = text.slice(i, end + 1);
-  if (seg.includes('transition:none')) return { text, status: 'already' };
-  if (!/transition:opacity/.test(seg)) return { text, status: 'miss' };
-  const fixed = seg.replace(/transition:opacity[^;}]*;/, `${FADE_MARK}transition:none;`);
-  return { text: text.slice(0, i) + fixed + text.slice(end + 1), status: 'applied' };
 }
 
 function main() {
@@ -300,32 +298,33 @@ function main() {
   }
 
   let text = fs.readFileSync(target, 'utf8');
-  const done = progress(text);
+  const before = flashState(text);
 
-  const structuralDone = Math.floor(done / 100);
-  if (structuralDone >= 2) {
-    console.log('[sharkpig] 白闪修复已就位（结构型 2/2：去过渡 + 首帧后切前台）。');
-    const legacy = done % 100;
-    if (legacy > 0) console.log(`[sharkpig] 另：旧版锚点补丁 ${legacy}/${PATCHES.length} 命中（仅老版本 dsh-pet 需要）。`);
-    return 0;   // 结构型齐了就是成功，旧版锚点缺不影响
-  }
   if (listMode) {
-    // 换 dsh-pet 版本后用它定位"哪一条失效、锚点长什么样"
     console.log(`[sharkpig] dsh-pet 客户端：${target}`);
-    console.log(`[sharkpig] 白闪修复：结构型 ${Math.floor(done / 100)}/2，旧版锚点 ${done % 100}/${PATCHES.length}`);
+    const st = flashState(text);
+    console.log(`[sharkpig] 白闪 v2：${st.ok ? '已就位' : '未就位'}`);
+    console.log(`  ${st.helper ? 'OK  ' : 'MISS'} helper 已注入`);
+    console.log(`  ${st.call ? 'OK  ' : 'MISS'} 调用点走 __spgReveal(新层, outgoing)`);
+    console.log(`  ${st.deferred ? 'BAD ' : 'OK  '} 没有旧补丁的 rAF×2 延迟`);
+    console.log(`  ${st.immediateRemove ? 'BAD ' : 'OK  '} 没有旧层同步摘除`);
     PATCHES.forEach(([label, from], i) => {
       const hit = text.includes(from);
-      const preview = String(from).replace(/\s+/g, ' ').slice(0, 80);
-      console.log(`  ${hit ? 'OK  ' : 'MISS'} ${String(i + 1).padStart(2)}. ${label}`);
-      if (!hit) console.log(`        锚点: ${preview}`);
+      const done = text.includes(PATCHES[i][2]);
+      console.log(`  ${done ? 'OK  ' : hit ? 'TODO' : 'MISS'} ${String(i + 1).padStart(2)}. ${label}`);
     });
-    console.log(`  ${text.includes(FRONT_MARK) ? 'OK  ' : 'MISS'} ++ 结构型（首帧后切前台）：${text.includes(FRONT_MARK) ? '已就位' : '未应用'}`);
     return 0;
   }
+
   if (checkOnly) {
-    console.log(`[sharkpig] 白闪修复：结构型 ${Math.floor(done / 100)}/2，旧版锚点 ${done % 100}/${PATCHES.length}`);
-    console.log('[sharkpig] 想看每一条的命中情况：node tools/patch-client.mjs --list');
-    return 2;
+    console.log(`[sharkpig] 白闪 v2：${before.ok ? '已就位' : '未就位（会被判红）'}`);
+    if (!before.ok) {
+      if (before.deferred) console.log('  · 仍是被推迟的 rAF×2 加类（旧补丁），会露 2~3 帧空白');
+      if (before.immediateRemove) console.log('  · 旧层仍在同步摘 is-front（与新层不同步）');
+      if (!before.call) console.log('  · 调用点没有走 __spgReveal');
+      if (!before.helper) console.log('  · reveal helper 未注入');
+    }
+    return before.ok ? 0 : 2;
   }
 
   const version = (() => {
@@ -337,23 +336,31 @@ function main() {
     }
   })();
 
-  // 结构型补丁先跑：只认样式/调用形状，换 dsh-pet 版本也不会失效
-  const fade = applyNoCrossfade(text);
-  if (fade.status === 'applied') text = fade.text;
-  const front = applyFrontFrameWait(text);
-  if (front.status === 'applied') text = front.text;
-
   const applied = [];
   const missed = [];
-  if (fade.status === 'applied') applied.push('白闪（去掉 video 的 opacity 过渡，结构型）');
-  if (front.status === 'applied') applied.push('白闪（首帧后才切前台，结构型）');
-  if (fade.status === 'miss') missed.push('白闪（结构型：找不到 .dsh-pet-video 的 transition）');
-  if (front.status === 'miss') missed.push('白闪（结构型：找不到 is-front 形状）');
+
+  const fade = applyNoCrossfade(text);
+  if (fade.status === 'applied') { text = fade.text; applied.push('白闪（去掉 video 的 opacity 过渡）'); }
+  if (fade.status === 'miss') missed.push('白闪（找不到 .dsh-pet-video 的 transition）');
+
+  const reveal = applyRevealSwap(text);
+  text = reveal.text;
+  if (reveal.status === 'applied') applied.push('白闪 v2（先加新层、首帧后撤旧层、旧层垫底）');
+  if (reveal.status === 'miss') missed.push('白闪 v2（找不到加/摘 is-front 的调用形状）');
+
   for (const [label, from, to] of PATCHES) {
-    if (text.includes(to)) continue;                    // 已应用
+    if (text.includes(to)) continue;
     if (!text.includes(from)) { missed.push(label); continue; }
     text = text.replace(from, to);
     applied.push(label);
+  }
+
+  const after = flashState(text);
+  if (!after.ok) {
+    console.log('[sharkpig] ✗ 白闪 v2 没有落到文件里（拒绝写半成品）：');
+    for (const n of reveal.notes || []) console.log('  · ' + n);
+    for (const m of missed) console.log('  · 未命中：' + m);
+    return 1;
   }
 
   if (!applied.length) {
@@ -366,7 +373,8 @@ function main() {
   fs.writeFileSync(target, text, 'utf8');
   console.log(`[sharkpig] 已修复 dsh-pet ${version}：`);
   for (const a of applied) console.log('  · ' + a);
-  if (missed.length) console.log('[sharkpig] 未应用（插件版本可能变了，角色包不受影响）：' + missed.join('、'));
+  for (const n of reveal.notes || []) console.log('    - ' + n);
+  if (missed.length) console.log('[sharkpig] 未应用（插件版本可能变了）：' + missed.join('、'));
   console.log('[sharkpig] 刷新 DSH 页面生效（桌面模式右键宠物 → 重载配置）。');
   return 0;
 }

@@ -527,7 +527,7 @@ export function shouldAbort({ forced, working, phase, panelOpen, userActionAt, n
 |---|---|---|
 | `POST /position` | roam、生气跑开、桌面日程 | 归一化坐标；不碰动画；需锁（idle 时通常无锁，可直接用） |
 | `POST /throw` | 离家出走彩蛋、把猪扔出去 | 有初速度与角度；只在 idle |
-| `POST /work-status` | 它也在上班（外部槽） | 已有只读逻辑在 `lib/pose.js` |
+| `POST /work-status` | 它也在上班（外部槽） | 已有只读逻辑在 `pose.js` |
 | `POST /broadcast` + `image` | 头顶表情包气泡 | 勿扰必须拦 |
 | `GET /thumb/{petId}/{file}` | 所有新动画 | 换素材要 bump `assetVersion` |
 

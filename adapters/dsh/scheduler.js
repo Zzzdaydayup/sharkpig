@@ -9,13 +9,13 @@ import { CATALOG, activeStreak, dayKey, pick, maySay } from '../../core/economy.
 import { reconcileMood } from '../../core/mood.js';
 import { decayCanteen } from '../../core/canteen.js';
 import { focusExpired, sleepGapShift } from '../../core/pomodoro.js';
-import { PET_ROUTE } from '../../lib/pet.js';
+import { PET_ROUTE, GUARD_ANIM } from '../../lib/pet.js';
 
 export function createScheduler(deps) {
   const {
     alive, amActive, diag, life, P, ensureDay, syncMealTokens, finishFocus, persist, log, nowMs,
-    pose, pet, maybeMutter, syncMenu, handleLabel, menuLabels, clickDiag,
-    BEG_BELOW, BEG_GAP_MS, GUARD_REPLAY_MS, MENU_REFRESH_MS, OWNER,
+    pose, director, pet, maybeMutter, maybeAmbient, syncMenu, handleLabel, menuLabels, clickDiag,
+    BEG_BELOW, BEG_GAP_MS, MENU_REFRESH_MS, OWNER,
   } = deps;
 
   let ticking = null;
@@ -103,23 +103,22 @@ export function createScheduler(deps) {
       if (deps.port) {
         await pose.sync(moodNowRes);
         maybeMutter(moodNowRes, moodNowT);
+        maybeAmbient(moodNowRes, moodNowT);
       }
     }
-    // —— 番茄钟站岗：每 2.5s 续租锁，每 10.2s 无条件重播动画 ——
+    // —— 番茄钟站岗：一段循环租约 ——
+    // 编排器在片尾前 300ms 自动重播（片长来自素材实测 10042ms），
+    // 不再有"每 9.8s 猜一次、最差露 0.76s 待机"的量化误差；锁的续租也归编排器。
     if (s.phase === 'focus' && deps.port && !pet.isHoldLocked()) {
-      const nowT = Date.now();
-      if (nowT - pet.getLastLockRenew() >= 2500) {
-        pet.setLastLockRenew(nowT);
-        await pet.lock(deps.port);
+      const lease = director.snapshot().lease;
+      if (!lease || lease.kind !== 'guard') {
+        const r = director.request({ kind: 'guard', token: 'guard:focus', clips: [{ name: GUARD_ANIM }], loop: true, interruptible: 'immediate' });
+        if (r.accepted) deps.lastGuardPost = Date.now();
+        else log('站岗被推迟：' + r.reason);
       }
-      // 动作窗口内（吃/走/用户点的动作）绝不能再投站岗：否则进食片会被站岗顶掉。
-      // 续租照旧做（上面那段），只跳过重播。
-      const busy = typeof deps.actionBusy === 'function' ? deps.actionBusy() : false;
-      if (!busy && pet.getLockHandle() && nowT - deps.lastGuardPost >= GUARD_REPLAY_MS) {
-        deps.lastGuardPost = nowT;
-        deps.lastAnimResult = await pet.animByUrl(deps.port, pet.guardUrl(deps.port));
-        if (deps.lastAnimResult && deps.lastAnimResult.ok === false) log('站岗动画被拒：' + JSON.stringify(deps.lastAnimResult));
-      }
+    } else if (s.phase !== 'focus') {
+      const lease = director.snapshot().lease;
+      if (lease && lease.kind === 'guard') director.stop({ kind: 'guard' });
     }
     if (s.phase === 'idle' || s.phase === 'paused') return;
     if (nowMs() >= s.endsAt) {
