@@ -221,7 +221,7 @@ async function runRound(send, label) {
   } else {
     console.log('  ✓ 空窗 0 次（每一帧都至少有一层有画面）');
   }
-  console.log(`  · 两层同时可见 ${stats.overlapRuns} 次，最长 ${stats.maxOverlapMs}ms（新层压旧层，属预期）`);
+  console.log(`  · 两层同时可见 ${stats.overlapRuns} 次，共 ${stats.overlapFrames} 帧，最长 ${stats.maxOverlapMs}ms（超过 2 帧就是拖影）`);
   return stats;
 }
 
