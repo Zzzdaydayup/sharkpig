@@ -1945,3 +1945,19 @@ feed 结束 → forced full → 但 request(forced-mood) 被 working 拦下 → 
 
 - 宿主断言：104 / 114（10 项失败，全部 `working: true`）
 - 前端 harness 同批次全过；存档备份/还原指纹复核通过（`20261203-010906-selftest.json`）
+
+---
+
+## 附录 AA · 2026-12-03 `/state` 投影覆盖所有租约：站岗/喂食不再显示 idle
+
+`mood-show` 的 `phaseOf()` 只把**强制状态**映射成 `entering/looping/exiting`，其它租约一律返回
+`idle`。后果有两层：
+
+1. 排障时"到底在演什么"只能翻 `debug.director.lease`，`/state.debug.moodAnim` 那片永远是 idle；
+2. `test/run.ps1` 的宿主断言读的就是这套投影——"站岗抢动画 / 循环重播"那几条即便环境空闲
+   也会因为投影为空而失败（附录 Z 里记的那处缺口）。
+
+修法：非强制状态的租约也按通用规则投影——`循环单段 → looping`，`第一段 → entering`，
+`后续段 → looping`。强制状态的语义不变（含退出段 `exiting`）。
+
+验证：`npm test` **419 项全过**（core 319 + 集成 100），无断言回归。
