@@ -199,6 +199,7 @@ function analyze(frames) {
     blankFrames: blankRuns.reduce((s, r) => s + r.frames, 0),
     maxBlankMs: blankRuns.reduce((s, r) => Math.max(s, r.ms), 0),
     overlapRuns: overlapRuns.length,
+    overlapFrames: overlapRuns.reduce((s, r) => s + r.frames, 0),
     maxOverlapMs: overlapRuns.reduce((s, r) => Math.max(s, r.ms), 0),
   };
 }
@@ -276,8 +277,9 @@ async function main() {
       return true;
     })()`, false);
 
-    const ok = v2.blankFrames === 0 && v1.blankFrames > 0;
-    console.log('\n[flash-probe] 判定：' + (ok ? 'PASS（v2 无空窗，且探针对旧行为可见）' : 'FAIL'));
+    // v3 的验收：空窗 0（不白闪）+ 两层同帧 ≤2 帧（不拖影）；对照组必须能看见空窗，否则探针是瞎的。
+    const ok = v2.blankFrames === 0 && v2.overlapFrames <= 2 && v1.blankFrames > 0;
+    console.log('\n[flash-probe] 判定：' + (ok ? 'PASS（v3 空窗 0 / 拖影 ≤2 帧，且探针对旧行为可见）' : 'FAIL'));
     process.exitCode = ok ? 0 : 1;
   } catch (e) {
     console.error('[flash-probe] 失败：' + (e && e.message));

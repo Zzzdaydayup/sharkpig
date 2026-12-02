@@ -31,8 +31,10 @@ import path from 'node:path';
 
 // ────────────────────────────── 白闪（v2）：先加后撤 + 首帧门控 + 垫底层 ──────────────────────────────
 
-/** 补丁标记。同时作为「v2 已就位」的判据（但 --check 还会复核顺序，不只看标记）。 */
-const REVEAL_MARK = '/* [sharkpig] reveal-v2 */';
+/** 补丁标记。同时作为「v3 已就位」的判据（但 --check 还会复核顺序，不只看标记）。 */
+const REVEAL_MARK = '/* [sharkpig] reveal-v3 */';
+/** 旧版的 helper（v2：先加新层、首帧后再撤旧层）——会有 1~3 帧两层同时不透明=拖影，升级时整段替换 */
+const OLD_HELPER_RE = /\/\* \[sharkpig\] reveal-v2 \*\/\(\(\) => \{[\s\S]*?\n\}\)\(\);\n/;
 /** 旧层的「立即摘 is-front」——只认"整行就是这一句"的形态（helper 里的 try{...} 不算） */
 const IMMEDIATE_REMOVE_RE = /^[ \t]*outgoing\.classList\.remove\("is-front"\);[ \t]*$/m;
 const REVEAL_CALL = /__spgReveal\(\s*([A-Za-z_$][\w$]*)\s*,\s*outgoing\s*\)/;
@@ -40,10 +42,11 @@ const REVEAL_CALL = /__spgReveal\(\s*([A-Za-z_$][\w$]*)\s*,\s*outgoing\s*\)/;
 /**
  * 注入的双缓冲揭示函数。放在 bundle 的 IIFE 开头（与调用点同作用域）。
  *
- * 不变式：**任何一帧都至少有一个 <video> 是不透明的**。
- *   · 加新层 → 立即（同步）。此时新元素可能还没有画面，但旧层仍在下面垫着，观众看到的是上一帧；
- *   · 撤旧层 → 等新元素的 requestVideoFrameCallback（首帧已提交给合成器），再兜底 400ms。
- * z-index：新层 1、旧层 0（气泡 3 / tooltip 2 在它们之上，不会被盖住）。
+ * 不变式：**切换的同一帧里完成「加新层 + 撤旧层」**。
+ *   · 只加新层不撤旧 → 两层都不透明，姿态不同时就是**拖影**（2026-12-02 用户反馈）；
+ *   · 只撤旧层不加新 → 露页面底色，就是**白闪**（上一版修过的那个 bug）；
+ *   · 所以在同一个 requestVideoFrameCallback 里两件事一起做：那一刻新层已有画面，
+ *     旧层同时消失，既不空窗也不重影。没有 rVFC 就退化成 rAF×2，兜底 400ms。
  */
 function revealHelperSource() {
   return `${REVEAL_MARK}(() => {
@@ -51,13 +54,12 @@ function revealHelperSource() {
 		try {
 			if (!el) return;
 			const hasOut = !!outgoing && outgoing !== el;
-			el.style.zIndex = "1";
-			if (hasOut) outgoing.style.zIndex = "0";
-			el.classList.add("is-front");
 			let done = false;
-			const retire = () => {
+			const swap = () => {
 				if (done) return;
 				done = true;
+				try { el.style.zIndex = "1"; if (hasOut) outgoing.style.zIndex = "0"; } catch {}
+				try { el.classList.add("is-front"); } catch {}
 				if (hasOut) {
 					try { outgoing.classList.remove("is-front"); } catch {}
 					try { outgoing.style.zIndex = ""; } catch {}
@@ -65,13 +67,13 @@ function revealHelperSource() {
 				try { el.style.zIndex = ""; } catch {}
 			};
 			if (typeof el.requestVideoFrameCallback === "function") {
-				el.requestVideoFrameCallback(() => retire());
-				setTimeout(retire, 400);
+				el.requestVideoFrameCallback(() => swap());
+				setTimeout(swap, 400);
 			} else if (typeof requestAnimationFrame === "function") {
-				requestAnimationFrame(() => requestAnimationFrame(retire));
-				setTimeout(retire, 400);
+				requestAnimationFrame(() => requestAnimationFrame(swap));
+				setTimeout(swap, 400);
 			} else {
-				setTimeout(retire, 32);
+				setTimeout(swap, 32);
 			}
 		} catch {
 			try { if (el) el.classList.add("is-front"); } catch {}
@@ -86,6 +88,11 @@ function revealHelperSource() {
 /** 上游/旧补丁的「加 is-front」形态 → __spgReveal(新层, 旧层) */
 function applyRevealSwap(text) {
   const notes = [];
+  // 旧版 v2 helper：整段移除，稍后注入 v3（否则文件里两份 spgReveal 定义，行为取决于注入顺序，太脆）
+  if (OLD_HELPER_RE.test(text)) {
+    text = text.replace(OLD_HELPER_RE, '');
+    notes.push('reveal: 移除旧版 v2 helper（先加后撤 → 同帧交换）');
+  }
   if (REVEAL_CALL.test(text)) {
     notes.push('reveal: 调用点已是 v2');
   } else {
