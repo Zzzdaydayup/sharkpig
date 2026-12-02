@@ -51,7 +51,7 @@ const sampler = (async () => {
       for (const e of (s.debug?.director?.log || [])) {
         if (e.op === 'start' && e.clip) {
           const key = e.at + '|' + e.clip;
-          if (!starts.some((x) => x.key === key)) starts.push({ key, at: Number(e.at) || 0, clip: e.clip });
+          if (!starts.some((x) => x.key === key)) starts.push({ key, at: Number(e.at) || 0, clip: e.clip, endsAt: Number(e.endsAt) || 0 });
         }
       }
     }
@@ -169,3 +169,4 @@ if (problems.length) {
 } else {
   console.log('\n✓ 时间线不变量全过（目录一致 / 无重复投递 / 四类租约都出现 / 无幽灵投递 / 无 stall / 回执已校准 / 收尾无锁）');
 }
+

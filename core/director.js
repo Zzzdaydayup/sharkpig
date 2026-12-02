@@ -110,6 +110,10 @@ function resolveClips(intent) {
 
 function playEffect(show, lease, index) {
   const clip = lease.clips[index];
+  // 同一段演出内部推进：记录"比上一段预定的结束时间晚了多少"（负=提前投递）。
+  // 这是"有没有漏拍"的唯一准确度量——跨演出的空档（停演后隔一会儿再开）不算漏拍。
+  const prevEnd = index > 0 ? Number(lease.endsAt) : 0;
+  const lateBy = index > 0 ? show.now - prevEnd : null;
   lease.idx = index;
   lease.clip = clip.name;
   lease.startedAt = show.now;
@@ -118,7 +122,8 @@ function playEffect(show, lease, index) {
   lease.endsAt = show.now + Math.max(LEAD_MS, effectiveMs(show, clip));
   show.lastPlayAt = show.now;
   show.mode = 'playing';
-  return { type: 'play', kind: lease.kind, clip: clip.name, index, at: show.now, endsAt: lease.endsAt };
+  if (index > 0) note(show, { op: 'advance', clip: clip.name, lateBy });
+  return { type: 'play', kind: lease.kind, clip: clip.name, index, at: show.now, endsAt: lease.endsAt, lateBy };
 }
 
 /** 一段演出的切换点（下一段该在什么时候投） */
@@ -244,7 +249,7 @@ export function request(show0, intent, now = show0.now) {
   } else {
     effects.push(playEffect(show, lease, 0));
   }
-  note(show, { op: 'start', kind, token: lease.token, clip: lease.clip, clips: clips.map((c) => c.name) });
+  note(show, { op: 'start', kind, token: lease.token, clip: lease.clip, clips: clips.map((c) => c.name), endsAt: lease.endsAt });
   return { show, effects, accepted: true, reason: 'ok' };
 }
 
