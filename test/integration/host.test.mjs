@@ -309,17 +309,21 @@ test('点宠物：用户动作窗口必须真的被 /state 看见（快照不能
   assert.ok(s.debug.moodAnim.actionBusyFor > 8000, '/click 之后 actionBusyFor 应接近 11000，实际=' + s.debug.moodAnim.actionBusyFor);
 });
 
-test('菜单里的「猪猪食堂」只是开面板：让路窗口要短，不能把小猪按在站姿上', async () => {
-  // 前面的用例可能还压着别的窗口（名字只记"当前占住姿态的那个"），先等它清空
-  for (let i = 0; i < 60; i += 1) {
-    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
-    await sleep(250);
-  }
+test('菜单里的「猪猪食堂」只是开面板：不建租约、不改正在演的租约（2026-12-02 起没有手工窗口）', async () => {
+  const before = await get('/sharkpig-games/state');
   await post('/sharkpig-games/menu/action', { label: '🐷 猪猪食堂' });
-  const s = await get('/sharkpig-games/state');
-  const busy = s.debug.moodAnim.actionBusyFor;
-  assert.equal(s.debug.moodAnim.actionBusy.name, 'menu-ui', 'UI 菜单项应走 menu-ui 窗口，实际=' + s.debug.moodAnim.actionBusy.name);
-  assert.ok(busy <= 2400 || s.debug.moodAnim.actionBusy.name === 'menu-ui', 'UI 菜单项窗口应约 2200ms，实际=' + busy);
+  const after = await get('/sharkpig-games/state');
+  const b = before.debug.director?.lease;
+  const a = after.debug.director?.lease;
+  if (b) {
+    assert.equal(a?.kind, b.kind, '开面板不该换掉正在演的租约（kind 变了）');
+    assert.equal(a?.clip, b.clip, '开面板不该换片');
+  } else {
+    assert.ok(!a || a.kind !== 'user-touch', '开面板不该播点击回应');
+  }
+  const bFor = before.debug.moodAnim.actionBusy.forMs;
+  const aFor = after.debug.moodAnim.actionBusy.forMs;
+  assert.ok(aFor <= bFor + 300, '开面板不该延长占屏时间：' + bFor + ' → ' + aFor);
 });
 
 test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗口），小猪不该站起来演 12 秒', async () => {

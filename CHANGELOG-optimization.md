@@ -1706,3 +1706,38 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 
 渲染端没有播放队列：`/anim` 是覆盖式点播。等 `ended` 到了再投下一段，中间已经露出一帧待机。
 所以换片必须**预测**，事件只负责校正与兜底——这才是这套系统的最优解。
+
+---
+
+## 附录 S · 2026-12-02 删掉最后一处手工窗口与整块死代码
+
+### 1) `actionBusyUntil` / `markAction` / `occupy()` 全部删除
+
+这三样是同一件事的三种形态：「谁占着画面、占多久」。编排器上线后它们已经**不参与仲裁**
+（上一轮把 occupy 从 director options 里摘掉），但仍留在代码里当 `/state` 的观测值——
+是典型的"第二套真相"，随时会被人重新接回去。
+
+现在：
+- `index.js`：删掉 `actionBusyUntil` / `actionBusyName` / `markAction` / `actionBusy`，
+  以及 `/menu/action` 里那一下 `markAction(2200,'menu-ui')`（开面板本来就不该占画面）。
+- `routes.js`：删掉 `/click`、`/feed` 的 `markAction` 调用与失败分支里的"清零窗口"。
+- `core/director.js`：删掉 `blockedUntil` 与 `occupy()`（连同两条单测）。
+- `lib/director.js`：删掉 `occupied` / `occupiedUntil` 选项与 `coreOccupy` 调用。
+- `/state.debug.moodAnim.actionBusy` 变成**从租约派生**的兼容投影：
+  `kind → 旧名字`（user-touch→pet-click、feed→eat…），`forMs = lease.endsAt - now`。
+  租约是唯一真相，既没有第二套窗口，也不会出现"窗口和画面各说各话"。
+
+### 2) `core/pose.js` 整块删除
+
+旧仲裁规则的最后一具遗体：`DURATION_HINTS`（猜时长）、`yieldBudget`（让路预算）、
+`guardAction`（兜底 guard）、`dueAfterEnter/duoAfterLoop`（手排期）、`syncAction/forcedAction`
+（让路仲裁）、`USER_ACTION_MS` / `MENU_UI_MS`（窗口常量）。重构后**没有任何生产代码引用它**，
+只剩自己的 19 项单测在测死代码。删掉后 `lib/index.js` 的构建自证清单同步移除该模块。
+
+净效果：**−1 个模块、−2 个概念（窗口/让路预算）、−19 项"测死代码"单测**。
+
+### 验证
+
+- `npm test` **396 项全过**（比上一轮少 19 项——删掉的正是死代码的测试）。
+- `load-plugin` 通过；`doc-gate` 通过（ARCHITECTURE 的"现状"表同步为真实模块）。
+- 线上 `/state.debug.moodAnim.actionBusy` 现在与 `/state.debug.director.lease` 完全一致。

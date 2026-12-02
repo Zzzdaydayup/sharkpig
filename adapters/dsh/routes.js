@@ -32,7 +32,6 @@ import {
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { settingsPatch } from '../../core/settings.js';
-import { USER_ACTION_MS } from '../../core/pose.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
 import { BACKUP_DIR, BACKUP_KEEP, DIARY_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
@@ -133,11 +132,11 @@ function truthyFlag(v) {
 /**
  * @param {object} deps
  *   函数/常量：pet、pose、P、persist、remainMs、syncMenu、syncMealTokens、enterIdle、startFocus、
- *   finishFocus、tick、moodView、snapshot、json、readJsonBody、readBody、handleLabel、markAction、
+ *   finishFocus、tick、moodView、snapshot、json、readJsonBody、readBody、handleLabel、
  *   moodSay、openWaiters、startGuardLoop、stopGuardLoop、ROUTE、GOBBLE_ANIM、DIRECT_EAT_ANIM、PLACE_MODE_ENABLED、
  *   FEED_LINES_EAT、FEED_LINES_DRINK、CANTEEN_REFUSE
  *   llmCtx：Cordis ctx，原样交给 pig-llm（由它每次请求现读 ctx.llm / 默认模型）
- *   可变状态（getter/setter）：state、port、openAt、openPanel、pendingFeed、actionBusyUntil、
+ *   可变状态（getter/setter）：state、port、openAt、openPanel、pendingFeed、
  *   lastPos、selftest、selftestAt、feedSeq
  */
 /**
@@ -152,7 +151,7 @@ export function createRouteHandler(deps) {
   const {
     pet, pose, director, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
     CLICK_ANIMS,
-    moodView, snapshot, json, readJsonBody, readBody, handleLabel, markAction, moodSay, openWaiters,
+    moodView, snapshot, json, readJsonBody, readBody, handleLabel, moodSay, openWaiters,
     startGuardLoop, stopGuardLoop, nowMs, feedLineFor,
     questEvent, questPresence, questGrant, questAllDone, refreshQuestProgress,
     llmCtx,
@@ -462,7 +461,6 @@ export function createRouteHandler(deps) {
     let state = deps.state;
     let port = deps.port;
     let pendingFeed = deps.pendingFeed;
-    let actionBusyUntil = deps.actionBusyUntil;
     let lastPos = deps.lastPos;
     let selftest = deps.selftest;
     let selftestAt = deps.selftestAt;
@@ -580,7 +578,6 @@ export function createRouteHandler(deps) {
           // 用户点了宠物身体（由本插件客户端上报）：dsh-pet 的点击动作是纯客户端播放，
           // 宿主 /state 看不到，所以这里开一个「用户动作窗口」，让姿态引擎彻底让路。
           if (rest === '/click' && req.method === 'POST') {
-            markAction(USER_ACTION_MS, 'pet-click');
             questEvent('pet.click', null);
             // dsh-pet 自己的点击回应已关（animations.clicks: []）：改由编排器播一段 user-touch 演出，
             // 这样"点一下猪"仍然有反馈，但换哪段片由我们决定（不再绕过编排器）。
@@ -588,7 +585,7 @@ export function createRouteHandler(deps) {
               const clip = CLICK_ANIMS[Math.floor(Math.random() * CLICK_ANIMS.length)];
               director.request({ kind: 'user-touch', token: 'click:' + (++clickShowSeq), clips: [{ name: clip }], interruptible: 'immediate' });
             }
-            return json(res, 200, { ok: true, untilMs: USER_ACTION_MS });
+            return json(res, 200, { ok: true, untilMs: 0 });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());
 
@@ -629,7 +626,7 @@ export function createRouteHandler(deps) {
                 satiety: Math.round(Number(c.satiety) || 0),
                 thirst: Math.round(Number(c.thirst) || 0),
                 pendingFeed: deps.pendingFeed,
-                actionBusy: { name: deps.actionBusyName, until: deps.actionBusyUntil },
+                actionBusy: snap.debug ? snap.debug.actionBusy : null,
                 feedFx: deps.FEED_FX,
                 build: snap.debug && snap.debug.build,
               },
@@ -850,12 +847,10 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
               const clips = placeMode
                 ? [{ name: character().clips.walk, ms: walkDur }, { name: eatClip }, { name: character().clips.aftertaste }]
                 : [{ name: eatClip }];
-              markAction(placeMode ? 11500 : 5800, 'eat');
               const started = director.request({ kind: 'feed', token: 'feed:' + (++feedShowSeq), clips, endWith: 'idle' });
               if (!started.accepted) {
                 // 演出没起来：把库存还回去，别让玩家白丢一份（白盒 BUG-27）
                 state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                actionBusyUntil = deps.actionBusyUntil = 0;
                 persist();
                 return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
               }
@@ -881,7 +876,6 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 if (aborted) {
                   director.stop({ kind: 'feed' });
                   state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                  actionBusyUntil = deps.actionBusyUntil = 0;
                   return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                 }
               }

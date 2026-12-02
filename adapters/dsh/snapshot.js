@@ -29,7 +29,7 @@ export function createSnapshot(deps) {
     P, pet, pose, life, nowMs, remainMs, moodStateView, catalogView, log,
     alive, diag, buildSnapshot, FETCH_WATCH, BEG_BELOW, moodDiagCounts, clickDiag,
   } = deps;
-  // 会变的值一律现读：解构会在工厂创建那一刻把值定死（state 被 /reset 换掉、actionBusyUntil 被 markAction 改）
+  // 会变的值一律现读：解构会在工厂创建那一刻把值定死（state 被 /reset 换掉、租约随时在变）
 
   const json = (res, status, obj) => {
     res.statusCode = status;
@@ -310,8 +310,16 @@ export function createSnapshot(deps) {
         // 编排器的真身：模式 / 当前租约 / 被谁挡住 / 最近 10 条决策。
         // moodAnim 是兼容旧排障视图的投影；想看"谁在什么时候拿到画面"看这里。
         director: deps.director ? deps.director.snapshot() : null,
+
         moodAnim: (() => {
           const ps = pose.snapshot();
+          // 兼容投影：actionBusy 不再是独立的时间窗口，而是从编排器租约派生
+          //（kind → 旧名字；剩余时间 = 租约 endsAt - now）。没有租约就是 0。
+          const lease = deps.director ? deps.director.snapshot().lease : null;
+          const busyName = lease
+            ? ({ 'user-touch': 'pet-click', feed: 'eat', guard: 'guard', 'forced-mood': 'mood', ambient: 'ambient', work: 'work' }[lease.kind] || lease.kind)
+            : '';
+          const busyFor = lease ? Math.max(0, Number(lease.endsAt) - nowMs()) : 0;
           return {
             phase: ps.phase,
             code: ps.code,
@@ -331,8 +339,8 @@ export function createSnapshot(deps) {
             lastPetError: pet.getLastPetError(),
             pose: ps.pose,
             lastPoseFail: ps.lastPoseFail,
-            actionBusyFor: Math.max(0, deps.actionBusyUntil - nowMs()),
-            actionBusy: { name: deps.actionBusyName || '', forMs: Math.max(0, deps.actionBusyUntil - nowMs()) },
+            actionBusyFor: busyFor,
+            actionBusy: { name: busyName, forMs: busyFor },
             log: ps.log,
             holdLocked: pet.isHoldLocked(),
           };

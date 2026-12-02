@@ -6,9 +6,9 @@
 
 | 层 | 行数 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | ~1080 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`pose.js`（时序 + 仲裁）、`settings.js`、`wheel.js`、`lines.js` | ✅ 纯函数，零 IO |
+| `core/` | ~1080 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`settings.js`、`wheel.js`、`lines.js`、`clip-catalog.js`、`director.js`（时序/租约/抢占）、`ambient.js`。**`pose.js` 已于 2026-12-02 删除**（规则并入 director，时长并入实测目录） | ✅ 纯函数，零 IO |
 | `adapters/dsh/` | ~1240 | `routes.js` ~690（33 个接口）、`snapshot.js` ~250（`/state` 投影 + HTTP 工具）、`scheduler.js` ~303（tick / 菜单自愈 / 点击长轮询） | ✅ 薄壳 |
-| `lib/` 宿主 | ~2250 | `index.js` ~800（装配 + 引擎函数 + 错误兜底）、`pose.js` ~590、`save.js` ~340、`pet.js` ~255、`character.js` ~105、`lifecycle.js` ~95 | ✅ 只剩装配与 IO |
+| `lib/` 宿主 | ~2250 | `index.js` ~800（装配 + 引擎函数 + 错误兜底）、`director.js`（适配层：锁/`/anim`/回执）、`mood-show.js`（强制状态编排）、`save.js` ~340、`pet.js` ~250、`character.js` ~120、`lifecycle.js` ~95 | ✅ 只剩装配与 IO |
 | 客户端 | ~3200 | `lib/client/parts/*.js` 十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
 | 角色素材 | 45 个 webm | `pet/鲨猪-animation/` + `鲨猪-config.jsonc` + memes，由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` | ✅ 单仓库自带 |
 

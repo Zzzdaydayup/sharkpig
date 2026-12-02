@@ -52,7 +52,6 @@ export function createShow({ now = 0 } = {}) {
     mode: 'idle',          // idle | playing | yielding
     lease: null,
     forced: null,          // null | 'faint' | 'full'（强制状态是否应该存在）
-    blockedUntil: null,    // { kind, until }：外部占地（用户动作窗口/菜单）没到期前，低优先级不许投
     lastPlayAt: Number.NEGATIVE_INFINITY,
     durations: {},         // 片段名 → 学到的真实时长（播放回执校准，见 effectiveMs）
     lastPlayed: null,      // { playbackId, clip, startedAt, baseMs }
@@ -178,9 +177,6 @@ export function request(show0, intent, now = show0.now) {
   const clips = resolveClips(intent);
   if (!clips) return reject('unknown-clip');
 
-  // 外部占地（用户动作窗口）未到期：比它低的优先级一律不许投（SPEC-A1/A3）
-  const occ = show.blockedUntil;
-  if (occ && show.now < occ.until && priorityOf(kind) > priorityOf(occ.kind)) return reject('occupied');
 
   const cur = show.lease;
   if (cur) {
@@ -245,8 +241,7 @@ export function tick(show0, now) {
   const show = clone(show0);
   show.now = Number(now) || 0;
   const effects = [];
-  // 外部占地到期就清掉
-  if (show.blockedUntil && show.now >= show.blockedUntil.until) show.blockedUntil = null;
+
   const lease = show.lease;
   if (!lease) {
     show.mode = show.mode === 'yielding' ? 'yielding' : 'idle';
@@ -274,33 +269,6 @@ export function tick(show0, now) {
     }
     finish(show, effects, lease.endWith);
     note(show, { op: 'finish', kind: lease.kind, endWith: lease.endWith });
-  }
-  return { show, effects };
-}
-
-/**
- * 外部占地：用户动作窗口（点宠物 11s / 菜单 2.2s / 喂食 11.5s）到期前，比它低的优先级不许投。
- *
- * 为什么这条必须是 first-class：旧实现把它藏在 `actionBusyUntil` 里，只有姿态引擎自己在
- * "决策前"看一眼——检查完再 await /state，回来时窗口可能已经打开，于是照样把点击回应顶掉。
- * 现在它和租约在同一个状态机里，request()/tick() 都会检查，抢不走。
- */
-export function occupy(show0, { kind = 'user-touch', until = 0 } = {}, now = show0.now) {
-  const show = clone(show0);
-  show.now = Number(now) || 0;
-  const effects = [];
-  const u = Number(until) || 0;
-  if (u > show.now) {
-    show.blockedUntil = { kind, until: u };
-  } else if (show.blockedUntil && show.blockedUntil.until <= show.now) {
-    show.blockedUntil = null;
-  }
-  const b = show.blockedUntil;
-  if (b && show.now < b.until && show.lease && priorityOf(show.lease.kind) > priorityOf(b.kind)) {
-    effects.push({ type: 'yield', by: b.kind, until: b.until, kind: show.lease.kind, at: show.now });
-    note(show, { op: 'yield', by: b.kind, kind: show.lease.kind });
-    show.lease = null;
-    show.mode = 'yielding';
   }
   return { show, effects };
 }
