@@ -52,11 +52,12 @@ $api = "http://127.0.0.1:3080/sharkpig-games"
 $enc = [Text.Encoding]::UTF8
 $fail = 0
 $script:okCount = 0
-# 断言条数下限（防"删断言即绿"）：必须与 README/AGENTS 声称的 111 / 110 对齐。
-# 原来写的是 100 / 90 —— 等于允许悄悄少测 11 / 20 条还报"全部通过"。
+# 断言条数下限（防"删断言即绿"）：前端 149（145 + how 可空 3 条：
+# q_touch 单行不塌陷 / 空 how 不出现「在桌面上」/ 单行两行混排进度奖励对齐
+# + grow how 为空单行且保留「讲讲看 ›」），宿主 114。
 # 有意删减用例时，必须在同一次提交里改这里 + 改文档，让"少测了"成为一次明确的决定。
-$floorFrontend = 111
-$floorHost = 110
+$floorFrontend = 149
+$floorHost = 114
 
 function Section($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 function Ok($t) { Write-Host ("  PASS  " + $t) -ForegroundColor Green; $script:okCount++ }
@@ -101,7 +102,8 @@ if (-not $chrome -or -not (Test-Path $chrome)) {
 $outFile = "$harness\_result.out"
 Remove-Item $outFile -Force -ErrorAction SilentlyContinue
 $p = Start-Process -FilePath $chrome -ArgumentList @(
-  '--headless=new', '--disable-gpu', '--virtual-time-budget=120000', '--dump-dom',
+  # 预算 240000：设小了（120000）会 0 断言 —— 虚拟时间在 test.js 收尾前到点，<pre> 还是空的。
+  '--headless=new', '--disable-gpu', '--virtual-time-budget=240000', '--dump-dom',
   $harnessUrl
 ) -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError "$harness\_result.err"
 $null = $p.WaitForExit(150000)
@@ -497,10 +499,19 @@ try {
     Ok "同状态不重置 sinceAt"
   } else { Bad ("sinceAt 被重置：" + $fullSince + " → " + $mFull2.canteen.mood.sinceAt) }
 
-  $mHold = PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 85; thirst = 50 }
-  if ($mHold.canteen.mood.code -eq 'full') {
+  # full 最短保持由 /mood/eval 的合成时钟验证；/grant 是用户级动作，会跳过保持，不能用来测这条。
+  # 之前这里直接 grant 85 再断言 full，实际 /grant 会立刻切 ok，不是"时间竞态"。
+  $freshFullPrev = @{ code = 'full'; sinceAt = $moodNow - 10000 }
+  $mHoldEval = PostJson 'mood/eval' @{ satiety = 85; thirst = 50; prev = $freshFullPrev; now = $moodNow }
+  if ($mHoldEval.mood.code -eq 'full') {
     Ok "full 最短保持期内降到 85 仍是 full"
-  } else { Bad ("full 保持失败 → " + $mHold.canteen.mood.code) }
+  } else { Bad ("full 保持失败 → " + $mHoldEval.mood.code) }
+
+  # 集成侧只验"grant 后 mood 跟随数值"：显式设值 = 用户级动作，85 应立即回 ok
+  $mHold = PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 85; thirst = 50 }
+  if ($mHold.canteen.mood.code -eq 'ok') {
+    Ok "grant 后 mood 跟随 satiety（85 → ok，用户级动作跳过保持）"
+  } else { Bad ("grant 85 后 mood → " + $mHold.canteen.mood.code) }
 
   PostJson 'reset' '{}' | Out-Null
   PostJson 'grant' @{ key = 'snack.rice'; n = 1 } | Out-Null

@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · 深挖概念图</title>
+<style>
+  :root{
+    --ink:#3a2410; --wood1:#7a4f2c; --wood2:#5a3520; --wood3:#4a2b18;
+    --paper:#fbf0d9; --gold:#d6ac69;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 20% 0%,#3a2f26,#241c15 60%,#1a1410);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#f0dcc0;
+    padding:32px 38px 36px;
+  }
+  .sheet-head{display:flex;align-items:baseline;gap:14px;margin:0}
+  .sheet-head h1{font-size:20px;margin:0;letter-spacing:.5px}
+  .sheet-head .sub{font-size:11px;color:#a9927a}
+  .rule{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 22px}
+  .row{display:flex;gap:32px;align-items:flex-start}
+  .art{width:300px;flex:0 0 300px}
+  .cap{margin-top:11px;font-size:11px;color:#c9b295;line-height:1.65;min-height:78px}
+  .cap b{color:#f3dcb6;font-weight:800}
+  .cap .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:10px}
+
+  .panel{position:relative;height:578px;display:flex;flex-direction:column;
+    border-radius:10px;border:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#5b3721,#432614 40%,#3a2113);
+    box-shadow:0 18px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,170,.25);overflow:hidden}
+  .panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;z-index:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)}
+  .head{position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 11px 10px;
+    background:linear-gradient(180deg,#7a4f2c,#5a3520 62%,#4a2b18);border-bottom:2px solid #2c1a0e}
+  .head .t{font-size:13px;font-weight:900;letter-spacing:.5px;color:#ffeccb;text-shadow:0 1px 0 #2c1a0e}
+  .chip{font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
+    background:#f0dcc0;border:2px solid #3f2712;color:#3a2410}
+  .head .sp{flex:1}
+  .hbtn{width:20px;height:20px;border-radius:3px;border:1px solid #3f2712;
+    background:linear-gradient(180deg,#f2d79f,#c99a5b);color:#3a2410;font-size:10px;font-weight:900;
+    display:flex;align-items:center;justify-content:center}
+  .body{position:relative;flex:1;display:flex;flex-direction:column;padding:11px 12px 8px}
+  .bar{display:flex;gap:7px;padding:8px 10px 10px;border-top:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#4a2b18,#38200f);z-index:2}
+  .btn{flex:1;text-align:center;font-size:11.5px;font-weight:900;padding:8px 0;border-radius:4px;
+    border:1px solid #6b4526;color:#3a2410;background:linear-gradient(180deg,#f2d79f,#d6ac69 55%,#b8893f);
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.7),0 2px 0 #2c1a0e}
+  .btn.ghost{background:linear-gradient(180deg,#5c3a22,#42250f);color:#d8b98a;border-color:#2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,220,170,.18),0 2px 0 #201007}
+  .btn:disabled,.btn.off{opacity:.55}
+
+  .strip{display:flex;align-items:center;gap:6px;margin-bottom:9px;font-size:9.5px;color:#d8b98a}
+  .strip b{color:#ffe0a8;font-weight:900;letter-spacing:.5px}
+  .pips{display:flex;gap:3px;margin-left:auto}
+  .pips i{width:7px;height:7px;border-radius:50%;background:#6b4526;border:1px solid #2c1a0e;display:block}
+  .pips i.live{background:#ffce7a;border-color:#8a5a2b}
+
+  /* ---------- 每日一题 ---------- */
+  .guess{position:relative;display:flex;align-items:center;gap:7px;margin-bottom:5px;padding:6px 8px;
+    border-radius:3px;background:linear-gradient(160deg,#fdf6e6,#f1e0bd);border:1px solid #b99b62;
+    box-shadow:0 2px 4px rgba(20,10,2,.4);color:#4a2c14}
+  .guess .em{font-size:17px;width:22px;text-align:center}
+  .guess .nm{font-size:11px;font-weight:900;letter-spacing:.3px;min-width:46px}
+  .tags{display:flex;gap:3px;margin-left:auto}
+  .tg{font-size:8.5px;font-weight:900;padding:1px 4px;border-radius:2px;letter-spacing:.2px;
+    border:1px solid #a88554;color:#6b4a24;background:#f6e8c8}
+  .tg.ok{background:#3f7a3a;border-color:#2c5a28;color:#fff}
+  .tg.up{background:#b3342a;border-color:#7d231b;color:#fff}
+  .tg.dn{background:#3d6a94;border-color:#274d70;color:#fff}
+  .guess.empty{opacity:.4;border-style:dashed;background:rgba(0,0,0,.12);box-shadow:none}
+  .guess.empty .nm{color:#c9a875;font-weight:700;letter-spacing:2px}
+  .picker{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:12px}
+  .cell{height:32px;border-radius:3px;border:1px solid #8a5a2b;display:flex;align-items:center;
+    justify-content:center;font-size:16px;background:linear-gradient(160deg,#fff8e8,#eeddb9);
+    box-shadow:inset 0 1px 0 #fff,0 2px 0 #4a2c14;cursor:default}
+  .cell.used{opacity:.32;filter:grayscale(1)}
+  .hintline{margin-top:auto;font-size:9px;color:#a9927a;text-align:center;line-height:1.5}
+  .pignote{margin-top:12px;padding:7px 9px;border-radius:3px;font-size:9.5px;line-height:1.6;
+    color:#6b4a24;background:linear-gradient(160deg,#f7ecd6,#e9d7b4);border:1px dashed #a88554;font-weight:700}
+  .pignote b{color:#a82c22}
+  .readbox{margin-top:auto;padding:8px 9px;border-radius:4px;
+    background:linear-gradient(180deg,#2a1609,#1e0f05);border:1px solid #6b4526}
+  .readbox .rt{font-size:9px;color:#a9927a;letter-spacing:1px;margin-bottom:6px}
+  .rrow{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:9.5px;color:#e8cf9c}
+  .rrow .em{width:16px;text-align:center}
+  .rrow .bar{flex:1;height:5px;border-radius:3px;background:#2c1c10;overflow:hidden;border:none;padding:0}
+  .rrow .bar i{display:block;height:100%;background:linear-gradient(90deg,#e8b877,#ffce7a)}
+  .rrow .pc{width:26px;text-align:right;color:#c9a875;font-weight:800}
+
+  /* ---------- 读心猜拳 ---------- */
+  .vs{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:5px;
+    background:linear-gradient(180deg,#2a1609,#1e0f05);border:1px solid #6b4526;margin-bottom:8px}
+  .vs .who{flex:1;text-align:center;font-size:9.5px;font-weight:900;color:#e8cf9c;letter-spacing:1px}
+  .vs .sc{font-size:15px;font-weight:900;color:#ffd98a;text-shadow:0 1px 0 #000}
+  .vs .mid{font-size:9px;color:#8a6a3c;letter-spacing:2px}
+  .pigbox{display:flex;justify-content:center;margin:2px 0 0}
+  .pigbox svg{filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+  .bubble{position:relative;margin:4px 6px 0;padding:8px 9px;border-radius:6px;font-size:10.5px;
+    font-weight:800;color:#4a2c14;background:#fdf6e6;border:1px solid #c9a96b;
+    box-shadow:0 3px 6px rgba(0,0,0,.4);text-align:center;line-height:1.55}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-5px;
+    border:6px solid transparent;border-top-color:#fdf6e6;border-bottom:0}
+  .bubble .dim{color:#8a6a3c;font-weight:700}
+  .hands{display:flex;gap:7px;margin-top:14px}
+  .hand{flex:1;text-align:center;padding:9px 0 7px;border-radius:5px;
+    background:linear-gradient(180deg,#f2d79f,#cfa662 60%,#ab7f3c);border:1px solid #2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.8),0 3px 0 #2c1a0e}
+  .hand.on{background:linear-gradient(180deg,#ffe3a8,#e8bb6b 60%,#c1903f);box-shadow:inset 0 1px 0 #fff6dc,0 3px 0 #2c1a0e,0 0 0 2px rgba(255,204,110,.5)}
+  .hand .e{font-size:20px;line-height:1}
+  .hand .l{font-size:9px;font-weight:900;color:#4a2c14;margin-top:2px;letter-spacing:1px}
+  .meta-row{display:flex;align-items:center;gap:6px;margin-top:auto;font-size:9px;color:#e8cf9c}
+  .streak{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:3px;
+    background:linear-gradient(180deg,#ffe9b0,#e7c079);color:#5b3a1e;font-weight:900;border:1px solid #a88554}
+  .persona{margin-top:7px;font-size:9px;color:#a9927a;text-align:center;letter-spacing:.2px}
+
+  /* ---------- 年度报告 ---------- */
+  .panel.report{background:#14100d;border-color:#0b0805}
+  .panel.report:before{display:none}
+  .report-body{flex:1;display:flex;flex-direction:column;padding:18px 18px 14px;position:relative;
+    background:
+      radial-gradient(90% 60% at 50% 0%,rgba(255,170,80,.16),transparent 62%),
+      radial-gradient(60% 40% at 80% 100%,rgba(255,120,60,.10),transparent 70%),
+      linear-gradient(180deg,#1b1510,#12100d 60%,#0d0b09)}
+  .rep-top{font-size:9px;letter-spacing:3px;color:#c08a4a;font-weight:900}
+  .rep-day{margin-top:3px;font-size:9.5px;color:#7d6448;letter-spacing:1px}
+  .rep-big{margin-top:26px;font-size:64px;line-height:1;font-weight:900;color:#ffe0a8;
+    letter-spacing:-2px;text-shadow:0 10px 26px rgba(255,140,40,.28);font-family:"Segoe UI",sans-serif}
+  .rep-unit{font-size:15px;font-weight:900;color:#e8b877;margin-left:5px;letter-spacing:2px}
+  .rep-line{margin-top:12px;font-size:12.5px;line-height:1.85;color:#e6d4ba;font-weight:700}
+  .rep-sub{margin-top:6px;font-size:10.5px;line-height:1.8;color:#9c8466}
+  .heat{margin-top:10px;display:flex;gap:2px;opacity:.92}
+  .rep-quote{margin-top:26px;font-size:10px;color:#9c8466;letter-spacing:.5px}
+  .hcol{flex:1;display:flex;flex-direction:column;gap:2px}
+  .heat i{display:block;width:100%;padding-top:100%;border-radius:1px;background:#241b13}
+  .rep-foot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:14px;font-size:8.5px;color:#7d6448;letter-spacing:1px}
+  .dots{display:flex;gap:4px;margin-left:auto}
+  .dots i{width:5px;height:5px;border-radius:50%;background:#3a2c20;display:block}
+  .dots i.on{background:#e8b877}
+  .swipe{margin-top:8px;text-align:center;font-size:8.5px;color:#5c4a35;letter-spacing:2px}
+</style>
+</head>
+<body>
+
+<div class="sheet-head">
+  <h1>sharkpig · 深挖概念图</h1>
+  <span class="sub">2026-11-29 / 第二版：每日一题 · 读心猜拳 · 年度报告</span>
+</div>
+<div class="rule"></div>
+
+<div class="row">
+
+  <!-- ============ 1. 每日一题 ============ -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">猪猪游乐园</span>
+        <span class="chip">每日一题</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="body">
+        <div class="strip">
+          <b>第 13 天</b><span>· 一种零食</span>
+          <span class="pips"><i class="live"></i><i class="live"></i><i class="live"></i><i></i><i></i><i></i></span>
+        </div>
+
+        <div class="guess">
+          <span class="em">🍜</span><span class="nm">方便面</span>
+          <span class="tags">
+            <span class="tg ok">零食</span>
+            <span class="tg dn">稀有 ↓</span>
+            <span class="tg">方 ✗</span>
+          </span>
+        </div>
+        <div class="guess">
+          <span class="em">🥞</span><span class="nm">酱香饼</span>
+          <span class="tags">
+            <span class="tg ok">零食</span>
+            <span class="tg up">稀有 ↑</span>
+            <span class="tg">酱 ✗</span>
+          </span>
+        </div>
+        <div class="guess">
+          <span class="em">🍟</span><span class="nm">薯片</span>
+          <span class="tags">
+            <span class="tg ok">零食</span>
+            <span class="tg ok">稀有 ✓</span>
+            <span class="tg">薯 ✗</span>
+          </span>
+        </div>
+
+        <div class="guess empty"><span class="em">·</span><span class="nm">· · ·</span></div>
+        <div class="guess empty"><span class="em">·</span><span class="nm">· · ·</span></div>
+        <div class="guess empty"><span class="em">·</span><span class="nm">· · ·</span></div>
+
+        <div class="picker">
+          <div class="cell used">🌽</div><div class="cell used">🥞</div>
+          <div class="cell used">🍜</div><div class="cell used">🍟</div>
+          <div class="cell">🍚</div><div class="cell">🍗</div>
+          <div class="cell">🍲</div><div class="cell">💧</div>
+          <div class="cell">🍵</div><div class="cell">🥭</div>
+          <div class="cell">🥤</div><div class="cell">☕</div>
+        </div>
+        <div class="pignote">我说一声：<b>不是饮料</b>，也不是最便宜的那档。<br>还有三次，一次给「稀有食材」。</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">练习模式</div>
+        <div class="btn">就猜它</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">游戏 A</span><b>每日一题</b> —— 每天一道、6 次机会、三条提示逐层逼近。
+      题目由日期种子生成，零运营成本；答案不下发到客户端。
+    </div>
+  </div>
+
+  <!-- ============ 2. 读心猜拳 ============ -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">猪猪游乐园</span>
+        <span class="chip">读心猜拳</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="body">
+        <div class="vs">
+          <div class="who">你<div class="sc">2</div></div>
+          <div class="mid">第 3 局</div>
+          <div class="who">鲨猪<div class="sc">1</div></div>
+        </div>
+
+        <div class="pigbox" id="pigbox"></div>
+        <div class="bubble">我猜你要出石头。<br><span class="dim">——那我出布。</span></div>
+
+        <div class="hands">
+          <div class="hand"><div class="e">✊</div><div class="l">石头</div></div>
+          <div class="hand on"><div class="e">✌️</div><div class="l">剪刀</div></div>
+          <div class="hand"><div class="e">✋</div><div class="l">布</div></div>
+        </div>
+
+        <div class="readbox">
+          <div class="rt">它觉得你会出</div>
+          <div class="rrow"><span class="em">✊</span><span class="bar"><i style="width:40%"></i></span><span class="pc">40%</span></div>
+          <div class="rrow"><span class="em">✌️</span><span class="bar"><i style="width:35%"></i></span><span class="pc">35%</span></div>
+          <div class="rrow"><span class="em">✋</span><span class="bar"><i style="width:25%"></i></span><span class="pc">25%</span></div>
+        </div>
+
+        <div class="meta-row">
+          <span class="streak">🔥 连胜 3</span>
+          <span style="margin-left:auto">今日性格</span>
+          <span class="streak">爱反制</span>
+        </div>
+        <div class="persona">它记得你上两次出什么——所以它说的话，有时是诈你的。</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">收工</div>
+        <div class="btn">出这一手</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">游戏 B</span><b>读心猜拳</b> —— 它按你上几次出什么来猜，再混 30% 随机防止被反读；
+      每天换一种性格。对手在学你，是这类游戏不腻的根源。
+    </div>
+  </div>
+
+  <!-- ============ 3. 年度报告 ============ -->
+  <div class="art">
+    <div class="panel report">
+      <div class="head" style="background:linear-gradient(180deg,#2a1d13,#1a120c);border-color:#0b0805">
+        <span style="font-size:13px">🐷</span>
+        <span class="t" style="color:#e8cfa4">我们的一年</span>
+        <span class="chip" style="background:#2a1d13;border-color:#5c4a35;color:#e8b877">2026</span>
+        <span class="sp"></span>
+        <span class="hbtn" style="background:linear-gradient(180deg,#4a3826,#2a1d13);border-color:#5c4a35;color:#e8b877">✕</span>
+      </div>
+      <div class="report-body">
+        <div class="rep-top">2026 · 我们的一年</div>
+        <div class="rep-day">第 365 天</div>
+
+        <div class="rep-big">237<span class="rep-unit">小时</span></div>
+        <div class="rep-line">你在我面前坐了两百三十七个小时。</div>
+        <div class="rep-sub">换成电影，是七十九部。<br>我们一部都没看完过。</div>
+
+        <div class="rep-quote">深的地方，是你还在的时候。</div>
+        <div class="heat" id="heat"></div>
+
+        <div class="rep-foot">
+          <span>3 / 6</span>
+          <span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="swipe">按住，往下翻</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">年度报告</span><b>六页脚本</b> —— 时间、节奏、口味、缺席、结尾。
+      这是全产品唯一允许出现可视化的地方：它是回忆册，不是仪表盘。
+    </div>
+  </div>
+
+</div>
+
+<script>
+  (function () {
+    var grid = [
+      '.oo..........oo.',
+      '.obo........obo.',
+      '.obbbbbbbbbbbbo.',
+      'obbbbbbbbbbbbbbo',
+      'obbbbbbbbbbbbbbo',
+      'obbbbeebbbbeebbo',
+      'obbbbeebbbbeebbo',
+      'obssbbbbbbbbssbo',
+      'obbbbnnnnnnbbbbo',
+      'obbbbndnndnbbbbo',
+      'obbbbnnnnnnbbbbo',
+      'obbbbbbbbbbbbbbo',
+      '.obbbbbbbbbbbbo.',
+      '..oooooooooooo..'
+    ];
+    var pal = { o: '#2c1a0e', b: '#f4aab4', s: '#e2788a', n: '#e0727f', d: '#a9495a', e: '#2c1a0e' };
+    var px = 5, rects = '';
+    grid.forEach(function (row, y) {
+      row.split('').forEach(function (c, x) {
+        if (!pal[c]) return;
+        rects += '<rect x="' + (x * px) + '" y="' + (y * px) + '" width="' + px + '" height="' + px +
+          '" fill="' + pal[c] + '"/>';
+      });
+    });
+    document.getElementById('pigbox').innerHTML =
+      '<svg width="' + (16 * px) + '" height="' + (14 * px) + '" shape-rendering="crispEdges">' + rects + '</svg>';
+
+    // 热力格：24 列（时段）。用确定性伪随机，避免每次截图不同
+    var seed = 20261129;
+    function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+    var h = '';
+    for (var c = 0; c < 24; c++) {
+      var peak = (c >= 9 && c <= 12) || (c >= 20 && c <= 23);
+      h += '<div class="hcol">';
+      for (var r = 0; r < 7; r++) {
+        var p = rnd() * (peak ? 0.9 : 0.35);
+        if (r > 4) p *= 0.35;
+        var a = p < 0.08 ? 0 : 0.15 + p * 0.85;
+        h += '<i style="background:' + (a ? 'rgba(255,168,72,' + a.toFixed(2) + ')' : '#241b13') + '"></i>';
+      }
+      h += '</div>';
+    }
+    document.getElementById('heat').innerHTML = h;
+  })();
+</script>
+</body>
+</html>

@@ -52,7 +52,11 @@
     if (!window.__factory) { fail('模块 factory 存在'); return finish(); }
     var mod;
     try {
-      mod = window.__factory(function (n) { return n === 'react' ? window.React : undefined; });
+      mod = window.__factory(function (n) {
+        if (n === 'react') return window.React;
+        if (n === 'react-dom') return window.ReactDOM;   // 浮层要 createPortal 到 body
+        return undefined;
+      });
     } catch (e) {
       fail('factory 执行', e.message);
       return finish();
@@ -99,6 +103,12 @@
     check('选中后场景常驻+详情浮层', !!one('.spg-scene') && !!one('.spg-detailwrap-float'), 'scene=' + all('.spg-scene').length + ' float=' + all('.spg-detailwrap-float').length);
 
     // ---------- 喂食成功 ----------
+    // 叠层用的时间轴：与 lib/index.js 的 FEED_FX 同值（夹在末尾 4 秒内跑完）
+    window.__state.feedFx = {
+      clip: '进食-张嘴接食', mouth: { u: 0.498, v: 0.52 },
+      appearSec: 1.55, fallStartSec: 1.75, fallSec: 1.45,
+      suckStartSec: 3.2, suckSec: 0.2, endSec: 3.5,
+    };
     var feedBtn = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂给它') >= 0; })[0];
     check('选中后出现按钮栏', all('.spg-actions .spg-btn').length === 2, String(all('.spg-actions .spg-btn').length));
     check('找到喂给它按钮', !!feedBtn);
@@ -108,6 +118,19 @@
       check('点击喂食触发 POST /feed', calls('/feed').length === 1, JSON.stringify(calls('/feed')[0] ? calls('/feed')[0].body : null));
       check('喂食后面板保持打开', !!one('.spg'));
       check('喂食显示实际增量', text(one('.spg-toastfixed')).indexOf('+') >= 0, 'toast=' + text(one('.spg-toastfixed')) + ' calls=' + JSON.stringify(window.__calls.slice(-1)));
+      // 食物叠层：1.55s 出现、3.5s 结束（与 FEED_FX 同值）
+      await wait(1400);
+      var flyEl = one('.spg-fly');
+      check('喂食出现食物叠层', !!flyEl, flyEl ? flyEl.getAttribute('src') : '没有 .spg-fly');
+      check('食物叠层带位移', !!flyEl && String(flyEl.style.transform).indexOf('translate') >= 0, flyEl ? flyEl.style.transform : '无');
+      await wait(2000);
+      var flyGone = false;
+      for (var fgi = 0; fgi < 20; fgi += 1) {
+        await wait(300);
+        if (!one('.spg-fly')) { flyGone = true; break; }
+      }
+      var flyLeft = one('.spg-fly');
+      check('食物叠层会自动消失', flyGone, flyLeft ? ('仍在，transform=' + flyLeft.style.transform + ' opacity=' + flyLeft.style.opacity) : '');
     }
 
     // ---------- 饭票：0 张 ----------
@@ -255,6 +278,14 @@
       var afterPoll = text(one('.spg-stepval'));
       check('步进器点击后生效', afterClick.indexOf('30') >= 0, afterClick);
       check('步进器不被轮询打回', afterClick === afterPoll, afterClick + ' → ' + afterPoll);
+      // 下限 25 分：从 30 连点三次「−」也只到 25，不许出现「1 分」这种
+      var minusBtn = all('.spg-step')[0];
+      if (minusBtn) {
+        for (var mi = 0; mi < 3; mi += 1) { click(minusBtn); await wait(120); }
+        await wait(300);
+        var floored = text(one('.spg-stepval'));
+        check('步进器下限是 25 分', floored.indexOf('25') >= 0, floored);
+      }
     }
 
     // ---------- 专注中环形进度 ----------
@@ -381,12 +412,30 @@
       check('点角标能打开番茄钟', !!one('.spg-stepper') || !!one('.spg-big'));
     }
 
-    // ---------- 本轮奖励卡片 ----------
+    // ---------- 统计信息区已删除（2026-11-28 用户要求）：面板只留 标题 / 计时 / 操作 ----------
+    // 以前这里有：本轮奖励卡、最近获得、7 天柱状图、两条脚注、保底进度、安静开关、吃一口/喝一口。
+    // 现在全部不渲染；这条断言防它们被"顺手加回来"。
     window.__state = window.__mkState({ openAt: Date.now() + 240, openPanel: 'pomodoro' });
     poke();
     window.__state.lastReward = { type: 'item', key: 'snack.noodle', item: CATALOG['snack.noodle'], at: Date.now() };
     await wait(2800);
-    check('番茄钟显示本轮奖励', !!one('.spg-reward'), text(one('.spg-reward')));
+    var goneSelectors = ['.spg-reward', '.spg-hist', '.spg-spark', '.spg-pity', '.spg-supervise', '.spg-quickfeed'];
+    var leftovers = goneSelectors.filter(function (sel) { return !!one(sel); });
+    check('番茄钟不再渲染统计信息区', leftovers.length === 0, '残留=' + leftovers.join(','));
+
+    // ---------- 完成一轮：奖励改用一次性 toast（勿扰时宠物气泡会被拦，客户端必须自己提示） ----------
+    window.__state = window.__mkState({ openAt: Date.now() + 250, openPanel: 'pomodoro', phase: 'focus' });
+    poke();
+    await wait(1400);
+    window.__state = window.__mkState({
+      openAt: Date.now() + 250, openPanel: 'pomodoro', phase: 'break',
+      lastReward: { type: 'item', key: 'snack.noodle', item: CATALOG['snack.noodle'], at: Date.now() },
+    });
+    poke();
+    await wait(1400);
+    var rwToast = one('.spg-toastfixed');
+    check('完成一轮奖励有 toast 提示', !!rwToast && text(rwToast).indexOf('方便面') >= 0,
+      rwToast ? text(rwToast) : '没有 toast');
 
 
     // ---------- 钉住 / 撤销 / 奖励历史 ----------
@@ -399,7 +448,6 @@
     await wait(2800);
     check('面板有勿扰按钮', !!one('.spg-dnd'));
     check('面板有钉住按钮', !!one('.spg-pin'));
-    check('最近获得有记录', !!one('.spg-hist'), text(one('.spg-hist')));
     var pinBtn = one('.spg-pin');
     if (pinBtn) {
       click(pinBtn);
@@ -506,7 +554,7 @@
     check('恢复后离线提示消失', !one('.spg-offline'));
 
 
-    // ---------- 数据可视化：趋势条 / 断签文案 ----------
+    // ---------- 数据可视化区已删除（2026-11-28）：7 天趋势 / 断签文案 / 脚注都不再渲染 ----------
     window.__state = window.__mkState({ openAt: Date.now() + 360, openPanel: 'pomodoro', phase: 'idle' });
     poke();
     window.__state.dayStats7 = [
@@ -518,19 +566,8 @@
     window.__state.streakLast = 5;
     window.__state.streakRange = { from: '11/13', to: '11/17' };
     await wait(2800);
-    check('7 天趋势条渲染', all('.spg-spark-bar').length === 7, '柱数=' + all('.spg-spark-bar').length);
-    check('趋势条最后一天标记为今天', all('.spg-spark-bar').some(function (b) { return b.className.indexOf('today') >= 0; }));
-    var footAll = all('.spg-foot').map(function (e) { return text(e); }).join(' | ');
-    check('断签后显示上次连续天数', footAll.indexOf('上次连续 5 天') >= 0, footAll);
-    check('断签区间一起显示', footAll.indexOf('11/13') >= 0, footAll);
-
-    // 全 0 时不应该画趋势条
-    window.__state = window.__mkState({ openAt: Date.now() + 380, openPanel: 'pomodoro', phase: 'idle' });
-    poke();
-    window.__state.dayStats7 = [{ d: '2026-11-20', n: 0 }];
-    window.__state.streakDays = 0;
-    await wait(2800);
-    check('全 0 时不画趋势条', !one('.spg-spark'));
+    var vizGone = ['.spg-spark', '.spg-spark-bar', '.spg-foot'].filter(function (sel) { return !!one(sel); });
+    check('番茄钟不再渲染趋势图/脚注', vizGone.length === 0, '残留=' + vizGone.join(','));
 
 
     // ---------- 可访问性 ----------
@@ -633,6 +670,411 @@
     poke();
     await wait(3000);
     check('番茄钟显示同一个状态徽章', !!one('.spg-mood.spg-mood-thirsty'), one('.spg-mood') ? one('.spg-mood').className + ' / ' + text(one('.spg-mood')) : '无');
+
+    // ---------- 委托页签 / 三张纸条 / 对话纸（QUEST-IMPLEMENTATION §7.1） ----------
+    // 用 mock 注入真实投影字段（text/how/where/doneLine/reward/needs），包括一张 grow 纸条。
+    function qItem(id, dim, txt, need, prog, done, claimed, foot, reward, needs, extra) {
+      return Object.assign({
+        id: id, dim: dim, text: txt, need: need, prog: prog,
+        reward: reward === undefined ? 'common' : reward,
+        done: done, claimed: claimed, needs: needs || 'none', foot: foot || '',
+        how: '做完这张就算过', where: 'none', doneLine: '',
+      }, extra || {});
+    }
+    // mock 与 live 三条纸条逐字一致；grow 只用于对话纸，不放进对外展示的 board 截图。
+    var LIVE_EXCHANGE = qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 0, false, false, '', 'common', 'none',
+      { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' });
+    var LIVE_WATER = qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
+      { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' });
+    var LIVE_NOGIVEUP = qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+      { how: '', where: 'focus', doneLine: '你没放弃，我记着' });
+    var GROW = qItem('q_teach', 'grow', '都江堰为什么还在用', 1, 0, false, false, '讲讲看 ›', { kind: 'knowledge' }, 'text',
+      { how: '', where: 'none', doneLine: '我记下了，讲得挺好' });
+    var Q_LIVE = [LIVE_EXCHANGE, LIVE_WATER, LIVE_NOGIVEUP];
+    var Q_TALK = [LIVE_EXCHANGE, LIVE_WATER, GROW];
+    function qState(list, extra) {
+      var s = window.__mkState({ openAt: Date.now() + 1100, openPanel: 'canteen', phase: 'idle' });
+      s.unlocked = {};
+      Object.keys(CATALOG).forEach(function (k, i) { s.unlocked[k] = Date.now() - (i + 1) * 60000; });
+      s.canteen.meal.tokens = 1;
+      s.quests = { day: '2026-11-29', allDone: false, claimable: 0, streakAll: 0, list: list };
+      if (extra) Object.keys(extra).forEach(function (k) { s.quests[k] = extra[k]; });
+      return s;
+    }
+    function qResp(extra) {
+      var out = Object.assign({}, window.__state || {}, { ok: true }, extra || {});
+      return Promise.resolve({ ok: true, json: function () { return Promise.resolve(out); } });
+    }
+    var qRealFetch = window.fetch;
+    var qSleepyNext = false;
+    window.fetch = function (url, opts) {
+      var u = String(url);
+      var body = null;
+      try { body = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { body = null; }
+      if (u.indexOf('/quests/teach') >= 0) {
+        return qResp({
+          line: '那它为什么不干脆修个大坝呢', move: 'probe', close: false, closeReason: '',
+          convo: { questId: body && body.id, turns: [], closeReason: '' },
+        });
+      }
+      if (u.indexOf('/quests/chat') >= 0) {
+        if (body && body.close) {
+          return qResp({ line: '行，我记住了：鱼嘴分水', move: 'wrap', close: true, closeReason: 'user-stop' });
+        }
+        if (qSleepyNext) {
+          qSleepyNext = false;
+          return qResp({ line: '…（它歪在一边睡着了）', move: 'sleepy', close: true, closeReason: 'sleepy' });
+        }
+        return qResp({ line: '鱼嘴把岷江分成两股', move: 'probe', close: false, closeReason: '' });
+      }
+      return qRealFetch(url, opts);
+    };
+    function setVal(el, v) {
+      if (!el) return false;
+      var desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+      if (desc && desc.set) desc.set.call(el, v); else el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+
+    // 清场后重新打开食堂：默认必须是像素场景
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(250); }
+    window.__state = qState(Q_LIVE);
+    poke();
+    await wait(1600);
+    var tabs0 = all('.spg-tab');
+    check('委托页签 · 1：食堂顶部有「食堂」「委托」两枚木牌，默认停在食堂',
+      tabs0.length === 2 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
+        && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board'),
+      'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board'));
+    var sceneW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
+    var sceneSigns = all('.spg-sign').length;
+    click(tabs0[1]);
+    await wait(500);
+    check('委托页签 · 2：切到委托后像素场景消失、三张纸条出现',
+      !one('.spg-scene') && all('.spg-qnote').length === 3 && !!one('.spg-board'),
+      'scene=' + !!one('.spg-scene') + ' notes=' + all('.spg-qnote').length + ' board=' + !!one('.spg-board'));
+    var questW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
+    check('委托页签 · 3：面板变宽（280 → 320）', questW > sceneW && questW >= 318,
+      'scene=' + Math.round(sceneW) + ' quests=' + Math.round(questW));
+    var rewardTxt = all('.spg-reward').map(text).join('|');
+    check('委托页签 · 奖励用真实 reward 字段（普通食材 / 饭票）',
+      all('.spg-reward').length === 3
+        && rewardTxt.indexOf('普通') >= 0 && rewardTxt.indexOf('食材') >= 0
+        && rewardTxt.indexOf('饭票') >= 0,
+      'rewards=' + rewardTxt);
+    var howTxt = all('.spg-note-how').map(text);
+    var noHowNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('中途不放弃') >= 0; })[0];
+    check('委托页签 · how 非空时才有第二行（与 live 文案逐字一致）',
+      howTxt.length === 2
+        && howTxt.join('|') === '同种食材集齐 3 份，去置换|三段 10 分钟以上的离席'
+        && !!noHowNote && !noHowNote.querySelector('.spg-note-howrow'),
+      'how=' + howTxt.join('|') + ' rows=' + all('.spg-note-howrow').length);
+    check('委托页签 · where 按钮：canteen / focus 有，none 没有',
+      all('.spg-note-where').length === 2 && !!one('.spg-note-where.canteen')
+        && !!one('.spg-note-where.focus') && !one('.spg-note-where.none'),
+      'where=' + all('.spg-note-where').map(function (b) { return b.className + ':' + text(b); }).join('|'));
+    var boardScroll = one('.spg-board-scroll');
+    var questPanel = one('.spg');
+    var forcedH = questPanel ? { h: questPanel.style.height, min: questPanel.style.minHeight, max: questPanel.style.maxHeight } : null;
+    if (questPanel) {
+      // 无头窗口只有 430px 高，maxH 到不了 470；这里临时把面板钉到 320×470 再量，
+      // 证明契约上限下三张纸条也不溢出，量完立刻还原。
+      questPanel.style.height = '470px';
+      questPanel.style.minHeight = '470px';
+      questPanel.style.maxHeight = '470px';
+    }
+    var boardScrollRect = boardScroll ? boardScroll.getBoundingClientRect() : null;
+    var noteEls = all('.spg-qnote');
+    var lastNoteRect = noteEls.length ? noteEls[noteEls.length - 1].getBoundingClientRect() : null;
+    var questPanelRect = questPanel ? questPanel.getBoundingClientRect() : null;
+    var fitsAt470 = !!boardScroll && !!lastNoteRect && !!boardScrollRect && !!questPanelRect
+      && questPanelRect.width >= 318 && questPanelRect.height >= 470
+      && boardScroll.scrollHeight <= boardScroll.clientHeight + 1
+      && lastNoteRect.bottom <= boardScrollRect.bottom + 1;
+    if (questPanel && forcedH) {
+      questPanel.style.height = forcedH.h;
+      questPanel.style.minHeight = forcedH.min;
+      questPanel.style.maxHeight = forcedH.max;
+    }
+    check('委托页签 · 320×470 面板里三张纸条完整可见（无溢出裁剪）',
+      fitsAt470,
+      'panel=' + (questPanelRect ? Math.round(questPanelRect.width) + 'x' + Math.round(questPanelRect.height) : '-')
+        + ' scroll=' + (boardScroll ? boardScroll.clientHeight + '/' + boardScroll.scrollHeight : '-')
+        + ' lastBottom=' + (lastNoteRect && boardScrollRect ? Math.round(lastNoteRect.bottom - boardScrollRect.bottom) : '-'));
+    // 还原成内容高度后：没有多余空白，footer 紧跟最后一张纸条（8~10px）
+    var footEl = one('.spg-board-foot');
+    var lastNoteAfter = all('.spg-qnote').slice(-1)[0];
+    var scrollAfter = one('.spg-board-scroll');
+    var noBlank = !!scrollAfter && !!footEl && !!lastNoteAfter
+      && scrollAfter.scrollHeight - scrollAfter.clientHeight <= 4
+      && footEl.getBoundingClientRect().top - lastNoteAfter.getBoundingClientRect().bottom <= 16;
+    check('委托页签 · 纸条区没有多余空白，footer 紧跟最后一张',
+      noBlank,
+      'scroll=' + (scrollAfter ? scrollAfter.clientHeight + '/' + scrollAfter.scrollHeight : '-')
+        + ' footGap=' + (footEl && lastNoteAfter ? Math.round(footEl.getBoundingClientRect().top - lastNoteAfter.getBoundingClientRect().bottom) : '-'));
+
+    // where='canteen'：切回食堂页签
+    var goCanteen = one('.spg-note-where.canteen');
+    click(goCanteen);
+    await wait(500);
+    check('委托页签 · where=canteen 点「去食堂」→ 食堂页签',
+      !!goCanteen && !!one('.spg-scene') && text(one('.spg-tab.on')).indexOf('食堂') >= 0
+        && window.__state.openPanel === 'canteen',
+      'scene=' + !!one('.spg-scene') + ' tab=' + text(one('.spg-tab.on')) + ' openPanel=' + window.__state.openPanel);
+
+    // where='focus'：打开番茄钟面板
+    click(all('.spg-tab')[1]);
+    await wait(400);
+    var goFocus = one('.spg-note-where.focus');
+    click(goFocus);
+    await wait(600);
+    check('委托页签 · where=focus 点「去专注」→ 番茄钟面板',
+      !!goFocus && !!one('.spg-stepper') && text(one('.spg-title')).indexOf('番茄钟') >= 0,
+      'stepper=' + !!one('.spg-stepper') + ' title=' + text(one('.spg-title')));
+
+    // 回到食堂/委托，切到含 grow 的 mock，继续验证缎带和对话纸
+    window.__state = qState(Q_TALK);
+    poke();
+    await wait(1400);
+    click(all('.spg-tab')[1]);
+    await wait(400);
+    check('委托页签 · 4：三张纸条里最多一张带「要动脑」缎带',
+      all('.spg-note-flag').length <= 1 && all('.spg-note-flag').length === 1
+        && text(one('.spg-note-flag')).indexOf('要动脑') >= 0 && text(one('.spg-note-flag')).indexOf('3 分钟') >= 0,
+      'ribbons=' + all('.spg-note-flag').length + ' text=' + text(one('.spg-note-flag')));
+
+    // grow 的 how 留空（第三次文案反馈）：和 q_touch 一样只有一行，
+    // 「讲讲看 ›」入口并进标题行，不能因为少一行就丢按钮。
+    var growNote = one('.spg-qnote.grow');
+    check('委托页签 · grow（how 为空）没有第二行，且「讲讲看 ›」按钮仍在',
+      !!growNote && !growNote.querySelector('.spg-note-howrow') && !growNote.querySelector('.spg-note-how')
+        && text(growNote).indexOf('讲讲看 ›') >= 0,
+      'howrow=' + !!(growNote && growNote.querySelector('.spg-note-howrow'))
+        + ' txt=' + (growNote ? text(growNote) : '无'));
+
+    // 点开「要动脑」那张：另外两张收成一行，原地展开对话纸
+    click(growNote);
+    await wait(300);
+    check('委托页签 · 5：点那张纸条后，另外两张收成一行（32px 标题条）',
+      all('.spg-strip').length === 2 && !!one('.spg-sheet') && all('.spg-note-flag').length === 0,
+      'strips=' + all('.spg-strip').length + ' sheet=' + !!one('.spg-sheet'));
+    check('委托页签 · 6a：展开后有题面 + 输入框',
+      text(one('.spg-sheet-q')).indexOf('都江堰') >= 0 && !!one('.spg-inp') && !!one('.spg-send'),
+      'q=' + text(one('.spg-sheet-q')) + ' input=' + !!one('.spg-inp') + ' send=' + !!one('.spg-send'));
+
+    // 门槛只拦空：空输入发送键不可用；1~4 字给灰字软提示但不拦；5 字直接能发。
+    var sendBtn = one('.spg-send');
+    check('委托页签 · 6b：空输入时发送键不可用（只拦空）',
+      !!sendBtn && sendBtn.disabled === true,
+      sendBtn ? 'disabled=' + sendBtn.disabled : '无发送键');
+
+    setVal(one('.spg-inp'), '蓝');
+    await wait(120);
+    sendBtn = one('.spg-send');
+    check('委托页签 · 6c：首轮 1 个字出现灰字软提示，发送键仍可用',
+      !!one('.spg-sheet-hint') && text(one('.spg-sheet-hint')).indexOf('就几个字也行') >= 0
+        && !!sendBtn && sendBtn.disabled === false,
+      'hint=' + (one('.spg-sheet-hint') ? text(one('.spg-sheet-hint')) : '无') +
+        ' disabled=' + (sendBtn ? sendBtn.disabled : '-'));
+
+    setVal(one('.spg-inp'), '蓝天炒白');
+    await wait(120);
+    check('委托页签 · 6d：首轮 4 个字仍显示软提示，发送键仍可用',
+      !!one('.spg-sheet-hint') && !!one('.spg-send') && one('.spg-send').disabled === false,
+      'hint=' + (one('.spg-sheet-hint') ? text(one('.spg-sheet-hint')) : '无') +
+        ' disabled=' + (one('.spg-send') ? one('.spg-send').disabled : '-'));
+
+    setVal(one('.spg-inp'), '蓝天炒白云');
+    await wait(120);
+    check('委托页签 · 6e：首轮 5 个字软提示消失，发送键可用',
+      !one('.spg-sheet-hint') && !!one('.spg-send') && one('.spg-send').disabled === false,
+      'hint=' + !!one('.spg-sheet-hint') + ' disabled=' + (one('.spg-send') ? one('.spg-send').disabled : '-'));
+
+    click(one('.spg-send'));
+    await wait(80);
+    check('委托页签 · 7：它说话前有「…」思考态', !!one('.spg-thinking') && text(one('.spg-thinking')).indexOf('…') >= 0,
+      'thinking=' + !!one('.spg-thinking') + ' txt=' + text(one('.spg-thinking')));
+    await wait(1300);
+    var pigLines = all('.spg-turn-pig .spg-turn-txt').map(text);
+    check('委托页签 · 6f：首轮 5 个字（蓝天炒白云）能提交，并出现它的一句',
+      pigLines.some(function (t) { return t.indexOf('大坝') >= 0; }),
+      'pig=' + pigLines.join(' / '));
+
+    // 开聊后（started=true）不再管长短：1 个字也能发，且不显示软提示。
+    setVal(one('.spg-inp'), '嗯');
+    await wait(120);
+    check('委托页签 · 6g：开聊后 1 个字也能提交，且不再显示软提示',
+      !one('.spg-sheet-hint') && !!one('.spg-send') && one('.spg-send').disabled === false,
+      'hint=' + !!one('.spg-sheet-hint') + ' disabled=' + (one('.spg-send') ? one('.spg-send').disabled : '-'));
+    click(one('.spg-send'));
+    await wait(1000);
+    var pigLines2 = all('.spg-turn-pig .spg-turn-txt').map(text);
+    check('委托页签 · 6h：1 个字提交后出现它的一句',
+      pigLines2.length > pigLines.length && pigLines2[pigLines2.length - 1].indexOf('岷江') >= 0,
+      'pig=' + pigLines2.join(' / '));
+
+    // 睡着态：下一句让它以 sleepy 收场
+    qSleepyNext = true;
+    setVal(one('.spg-inp'), '然后呢');
+    await wait(80);
+    click(one('.spg-send'));
+    await wait(1300);
+    check('委托页签 · 9：closeReason=sleepy 时出现「戳醒它」按钮',
+      !!one('.spg-wake') && text(one('.spg-wake')).indexOf('戳醒它') >= 0,
+      'wake=' + !!one('.spg-wake'));
+    check('委托页签 · 8a：结束态出现印章与「收下」',
+      !!one('.spg-seal') && !!one('.spg-accept') && text(one('.spg-accept')).indexOf('收下') >= 0,
+      'seal=' + !!one('.spg-seal') + ' accept=' + text(one('.spg-accept')));
+    click(one('.spg-accept'));
+    await wait(400);
+    check('委托页签 · 8b：点「收下」后纸条回到已完成样式',
+      !!one('.spg-qnote.grow.done') && !one('.spg-sheet') && all('.spg-strip').length === 0,
+      'done=' + !!one('.spg-qnote.grow.done') + ' sheet=' + !!one('.spg-sheet'));
+
+    // doneLine：完成未领时板底临时显示（3 秒），领完立即收回
+    var doneBodyList = [
+      qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, false, '', 'common', 'none',
+        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+      qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
+        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+        { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
+    ];
+    window.__state = qState(doneBodyList);
+    poke();
+    await wait(2400);
+    var bodyDone = all('.spg-qnote.done').filter(function (n) { return text(n).indexOf('凑三份') >= 0; })[0];
+    check('委托页签 · 13：已完成未领 → 勾选框变绿 + 「领取」按钮',
+      !!bodyDone && !!bodyDone.querySelector('.spg-note-box.done') && !!bodyDone.querySelector('.spg-note-claim'),
+      'doneBox=' + !!bodyDone + ' claim=' + !!one('.spg-note-claim'));
+    check('委托页签 · doneLine 在 done && !claimed 时出现在板底',
+      text(one('.spg-board-foot')).indexOf('你居然真凑齐了') >= 0,
+      'foot=' + text(one('.spg-board-foot')));
+
+    // 已领取：纸条变灰 + 红章；doneLine 收回
+    var claimedList = [
+      qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, true, '', 'common', 'none',
+        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+      qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
+        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+        { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
+    ];
+    window.__state = qState(claimedList);
+    poke();
+    await wait(1400);
+    check('委托页签 · 14：已领取 → 纸条变灰 + 红章',
+      !!one('.spg-qnote.claimed') && !!one('.spg-qnote.claimed .spg-stamp'),
+      'claimed=' + !!one('.spg-qnote.claimed') + ' stamp=' + !!one('.spg-qnote.claimed .spg-stamp'));
+    check('委托页签 · claimed 后 doneLine 消失',
+      text(one('.spg-board-foot')).indexOf('你居然真凑齐了') < 0,
+      'foot=' + text(one('.spg-board-foot')));
+
+    // 空态：三张全领完
+    var doneList = [
+      qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, true, '', 'common', 'none',
+        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+      qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 1, true, true, '', 'common', 'none',
+        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 1, true, true, '', 'ticket', 'none',
+        { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
+    ];
+    window.__state = qState(doneList, { allDone: true, claimable: 0 });
+    poke();
+    await wait(1400);
+    var emptyTxt = text(one('.spg'));
+    check('委托页签 · 11：空态换成「今日的三件事都做完了」，且无「暂无/undefined/NaN」',
+      text(one('.spg-board-t')).indexOf('今日的三件事都做完了') >= 0
+        && emptyTxt.indexOf('暂无') < 0 && emptyTxt.indexOf('undefined') < 0 && emptyTxt.indexOf('NaN') < 0,
+      'emptyT=' + text(one('.spg-board-t')) + ' bad=' + (emptyTxt.indexOf('暂无') >= 0 || emptyTxt.indexOf('undefined') >= 0 || emptyTxt.indexOf('NaN') >= 0));
+
+    // 切回食堂：12 格图鉴仍在、转盘仍能打开
+    window.__state = qState(Q_LIVE);
+    poke();
+    await wait(1400);
+    click(all('.spg-tab')[0]);
+    await wait(500);
+    var sceneBack = !!one('.spg-scene') && all('.spg-sign').length === sceneSigns && sceneSigns === 12;
+    var wheelBtn = all('.spg-actions .spg-btn')[0];
+    if (wheelBtn) { click(wheelBtn); await wait(500); }
+    check('委托页签 · 10：切回食堂后 12 格图鉴仍在、转盘仍能打开',
+      sceneBack && !!one('.spg-wheelring'),
+      'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + '/' + sceneSigns + ' wheel=' + !!one('.spg-wheelring'));
+
+    // needs:'text' 独立于 dim 也能展开；reward 带 key；多步进度；desktop 只在副行加字
+    var textOnlyList = [
+      qItem('q_exchange', 'body', '凑三份同款，换份好的', 3, 2, false, false, '', { kind: 'item', rarity: 'epic', key: 'snack.corn' }, 'none',
+        { how: '同种食材集齐 3 份，去置换', where: 'canteen' }),
+      qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
+        { how: '三段 10 分钟以上的离席', where: 'desktop' }),
+      qItem('q_mind', 'mind', '你最近在琢磨什么', 1, 0, false, false, '讲讲看 ›', { kind: 'knowledge' }, 'text',
+        { how: '说完就算', where: 'none' }),
+    ];
+    window.__state = qState(textOnlyList);
+    poke();
+    await wait(1400);
+    click(all('.spg-tab')[1]);
+    await wait(500);
+    check('委托页签 · 多步委托显示数字进度 2/3（need=1 不显示 0/1）',
+      all('.spg-prog-num').length === 1 && text(one('.spg-prog-num')) === '2/3'
+        && text(one('.spg-board')).indexOf('0/1') < 0,
+      'progress=' + all('.spg-prog-num').map(text).join('|'));
+    var deskNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('起来三次') >= 0; })[0];
+    var deskHow = deskNote ? deskNote.querySelector('.spg-note-how') : null;
+    check('委托页签 · where=desktop 只决定按钮，不往 how 尾巴拼「在桌面上」',
+      !!deskHow && text(deskHow) === '三段 10 分钟以上的离席' && !deskNote.querySelector('.spg-note-where'),
+      'how=' + text(deskHow) + ' btn=' + !!(deskNote && deskNote.querySelector('.spg-note-where')));
+    var keyImg = one('.spg-qnote .spg-reward img');
+    var keyTxt = text(one('.spg-qnote .spg-reward'));
+    var mindNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('琢磨') >= 0; })[0];
+    click(mindNote);
+    await wait(300);
+    check('委托页签 · needs=text 的 mind 纸条也能展开',
+      !!one('.spg-sheet') && text(one('.spg-sheet-q')).indexOf('琢磨') >= 0,
+      'sheet=' + !!one('.spg-sheet') + ' q=' + text(one('.spg-sheet-q')));
+    check('委托页签 · reward 带 key 时用 foodImg',
+      !!keyImg && keyTxt.indexOf('史诗') >= 0,
+      'img=' + !!keyImg + ' reward=' + keyTxt);
+
+    // how 可空：q_touch（标题已说清）只留单行；下一张 how 非空仍是两行。
+    // 单行卡的高度必须按内容收，不许留空/塌陷；混排时进度与奖励的相对位置不许错位。
+    var singleList = [
+      qItem('q_touch', 'body', '点我五下', 5, 0, false, false, '', 'common', 'none',
+        { how: '', where: 'desktop' }),
+      qItem('q_exchange', 'body', '凑三份同款，换份好的', 3, 2, false, false, '', 'common', 'none',
+        { how: '同种食材集齐 3 份，去置换', where: 'canteen' }),
+      qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
+        { how: '三段 10 分钟以上的离席', where: 'none' }),
+    ];
+    window.__state = qState(singleList);
+    poke();
+    await wait(1400);
+    var touchNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('点我五下') >= 0; })[0];
+    var line2Note = all('.spg-qnote').filter(function (n) { return text(n).indexOf('凑三份') >= 0; })[0];
+    var touchH = touchNote ? touchNote.getBoundingClientRect().height : 0;
+    var line2H = line2Note ? line2Note.getBoundingClientRect().height : 0;
+    check('委托页签 · q_touch（how 为空）没有第二行，且高度不塌陷',
+      !!touchNote && !touchNote.querySelector('.spg-note-howrow') && !touchNote.querySelector('.spg-note-how')
+        && touchH >= 30 && touchH < line2H - 4,
+      'howrow=' + !!(touchNote && touchNote.querySelector('.spg-note-howrow'))
+        + ' h=' + Math.round(touchH) + ' twoLine=' + Math.round(line2H));
+    check('委托页签 · how 为空的卡片文字里不出现「在桌面上」（尾巴已删）',
+      !!touchNote && text(touchNote).indexOf('在桌面上') < 0,
+      'txt=' + (touchNote ? text(touchNote) : '无'));
+    var touchProg = touchNote ? touchNote.querySelector('.spg-prog-num') : null;
+    var touchReward = touchNote ? touchNote.querySelector('.spg-reward') : null;
+    var line2Prog = line2Note ? line2Note.querySelector('.spg-prog-num') : null;
+    var line2Reward = line2Note ? line2Note.querySelector('.spg-reward') : null;
+    var relTop = function (el, card) {
+      return el && card ? el.getBoundingClientRect().top - card.getBoundingClientRect().top : -999;
+    };
+    check('委托页签 · 单行/两行混排时进度与奖励仍在同一水平线',
+      !!touchProg && !!touchReward && !!line2Prog && !!line2Reward
+        && Math.abs(relTop(touchProg, touchNote) - relTop(line2Prog, line2Note)) <= 1
+        && Math.abs(relTop(touchReward, touchNote) - relTop(line2Reward, line2Note)) <= 1,
+      'prog=' + relTop(touchProg, touchNote).toFixed(1) + '/' + relTop(line2Prog, line2Note).toFixed(1)
+        + ' reward=' + relTop(touchReward, touchNote).toFixed(1) + '/' + relTop(line2Reward, line2Note).toFixed(1));
 
     finish();
   }

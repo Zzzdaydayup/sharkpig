@@ -13,7 +13,14 @@ import {
   MOOD_ANIM, MOOD_FORCED, MOOD_HOLD_MS, MOOD_LABEL, MUTTER_HOURLY_MAX, quietHourValue, reconcileMood, resolveMood,
 } from '../../core/mood.js';
 import { FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
+import { settleDay, eventDay } from '../../core/events.js';
+import { deriveProgress } from '../../core/quests.js';
+import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
 import { character } from '../../lib/character.js';
+
+// 展示字段（text/how/where/doneLine）是数据表里的契约；纸条实例由 core/quests.makeQuest 生成时
+// 只带判定字段，所以投影按 id 回查定义表，顺便让旧存档里已 roll 的纸条也能立刻用上新文案。
+const QUEST_DEFS = new Map(QUEST_POOL.map((q) => [q.id, q]));
 
 export function createSnapshot(deps) {
   const {
@@ -87,6 +94,62 @@ export function createSnapshot(deps) {
       return { weekNow, weekPrev, d7 };
     })();
     const s = P();
+    // —— 委托投影（docs/QUEST-DESIGN.md §8）——
+    // 派生 / 窗口 / 末日型不落 prog：每次投影按当日事件现算，读到的永远是此刻的进度。
+    const quests = (() => {
+      const q = deps.state.quests && typeof deps.state.quests === 'object' ? deps.state.quests : {};
+      const day = typeof q.day === 'string' && q.day ? q.day : dayKey();
+      const now = nowMs();
+      const events = (Array.isArray(deps.state.events) ? deps.state.events : [])
+        .filter((e) => e && eventDay(e.t) === day);
+      // 和 questCtx 同一口径：跨天前不落盘，读时现算；awayGaps 由 settleDay 保留
+      const record = settleDay(deps.state.events, day, deps.state.days && deps.state.days[day]);
+      const list = (Array.isArray(q.list) ? q.list : []).map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const goal = item.goal && typeof item.goal === 'object' ? item.goal : {};
+        const def = QUEST_DEFS.get(item.id) || (item.id === GROW_QUEST.id ? GROW_QUEST : null);
+        const isGrow = item.dim === 'grow' || item.id === GROW_QUEST.id;
+        // 标题以数据表为准（旧存档里今天已 roll 的纸条也能立刻换新文案）；
+        // grow 的 text 是当天题库题面，必须用实例上的值。
+        const text = isGrow
+          ? String(item.text || (def && def.text) || '')
+          : String((def && def.text) || item.text || '');
+        const need = Math.max(1, Math.floor(Number(item.need) || 1));
+        const incremental = goal.kind === 'counter' || goal.kind === 'flag';
+        const view = incremental
+          ? { prog: Math.max(0, Math.min(need, Number(item.prog) || 0)), need, closable: Number(item.doneAt) > 0 }
+          : deriveProgress(item, { days: { [day]: record }, day, now, events });
+        const prog = incremental
+          ? view.prog
+          : Math.max(0, Math.min(need, Number(view.prog) || 0));
+        const needs = typeof item.needs === 'string' ? item.needs : 'none';
+        return {
+          id: item.id,
+          dim: item.dim,
+          text,
+          how: String((item.how || (def && def.how)) || ''),
+          where: String((item.where || (def && def.where)) || 'none'),
+          doneLine: String((item.doneLine || (def && def.doneLine)) || ''),
+          reward: item.reward,   // 普通纸条是 'common'/'rare'/'ticket'；grow 是 { kind:'knowledge' }
+          need,
+          prog,
+          done: Number(item.doneAt) > 0 || (view.closable && prog >= need),
+          claimed: Number(item.claimedAt) > 0,
+          needs,
+          // foot：一句话说清"这张为什么还不能领"，比装神秘更重要（§5.3 / §8）
+          foot: goal.kind === 'absence' ? '等今晚过了才知道'
+            : needs === 'confirm' ? '你说做到了就算数'
+              : goal.kind === 'teach' ? '讲讲看 ›' : '',
+        };
+      }).filter(Boolean);
+      return {
+        day,
+        allDone: Number(q.allDoneAt) > 0,
+        claimable: list.filter((x) => x.done && !x.claimed).length,
+        streakAll: Number(q.streakAll) || 0,
+        list,
+      };
+    })();
     return {
       ok: true,
       phase: s.phase,
@@ -98,6 +161,7 @@ export function createSnapshot(deps) {
       breakLong: !!s.breakSec && s.breakSec > (s.settings.shortBreakSec || 0),
       pity: Number(deps.state.pity || 0),
       achievedAll: deps.state.achievedAll || 0,
+      quests,
       interruptsToday: s.interrupts || 0,
       interruptsTotal: deps.state.interruptsTotal || 0,
       streakDays: activeStreak(deps.state),
@@ -167,11 +231,30 @@ export function createSnapshot(deps) {
         })(),
       },
       selftestAt: deps.selftestAt,
+      // 直接喂的叠层计划：客户端按它算嘴心与时间轴（素材时间，秒），不自己维护第二份常量
+      feedFx: deps.feedFx || null,
       lastPos: deps.lastPos,
       selftest: deps.selftest,
       debug: {
         // 构建指纹（SPEC-C2）：测试脚本拿它比对仓库文件，不一致即"测的不是这版代码"
         build: buildSnapshot(),
+        // 事件流排障（M0 验收：跑一周，/debug 里能看到 22 类事件）：
+        // count 是当前环长，seq 是单调序号，kinds 是见过的种类，byKind 是逐类计数。
+        events: (() => {
+          const evs = Array.isArray(deps.state.events) ? deps.state.events : [];
+          const byKind = {};
+          for (const e of evs) {
+            if (!e || typeof e !== 'object' || !e.k) continue;
+            const k = String(e.k);
+            byKind[k] = (byKind[k] || 0) + 1;
+          }
+          return {
+            count: evs.length,
+            seq: Math.max(0, Math.floor(Number(deps.state.__eventSeq) || 0)),
+            kinds: Object.keys(byKind).sort(),
+            byKind,
+          };
+        })(),
         // 单实例权威快照（SPEC-C1）
         instance: life.snapshot(),
         clicks: {
@@ -246,7 +329,6 @@ export function createSnapshot(deps) {
         const c = character();
         return { name: c.name, route: c.route, assetVersion: c.assetVersion, petId: pet.getPetId() || '' };
       })(),
-      petId: pet.getPetId(),
       lastClick: deps.lastClick,
       catalog: catalogView(),
     };

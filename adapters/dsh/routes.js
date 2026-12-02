@@ -7,6 +7,10 @@
  * 从 lib/index.js 里整段搬出来的，逐行保持原行为；不要在这里加规则。
  */
 import { readFile } from 'node:fs/promises';
+// /backup/restore 用到：路由从 lib/index.js 搬到 adapters/dsh/ 时，这三个 import 没跟着搬过来，
+// 导致 restore 一调用就 ReferenceError（被兜底 catch 压成 500），而备份路径恰恰是数据安全的兜底。
+import { copyFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   CATALOG, FEED_VALUE, RARITY_LABEL, RARITY_ORDER, WHEEL, MEAL_TOKEN_MAX,
   pick, maySay, dayKey, activeStreak, ensureDay, hhmmOf, normalizeIssueAt, minutesOf, planMealIssue,
@@ -17,23 +21,117 @@ import {
   clampFocusSec, remainMsOf, startFocusState, pauseFocusState, pausedTooLong, resumeFocusState,
   abandonFocusState, completeFocusState, focusExpired, sleepGapShift, undoAbandonState,
 } from '../../core/pomodoro.js';
-import { decayCanteen, canFeed, applyFeed, FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
 import { recordRound } from '../../core/progress.js';
-import { applyReward } from '../../core/stock.js';
+import { claim as claimQuest, hash32 } from '../../core/quests.js';
+import { allowedMoves, shouldClose, checkLine, normalizeLine } from '../../core/chat.js';
+import { askPig } from './pig-llm.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { settingsPatch } from '../../core/settings.js';
 import { USER_ACTION_MS } from '../../core/pose.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
-import { BACKUP_DIR, BACKUP_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow } from '../../lib/save.js';
+import { BACKUP_DIR, BACKUP_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
 import { PET_ROUTE } from '../../lib/pet.js';
+
+/**
+ * 收场句（docs/AI-SADDLE.md §4）：v2 里**唯一**允许的固定句。
+ *
+ * 中间 9 个动作（probe / wonder / relate / tease / drift / dumb / comfort / hungry / refuse）
+ * 没有预置句——模型拿不到话就不说中间句，只用 wrap 的收场句包住结局（closeReason=failed）；
+ * 念稿比少聊一句更伤。键只剩 wrap / sleepy，别再加回去。
+ *
+ * 轮换规则（AI-SADDLE.md §4 + §6.6）：
+ *   1. 用 `day` 做种子选一个起点，同一天同一动作从同一句开始；
+ *   2. 同一动作连续两次不许同一句：记住上次给它选的句子，命中就跳到下一句。
+ */
+const MOVE_LINES = Object.freeze({
+  wrap: ['行，我记住了', '我记下了，今日够了', '收工，我去躺会儿', '好，那我不问了'],
+  sleepy: ['…（它把头搁在桌上）', '（打了个哈欠）我听着呢…', '眼皮有点沉…'],
+});
+
+/** 每个收场动作上一次真正选中的句子；用来跳过"连续两次同一句" */
+const lastLineByMove = Object.create(null);
+
+/**
+ * 开场去重：同一道题复访时，别用上一次的开头换个字再说一遍。
+ * 每条只存前 12 字（够识别模子，又不至于把整句存进存档），只留最近 3 场。
+ */
+const OPENER_MAX = 12;
+const OPENERS_KEEP = 3;
+
+/**
+ * 记住这一场的第一句开场：截断、去重、末 3 条。
+ * 只该由 /quests/teach 在"模型真正开过口且不是直接收场"时调用。
+ * @param {object} grow state.grow
+ * @param {string} line 模型这一场的第一句
+ */
+function rememberOpener(grow, line) {
+  if (!grow || typeof grow !== 'object') return;
+  const text = String(line || '').trim().slice(0, OPENER_MAX);
+  if (!text) return;
+  const prior = (Array.isArray(grow.recentOpeners) ? grow.recentOpeners : [])
+    .filter((x) => typeof x === 'string' && x);
+  grow.recentOpeners = [...prior.filter((x) => x !== text), text].slice(-OPENERS_KEEP);
+}
+
+/**
+ * 同一时刻只允许一场对话在跑（桌宠只有一张嘴）。
+ * 实测并发第二场会到 1283ms，超过 1.2s 预算（AI-SADDLE.md §7.5）；
+ * 所以第二个请求直接拒绝（chat-busy），不排队、也不并发调模型。
+ * 模块级：/quests/teach 与 /quests/chat 共用这一道闸。
+ */
+let convoInflight = false;
+
+/**
+ * 为某个收场动作选一句固定句（不含模型）。
+ * @param {string} move 已确定的收场动作（wrap / sleepy）
+ * @param {number} now 毫秒时间戳（用它的本地日期做种子）
+ * @returns {string}
+ */
+function lineFor(move, now) {
+  const lines = MOVE_LINES[move] || MOVE_LINES.wrap;
+  const day = dayKey(new Date(now));
+  let idx = hash32('spg-chat:' + day + ':' + move) % lines.length;
+  if (lines.length > 1 && lines[idx] === lastLineByMove[move]) idx = (idx + 1) % lines.length;
+  const line = lines[idx];
+  lastLineByMove[move] = line;
+  return line;
+}
+
+/**
+ * /presence 的 body 解析：不假设 content-type。
+ * `navigator.sendBeacon` 常见三种形态：JSON 字符串、URL 编码、Blob(text/plain)；
+ * 统一按"先 JSON、再 URLSearchParams"的顺序试，失败就当作空对象（宁可不记，不抛异常）。
+ */
+function parsePresenceBody(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return {};
+  try {
+    const j = JSON.parse(s);
+    if (j && typeof j === 'object' && !Array.isArray(j)) return j;
+  } catch { /* 不是 JSON，继续按 URL 编码试 */ }
+  try {
+    const params = new URLSearchParams(s);
+    const out = {};
+    for (const [k, v] of params) out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** 前端/探针可能传 true/'true'/1/'1'；其余一律 false */
+function truthyFlag(v) {
+  return v === true || v === 1 || v === '1' || v === 'true';
+}
 
 /**
  * @param {object} deps
  *   函数/常量：pet、pose、P、persist、remainMs、syncMenu、syncMealTokens、enterIdle、startFocus、
  *   finishFocus、tick、moodView、snapshot、json、readJsonBody、readBody、handleLabel、markAction、
- *   moodSay、openWaiters、startGuardLoop、stopGuardLoop、ROUTE、GOBBLE_ANIM、PLACE_MODE_ENABLED、
+ *   moodSay、openWaiters、startGuardLoop、stopGuardLoop、ROUTE、GOBBLE_ANIM、DIRECT_EAT_ANIM、PLACE_MODE_ENABLED、
  *   FEED_LINES_EAT、FEED_LINES_DRINK、CANTEEN_REFUSE
+ *   llmCtx：Cordis ctx，原样交给 pig-llm（由它每次请求现读 ctx.llm / 默认模型）
  *   可变状态（getter/setter）：state、port、openAt、openPanel、pendingFeed、actionBusyUntil、
  *   lastPos、selftest、selftestAt、feedSeq
  */
@@ -42,8 +140,189 @@ export function createRouteHandler(deps) {
     pet, pose, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
     moodView, snapshot, json, readJsonBody, readBody, handleLabel, markAction, moodSay, openWaiters,
     startGuardLoop, stopGuardLoop, nowMs, feedLineFor,
-    ROUTE, GOBBLE_ANIM, PLACE_MODE_ENABLED, FEED_LINES_EAT, FEED_LINES_DRINK, CANTEEN_REFUSE,
+    questEvent, questPresence, questGrant, questAllDone, refreshQuestProgress,
+    llmCtx,
+    ROUTE, GOBBLE_ANIM, DIRECT_EAT_ANIM, PLACE_MODE_ENABLED, FEED_LINES_EAT, FEED_LINES_DRINK, CANTEEN_REFUSE,
   } = deps;
+
+  // ---------------------------------------------------------------- 委托/聊天辅助
+  // 这些辅助只做"读 state → 返回投影/推进对话"，规则仍由 core/chat.js 决定。
+  const stateNow = () => deps.state;
+  const findQuest = (id) => {
+    const list = stateNow().quests && Array.isArray(stateNow().quests.list) ? stateNow().quests.list : [];
+    return id ? list.find((q) => q && q.id === id) || null : null;
+  };
+
+  /** 组装 core/chat.js 的 ctx：turn 是「已完成的轮数」，从 0 起（0 = 它还没说过话） */
+  function buildChatCtx(convo, userText, now) {
+    const turns = Array.isArray(convo && convo.turns) ? convo.turns : [];
+    const pigTurns = turns.filter((t) => t && t.who === 'pig').length;
+    const userTexts = turns.filter((t) => t && t.who === 'user').map((t) => String(t.text || ''));
+    const allUser = [...userTexts, String(userText || '')];
+    let shortTurns = 0;
+    for (let i = allUser.length - 1; i >= 0 && allUser[i].length < 8; i -= 1) shortTurns += 1;
+    const st = stateNow();
+    const quest = findQuest(convo && convo.questId);
+    const mood = (st.canteen && st.canteen.mood && st.canteen.mood.code) || 'ok';
+    return {
+      turn: pigTurns,
+      lastUserChars: String(userText || '').length,
+      shortTurns,
+      userText: String(userText || ''),
+      questText: quest ? String(quest.text || '') : String((convo && convo.topic) || ''),
+      history: turns,
+      hour: new Date(now).getHours(),
+      mood,
+      // 宿主按用户原话判断"你说累了"；"被逗过"由模型上一轮返回的 teased 决定，
+      // 正则只做兜底（AI-CHAT.md §5 / §8）——解锁后整场有效，refuse 才可能出现。
+      userTired: /累|困|烦|疲|没力气|不想聊|算了/.test(String(userText || '')),
+      teased: !!convo.teased || /你是不是|该不会|不会吧/.test(String(userText || '')),
+      elapsedMs: Math.max(0, now - (Number(convo && convo.startedAt) || now)),
+    };
+  }
+
+  function appendTurn(convo, who, move, text, now) {
+    if (!Array.isArray(convo.turns)) convo.turns = [];
+    const turn = { who, text: String(text || ''), at: now };
+    if (move) turn.move = move;
+    convo.turns.push(turn);
+    if (move) {
+      if (!convo.moveCounts || typeof convo.moveCounts !== 'object') convo.moveCounts = {};
+      convo.moveCounts[move] = (Number(convo.moveCounts[move]) || 0) + 1;
+    }
+    return turn;
+  }
+
+  /**
+   * 收下一句模型输出：动作先落回允许集合（越界 → 集合首位，不重试），
+   * 句子先规范化（去外层引号 / 客服腔前缀）再上四道闸门。
+   * 不写 state；调用方决定是否 appendTurn。
+   */
+  function acceptPigLine(ctx, reply, allowed) {
+    const move = allowed.includes(reply.move) ? reply.move : (allowed[0] || 'wrap');
+    const line = normalizeLine(reply.line);
+    const gate = checkLine(line, ctx);
+    if (!gate.ok) return { ok: false, reason: gate.reason, line, move };
+    return { ok: true, move, line, teased: reply.teased === true };
+  }
+
+  function commitPigTurn(convo, accepted, now, debug) {
+    appendTurn(convo, 'pig', accepted.move, accepted.line, now);
+    // 他这一句在逗它 → 整场解锁 refuse（AI-CHAT.md §5「你说回了它一句」）
+    if (accepted.teased) convo.teased = true;
+    const closeReason = accepted.move === 'wrap' || accepted.move === 'sleepy' || accepted.move === 'refuse'
+      ? accepted.move : '';
+    return { move: accepted.move, line: accepted.line, closeReason, debug };
+  }
+
+  /**
+   * 拿不到合格句子：不说任何中间句，只用收场句包住结局（AI-SADDLE.md §3/§4）。
+   * closeReason 仍是 `failed`（诊断信号，与"它自己收场"在数据上分得开）。
+   * 失败原因同时进 /debug/console 的事件环，事后排障不靠猜。
+   */
+  function failedPigTurn(convo, now, reason) {
+    console.warn('[sharkpig-games] 长本事这一轮没拿到合格句子：' + reason);
+    try {
+      deps.debugEvents.push({ at: now, kind: 'chat.fail', detail: { reason } });
+      if (deps.debugEvents.length > 300) deps.debugEvents.splice(0, deps.debugEvents.length - 300);
+    } catch { /* 排障信息丢了也不能影响收场 */ }
+    const line = lineFor('wrap', now);
+    appendTurn(convo, 'pig', 'wrap', line, now);
+    return { move: 'wrap', line, closeReason: 'failed', debug: { source: 'model', reason } };
+  }
+
+  /**
+   * 这一轮它说什么。
+   *   1. 规则先判收场（预算/睡意）：念收场句，不调模型（AI-SADDLE.md §3）；
+   *   2. 否则把允许集合交给模型挑动作（越界回落集合首位）；
+   *   3. 句子规范化 → 四道闸门；不过就带原因回灌，**只重写一次**；
+   *   4. 仍不过 / 超时 / 解析失败 → `failed` 收场，不念任何中间句。
+   * @param {{avoidOpeners?: string[]}} [options] 新建对话时传入最近几场的开场，让模型换说法
+   * 不落 state；是否收场、写进 convo 由调用方做。
+   */
+  async function pickPigTurn(convo, ctx, now, options = {}) {
+    const allowed = allowedMoves(ctx);
+    const sc = shouldClose({ ...ctx, turn: (Number(ctx.turn) || 0) + 1 });
+    if (sc.close) {
+      // 预算/睡意是"动作"，不是"回应"：固定句只在收场时允许（AI-SADDLE.md §4）
+      const move = sc.reason === 'budget' ? 'wrap' : 'sleepy';
+      const line = lineFor(move, now);
+      appendTurn(convo, 'pig', move, line, now);
+      return { move, line, closeReason: sc.reason, debug: { source: 'preset', reason: sc.reason } };
+    }
+
+    const ask = {
+      questText: ctx.questText,
+      userText: ctx.userText,
+      history: ctx.history,
+      allowed,
+      turn: ctx.turn,
+      avoidOpeners: Array.isArray(options.avoidOpeners) ? options.avoidOpeners : [],
+    };
+    const first = await askPig(llmCtx, ask);
+    if (!first.ok) return failedPigTurn(convo, now, 'model:' + first.reason);
+
+    const accepted = acceptPigLine(ctx, first, allowed);
+    if (accepted.ok) return commitPigTurn(convo, accepted, now, { source: 'model', ...first.debug });
+
+    // 闸门不过：把具体原因回灌重写一次（"你提到了他没说过的数字"比"不合格"有用）
+    const second = await askPig(llmCtx, {
+      ...ask,
+      retry: { reason: accepted.reason, line: accepted.line },
+    });
+    if (!second.ok) return failedPigTurn(convo, now, 'retry:' + second.reason);
+    const retried = acceptPigLine(ctx, second, allowed);
+    if (!retried.ok) {
+      return failedPigTurn(convo, now, 'gate:' + accepted.reason + '->' + retried.reason);
+    }
+    return commitPigTurn(convo, retried, now, { source: 'model', retried: true, ...second.debug });
+  }
+
+  /**
+   * 长本事接口的统一响应：快照 + 这一轮的话。
+   * 失败原因挂在 debug.chat 里（不覆盖 /state 原有的 debug 投影），便于排障。
+   */
+  function chatPayload(convo, pig, extra) {
+    const snap = snapshot();
+    return {
+      ...snap, ok: true, convo, move: pig.move, line: pig.line,
+      close: !!pig.closeReason, closeReason: pig.closeReason || '',
+      ...(extra || {}),
+      debug: { ...(snap.debug || {}), chat: pig.debug || null },
+    };
+  }
+
+  /**
+   * 收场：六种结束方式（含 `failed`）都算任务完成（docs/AI-CHAT.md §6 铁律）。
+   * 只留末一次对话用于复习；state.talks 只给日记用（最多 60 条）。
+   */
+  function closeConvo(convo, reason, now) {
+    if (!convo || convo.closeReason) return false;
+    convo.closeReason = reason;
+    convo.closedAt = now;
+    const st = stateNow();
+    const quest = findQuest(convo.questId);
+    const texts = (Array.isArray(convo.turns) ? convo.turns : [])
+      .filter((t) => t && t.who === 'user')
+      .map((t) => String(t.text || ''));
+    const text = texts.join('\n');
+    if (quest && quest.goal && quest.goal.kind === 'teach' && !(Number(quest.doneAt) > 0)) {
+      const meta = { ...(quest.meta || {}), text };
+      st.quests.list = st.quests.list.map((q) => (q === quest ? { ...q, doneAt: now || 1, meta } : q));
+    }
+    const topic = quest ? String(quest.text || '') : String(convo.topic || '');
+    st.talks = [...(Array.isArray(st.talks) ? st.talks : []), {
+      day: dayKey(new Date(now)),
+      topic,
+      text,
+      gist: text.slice(0, 20),
+      chars: text.length,
+      at: now || 1,
+      reviewed: false,
+    }].slice(-60);
+    if (st.grow) st.grow.pendingId = '';
+    return true;
+  }
 
   return async (req, res) => {
     // 一次请求内用的快照；凡是会被引擎在 await 期间改的，走 deps.xxx 现读
@@ -169,9 +448,84 @@ export function createRouteHandler(deps) {
           // 宿主 /state 看不到，所以这里开一个「用户动作窗口」，让姿态引擎彻底让路。
           if (rest === '/click' && req.method === 'POST') {
             markAction(USER_ACTION_MS, 'pet-click');
+            questEvent('pet.click', null);
             return json(res, 200, { ok: true, untilMs: USER_ACTION_MS });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());
+
+          // ---------- 客户端自检台 ----------
+          // POST /debug/report：浏览器心跳（客户端每 5 秒一次）。只存内存，不落盘。
+          if (rest === '/debug/report' && req.method === 'POST') {
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const at = nowMs();
+            const evs = Array.isArray(body.events) ? body.events.slice(-50) : [];
+            for (const e of evs) {
+              if (!e || !e.kind) continue;
+              deps.debugEvents.push({ at: Number(e.at) || at, kind: String(e.kind).slice(0, 40), detail: e.detail ?? null });
+            }
+            if (deps.debugEvents.length > 300) deps.debugEvents.splice(0, deps.debugEvents.length - 300);
+            deps.debugReport = {
+              at,
+              caps: Array.isArray(body.caps) ? body.caps.slice(0, 40).map((c) => String(c).slice(0, 40)) : [],
+              ageSec: Number(body.ageSec) || 0,
+              href: String(body.href || '').slice(0, 200),
+              ua: String(body.ua || '').slice(0, 200),
+              poll: body.poll && typeof body.poll === 'object' ? body.poll : null,
+              eventCount: evs.length,
+            };
+            return json(res, 200, { ok: true, at });
+          }
+
+          // GET /debug/console[?format=text]：服务端状态 + 客户端心跳 + 宠物端当前片段，一次看全
+          if (rest === '/debug/console' && req.method === 'GET') {
+            const snap = snapshot();
+            const rep = deps.debugReport;
+            const c = deps.state.canteen;
+            const view = {
+              at: nowMs(),
+              server: {
+                phase: snap.phase,
+                mood: snap.canteen.mood.code,
+                satiety: Math.round(Number(c.satiety) || 0),
+                thirst: Math.round(Number(c.thirst) || 0),
+                pendingFeed: deps.pendingFeed,
+                actionBusy: { name: deps.actionBusyName, until: deps.actionBusyUntil },
+                feedFx: deps.FEED_FX,
+                build: snap.debug && snap.debug.build,
+              },
+              client: rep
+                ? { ageMs: Math.max(0, nowMs() - rep.at), ...rep }
+                : null,
+              events: deps.debugEvents.slice(-60),
+            };
+            if (String(req.url || '').includes('format=text')) {
+              const lines = [];
+              const age = rep ? Math.round((nowMs() - rep.at) / 1000) : -1;
+              lines.push('== 服务端 ==');
+              lines.push('  相位=' + view.server.phase + ' 心情=' + view.server.mood + ' 饱食=' + view.server.satiety + ' 水分=' + view.server.thirst);
+              lines.push('  pendingFeed=' + view.server.pendingFeed + ' actionBusy=' + JSON.stringify(view.server.actionBusy));
+              lines.push('  feedFx=' + JSON.stringify(view.server.feedFx));
+              lines.push('  构建=' + JSON.stringify(view.server.build));
+              lines.push('== 客户端 ==');
+              if (!rep) {
+                lines.push('  ✗ 没有心跳（客户端从未上报：旧 bundle / 从未加载 / 面板没挂上）');
+              } else {
+                lines.push((age <= 15 ? '  ✓ ' : '  ✗ ') + '最后心跳 ' + age + ' 秒前（运行 ' + rep.ageSec + ' 秒）');
+                lines.push('  能力=' + rep.caps.join(','));
+                lines.push('  轮询=' + JSON.stringify(rep.poll));
+                lines.push('  href=' + rep.href);
+              }
+              lines.push('== 最近事件 ==');
+              for (const e of view.events.slice(-25)) {
+                lines.push('  ' + new Date(e.at).toLocaleTimeString() + '  ' + e.kind + '  ' + JSON.stringify(e.detail));
+              }
+              res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+              res.end(lines.join('\n') + '\n');
+              return true;
+            }
+            return json(res, 200, view);
+          }
           // 纯函数探针：传入数值 + 上一次状态 + now，只返回判定结果，不碰存档
           if (rest === '/mood/eval' && req.method === 'POST') {
             const body = await readJsonBody(req);
@@ -233,6 +587,8 @@ export function createRouteHandler(deps) {
                 await finishFocus(true);
                 return json(res, 200, snapshot());
               }
+              // 状态已落定、下一行才是 await：事件写在这里不会丢（SPEC-A5 同一条精神）
+              questEvent('focus.pause', { remainMs: pausedLeft });
               stopGuardLoop();
               persist();
               // 暂停就别继续占着宠物（否则它会僵在原地直到锁过期）
@@ -260,6 +616,7 @@ export function createRouteHandler(deps) {
                 return json(res, 200, { ...snapshot(), ok: false, reason: 'paused-too-long' });
               }
               Object.assign(s, resumeFocusState(s, { now: nowMs() }));
+              questEvent('focus.resume', { remainMs: remainMs() });
               persist();
               await syncMenu(true);
               startGuardLoop();
@@ -281,12 +638,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
           }
           if (rest === '/feed' && req.method === 'POST') {
             if (pendingFeed) return json(res, 200, { ...snapshot(), ok: false, reason: 'busy-eating', retryInMs: 2200 });
-            // 专注/休息中允许"快速投喂"：直接加数值、不播进食动画（否则会顶掉站岗并解掉锁）
-            // 只有番茄钟在跑时才快速投喂（站岗持锁，不能让吃饭把锁顶掉）。
-            // 姿态播放中/昏迷躺平都必须照常演出：用户点食物就是想看它吃——让路交给动作窗口，
-            // 窗口结束后姿态引擎会自己躺回去（2026-11-27：把这里改成"强制姿态也快速投喂"，
-            // 结果食物直接消失、既不播动画也不走过去吃）。
-            const quickFeed = P().phase !== 'idle';
+            // 喂食永远演出：2026-11-28 用户决定删除「快速投喂」（只有数值、不播动画）。
+            // 专注中也不例外——站岗只是动画，计时/锁/奖励都不受影响（站岗让路见 scheduler 的动作窗口闸）。
             pendingFeed = deps.pendingFeed = true;
             try {
             const body = await readJsonBody(req);
@@ -311,23 +664,6 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const c = state.canteen;
             // 好饱（full）状态允许喂食：用户已否决「好饱禁止喂食」，旧的 95 阈值不再拦零食
             const fullNow = reconcileMood(c, nowMs(), { userAction: true }).code === 'full';   // N27：喂到很饱时不能被 30s 保持期误判 too-full
-            if (quickFeed) {
-              // 专注中：只结算数值与库存，不动宠物
-              const guard = canFeed(c, item, { fullNow });
-              if (!guard.ok) return json(res, 200, { ...snapshot(), ok: false, reason: guard.reason });
-              state.inventory[key] = (state.inventory[key] ?? 0) - 1;
-              if (state.inventory[key] <= 0) delete state.inventory[key];
-              state.feedCounts = state.feedCounts || {};
-              state.feedCounts[key] = (state.feedCounts[key] || 0) + 1;
-              const fed = applyFeed(c, item);   // 封顶 100 + 实际涨幅/溢出 都在 core/canteen.js
-              Object.assign(c, fed.patch);
-              const qApplied = fed.applied;
-              reconcileMood(c, nowMs(), { userAction: true });   // N27：快速投喂同样立即生效
-              persist();
-              void syncMenu(true);
-              if (port) await pet.say(port, feedLineFor(item), 3000);
-              return json(res, 200, { ...snapshot(), ok: true, fed: key, quick: true, applied: qApplied });
-            }
             // 用户决定（2026-11-28）：取消「95 以上不许吃喝」的限制，吃到 100 也能继续点。
 
             // 先扣库存（避免连点重复投喂），数值等它真的开口吃再涨
@@ -339,7 +675,9 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const gainDrink = item.kind === 'drink' ? val : 2;
 
             const placeMode = PLACE_MODE_ENABLED && body.mode === 'place' && Number.isFinite(Number(body.x)) && Number.isFinite(Number(body.y));
-            const eatUrl = pet.clipUrl(port, GOBBLE_ANIM, 2);
+            // 直接喂有自己的片段（正面、猪自己张吃豆人的嘴）；「放桌上」继续用背身猛吃那段
+            const eatClip = placeMode ? GOBBLE_ANIM : DIRECT_EAT_ANIM;
+            const eatUrl = pet.clipUrl(port, eatClip, placeMode ? 2 : 1);
 
             if (port) {
               if (placeMode) {
@@ -396,42 +734,45 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                   return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                 }
               }
-              // 原地背身猛吃
-              // 整个演出（进食 4.2s + 回味 2.6s + 收尾）都不许抢：窗口短了姿态会在回味前插回来，
-              // 用户看到的就是「吃两口就被按回去」。收尾那条 setTimeout 会在 11.8s 处 reassert。
-              markAction(11500, 'eat');
+              // 原地吃
+              // 「放桌上」走完整演出（8.3s 猛吃 + 2.6s 回味 + 收尾），窗口必须覆盖到 11.8s；
+              // 直接喂只有 5s 接食片（自带舔嘴）→ 窗口砍到 5.8s，用户不用干等十几秒。
+              markAction(placeMode ? 11500 : 5800, 'eat');
               // 进食是我们自己投的：登记一下，别让姿态循环把它当成「别人的动作」白等预算
-              pose.noteOurClip(GOBBLE_ANIM, 8000);
+              pose.noteOurClip(eatClip, placeMode ? 8000 : 5800);
               const eatRes = await pet.fetch(port, '/anim', { body: { url: eatUrl }, lock: true }); // 持锁期间必须带 lock
               if (!eatRes || eatRes.ok === false) {
                 // 动画没播成：把库存还回去，别让玩家白丢一份（白盒 BUG-27）
                 state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                actionBusyUntil = deps.actionBusyUntil = 0;   // 别白压 7.5 秒动作窗口
+                actionBusyUntil = deps.actionBusyUntil = 0;   // 别白压动作窗口
                 await pet.unlock(port, { force: true });
                 return json(res, 200, { ...snapshot(), ok: false, reason: (eatRes && eatRes.reason) || 'anim-failed' });
               }
-              // 等它转过身、真正开始吃，再让数值上涨
-              await new Promise((r) => setTimeout(r, 2200));
+              // 等它真的咬下去再让数值上涨：新片段 3.5s 才合嘴（旧片段 2.2s）
+              await new Promise((r) => setTimeout(r, placeMode ? 2200 : 3600));
             }
 
             const mySeq = ++feedSeq;
-            // 吃完（约 10 秒后）主动切回待机，避免趴着的姿态被随机动作硬切
+            // 吃完主动切回待机，避免趴着的姿态被随机动作硬切
             if (port) {
+              // 只有「放桌上」才补独立的回味片；直接喂的新素材最后 1.5 秒自带舔嘴
+              if (placeMode) {
+                setTimeout(() => {
+                  if (mySeq !== feedSeq) return;
+                  if (P().phase !== 'idle') return;   // A-9：站岗在跑时别插回味动作
+                  void (async () => {
+                    try {
+                      markAction(3000, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
+                      pose.noteOurClip('吃什么-舔嘴回味-短', 6000);
+                      // 喂食收尾动作：绕过「强制状态不许插动作」的闸门（否则被自己的 mood-locked 挡掉且不留痕）
+                      await pet.fetch(port, '/anim', { body: { url: pet.aftertasteUrl(port) }, lock: true });
+                    } catch { /* ignore */ }
+                  })();
+                }, 8300);
+              }
               setTimeout(() => {
                 if (mySeq !== feedSeq) return;
-                if (P().phase !== 'idle') return;   // A-9：站岗在跑时别插回味动作
-                void (async () => {
-                  try {
-                    markAction(3000, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
-                    pose.noteOurClip('吃什么-舔嘴回味-短', 6000);
-                    // 喂食收尾动作：绕过「强制状态不许插动作」的闸门（否则被自己的 mood-locked 挡掉且不留痕）
-                    await pet.fetch(port, '/anim', { body: { url: pet.aftertasteUrl(port) }, lock: true });
-                  } catch { /* ignore */ }
-                })();
-              }, 8300);
-              setTimeout(() => {
-                if (mySeq !== feedSeq) return;
-                // A-9：喂完 12 秒内用户可能已经开了番茄钟——那时站岗正持锁，
+                // A-9：喂完这段时间内用户可能已经开了番茄钟——那时站岗正持锁，
                 // 这里绝不能 petUnlock + 待机，否则会打断站岗一次
                 if (P().phase !== 'idle') return;
                 void (async () => {
@@ -441,7 +782,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                   if (moodView(nowMs()).forced) { pose.reassert(); return; }
                   await pet.fetch(port, '/anim', { body: { name: '待机' } });
                 })();
-              }, 11800);
+              }, placeMode ? 11800 : 6000);
             }
             state.feedCounts = state.feedCounts || {};
             state.feedCounts[key] = (state.feedCounts[key] || 0) + 1;
@@ -455,10 +796,13 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
               overflow: Math.round(Math.max(0, beforeSat + gainFood - 100) * 10) / 10,
             };
             reconcileMood(c, nowMs(), { userAction: true });   // N27：喂食是用户动作，跳过保持期立即生效
+            questEvent('feed', { key, mode: placeMode ? 'place' : 'direct' });
             persist();
             void syncMenu(true);
             // 等它真的开始咀嚼再说话（点击后约 3.2 秒）
             if (port) setTimeout(() => void pet.say(port, pick(item.kind === 'snack' ? FEED_LINES_EAT : FEED_LINES_DRINK), 3000), 1000);
+            // 专注中：把站岗重播的计时清零，让下一拍 tick 立刻把站岗接回来（不用最多等 9.8 秒）
+            if (P().phase === 'focus') deps.lastGuardPost = 0;
             return json(res, 200, { ...snapshot(), ok: true, fed: item.key ?? key, applied });
             } finally {
               pendingFeed = deps.pendingFeed = false;
@@ -472,6 +816,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const plan = exchangePlan(state, key, { now: Date.now() });   // 规则在 core/wheel.js
             if (!plan.ok) return json(res, 200, { ...snapshot(), ok: false, reason: plan.reason });
             Object.assign(state, plan.patch);
+            questEvent('exchange', { key, to: plan.toKey });
             persist();
             await syncMenu(true);
             if (port) await pet.say(port, '我把 ' + CATALOG[plan.toKey].emoji + ' ' + CATALOG[plan.toKey].name, 4000);
@@ -576,6 +921,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             c.tokens = nextTokens;
             // 领到就是领到：不"饿了就当场吃掉"（用户反馈抽到却被自动吃掉，容易误以为丢东西）
             const { index, key, item, ate, applied } = plan;
+            questEvent('wheel', { key, index });
             reconcileMood(c, nowMs());
             persist();
             await syncMenu(true);
@@ -600,7 +946,9 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             markUnlocked(state, key);
             if (Number.isFinite(Number(body.satiety))) state.canteen.satiety = Math.max(0, Math.min(100, Number(body.satiety)));
             if (Number.isFinite(Number(body.thirst))) state.canteen.thirst = Math.max(0, Math.min(100, Number(body.thirst)));
-            reconcileMood(state.canteen, nowMs());
+            // 显式设数值 = 用户级动作：跳过「最短保持」（否则设完还要干等最多 30s 才换姿态，
+            // 测试里表现为「设了 96 却没进好饱」，很容易误判成姿态引擎坏了）
+            reconcileMood(state.canteen, nowMs(), { userAction: true });
             persist();
             await syncMenu(true);
             return json(res, 200, snapshot());
@@ -621,6 +969,211 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             await syncMenu(true);
             return json(res, 200, snapshot());
           }
+          // ---------------------------------------------------------------- 委托（WP4）
+          // 领奖：判定 done && !claimed → 先写 claimedAt + 发奖 + persist，再返回快照（SPEC-A5）。
+          // 错误码沿用 docs/QUEST-DESIGN.md §8：unknown / claimed / not-done。
+          if (rest === '/quests/claim' && req.method === 'POST') {
+            // 读档降级（SPEC-B3）：这一进程写不了盘，不能假装领到了（docs/QUEST-DESIGN.md §10 #8）
+            if (isDegraded()) return json(res, 200, { ...snapshot(), ok: false, reason: 'readonly' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const id = String(body.id ?? '');
+            if (!id) return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-unknown' });
+            const now = nowMs();
+            // 派生/窗口型不落 prog：领取前按当前时钟与事件重算一次，
+            // 否则「面板显示达成、点领取却说没完成」会差一个事件。
+            refreshQuestProgress(now);
+            const result = claimQuest(state.quests.list, id, { now });
+            if (!result.ok) {
+              const reason = result.reason === 'unknown' ? 'quest-unknown'
+                : result.reason === 'claimed' ? 'quest-claimed' : 'quest-not-done';
+              return json(res, 200, { ...snapshot(), ok: false, reason });
+            }
+            state.quests.list = result.list;
+            const got = questGrant(result.quest, now);
+            // 领取本身也是一个事件；写在任何 await 之前
+            questEvent('quest.claim', { id, reward: result.quest && result.quest.reward });
+            const bonus = questAllDone(now);
+            persist();
+            return json(res, 200, { ...snapshot(), ok: true, got, ...(bonus ? { bonus } : {}) });
+          }
+
+          // 浏览器在线状态（唯一来源是客户端 visibilitychange）：hidden 记 app.hide，
+          // 回到前台记 app.open；离席 ≥10 分钟由宿主写进当日 days.awayGaps。
+          // 必须收得下 navigator.sendBeacon 的 text/plain body，所以不用 readJsonBody。
+          if (rest === '/presence' && req.method === 'POST') {
+            const raw = String((await readBody(req)) || '');
+            const body = parsePresenceBody(raw);
+            const awayMs = Number(body.awayMs);
+            const result = questPresence(truthyFlag(body.hidden), Number.isFinite(awayMs) ? awayMs : 0);
+            return json(res, 200, result);
+          }
+
+          // 长本事：收下讲解 → 问模型第一句（v2 不再念中间预置句，收场句除外）。
+          // 先落 convo 与用户轮再 await 模型；模型返回后状态一次定稿（SPEC-A5）。
+          // 拿不到合格句子 → closeReason='failed' 收场（AI-CHAT.md §6），任务照样算完成。
+          if (rest === '/quests/teach' && req.method === 'POST') {
+            if (isDegraded()) return json(res, 200, { ...snapshot(), ok: false, reason: 'readonly' });
+            if (convoInflight) return json(res, 200, { ...snapshot(), ok: false, reason: 'chat-busy' });
+            convoInflight = true;
+            try {
+              const body = await readJsonBody(req);
+              if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+              const text = typeof body.text === 'string' ? body.text.trim() : '';
+              if (!text) return json(res, 200, { ...snapshot(), ok: false, reason: 'text-empty' });
+              if (text.length > 200) return json(res, 200, { ...snapshot(), ok: false, reason: 'text-too-long' });
+              const now = nowMs();
+              if (Number(state.grow.pausedUntil) > now) {
+                return json(res, 200, { ...snapshot(), ok: false, reason: 'paused' });
+              }
+              const id = typeof body.id === 'string' ? body.id : '';
+              let quest = null;
+              if (id) {
+                quest = findQuest(id);
+                if (!quest) return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-unknown' });
+                if (!quest.goal || quest.goal.kind !== 'teach') {
+                  return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-wrong-kind' });
+                }
+                if (Number(quest.claimedAt) > 0 || Number(quest.doneAt) > 0) {
+                  return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-claimed' });
+                }
+              }
+              // 上一场没聊完就被新讲解顶掉：按"你喊停"收场，保住它的 talk 与完成判定
+              if (state.grow.convo && !state.grow.convo.closeReason) closeConvo(state.grow.convo, 'user-stop', now);
+              // 收掉的可能正是同一张 teach 纸条：它现在已 done，不能再开第二场
+              if (id) {
+                const afterClose = findQuest(id);
+                if (afterClose && (Number(afterClose.doneAt) > 0 || Number(afterClose.claimedAt) > 0)) {
+                  return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-claimed' });
+                }
+              }
+              const convo = {
+                questId: id,
+                topic: quest ? String(quest.text || '') : String(body.topic || '').slice(0, 200),
+                turns: [],
+                moveCounts: {},
+                closeReason: '',
+                startedAt: now,
+              };
+              state.grow.convo = convo;
+              if (id) state.grow.pendingId = id;
+              state.grow.skipCount = 0;
+              // ctx 要在追加用户轮之前算：turn = 已完成的它说过的话
+              const ctx = buildChatCtx(convo, text, now);
+              appendTurn(convo, 'user', null, text, now);
+              // 新建一场：把最近 3 场的开场交给模型，明确要求换个说法（别复用同一个模子）
+              const pig = await pickPigTurn(convo, ctx, now, { avoidOpeners: state.grow.recentOpeners });
+              // 等模型期间被 teach/retry 顶掉：这句属于旧的那场，丢弃且不落盘
+              if (state.grow.convo !== convo) {
+                return json(res, 200, { ...snapshot(), ok: false, reason: 'convo-closed' });
+              }
+              // 开场说完才记账：只记模型写的、不是直接收场的第一句
+              if (!pig.closeReason && pig.debug && pig.debug.source === 'model') {
+                rememberOpener(state.grow, pig.line);
+              }
+              if (pig.closeReason) closeConvo(convo, pig.closeReason, now);
+              persist();
+              return json(res, 200, chatPayload(convo, pig));
+            } finally {
+              convoInflight = false;
+            }
+          }
+
+          // 聊天：回一句。close:true = 用户喊「不聊了」→ 它 wrap 一句再说晚安（user-stop）。
+          if (rest === '/quests/chat' && req.method === 'POST') {
+            if (isDegraded()) return json(res, 200, { ...snapshot(), ok: false, reason: 'readonly' });
+            if (convoInflight) return json(res, 200, { ...snapshot(), ok: false, reason: 'chat-busy' });
+            convoInflight = true;
+            try {
+              const body = await readJsonBody(req);
+              if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+              const convo = state.grow.convo;
+              if (!convo || typeof convo !== 'object') {
+                return json(res, 200, { ...snapshot(), ok: false, reason: 'no-convo' });
+              }
+              if (convo.closeReason) {
+                return json(res, 200, { ...snapshot(), ok: false, reason: 'convo-closed' });
+              }
+              const now = nowMs();
+              const text = typeof body.text === 'string' ? body.text.trim() : '';
+              if (text.length > 200) return json(res, 200, { ...snapshot(), ok: false, reason: 'text-too-long' });
+              const closeRequested = truthyFlag(body.close);
+              if (closeRequested) {
+                const ctx = buildChatCtx(convo, text, now);
+                if (text) appendTurn(convo, 'user', null, text, now);
+                // 用户主动喊停：它只回一句 wrap，不追问（AI-CHAT §5）
+                const line = lineFor('wrap', now);
+                appendTurn(convo, 'pig', 'wrap', line, now);
+                closeConvo(convo, 'user-stop', now);
+                persist();
+                return json(res, 200, chatPayload(convo, {
+                  move: 'wrap', line, closeReason: 'user-stop', debug: { source: 'preset', reason: 'user-stop' },
+                }, { ctxTurn: ctx.turn }));
+              }
+              if (!text) return json(res, 200, { ...snapshot(), ok: false, reason: 'text-empty' });
+              const ctx = buildChatCtx(convo, text, now);
+              appendTurn(convo, 'user', null, text, now);
+              const pig = await pickPigTurn(convo, ctx, now);
+              // 等模型期间对话被换掉/收掉：这句属于旧的那场，丢弃且不落盘
+              if (state.grow.convo !== convo || convo.closeReason) {
+                return json(res, 200, { ...snapshot(), ok: false, reason: 'convo-closed' });
+              }
+              if (pig.closeReason) closeConvo(convo, pig.closeReason, now);
+              persist();
+              return json(res, 200, chatPayload(convo, pig));
+            } finally {
+              convoInflight = false;
+            }
+          }
+
+          // 换一题 / 跳过：连跳 3 次停一周（docs/QUEST-GROWTH.md §5）；这版没有题库调度，
+          // 只清掉当前挂起与对话，等下一次 teach 重新开始。
+          if (rest === '/quests/teach/retry' && req.method === 'POST') {
+            if (isDegraded()) return json(res, 200, { ...snapshot(), ok: false, reason: 'readonly' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const now = nowMs();
+            const g = state.grow;
+            g.convo = null;
+            g.pendingId = '';
+            g.skipCount = Math.max(0, Math.floor(Number(g.skipCount) || 0)) + 1;
+            let paused = false;
+            if (g.skipCount >= 3) {
+              g.pausedUntil = now + 7 * 86400000;
+              g.skipCount = 0;
+              paused = true;
+            }
+            persist();
+            return json(res, 200, {
+              ...snapshot(), ok: true, skipped: true,
+              skipCount: g.skipCount, paused, pausedUntil: Number(g.pausedUntil) || 0,
+            });
+          }
+
+          // 复习题回答「对 / 不对」：只改最近一条 talk 的 reviewed 标记，不新增判定框架。
+          if (rest === '/quests/teach/review' && req.method === 'POST') {
+            if (isDegraded()) return json(res, 200, { ...snapshot(), ok: false, reason: 'readonly' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const talks = Array.isArray(state.talks) ? state.talks : [];
+            if (!talks.length) return json(res, 200, { ...snapshot(), ok: false, reason: 'quest-unknown' });
+            let correct = truthyFlag(body.correct) || truthyFlag(body.right) || truthyFlag(body.ok);
+            if (typeof body.answer === 'string' && body.answer) {
+              // 「不对」里含「对」，必须先判否定
+              correct = body.answer.includes('不对')
+                ? false
+                : /对|是|yes|true/i.test(body.answer);
+            }
+            const idx = talks.length - 1;
+            const talk = { ...talks[idx], reviewed: !!correct };
+            state.talks = talks.slice(0, -1).concat(talk);
+            persist();
+            return json(res, 200, {
+              ...snapshot(), ok: true, reviewed: !!correct, talk,
+              line: correct ? '那我记对了' : '那我再听一遍，你再讲讲',
+            });
+          }
+
           return json(res, 404, { ok: false, error: 'not found' });
         } catch (err) {
           // 请求体坏了属于客户端错误：返回 400，且不回显堆栈

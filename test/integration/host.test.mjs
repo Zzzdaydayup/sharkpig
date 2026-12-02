@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost } from '../../standalone/create-host.mjs';
+import { buildSystemPrompt, buildUserPrompt, parseJson } from '../../adapters/dsh/pig-llm.js';
 
 // 一个进程只能有一个宿主（DSH_HOME 是进程级变量），所以整个文件共用一个
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-it-'));
@@ -28,6 +29,64 @@ const post = async (p, body) => {
   return { status: r.status, body: await r.json() };
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const localDay = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+};
+const SAVE_PATH = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+
+// ---------------------------------------------------------------- 桩模型（不打真模型）
+/**
+ * 给宿主插一个假 ctx.llm + ctx.agentDefaultModel。
+ * script 每一项可以是：
+ *   · 字符串：模型正文（会包成 text-delta + finish:stop）；
+ *   · { text, delay }：延迟 delay 毫秒再吐正文（测"同一时刻只允许一场对话"）；
+ *   · { throw:'TimeoutError' }：stream 同步抛错（模拟 1.2s 超时/传输错误）；
+ *   · { finish:'error', code:'RATE_LIMIT' }：正常流但终止形态是失败。
+ * script 只剩一项时，后续调用都复用它（方便"同一句话连聊两轮"）。
+ * 每次都记下 stream(options)，测试可以断言提示词/超时/effort 真的传出去了。
+ */
+function stubLlm(script = []) {
+  const state = { calls: [], script: [...script] };
+  const next = () => (state.script.length > 1 ? state.script.shift() : state.script[0]);
+  host.ctx.llm = {
+    stream(options) {
+      state.calls.push(options);
+      const step = next();
+      if (step && typeof step === 'object' && step.throw) {
+        const error = new Error(step.throw);
+        error.name = step.throw;
+        throw error;
+      }
+      if (step && typeof step === 'object' && step.finish) {
+        return (async function* () {
+          yield { type: 'finish', reason: { kind: step.finish, failure: { code: step.code || 'UNKNOWN', message: 'stub' } } };
+        })();
+      }
+      const text = typeof step === 'string' ? step : String((step && step.text) || '');
+      const delay = step && typeof step === 'object' && Number(step.delay) > 0 ? Number(step.delay) : 0;
+      return (async function* () {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        yield { type: 'text-delta', text };
+        yield { type: 'finish', reason: { kind: 'stop' } };
+      })();
+    },
+    async resolveModelInfo() {
+      return { reasoning: { efforts: [{ id: 'off' }, { id: 'low' }], defaultEffort: 'high' } };
+    },
+  };
+  host.ctx.agentDefaultModel = { currentSelection: () => ({ provider: 'stub', model: 'stub-1' }) };
+  return state;
+}
+function unplugLlm() {
+  delete host.ctx.llm;
+  delete host.ctx.agentDefaultModel;
+}
+const jsonLine = (move, line, teased = false) => JSON.stringify({ move, line, teased });
+/** failed 收场时唯一允许的固定句（AI-SADDLE.md §4 的 wrap 变体） */
+const WRAP_LINES = ['行，我记住了', '我记下了，今日够了', '收工，我去躺会儿', '好，那我不问了'];
+/** 桥回 ok 里的对话内容（失败时 line 为空、close 为 true） */
+const lastPigTurn = (body) => (body.convo.turns || []).filter((t) => t.who === 'pig').at(-1) || null;
 
 test('/state 契约：扁平快照、idle 起步、目录 12 种', async () => {
   const s = await get('/sharkpig-games/state');
@@ -146,15 +205,35 @@ test('打断计数：暂停过的这一轮，完成时 interruptsTotal 会累加
   assert.equal(s.interruptsTotal, before.interruptsTotal + 1, '打断数没进总账（清零后才能取值的坑）');
 });
 
-test('专注中快速投喂：数值立刻上涨，并返回实际涨幅', async () => {
+test('专注中喂食：也照常演进食片（快速投喂已删除），吃完站岗接回来', async () => {
   await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
   await post('/sharkpig-games/start', { focusSec: 60 });
   const before = await get('/sharkpig-games/state');
+  assert.equal(before.phase, 'focus', '前置失败：没进专注');
+  const t0 = Date.now();
   const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
-  assert.notEqual(r.body.ok, false, '快速投喂被拒：' + r.body.reason);
-  assert.equal(r.body.quick, true, '专注中应该走快速投喂');
-  assert.ok(r.body.canteen.satiety > before.canteen.satiety, '快速投喂没涨饱食');
+  assert.notEqual(r.body.ok, false, '专注中喂食被拒：' + r.body.reason);
+  // 快速投喂已删除：响应里不该再有 quick 字段
+  assert.equal(r.body.quick, undefined, 'quick 字段应该已经删掉');
+  assert.ok(r.body.canteen.satiety > before.canteen.satiety, '喂食没涨饱食');
   assert.ok(r.body.applied && r.body.applied.food > 0, '缺少实际涨幅字段');
+  const anim = (await get('/dsh-pet-7340/_events')).events
+    .filter((e) => e.kind === 'anim' && Number(e.at) >= t0);
+  assert.ok(
+    anim.some((e) => String(e.detail).includes('进食-张嘴接食')),
+    '专注中也应该投进食片，实际=' + JSON.stringify(anim.map((e) => e.detail)),
+  );
+  // 站岗要在吃完后被接回来（guard 重播闸只避开动作窗口）
+  let backGuard = false;
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(400);
+    const evs = (await get('/dsh-pet-7340/_events')).events;
+    if (evs.some((e) => e.kind === 'anim' && Number(e.at) >= t0 && String(e.detail).includes('番茄钟-站岗'))) {
+      backGuard = true;
+      break;
+    }
+  }
+  assert.ok(backGuard, '吃完站岗没有回来');
   await post('/sharkpig-games/abandon');
 });
 
@@ -168,7 +247,15 @@ test('强制状态：好饱时真的播「状态-好饱」段（走姿态引擎�
     await sleep(250);
     pet = await get('/dsh-pet-7340/_now');
   }
-  assert.ok(String(pet.anim?.name || '').includes('状态-好饱'), '没进好饱姿态，最后片段=' + String(pet.anim?.name || '无'));
+  if (!String(pet.anim?.name || '').includes('状态-好饱')) {
+    const s = await get('/sharkpig-games/state');
+    assert.fail('没进好饱姿态，最后片段=' + String(pet.anim?.name || '无')
+      + ' mood=' + s.canteen.mood.code + ' sat=' + Math.round(s.canteen.satiety)
+      + ' busy=' + JSON.stringify(s.debug.moodAnim.actionBusy)
+      + ' locked=' + s.debug.locked
+      + ' moodAnim=' + JSON.stringify({ phase: s.debug.moodAnim.phase, code: s.debug.moodAnim.code, lastClip: s.debug.moodAnim.lastClip, blocked: s.debug.moodAnim.pose && s.debug.moodAnim.pose.blocked })
+      + ' lastPetError=' + JSON.stringify(s.debug.moodAnim.lastPetError));
+  }
 });
 
 test('工作状态：不进入昏迷姿态（否则会和工作动画来回切）', async () => {
@@ -249,7 +336,7 @@ test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗�
 
   const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
   assert.equal(r.status, 200);
-  assert.notEqual(r.body.quick, true, '昏迷时不该走快速投喂（那样食物会凭空消失）');
+  assert.equal(r.body.quick, undefined, 'quick 字段应该已经删掉（昏迷时也只走一条路）');
   const s = await get('/sharkpig-games/state');
   assert.equal(s.debug.moodAnim.actionBusy.name, 'eat', '喂食应开 eat 动作窗口，实际=' + s.debug.moodAnim.actionBusy.name);
   const evs = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
@@ -309,6 +396,35 @@ test('放桌上：小猪会走过去、再吃起来（不能只扣食物不演�
     if (anim.some((e) => String(e.detail).includes('进食'))) { ate = true; break; }
   }
   assert.ok(ate, '走过去之后没有投进食动画');
+  // 放桌上必须是「背身猛吃」那段，不能串到直接喂的新片段上
+  const animAll = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim');
+  assert.ok(
+    animAll.some((e) => String(e.detail).includes('进食-快吃')),
+    '放桌上应投「进食-快吃」，实际=' + JSON.stringify(animAll.slice(-3).map((e) => e.detail)),
+  );
+});
+
+test('直接喂：投的是接食片（不是放桌上的猛吃片）', async () => {
+  for (let i = 0; i < 60; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 20, thirst: 20 });
+  // _events 只回最近 80 条、且跨用例累积：用时间锚点取"这次投喂之后"的事件
+  const t0 = Date.now();
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true, '直接喂失败：' + (r.body.reason || ''));
+  const all = (await get('/dsh-pet-7340/_events')).events;
+  const anim = all.filter((e) => e.kind === 'anim' && Number(e.at) >= t0);
+  assert.ok(
+    anim.some((e) => String(e.detail).includes('进食-张嘴接食')),
+    '直接喂应投「进食-张嘴接食」，实际=' + JSON.stringify(anim.map((e) => e.detail)),
+  );
+  assert.ok(
+    !anim.some((e) => String(e.detail).includes('进食-快吃')),
+    '直接喂不该投放桌上的「进食-快吃」：' + JSON.stringify(anim.map((e) => e.detail)),
+  );
 });
 
 test('放桌上吃完之后：自己回到好饱/昏迷，不能停在待机（收尾不许盖姿态）', async () => {
@@ -455,4 +571,758 @@ test('开发态接口需要 x-dsh-games-dev 头', async () => {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
   });
   assert.equal(r.status, 403);
+});
+
+test('自检台：客户端心跳能被宿主看见，能力清单与事件都进环', async () => {
+  const t0 = Date.now();
+  const rep = await post('/sharkpig-games/debug/report', {
+    caps: ['caps-1', 'fly-portal'], at: t0, ageSec: 3,
+    href: 'http://test/', ua: 'node-test',
+    poll: { ok: 7, err: 0, lastAt: t0, lastMs: 2 },
+    events: [
+      { at: t0, kind: 'fly.start', detail: { key: 'drink.tea' } },
+      { at: t0 + 1, kind: 'toast', detail: { kind: 'reward', text: '东方树叶' } },
+    ],
+  });
+  assert.equal(rep.body.ok, true);
+
+  const c = await get('/sharkpig-games/debug/console');
+  assert.ok(c.client, '宿主没收到客户端心跳');
+  assert.deepEqual(c.client.caps, ['caps-1', 'fly-portal']);
+  assert.equal(c.client.poll.ok, 7);
+  assert.ok(Array.isArray(c.events) && c.events.some((e) => e.kind === 'fly.start'), '事件没有进环');
+  assert.ok(c.server && c.server.feedFx && c.server.feedFx.clip, '服务端视图缺少叠层计划');
+
+  // 文本视图（给 scripts/debug.ps1 用的那份）
+  const txt = await fetch(host.url + '/sharkpig-games/debug/console?format=text');
+  const body = await txt.text();
+  assert.ok(txt.headers.get('content-type').includes('text/plain'), '文本视图 content-type 不对');
+  assert.ok(body.includes('== 客户端 ==') && body.includes('fly-portal'), '文本视图缺客户端段');
+});
+
+// ---------------------------------------------------------------- WP4：委托接线
+
+test('委托：/state.quests 投影形状、同日确定性、debug.events', async () => {
+  const a = await get('/sharkpig-games/state');
+  const b = await get('/sharkpig-games/state');
+  assert.ok(a.quests && typeof a.quests === 'object', '/state 缺 quests');
+  assert.equal(a.quests.day, localDay(), 'quests.day 不是今天');
+  assert.equal(a.quests.list.length, 3, 'M1 应有且只有三张：' + JSON.stringify(a.quests.list.map((q) => q.id)));
+  assert.deepEqual(a.quests.list.map((q) => q.id), b.quests.list.map((q) => q.id), '同日两次请求抽到了不同纸条');
+  for (const q of a.quests.list) {
+    for (const k of ['id', 'dim', 'text', 'how', 'where', 'doneLine', 'need', 'prog', 'done', 'claimed', 'needs', 'foot']) {
+      assert.ok(k in q, 'quests.list 缺字段 ' + k);
+    }
+    assert.equal(typeof q.how, 'string', q.id + ' how 必须是字符串（可空）');
+    // how 统一上限 22 字（和它说话的单句上限一致），不按条目开例外。
+    if (q.how) assert.ok(q.how.length <= 22, q.id + ' how 超 22 字：' + q.how);
+    assert.ok(q.doneLine.length > 0 && q.doneLine.length <= 16, q.id + ' doneLine 非法：' + q.doneLine);
+    assert.ok(['canteen', 'focus', 'desktop', 'none'].includes(q.where), q.id + ' where 非法：' + q.where);
+    assert.ok(q.prog >= 0 && q.prog <= q.need, q.id + ' 进度越界：' + q.prog + '/' + q.need);
+  }
+  assert.equal(a.quests.claimable, a.quests.list.filter((q) => q.done && !q.claimed).length);
+  assert.ok(a.debug.events && Number.isFinite(a.debug.events.count) && Number.isFinite(a.debug.events.seq)
+    && Array.isArray(a.debug.events.kinds), '/state.debug.events 形状不对');
+});
+
+test('presence：sendBeacon 的 text/plain 也收，≥10 分钟的离席才进 days.awayGaps', async () => {
+  const before = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const day = before.quests.day;
+  const beforeGaps = (before.days && before.days[day] && Array.isArray(before.days[day].awayGaps))
+    ? before.days[day].awayGaps.length : 0;
+  const send = (body) => fetch(host.url + '/sharkpig-games/presence', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body,
+  });
+  assert.equal((await send('hidden=true')).status, 200);
+  assert.equal((await send('hidden=false&awayMs=660000')).status, 200);   // 11 分钟：记
+  assert.equal((await send('hidden=true')).status, 200);
+  assert.equal((await send('hidden=false&awayMs=60000')).status, 200);    // 1 分钟：不记
+  const after = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const afterGaps = (after.days && after.days[day] && Array.isArray(after.days[day].awayGaps))
+    ? after.days[day].awayGaps.length : 0;
+  assert.equal(afterGaps, beforeGaps + 1, 'awayGaps 应该只多一段：' + JSON.stringify(after.days && after.days[day]));
+});
+
+test('长本事：teach 建对话并回模型句，chat 推进，喊停 = user-stop + talks 落盘', async () => {
+  // 先把心情压回 ok：好饱时 wrap 从第 0 轮就允许，会让"首轮必不结束"的断言变脆
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  // 桩模型：只回一句引用题面的合法话，两次调用复用
+  stubLlm([jsonLine('probe', '鱼嘴把岷江分成两股')]);
+
+  const empty = await post('/sharkpig-games/quests/teach', { text: '   ' });
+  assert.equal(empty.body.ok, false);
+  assert.equal(empty.body.reason, 'text-empty');
+  const long = await post('/sharkpig-games/quests/teach', { text: '字'.repeat(201) });
+  assert.equal(long.body.ok, false);
+  assert.equal(long.body.reason, 'text-too-long');
+
+  const t = await post('/sharkpig-games/quests/teach', {
+    text: '都江堰两千多年了还在用，它靠鱼嘴把岷江分成两股。',
+  });
+  assert.equal(t.body.ok, true, 'teach 失败：' + t.body.reason);
+  assert.ok(Array.isArray(t.body.convo.turns) && t.body.convo.turns.length === 2, '首轮应写进 turns：' + JSON.stringify(t.body.convo.turns));
+  assert.equal(t.body.convo.turns[0].who, 'user');
+  assert.equal(t.body.convo.turns[1].who, 'pig');
+  assert.equal(typeof t.body.line, 'string');
+  assert.ok(t.body.line.length > 0 && t.body.line.length <= 22, '模型句长度不对：' + t.body.line);
+  assert.equal(t.body.close, false, '第 1 轮不该收场');
+  assert.equal(t.body.move, 'probe');
+  assert.equal(t.body.debug.chat.source, 'model');
+
+  const c = await post('/sharkpig-games/quests/chat', { text: '飞沙堰把沙子甩到外江，就是泄洪道。' });
+  assert.equal(c.body.ok, true, 'chat 失败：' + c.body.reason);
+  assert.equal(c.body.convo.turns.length, 4, '第 2 轮后应有 4 条：' + JSON.stringify(c.body.convo.turns));
+  // 23:00 后第 2 轮会按规则自然收场（sleepy）；白天继续聊。两条都是文档行为，不在这里判死。
+  if (c.body.close) {
+    assert.equal(c.body.closeReason, 'sleepy', '深夜第 2 轮的收场原因：' + c.body.closeReason);
+  }
+
+  // 另开一场专门测「不聊了」：不受轮次与深夜规则影响
+  const t2 = await post('/sharkpig-games/quests/teach', {
+    text: '都江堰两千多年了还在用，它靠鱼嘴把岷江分成两股。',
+  });
+  assert.equal(t2.body.ok, true, '第二场 teach 失败：' + t2.body.reason);
+  const stop = await post('/sharkpig-games/quests/chat', { close: true });
+  assert.equal(stop.body.ok, true);
+  assert.equal(stop.body.closeReason, 'user-stop');
+  assert.equal(stop.body.convo.closeReason, 'user-stop');
+  const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.ok(Array.isArray(save.talks) && save.talks.length >= 1, '收场后 talks 没落盘');
+  assert.equal(typeof save.talks.at(-1).text, 'string');
+
+  const closed = await post('/sharkpig-games/quests/chat', { text: '还在吗' });
+  assert.equal(closed.body.ok, false, '已收场的对话不该继续');
+});
+
+test('桩模型 happy path：合法 JSON 推进对话，请求带超时 / off 档 / 人设提示', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const stub = stubLlm([jsonLine('wonder', '沙子真的会甩出去吗')]);
+
+  const t = await post('/sharkpig-games/quests/teach', { text: '飞沙堰把沙子甩出去，水就清了。' });
+  assert.equal(t.body.ok, true, 'teach 失败：' + t.body.reason);
+  assert.equal(t.body.move, 'wonder');
+  assert.equal(t.body.line, '沙子真的会甩出去吗');
+  assert.equal(t.body.close, false);
+  assert.equal(t.body.convo.turns.filter((x) => x.who === 'pig').length, 1, '首轮应有 1 句它的话');
+
+  // 请求真的带上了模型通道的三件套：超时、低 reasoning、人设 + 硬规矩
+  const call = stub.calls[0];
+  assert.equal(call.provider, 'stub');
+  assert.equal(call.model, 'stub-1');
+  assert.equal(call.reasoningEffort, 'off', '支持 off 就必须用 off（默认 high 会吃光预算）');
+  assert.equal(call.maxTokens, 128);
+  assert.ok(call.signal && typeof call.signal.aborted === 'boolean', '必须传 AbortSignal.timeout');
+  assert.match(call.system, /你不是助手/);
+  assert.match(call.system, /绝不给答案/);
+  const userPrompt = call.messages[0].content[0].text;
+  assert.match(userPrompt, /可引用词/);
+  assert.match(userPrompt, /允许的动作/);
+  assert.match(userPrompt, /飞沙堰把沙子甩出去/, 'user 里要带他这一轮的原文');
+
+  // 换默认模型：下一次模型调用必须现读（不能在 apply / 模块加载时缓存）
+  host.ctx.agentDefaultModel = { currentSelection: () => ({ provider: 'stub-b', model: 'stub-2' }) };
+  // 用第二场 teach 验证（turn 0 不会被深夜规则提前收场，一定走模型）
+  const t2 = await post('/sharkpig-games/quests/teach', { text: '对，沙子甩到外江了。' });
+  assert.equal(t2.body.ok, true, '第二场 teach 失败：' + t2.body.reason);
+  assert.equal(stub.calls.length, 2);
+  assert.equal(stub.calls[1].provider, 'stub-b', '第二次调用没有现读默认模型');
+  assert.equal(stub.calls[1].model, 'stub-2');
+
+  // 对话推进：chat 之后 turns 必增（深夜第 2 轮会按规则收场，那时不调模型）
+  const c = await post('/sharkpig-games/quests/chat', { text: '沙子甩到外江，就泄洪了。' });
+  assert.equal(c.body.ok, true, 'chat 失败：' + c.body.reason);
+  assert.equal(c.body.convo.turns.length, 4, 'chat 后应变成 4 条');
+  if (c.body.close) {
+    assert.equal(c.body.closeReason, 'sleepy', '深夜第 2 轮应由规则收场');
+    assert.equal(stub.calls.length, 2, '收场句不该再调模型');
+  } else {
+    assert.equal(stub.calls.length, 3);
+    assert.equal(c.body.line, '沙子真的会甩出去吗');
+  }
+});
+
+test('提示词组装：末 4 条 / 允许集合 / 可引用词域 / 旧开场 / 重写原因', () => {
+  const history = Array.from({ length: 8 }, (_, i) => ({ who: i % 2 ? 'pig' : 'user', text: '第' + (i + 1) + '句' }));
+  const prompt = buildUserPrompt({ questText: '题面都江堰', userText: '沙子', history, allowed: ['probe', 'dumb'], turn: 2 });
+  assert.match(prompt, /题面：题面都江堰/);
+  assert.match(prompt, /他这一轮说：沙子/);
+  // "前几轮"只放末 4 条（省 token / 降延迟）；更早的仍在"可引用词"里
+  const historyBlock = prompt.split('前几轮：')[1].split('这是第')[0];
+  assert.ok(!historyBlock.includes('第1句') && !historyBlock.includes('第2句')
+    && !historyBlock.includes('第3句') && !historyBlock.includes('第4句'), '前几轮只留末 4 条：' + historyBlock);
+  assert.ok(historyBlock.includes('第5句') && historyBlock.includes('第8句'), '末 4 条应包含第 5~8 句');
+  assert.match(prompt, /可引用词：.*第1句.*第7句/, '可引用词域应是全部回答');
+  assert.match(prompt, /允许的动作（只能挑一个）：probe（/);
+  assert.match(prompt, /可引用词：.*题面都江堰.*沙子/);
+  assert.match(buildSystemPrompt(0), /最长 22 个字/);
+  assert.match(buildSystemPrompt(3), /最长 16 个字/);
+  assert.match(buildSystemPrompt(0), /别重复你以前说过的比喻/, 'system 要要求换角度');
+
+  // 新建对话时带上的旧开场：要明确说"别用这些开头"，并原样列出
+  const withAvoid = buildUserPrompt({
+    questText: '题面', userText: '沙子', history: [], allowed: ['probe'], turn: 0,
+    avoidOpeners: ['鱼嘴？能吃吗', '沙子真会甩', '鱼嘴？能吃吗'],
+  });
+  assert.match(withAvoid, /别用这些开头/);
+  assert.match(withAvoid, /- 鱼嘴？能吃吗/);
+  assert.match(withAvoid, /- 沙子真会甩/);
+  // 去重后只列一次
+  assert.equal((withAvoid.match(/鱼嘴？能吃吗/g) || []).length, 1, '旧开场应去重');
+
+  const retry = buildUserPrompt({
+    questText: '题面', userText: '沙子', history: [], allowed: ['probe'], turn: 0,
+    retry: { reason: 'has-fact', line: '沙子有2个' },
+  });
+  assert.match(retry, /上一句不合格：「沙子有2个」/);
+  assert.match(retry, /数字/);
+});
+
+test('模型输出解析：先剥 ```json 围栏；不是合法对象返回 null', () => {
+  assert.deepEqual(parseJson('{"move":"probe","line":"沙子","teased":false}'), { move: 'probe', line: '沙子', teased: false });
+  assert.deepEqual(parseJson('```json\n{"move":"probe","line":"沙子"}\n```'), { move: 'probe', line: '沙子' });
+  assert.deepEqual(parseJson('```\n{"move":"probe","line":"沙子"}\n```'), { move: 'probe', line: '沙子' });
+  assert.equal(parseJson('沙子'), null);
+  assert.equal(parseJson('[1,2]'), null);
+  assert.equal(parseJson(''), null);
+  assert.equal(parseJson(null), null);
+});
+
+test('reasoningEffort：不支持 off 退 low；都不支持才省略并把 maxTokens 抬到 160', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+
+  const low = stubLlm([jsonLine('probe', '沙子甩出去了')]);
+  host.ctx.llm.resolveModelInfo = async () => ({ reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } });
+  assert.equal((await post('/sharkpig-games/quests/teach', { text: '沙子甩出去了。' })).body.ok, true);
+  assert.equal(low.calls.at(-1).reasoningEffort, 'low', '不支持 off 应退 low');
+  assert.equal(low.calls.at(-1).maxTokens, 128);
+
+  const none = stubLlm([jsonLine('probe', '沙子甩出去了')]);
+  host.ctx.llm.resolveModelInfo = async () => ({ reasoning: { efforts: [{ id: 'high' }] } });
+  assert.equal((await post('/sharkpig-games/quests/teach', { text: '沙子甩出去了。' })).body.ok, true);
+  assert.equal('reasoningEffort' in none.calls.at(-1), false, '都不支持时不许硬塞 effort');
+  assert.equal(none.calls.at(-1).maxTokens, 160);
+});
+
+test('开场去重：recentOpeners 截断/去重/末 3 条，新一场 prompt 带上旧开场', async () => {
+  // 前面的模型用例已经记过开场：先清空，保证本用例从"没有旧开场"开始
+  const clean = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  clean.grow.recentOpeners = [];
+  writeFileSync(SAVE_PATH, JSON.stringify(clean, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const long = '沙子真的就这样被甩出去了吗';   // 13 字：存进 recentOpeners 时只留前 12 字
+  const opened = long.slice(0, 12);
+  const b = '甩出去的真是沙子吗';
+  const c = '沙子现在甩到哪儿了';
+  const d = '是不是沙子自己跑出去的';
+  const stub = stubLlm([
+    jsonLine('probe', long),   // 1
+    jsonLine('probe', long),   // 2：重复（去重）
+    jsonLine('probe', b),      // 3
+    jsonLine('probe', c),      // 4
+    jsonLine('probe', d),      // 5
+  ]);
+  const text = '沙子甩出去了。';
+
+  const first = await post('/sharkpig-games/quests/teach', { text });
+  assert.equal(first.body.ok, true, 'teach 失败：' + first.body.reason);
+  assert.equal(first.body.line, long, '模型原句应照常返回（截断的只是 used-openers 记账）');
+  assert.ok(!stub.calls[0].messages[0].content[0].text.includes('别用这些开头'), '第一场没有旧开场可避开');
+  let save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.deepEqual(save.grow.recentOpeners, [opened], '第一句开场应截断到 12 字后落盘');
+
+  // 第二场：prompt 必须点名上一场的开场
+  await post('/sharkpig-games/quests/teach', { text });
+  const prompt2 = stub.calls[1].messages[0].content[0].text;
+  assert.match(prompt2, /别用这些开头/);
+  assert.ok(prompt2.includes(opened), '第二场没带上第一场的开场：' + prompt2);
+  save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.deepEqual(save.grow.recentOpeners, [opened], '重复开场应去重');
+
+  // 再聊三场：只留末 3 条，最旧的被挤掉
+  const third = await post('/sharkpig-games/quests/teach', { text });
+  const fourth = await post('/sharkpig-games/quests/teach', { text });
+  const fifth = await post('/sharkpig-games/quests/teach', { text });
+  for (const r of [third, fourth, fifth]) assert.equal(r.body.ok, true, 'teach 失败：' + r.body.reason);
+
+  const prompt5 = stub.calls[4].messages[0].content[0].text;
+  assert.ok(prompt5.includes(opened) && prompt5.includes(b) && prompt5.includes(c), '第五场的旧开场应是末 3 条：' + prompt5);
+  assert.equal(stub.calls.length, 5);
+  save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.deepEqual(save.grow.recentOpeners, [b, c, d], '只该留最近 3 场的开场');
+  for (const opener of save.grow.recentOpeners) assert.ok(opener.length <= 12, '开场超过 12 字：' + opener);
+});
+
+test('闸门失败 → 回灌原因重写一次：第一次带数字，第二次合格才说出口', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const stub = stubLlm([jsonLine('probe', '沙子有2个'), jsonLine('probe', '沙子甩出去了')]);
+
+  const t = await post('/sharkpig-games/quests/teach', { text: '飞沙堰把沙子甩出去，水就清了。' });
+  assert.equal(t.body.ok, true, 'teach 失败：' + t.body.reason);
+  assert.equal(t.body.line, '沙子甩出去了', '第二次合格的句子应被采用');
+  assert.equal(t.body.move, 'probe');
+  assert.equal(t.body.close, false);
+  assert.equal(stub.calls.length, 2, '只重写一次');
+  const rewrite = stub.calls[1].messages[0].content[0].text;
+  assert.match(rewrite, /上一句不合格/);
+  assert.match(rewrite, /沙子有2个/, '重写要带上被拦下的原句');
+  assert.match(rewrite, /数字/, '重写要带具体原因，而不是"不合格"');
+  const pigTurns = t.body.convo.turns.filter((x) => x.who === 'pig');
+  assert.equal(pigTurns.length, 1, '被拦下的那句不能进 turns');
+  assert.equal(pigTurns[0].text, '沙子甩出去了');
+});
+
+test('两次都不过闸门 → closeReason=failed，用收场句包住结局且不出现中间句', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const stub = stubLlm([jsonLine('probe', '沙子有2个'), jsonLine('probe', '沙子有3个')]);
+
+  const t = await post('/sharkpig-games/quests/teach', { text: '飞沙堰把沙子甩出去，水就清了。' });
+  assert.equal(t.body.ok, true, '失败也要 ok:true（这是一次正常收场）');
+  assert.equal(t.body.close, true);
+  assert.equal(t.body.closeReason, 'failed');
+  // AI-SADDLE §3/§4 + AI-CHAT §6：failed 也要用 wrap 固定句收场，但不许念任何"中间句"
+  assert.equal(t.body.move, 'wrap', 'failed 的收场动作应是 wrap');
+  assert.ok(WRAP_LINES.includes(t.body.line), 'failed 的收场句必须是 wrap 变体：' + t.body.line);
+  assert.equal(t.body.convo.closeReason, 'failed');
+  assert.equal(t.body.convo.turns.length, 2, '用户一句 + 收场一句');
+  assert.equal(t.body.convo.turns.at(-1).who, 'pig');
+  assert.equal(t.body.convo.turns.at(-1).move, 'wrap');
+  assert.match(t.body.debug.chat.reason, /^gate:has-fact->has-fact/, 'debug 要记下两次失败原因：' + t.body.debug.chat.reason);
+  assert.equal(stub.calls.length, 2);
+
+  // 被删掉的那 9 个动作的预置句，一句都不许从降级路径冒出来
+  const raw = JSON.stringify(t.body.convo);
+  for (const preset of ['能再说细一点吗', '那后来呢', '真的假的', '你是不是刚查的百科', '我没太懂', '听起来这一日挺累的', '我饿了…']) {
+    assert.ok(!raw.includes(preset), '出现了已删除的预置中间句：' + preset);
+  }
+  const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.equal(save.grow.convo.closeReason, 'failed', 'failed 必须落盘');
+  assert.equal(save.talks.at(-1).text, '飞沙堰把沙子甩出去，水就清了。', 'talks 只该有用户说过的话');
+
+  // 失败原因还要能在排障台看到，不能只活在响应里
+  const dbg = await get('/sharkpig-games/debug/console');
+  assert.ok(dbg.events.some((e) => e.kind === 'chat.fail' && /has-fact/.test(JSON.stringify(e.detail))),
+    '/debug/console 没有 chat.fail：' + JSON.stringify(dbg.events.slice(-3)));
+});
+
+test('模型超时 / 异常 → failed 收场（不抛、不念中间句）', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+
+  stubLlm([{ throw: 'TimeoutError' }]);
+  const t = await post('/sharkpig-games/quests/teach', { text: '飞沙堰把沙子甩出去，水就清了。' });
+  assert.equal(t.body.ok, true, '超时也要正常返回（由服务端收场）');
+  assert.equal(t.body.closeReason, 'failed');
+  assert.equal(t.body.move, 'wrap');
+  assert.ok(WRAP_LINES.includes(t.body.line), '超时也不能说中间句：' + t.body.line);
+  assert.equal(t.body.debug.chat.reason, 'model:timeout');
+  assert.equal(t.body.convo.turns.length, 2);
+
+  // 流是正常的、终止形态是失败（限流 / 截断）：一样 failed
+  stubLlm([{ finish: 'error', code: 'RATE_LIMIT' }]);
+  const t2 = await post('/sharkpig-games/quests/teach', { text: '鱼嘴把岷江分成两股。' });
+  assert.equal(t2.body.ok, true);
+  assert.equal(t2.body.closeReason, 'failed');
+  assert.equal(t2.body.debug.chat.reason, 'model:finish:error:RATE_LIMIT');
+  assert.equal(t2.body.convo.turns.length, 2);
+  assert.ok(WRAP_LINES.includes(t2.body.line));
+  // 连续两次收场句不许相同（AI-SADDLE.md §6.6）
+  assert.notEqual(t2.body.line, t.body.line, '相邻两次收场句重复了');
+});
+
+test('模型给了集合外的动作 → 回落允许集合首位，不重试', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const stub = stubLlm([jsonLine('tease', '沙子甩出去了')]);
+
+  // 用「我累了」固定集合：TIRED = comfort / wrap / probe，首位恒为 comfort，
+  // 不受 23:00 后 sleepy 排最前的影响（否则这条测试会随时间变红）。
+  const t = await post('/sharkpig-games/quests/teach', { text: '我累了，沙子甩出去了。' });
+  assert.equal(t.body.ok, true, 'teach 失败：' + t.body.reason);
+  assert.equal(t.body.move, 'comfort', '越界动作必须回落集合首位 comfort');
+  assert.equal(t.body.line, '沙子甩出去了');
+  assert.equal(t.body.close, false, '回落成 comfort 就不该收场');
+  assert.equal(stub.calls.length, 1, '越界是校验问题，不重试');
+  assert.equal(t.body.convo.turns.at(-1).move, 'comfort');
+});
+
+test('同一时刻只允许一场对话：并发第二个 teach 直接 chat-busy，不并发调模型', async () => {
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  // 慢桩：第一场在 await 模型时，第二个请求必须被 in-flight 闸挡在门外
+  const stub = stubLlm([{ text: jsonLine('probe', '沙子甩出去了'), delay: 300 }]);
+
+  const first = post('/sharkpig-games/quests/teach', { text: '沙子甩出去了。' });
+  await sleep(60);
+  const second = await post('/sharkpig-games/quests/teach', { text: '沙子甩到哪儿了。' });
+  assert.equal(second.body.ok, false, '并发第二场不该被受理');
+  assert.equal(second.body.reason, 'chat-busy');
+  assert.equal(stub.calls.length, 1, '第二个请求不许并发调模型');
+
+  const done = await first;
+  assert.equal(done.body.ok, true, '第一场失败：' + done.body.reason);
+  assert.equal(done.body.line, '沙子甩出去了');
+
+  // finally 必须释放闸：收场请求还能进来
+  const stop = await post('/sharkpig-games/quests/chat', { close: true });
+  assert.equal(stop.body.ok, true, 'in-flight 标记没有释放：' + stop.body.reason);
+  assert.equal(stop.body.closeReason, 'user-stop');
+});
+
+test('领取：错误码、连点只发一次、全勤只发一张票', async () => {
+  const unknown = await post('/sharkpig-games/quests/claim', { id: '__spg_nope__' });
+  assert.equal(unknown.body.ok, false);
+  assert.equal(unknown.body.reason, 'quest-unknown');
+
+  // 注入三张已达成未领取的纸条：便于精确验证幂等与全勤
+  const now = Date.now();
+  const today = localDay();
+  const mk = (id, reward, goal) => ({
+    id, dim: id === 'q_round1' ? 'focus' : 'body', text: id, reward,
+    need: 1, prog: 1, doneAt: now, claimedAt: 0, meta: {}, goal,
+  });
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.quests = {
+    day: today,
+    list: [
+      mk('q_feed', 'common', { kind: 'counter', on: 'feed', need: 1 }),
+      mk('q_greet', 'common', { kind: 'counter', on: 'pet.click', need: 1 }),
+      mk('q_round1', 'rare', { kind: 'counter', on: 'focus.complete', need: 1 }),
+    ],
+    allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+  };
+  j.inventory = {};
+  j.unlocked = {};
+  j.rewardHistory = [];
+  j.lastReward = null;
+  j.canteen.tokens = 0;
+  j.canteen.issued = { day: today, slots: ['12:00', '17:30'] };
+  j.talks = [];
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+
+  const s0 = await get('/sharkpig-games/state');
+  assert.equal(s0.quests.claimable, 3, '注入的三张应全部可领');
+
+  const c1 = await post('/sharkpig-games/quests/claim', { id: 'q_feed' });
+  assert.equal(c1.body.ok, true, '领取失败：' + c1.body.reason);
+  assert.ok(c1.body.got && c1.body.got.type, '没返回 got');
+  const c2 = await post('/sharkpig-games/quests/claim', { id: 'q_feed' });
+  const c3 = await post('/sharkpig-games/quests/claim', { id: 'q_feed' });
+  assert.equal(c2.body.reason, 'quest-claimed');
+  assert.equal(c3.body.reason, 'quest-claimed');
+  const key = c1.body.got.key;
+  const s1 = await get('/sharkpig-games/state');
+  assert.equal(s1.inventory[key], 1, '连点三次只该进背包一份：' + JSON.stringify(s1.inventory));
+
+  const g2 = await post('/sharkpig-games/quests/claim', { id: 'q_greet' });
+  assert.equal(g2.body.ok, true);
+  const last = await post('/sharkpig-games/quests/claim', { id: 'q_round1' });
+  assert.equal(last.body.ok, true);
+  assert.ok(last.body.bonus && last.body.bonus.type === 'ticket', '全勤奖没发：' + JSON.stringify(last.body.bonus));
+  const s2 = await get('/sharkpig-games/state');
+  assert.equal(s2.quests.allDone, true);
+  assert.equal(s2.quests.streakAll, 1);
+  assert.equal(s2.canteen.meal.tokens, 1, '全勤只该发一张票');
+
+  // 非 teach 的纸条不能走讲述入口
+  const wrong = await post('/sharkpig-games/quests/teach', { id: 'q_feed', text: '这段讲解够十个字了吗' });
+  assert.equal(wrong.body.ok, false);
+  assert.equal(wrong.body.reason, 'quest-wrong-kind');
+});
+
+test('跨天：结算前一日 → 自动补发 → 重抽当日三张', async () => {
+  const today = localDay();
+  const y = localDay(new Date(Date.now() - 86400000));
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.quests = {
+    day: y,
+    list: [
+      // 末日型：前一日 23:00–24:00 没有 app.open → 跨天结算时达成
+      { id: 'q_sleep_early', dim: 'rhythm', text: 'q_sleep_early', reward: 'rare', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' } },
+      // 派生型：前一日没吃午饭 → 窗口已过但没达成，静默过期
+      { id: 'q_lunch', dim: 'rhythm', text: 'q_lunch', reward: 'rare', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'derived', rule: 'lunch' } },
+      // 增量型：前一日已完成未领取 → carryOver 自动补发
+      { id: 'q_round1', dim: 'focus', text: 'q_round1', reward: 'rare', need: 1, prog: 1, doneAt: Date.now() - 3600000, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'focus.complete', need: 1 } },
+    ],
+    allDoneAt: 0, streakAll: 1, carriedAt: 0, history: [], lastSeen: {},
+  };
+  j.events = [];
+  j.days = {};
+  j.inventory = {};
+  j.unlocked = {};
+  j.rewardHistory = [];
+  j.talks = [];
+  j.canteen.tokens = 0;
+  j.canteen.issued = { day: today, slots: ['12:00', '17:30'] };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+
+  // 跨天由下一拍 tick 触发（不等事件）
+  await sleep(1600);
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.quests.day, today, '跨天后没有重抽：' + s.quests.day);
+  assert.equal(s.quests.list.length, 3, '当日三张不齐：' + JSON.stringify(s.quests.list.map((q) => q.id)));
+
+  const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const h = (save.quests.history || []).find((x) => x.day === y);
+  assert.ok(h, '前一日 history 没记：' + JSON.stringify(save.quests.history));
+  assert.equal(h.done, 2, '前一日应达成两张（末日型 + 已完成）：' + JSON.stringify(h));
+  assert.equal(h.total, 3);
+  assert.ok(Number(save.quests.carriedAt) > 0, '已达成未领取的没有自动补发');
+  assert.equal(save.quests.streakAll, 0, '前一日没全勤，连续天数应断');
+  assert.ok(save.days && save.days[y], '前一日日聚合没有落盘');
+  assert.ok(Object.keys(save.inventory || {}).length >= 1, '自动补发没有发奖');
+});
+
+test('时间闸门：宿主时钟在周三时，跨天抽签不会给出只在周末可抽的 q_weekend', async () => {
+  // 选一个“已经过去的周三”，这样恢复真实时钟后 quests.day 不会落到未来（时间回拨会挡住重抽）
+  const now = new Date();
+  const back = (now.getDay() - 3 + 7) % 7 || 7;
+  const wed = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 15, 0, 0, 0);
+  const prev = new Date(wed.getFullYear(), wed.getMonth(), wed.getDate() - 1);
+  assert.equal(wed.getDay(), 3, '测试自身失效：构造的不是周三');
+
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.quests = {
+    day: localDay(prev),
+    list: [
+      { id: 'q_feed', dim: 'body', text: 'q_feed', reward: 'common', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'feed', need: 1 } },
+      { id: 'q_greet', dim: 'rhythm', text: 'q_greet', reward: 'common', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'pet.click', need: 1 } },
+      { id: 'q_round1', dim: 'focus', text: 'q_round1', reward: 'rare', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'focus.complete', need: 1 } },
+    ],
+    allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+  };
+  j.events = [];
+  j.days = {};
+  j.inventory = {};
+  j.rewardHistory = [];
+  j.talks = [];
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+
+  const realNow = Date.now;
+  Date.now = () => wed.getTime();
+  try {
+    assert.equal((await post('/sharkpig-games/reload')).status, 200);
+    // presence 会走 questEvent → ensureQuestDay，比等下一拍 tick 更确定（也不用把假时钟撑过 1.6 秒）
+    const r = await fetch(host.url + '/sharkpig-games/presence', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hidden=false&awayMs=0',
+    });
+    assert.equal(r.status, 200);
+
+    const s = await get('/sharkpig-games/state');
+    assert.equal(s.quests.day, localDay(wed), '周三跨天没按本地日期重抽：' + s.quests.day);
+    assert.equal(s.quests.list.length, 3, '周三仍应抽满三张：' + JSON.stringify(s.quests.list.map((q) => q.id)));
+    // 周末题只在周六/周日可抽；周三抽到它就是“抽到也做不了”
+    assert.ok(!s.quests.list.some((q) => q.id === 'q_weekend'), '周三抽到了 q_weekend');
+    // 15:00 抽签：上午题也不该出现（时间闸门在宿主侧真的传了 at）
+    assert.ok(!s.quests.list.some((q) => q.id === 'q_am'), '周三 15:00 抽到了 q_am');
+    assert.ok(s.quests.list.some((q) => q.dim === 'rhythm'), 'rhythm 位不应被时间闸门抽空');
+  } finally {
+    Date.now = realNow;
+  }
+
+  // 恢复真实时钟后让下一拍把 quests.day 推回今天，避免给后续用例留下“过去的一天”
+  await sleep(1600);
+  const after = await get('/sharkpig-games/state');
+  assert.equal(after.quests.day, localDay(), '恢复时钟后没有回到今天：' + after.quests.day);
+});
+
+test('presence：离席达成 away3 后立刻可领（派生型 doneAt 不能等下一个事件）', async () => {
+  const today = localDay();
+  const now = Date.now();
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.quests = {
+    day: today,
+    list: [
+      // 派生型：读 days[today].awayGaps ≥ 3；它没有增量事件，必须靠 presence 后重算 doneAt
+      { id: 'q_water', dim: 'rhythm', text: 'q_water', reward: 'common', need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'derived', rule: 'away3' } },
+      { id: 'q_round1', dim: 'focus', text: 'q_round1', reward: 'rare', need: 1, prog: 1, doneAt: now, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'focus.complete', need: 1 } },
+      { id: 'q_feed', dim: 'body', text: 'q_feed', reward: 'common', need: 1, prog: 1, doneAt: now, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'feed', need: 1 } },
+    ],
+    allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+  };
+  j.events = [];
+  j.days = {};
+  j.inventory = {};
+  j.unlocked = {};
+  j.rewardHistory = [];
+  j.talks = [];
+  j.canteen.tokens = 0;
+  j.canteen.issued = { day: today, slots: ['12:00', '17:30'] };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+
+  const send = (body) => fetch(host.url + '/sharkpig-games/presence', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body,
+  });
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal((await send('hidden=true')).status, 200);
+    assert.equal((await send('hidden=false&awayMs=660000')).status, 200);
+  }
+
+  const s = await get('/sharkpig-games/state');
+  const water = s.quests.list.find((q) => q.id === 'q_water');
+  assert.ok(water, 'q_water 不在当前三张里');
+  assert.equal(water.done, true, 'awayGaps 已够 3 段，投影仍判未完成');
+  const r = await post('/sharkpig-games/quests/claim', { id: 'q_water' });
+  assert.equal(r.body.ok, true, '派生型已完成却领不到：' + r.body.reason);
+});
+
+test('没有 ctx.llm → grow 闸门关闭，当天抽不到长本事（也不消耗周配额）', async () => {
+  const today = localDay();
+  const y = localDay(new Date(Date.now() - 86400000));
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const mk = (id, goal) => ({
+    id, dim: id === 'q_round1' ? 'focus' : 'body', text: id, reward: 'common',
+    need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal,
+  });
+  j.quests = {
+    day: y,
+    list: [
+      mk('q_feed', { kind: 'counter', on: 'feed', need: 1 }),
+      mk('q_greet', { kind: 'counter', on: 'pet.click', need: 1 }),
+      mk('q_round1', { kind: 'counter', on: 'focus.complete', need: 1 }),
+    ],
+    allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+  };
+  j.grow = {
+    ...(j.grow || {}),
+    weekKey: '', weekCount: 0, recentQuestionIds: [],
+    skipCount: 0, pausedUntil: 0, convo: null,
+  };
+  j.events = [];
+  j.days = {};
+  j.inventory = {};
+  j.unlocked = {};
+  j.rewardHistory = [];
+  j.talks = [];
+  j.canteen.tokens = 0;
+  j.canteen.issued = { day: today, slots: ['12:00', '17:30'] };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+
+  // 拔掉模型：available(ctx) 必须为 false，grow 闸门直接关
+  unplugLlm();
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await sleep(1600);
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.quests.list.length, 3, '当日仍该有三张纸条');
+  assert.equal(s.quests.list.some((q) => q.dim === 'grow'), false,
+    '没有模型却出了长本事：' + JSON.stringify(s.quests.list.map((q) => ({ id: q.id, dim: q.dim }))));
+  const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.equal(Number(save.grow.weekCount) || 0, 0, '没模型不该消耗本周配额');
+  assert.equal((save.grow.recentQuestionIds || []).length, 0, '没模型不该推进题目去重');
+});
+
+test('grow：跨天后第三张可以是长本事，走完 teach → chat → close → done → claim', async () => {
+  // 装了桩模型才允许出长本事；必须在 reload 之前装好（跨天抽签由 tick 触发）
+  stubLlm([jsonLine('wonder', '天有三层颜色')]);
+  const today = localDay();
+  const y = localDay(new Date(Date.now() - 86400000));
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const mk = (id, goal) => ({
+    id, dim: id === 'q_round1' ? 'focus' : 'body', text: id, reward: 'common',
+    need: 1, prog: 0, doneAt: 0, claimedAt: 0, meta: {}, goal,
+  });
+  j.quests = {
+    day: y,
+    list: [
+      mk('q_feed', { kind: 'counter', on: 'feed', need: 1 }),
+      mk('q_greet', { kind: 'counter', on: 'pet.click', need: 1 }),
+      mk('q_round1', { kind: 'counter', on: 'focus.complete', need: 1 }),
+    ],
+    allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+  };
+  // 清掉周计数和题目历史，让下一次跨天抽签允许 grow
+  j.grow = {
+    ...(j.grow || {}),
+    weekKey: '', weekCount: 0, recentQuestionIds: [],
+    skipCount: 0, pausedUntil: 0, convo: null,
+  };
+  j.events = [];
+  j.days = {};
+  j.inventory = {};
+  j.unlocked = {};
+  j.rewardHistory = [];
+  j.talks = [];
+  j.canteen.tokens = 0;
+  j.canteen.issued = { day: today, slots: ['12:00', '17:30'] };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+
+  // 跨天抽签由 tick 触发；grow 允许时第三张应为长本事
+  await sleep(1600);
+  const s = await get('/sharkpig-games/state');
+  const grow = s.quests.list.find((q) => q.dim === 'grow');
+  assert.ok(grow, '跨天后没有抽到 grow：' + JSON.stringify(s.quests.list.map((q) => ({ id: q.id, dim: q.dim }))));
+  assert.equal(grow.needs, 'text', 'grow 的 needs 必须是 text');
+  // 长本事不写 how：没有判定条件可写，按钮（foot「讲讲看 ›」）已说明下一步。
+  assert.equal(grow.how, '', 'grow 的 how 应为空');
+  assert.equal(grow.where, 'none', 'grow 的 where 不对');
+  assert.equal(grow.doneLine, '我记下了，讲得挺好', 'grow 的 doneLine 不对');
+  assert.equal(typeof grow.text, 'string');
+  assert.ok(grow.text.length > 0, 'grow 题面为空');
+  assert.equal(grow.reward && grow.reward.kind, 'knowledge', 'grow 奖励应是 knowledge');
+  assert.equal(grow.done, false);
+
+  const saveAfterRoll = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.equal(saveAfterRoll.grow.weekCount, 1, '抽到 grow 后本周计数应 +1');
+  assert.equal(saveAfterRoll.grow.recentQuestionIds.length, 1, '题目 id 应推进 recentQuestionIds');
+
+  // teach → chat(close) → done
+  const teach = await post('/sharkpig-games/quests/teach', {
+    id: grow.id,
+    text: '窗外的天有三层颜色，最上面最浅，下面是灰蓝，靠近楼顶的地方带一点橘。',
+  });
+  assert.equal(teach.body.ok, true, 'grow teach 失败：' + teach.body.reason);
+  assert.equal(teach.body.convo.questId, grow.id);
+  assert.equal(teach.body.convo.turns.length, 2);
+
+  const stop = await post('/sharkpig-games/quests/chat', { close: true });
+  assert.equal(stop.body.ok, true);
+  assert.equal(stop.body.closeReason, 'user-stop');
+  assert.equal(stop.body.convo.closeReason, 'user-stop');
+
+  const afterClose = await get('/sharkpig-games/state');
+  const done = afterClose.quests.list.find((q) => q.id === grow.id);
+  assert.equal(done.done, true, '收场后 grow 纸条没有标 done');
+  assert.ok(afterClose.quests.claimable >= 1, '收场后 grow 应可领');
+
+  // claim：knowledge 只记账，不进背包
+  const invBefore = JSON.stringify(afterClose.inventory);
+  const claim = await post('/sharkpig-games/quests/claim', { id: grow.id });
+  assert.equal(claim.body.ok, true, 'grow 领取失败：' + claim.body.reason);
+  assert.equal(claim.body.got && claim.body.got.type, 'knowledge');
+  const afterClaim = await get('/sharkpig-games/state');
+  const claimed = afterClaim.quests.list.find((q) => q.id === grow.id);
+  assert.equal(claimed.claimed, true);
+  assert.equal(JSON.stringify(afterClaim.inventory), invBefore, 'knowledge 不该发食材');
+
+  const finalSave = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.ok(Array.isArray(finalSave.talks) && finalSave.talks.length >= 1, 'grow 收场没有写 talks');
+  assert.ok(finalSave.grow.convo && finalSave.grow.convo.closeReason === 'user-stop');
+});
+
+test('存档消毒：recentOpeners 非数组/超长/重复 → 数组、≤12 字、去重、末 3 条', async () => {
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.grow.recentOpeners = ['一二三四五六七八九十十一十二', 'b', 'b', 'c', 'd'];   // 13 字 + 重复 + 5 条
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  // 触发一次落盘（/grant 会 persist），读回被 sanitizeFields 消毒后的值
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.deepEqual(save.grow.recentOpeners, ['b', 'c', 'd'], '超长截断/去重/末 3 条失败');
+  for (const opener of save.grow.recentOpeners) assert.ok(opener.length <= 12);
+
+  // 坏形状（字符串）收敛成 []，不许让宿主崩
+  j.grow.recentOpeners = 'not-an-array';
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+  const save2 = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.deepEqual(save2.grow.recentOpeners, []);
 });

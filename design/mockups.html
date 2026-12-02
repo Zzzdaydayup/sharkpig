@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · 新玩法概念图</title>
+<style>
+  :root{
+    --wood1:#7a4f2c; --wood2:#5a3520; --wood3:#4a2b18;
+    --ink:#3a2410; --ink2:#6b4526;
+    --paper:#fbf0d9; --paper2:#f2e2c4;
+    --gold:#d6ac69; --gold2:#b8893f; --red:#b3342a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 20% 0%,#3a2f26,#241c15 60%,#1a1410);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif; color:#f0dcc0;
+    padding:32px 38px 36px;
+  }
+  .sheet-head{display:flex;align-items:baseline;gap:14px;margin:0 0 4px}
+  .sheet-head h1{font-size:20px;margin:0;letter-spacing:.5px}
+  .sheet-head .sub{font-size:11px;color:#a9927a;letter-spacing:.3px}
+  .rule{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 22px}
+  .row{display:flex;gap:32px;align-items:flex-start}
+  .art{width:320px;flex:0 0 320px}
+  .cap{margin-top:11px;font-size:11px;color:#c9b295;line-height:1.65;min-height:72px}
+  .cap b{color:#f3dcb6;font-weight:800}
+  .cap .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:10px}
+
+  /* ---------- 面板通用 ---------- */
+  .panel{
+    position:relative;width:100%;height:578px;display:flex;flex-direction:column;
+    border-radius:10px;border:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#5b3721,#432614 40%,#3a2113);
+    box-shadow:0 18px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,170,.25);
+    overflow:hidden;
+  }
+  .panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;z-index:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)}
+  .head{position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 11px 10px;
+    background:linear-gradient(180deg,#7a4f2c,#5a3520 62%,#4a2b18);
+    border-bottom:2px solid #2c1a0e}
+  .head .t{font-size:13px;font-weight:900;letter-spacing:.5px;color:#ffeccb;text-shadow:0 1px 0 #2c1a0e}
+  .chip{font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
+    background:#f0dcc0;border:2px solid #3f2712;color:#3a2410}
+  .head .sp{flex:1}
+  .hbtn{width:20px;height:20px;border-radius:3px;border:1px solid #3f2712;
+    background:linear-gradient(180deg,#f2d79f,#c99a5b);color:#3a2410;
+    font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center}
+
+  /* ---------- 分段 tab ---------- */
+  .tabs{position:relative;z-index:2;display:flex;gap:4px;padding:8px 10px 0}
+  .tab{flex:1;text-align:center;font-size:10.5px;font-weight:800;padding:6px 0 5px;
+    border:1px solid #2c1a0e;border-bottom:0;border-radius:5px 5px 0 0;
+    color:#c9a875;background:linear-gradient(180deg,#4c2d18,#3a2113)}
+  .tab.on{color:#3a2410;background:linear-gradient(180deg,#f6e2b8,#e3c692);border-color:#8d6a3a}
+  .tab .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#e0483a;
+    margin-left:4px;vertical-align:2px;box-shadow:0 0 0 1px #2c1a0e}
+
+  /* ---------- 委托墙 ---------- */
+  .board{position:relative;flex:1;display:flex;flex-direction:column;padding:14px 12px 8px;
+    background:
+      radial-gradient(90% 60% at 50% 0%,rgba(255,220,160,.10),transparent 70%),
+      repeating-linear-gradient(180deg,rgba(0,0,0,.14) 0 1px,transparent 1px 9px),
+      repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 34px),
+      linear-gradient(180deg,#6b4226,#4d2c18 55%,#3f2313)}
+  .board-head{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+  .board-head .lbl{font-size:9.5px;font-weight:900;letter-spacing:3px;color:#e8cfa4;
+    text-shadow:0 1px 0 rgba(0,0,0,.6)}
+  .board-head .cnt{margin-left:auto;font-size:9px;font-weight:800;color:#c9a875;
+    border:1px solid #7a5636;border-radius:2px;padding:1px 6px;background:rgba(0,0,0,.18)}
+  .note{position:relative;margin:0 0 10px;padding:9px 10px 8px 12px;border-radius:2px;
+    background:linear-gradient(160deg,#fdf6e6,#f3e4c3 70%,#ecd9b2);
+    border:1px solid #b99b62;
+    box-shadow:0 3px 6px rgba(20,10,2,.45),inset 0 1px 0 #fff;
+    color:#4a2c14}
+  .note:nth-of-type(2){transform:rotate(-.7deg)}
+  .note:nth-of-type(3){transform:rotate(.6deg)}
+  .note:before{content:"";position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;
+    border-radius:50%;background:radial-gradient(circle at 35% 30%,#e8705f,#a82c22 70%);
+    box-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .note .q{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:900;letter-spacing:.2px}
+  .box{width:12px;height:12px;flex:0 0 12px;border-radius:2px;border:1.5px solid #8a5a2b;background:#fffdf6}
+  .note.done .q span.tx{text-decoration:line-through;color:#8a7b62}
+  .note.done .box{background:#3f7a3a;border-color:#2c5a28;position:relative}
+  .note.done .box:after{content:"✓";position:absolute;left:1px;top:-3px;color:#fff;font-size:11px;font-weight:900}
+  .meta{display:flex;align-items:center;gap:6px;margin-top:7px;padding-left:18px}
+  .dots{display:flex;gap:3px}
+  .dots i{width:7px;height:7px;border-radius:50%;background:#d8c39a;border:1px solid #a88554;display:block}
+  .dots i.f{background:#c0392b;border-color:#7d231b}
+  .rw{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:10px;font-weight:800;
+    color:#7a5410;background:linear-gradient(180deg,#fff6dc,#f6e3b4);border:1px solid #c9a96b;
+    border-radius:3px;padding:1px 6px}
+  .hintnote{position:relative;margin-top:auto;margin-bottom:84px;padding:8px 10px 8px 12px;border-radius:2px;
+    background:linear-gradient(160deg,#f7ecd6,#e9d7b4);border:1px dashed #a88554;
+    box-shadow:0 2px 4px rgba(20,10,2,.35);color:#6b4a24;font-size:10px;line-height:1.6;font-weight:700}
+  .hintnote b{color:#a82c22}
+  .seal{position:absolute;right:16px;bottom:30px;width:74px;height:74px;border-radius:50%;
+    border:2px dashed rgba(179,52,42,.42);color:rgba(179,52,42,.42);
+    font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;
+    text-align:center;line-height:1.25;transform:rotate(-12deg)}
+  .corkphoto{position:absolute;left:14px;bottom:22px;width:78px;padding:4px 4px 15px;background:#fffdf7;
+    transform:rotate(3deg);box-shadow:0 5px 10px rgba(0,0,0,.5);border:1px solid #e4d6b8}
+  .corkphoto .ph{width:70px;height:62px;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 42% 28%,#fff7ea,#ecd8b8)}
+  .corkphoto .cp{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:8px;
+    color:#8a6a3c;letter-spacing:.5px}
+  .bar{display:flex;gap:7px;padding:8px 10px 10px;border-top:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#4a2b18,#38200f);z-index:2}
+  .btn{flex:1;text-align:center;font-size:11.5px;font-weight:900;padding:8px 0;border-radius:4px;
+    border:1px solid #6b4526;color:#3a2410;
+    background:linear-gradient(180deg,#f2d79f,#d6ac69 55%,#b8893f);
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.7),0 2px 0 #2c1a0e}
+  .btn.ghost{background:linear-gradient(180deg,#5c3a22,#42250f);color:#d8b98a;border-color:#2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,220,170,.18),0 2px 0 #201007}
+  .btn .n{display:block;font-size:8.5px;font-weight:800;opacity:.7;margin-top:1px;letter-spacing:.2px}
+
+  /* ---------- 日记 ---------- */
+  .diary{flex:1;display:flex;flex-direction:column;padding:13px 12px 10px;position:relative;
+    background:radial-gradient(80% 50% at 30% 0%,rgba(140,90,40,.10),transparent 70%),
+      linear-gradient(180deg,#3f2313,#311b0d)}
+  .sheet{position:relative;flex:1;display:flex;flex-direction:column;padding:14px 13px 10px;border-radius:1px;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 24px,rgba(120,90,50,.12) 24px 25px),
+      linear-gradient(165deg,#fffaf0,#f6e8cb 65%,#efdcb8);
+    box-shadow:0 8px 18px rgba(0,0,0,.55),inset 0 0 0 1px #cbb083;
+    color:#4a3418}
+  .sheet:before,.sheet:after{content:"";position:absolute;width:44px;height:13px;
+    background:linear-gradient(180deg,rgba(255,246,220,.78),rgba(226,208,168,.78));
+    border-left:1px dashed rgba(120,90,50,.35);border-right:1px dashed rgba(120,90,50,.35)}
+  .sheet:before{left:-11px;top:11px;transform:rotate(-24deg)}
+  .sheet:after{right:-11px;top:11px;transform:rotate(24deg)}
+  .dhead{display:flex;align-items:baseline;gap:7px;border-bottom:1px solid rgba(120,90,50,.3);padding-bottom:6px}
+  .dhead .d{font-size:12px;font-weight:900;letter-spacing:.5px}
+  .dhead .w{margin-left:auto;font-size:9px;color:#8a6a3c;letter-spacing:.5px}
+  .dbody{margin-top:9px;flex:1;font-family:"KaiTi","STKaiti",serif;font-size:12.4px;line-height:1.92;
+    color:#3d2a12;letter-spacing:.2px}
+  .dbody p{margin:0 0 6px}
+  .dbody .hl{background:linear-gradient(180deg,transparent 62%,rgba(240,190,90,.55) 62%)}
+  .sign{margin-top:6px;text-align:right;font-family:"KaiTi",serif;font-size:11px;color:#8a6a3c}
+  .dfoot{display:flex;align-items:flex-end;gap:8px;margin-top:10px}
+  .pager{flex:1;display:flex;align-items:center;gap:5px;font-size:10px;color:#d8b98a}
+  .pager .p{flex:1;text-align:center;border:1px solid #8a6a3c;
+    border-radius:3px;padding:4px 0;font-weight:800;letter-spacing:.3px;color:#5b3a1e;
+    background:linear-gradient(180deg,#f6e6c4,#e3cda2)}
+  .polaroid{width:84px;flex:0 0 84px;padding:5px 5px 17px;background:#fffdf7;
+    transform:rotate(-3deg);box-shadow:0 5px 10px rgba(0,0,0,.5);border:1px solid #e4d6b8;position:relative}
+  .polaroid .ph{width:74px;height:60px;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(160deg,#f6e7c8,#ecd7ae);font-size:15px;color:#5b3a1e;
+    font-family:"KaiTi",serif;font-weight:900;letter-spacing:1px}
+  .polaroid .cp{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:8px;
+    color:#8a6a3c;letter-spacing:.5px}
+  .dnote{margin-top:8px;font-size:9px;color:#a9927a;text-align:center;letter-spacing:.2px}
+
+  /* ---------- 游乐园 ---------- */
+  .arcade{position:relative;flex:1;display:flex;flex-direction:column;padding:11px 12px 8px;
+    background:
+      radial-gradient(80% 50% at 50% 8%,rgba(255,200,120,.12),transparent 70%),
+      repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 8px),
+      linear-gradient(180deg,#5d3820,#432514 60%,#371e10)}
+  .vs{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:5px;
+    background:linear-gradient(180deg,#2a1609,#1e0f05);border:1px solid #6b4526}
+  .vs .who{flex:1;text-align:center;font-size:9.5px;font-weight:900;color:#e8cf9c;letter-spacing:1px}
+  .vs .sc{font-size:15px;font-weight:900;color:#ffd98a;text-shadow:0 1px 0 #000}
+  .vs .mid{font-size:9px;color:#8a6a3c;letter-spacing:2px}
+  .pigbox{display:flex;justify-content:center;margin:10px 0 0}
+  .pigbox svg{filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+  .bubble{position:relative;margin:-2px 4px 0;padding:7px 9px;border-radius:6px;font-size:10.5px;
+    font-weight:800;color:#4a2c14;background:#fdf6e6;border:1px solid #c9a96b;
+    box-shadow:0 3px 6px rgba(0,0,0,.4);text-align:center;line-height:1.5}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-5px;
+    border:6px solid transparent;border-top-color:#fdf6e6;border-bottom:0}
+  .hands{display:flex;gap:7px;margin-top:11px}
+  .hand{flex:1;text-align:center;padding:8px 0 6px;border-radius:5px;
+    background:linear-gradient(180deg,#f2d79f,#cfa662 60%,#ab7f3c);
+    border:1px solid #2c1a0e;box-shadow:inset 0 1px 0 rgba(255,248,226,.8),0 3px 0 #2c1a0e}
+  .hand .e{font-size:20px;line-height:1}
+  .hand .l{font-size:9px;font-weight:900;color:#4a2c14;margin-top:2px;letter-spacing:1px}
+  .prize{display:flex;align-items:center;gap:7px;margin-top:10px;padding:6px 8px;border-radius:4px;
+    background:linear-gradient(160deg,#fdf6e6,#f0dfbe);border:1px solid #c9a96b;
+    box-shadow:0 3px 6px rgba(0,0,0,.4)}
+  .prize .pic{width:30px;height:30px;border-radius:4px;background:radial-gradient(circle at 40% 30%,#fff,#f3e3c3);
+    border:1px solid #b99b62;display:flex;align-items:center;justify-content:center;font-size:16px}
+  .prize .t1{font-size:11px;font-weight:900;color:#3a2410}
+  .prize .t2{font-size:9px;color:#8a5a2b;font-weight:800}
+  .prize .r{margin-left:auto;font-size:8.5px;font-weight:900;color:#fff;background:#3f7a3a;
+    padding:1px 5px;border-radius:2px;letter-spacing:1px}
+  .tickets{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:9.5px;color:#e8cf9c}
+  .ticket{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:3px;
+    background:linear-gradient(180deg,#ffe9b0,#e7c079);color:#5b3a1e;font-weight:900;
+    border:1px solid #a88554;box-shadow:0 2px 0 #2c1a0e}
+  .note-line{margin-top:8px;font-size:9px;color:#a9927a;text-align:center;letter-spacing:.2px;line-height:1.5}
+  .stall{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:6px;
+    padding:6px 0 4px;border-top:1px solid rgba(0,0,0,.35);
+    background:linear-gradient(180deg,rgba(214,172,105,.22),transparent);
+    font-size:9px;font-weight:900;letter-spacing:2px;color:#d8b98a}
+  .stall i{display:inline-block;width:4px;height:4px;border-radius:50%;background:#8a6a3c}
+</style>
+</head>
+<body>
+
+<div class="sheet-head">
+  <h1>sharkpig · 新玩法概念图</h1>
+  <span class="sub">2026-11-29 / 产品 × 设计草案 / 三屏：委托页签 · 猪猪日记 · 游乐园</span>
+</div>
+<div class="rule"></div>
+
+<div class="row">
+
+  <!-- ============ 1. 委托墙 ============ -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">猪猪食堂</span>
+        <span class="chip">10/12</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">🔔</span><span class="hbtn">✕</span>
+      </div>
+      <div class="tabs">
+        <div class="tab">食堂</div>
+        <div class="tab on">委托<span class="dot"></span></div>
+      </div>
+      <div class="board">
+        <div class="board-head">
+          <span class="lbl">今日委托</span>
+          <span class="cnt">已盖 1 章</span>
+        </div>
+
+        <div class="note done">
+          <div class="q"><i class="box"></i><span class="tx">陪我跑完两轮嘛</span></div>
+          <div class="meta">
+            <span class="dots"><i class="f"></i><i class="f"></i></span>
+            <span class="rw">🌽 稀有食材</span>
+          </div>
+        </div>
+
+        <div class="note">
+          <div class="q"><i class="box"></i><span class="tx">九点以后还陪我的话…</span></div>
+          <div class="meta">
+            <span class="dots"><i></i></span>
+            <span class="rw">🎟 饭票 ×1</span>
+          </div>
+        </div>
+
+        <div class="note">
+          <div class="q"><i class="box"></i><span class="tx">摸摸头就行，五下</span></div>
+          <div class="meta">
+            <span class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></span>
+            <span class="rw">🍜 普通食材</span>
+          </div>
+        </div>
+
+        <div class="hintnote">三条都做完，多给你<b>一张饭票</b>。<br>做不完也没关系，明天换新的。</div>
+        <div class="corkphoto">
+          <div class="ph" id="corkpig"></div>
+          <div class="cp">鲨猪 · 今日</div>
+        </div>
+        <div class="seal">今日全勤<br>＋1 饭票</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">去赚食材 →</div>
+        <div class="btn">领取 ×1<span class="n">已盖 1 章</span></div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 A</span><b>食堂里的委托页签</b> —— 点「委托」，面板从 280 就地扩到 320，
+      场景换成布告栏。每天 3 条，按日期做种子，同日不重抽；完成一张盖一枚红章。
+    </div>
+  </div>
+
+  <!-- ============ 2. 日记 ============ -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">猪猪日记</span>
+        <span class="chip">第 12 天</span>
+        <span class="sp"></span>
+        <span class="hbtn">🔔</span><span class="hbtn">✕</span>
+      </div>
+      <div class="diary">
+        <div class="sheet">
+          <div class="dhead">
+            <span class="d">11 月 28 日</span>
+            <span class="w">晴 · 星期五</span>
+          </div>
+          <div class="dbody">
+            <p>你专注了<span class="hl">三轮，七十五分钟</span>。我在旁边站得腿都麻了，但是挺骄傲的。</p>
+            <p>下午三点我饿晕了一次——醒来发现你在改 bug，我就没吵你。</p>
+            <p>对了，我们吃到<span class="hl">火锅</span>了。我做梦都在冒热气。</p>
+            <p>你合上电脑的时候，我已经把碗舔干净了——别嫌我。</p>
+          </div>
+          <div class="sign">—— 鲨猪</div>
+          <div class="dfoot">
+            <div class="pager">
+              <div class="p">‹ 11 月 27 日</div>
+              <div class="p">11 月 29 日 ›</div>
+            </div>
+            <div class="polaroid">
+              <div class="ph">我好撑啊</div>
+              <div class="cp">当天的表情包</div>
+            </div>
+          </div>
+        </div>
+        <div class="dnote">它只记得你做过的事，不记名字、不上报。</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 B</span><b>猪猪日记</b> —— 事实槽位 + 模板选句，不做 LLM 首版（避免污染对话记忆）。
+      右下角贴当日表情包，12 张 meme 终于有了用途。
+    </div>
+  </div>
+
+  <!-- ============ 3. 游乐园 ============ -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">猪猪游乐园</span>
+        <span class="chip">猜拳</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="arcade">
+        <div class="vs">
+          <div class="who">你<div class="sc">1</div></div>
+          <div class="mid">VS</div>
+          <div class="who">鲨猪<div class="sc">2</div></div>
+        </div>
+
+        <div class="pigbox" id="pigbox"></div>
+        <div class="bubble">我出剪刀！你输了——<br>不过这块给你，我不饿。</div>
+
+        <div class="hands">
+          <div class="hand"><div class="e">✊</div><div class="l">石头</div></div>
+          <div class="hand"><div class="e">✌️</div><div class="l">剪刀</div></div>
+          <div class="hand"><div class="e">✋</div><div class="l">布</div></div>
+        </div>
+
+        <div class="prize">
+          <div class="pic">🍜</div>
+          <div>
+            <div class="t1">方便面 ×1</div>
+            <div class="t2">保底不空手 · 喂它 +22 饱食</div>
+          </div>
+          <div class="r">普通</div>
+        </div>
+
+        <div class="tickets">
+          <span>上局：✌️ vs ✊ · 你赢</span>
+          <span class="ticket" style="margin-left:auto">🎟 ×1</span>
+          <span style="color:#a9927a">今日 1/2</span>
+        </div>
+        <div class="note-line">一张饭票玩一局 · 永不产出传说（主循环仍是番茄钟）</div>
+        <div class="stall"><i></i>猪 猪 游 乐 园<i></i></div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">换成翻牌 →</div>
+        <div class="btn">再玩一局</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 E</span><b>游乐园</b> —— 猜拳 / 翻牌，输也保底。经济护栏写进 SPEC-A9：
+      小游戏不产出传说，专注必须永远是最优路径。
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // 像素小猪：16×14 字符网格 → SVG 方块（与客户端 pixelSvg 同一套思路）
+  (function () {
+    var grid = [
+      '.oo..........oo.',
+      '.obo........obo.',
+      '.obbbbbbbbbbbbo.',
+      'obbbbbbbbbbbbbbo',
+      'obbbbbbbbbbbbbbo',
+      'obbbbeebbbbeebbo',
+      'obbbbeebbbbeebbo',
+      'obssbbbbbbbbssbo',
+      'obbbbnnnnnnbbbbo',
+      'obbbbndnndnbbbbo',
+      'obbbbnnnnnnbbbbo',
+      'obbbbbbbbbbbbbbo',
+      '.obbbbbbbbbbbbo.',
+      '..oooooooooooo..'
+    ];
+    var pal = { o: '#2c1a0e', b: '#f4aab4', s: '#e2788a', n: '#e0727f', d: '#a9495a', e: '#2c1a0e' };
+    function pigSvg(px) {
+      var W = 16, H = grid.length, rects = '';
+      grid.forEach(function (row, y) {
+        row.split('').forEach(function (c, x) {
+          if (!pal[c]) return;
+          rects += '<rect x="' + (x * px) + '" y="' + (y * px) + '" width="' + px + '" height="' + px +
+            '" fill="' + pal[c] + '"/>';
+        });
+      });
+      return '<svg width="' + (W * px) + '" height="' + (H * px) + '" viewBox="0 0 ' + (W * px) + ' ' + (H * px) +
+        '" shape-rendering="crispEdges">' + rects + '</svg>';
+    }
+    document.getElementById('pigbox').innerHTML = pigSvg(6);
+    document.getElementById('corkpig').innerHTML = pigSvg(4);
+  })();
+</script>
+</body>
+</html>

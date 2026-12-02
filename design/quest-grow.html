@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · 委托页里的「讲给我听」</title>
+<style>
+  :root{ --ink:#3a2410; }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 20% 0%,#3a2f26,#241c15 60%,#1a1410);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#f0dcc0;padding:30px 34px 34px;
+  }
+  .sheet-head{display:flex;align-items:baseline;gap:14px;margin:0}
+  .sheet-head h1{font-size:20px;margin:0;letter-spacing:.5px}
+  .sheet-head .sub{font-size:11px;color:#a9927a}
+  .rule{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 20px}
+  .row{display:flex;gap:30px;align-items:flex-start}
+  .art{width:320px;flex:0 0 320px}
+  .cap{margin-top:10px;font-size:10.5px;color:#c9b295;line-height:1.6;min-height:62px}
+  .cap b{color:#f3dcb6;font-weight:800}
+  .cap .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:10px}
+
+  /* ---------- 面板 ---------- */
+  .panel{position:relative;width:320px;height:470px;display:flex;flex-direction:column;
+    border-radius:10px;border:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#5b3721,#432614 40%,#3a2113);
+    box-shadow:0 18px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,170,.25);overflow:hidden}
+  .panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.42;z-index:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)}
+  .head{position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 11px 10px;
+    background:linear-gradient(180deg,#7a4f2c,#5a3520 62%,#4a2b18);border-bottom:2px solid #2c1a0e}
+  .head .t{font-size:13px;font-weight:900;letter-spacing:.5px;color:#ffeccb;text-shadow:0 1px 0 #2c1a0e}
+  .chip{font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
+    background:#f0dcc0;border:2px solid #3f2712;color:#3a2410}
+  .head .sp{flex:1}
+  .hbtn{width:20px;height:20px;border-radius:3px;border:1px solid #3f2712;
+    background:linear-gradient(180deg,#f2d79f,#c99a5b);color:#3a2410;font-size:10px;font-weight:900;
+    display:flex;align-items:center;justify-content:center}
+  .tabs{position:relative;z-index:2;display:flex;gap:4px;padding:8px 10px 0}
+  .tab{flex:1;text-align:center;font-size:10.5px;font-weight:800;padding:6px 0 5px;
+    border:1px solid #2c1a0e;border-bottom:0;border-radius:5px 5px 0 0;
+    color:#c9a875;background:linear-gradient(180deg,#4c2d18,#3a2113)}
+  .tab.on{color:#3a2410;background:linear-gradient(180deg,#f6e2b8,#e3c692);border-color:#8d6a3a}
+  .tab .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#e0483a;
+    margin-left:4px;vertical-align:2px;box-shadow:0 0 0 1px #2c1a0e}
+  .board{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;padding:11px 11px 8px;gap:9px;
+    overflow-y:auto;
+    background:
+      radial-gradient(90% 60% at 50% 0%,rgba(255,220,160,.10),transparent 70%),
+      repeating-linear-gradient(180deg,rgba(0,0,0,.14) 0 1px,transparent 1px 9px),
+      repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 34px),
+      linear-gradient(180deg,#6b4226,#4d2c18 55%,#3f2313)}
+  .board-head{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .board-head .lbl{font-size:9.5px;font-weight:900;letter-spacing:3px;color:#e8cfa4;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+  .board-head .cnt{margin-left:auto;font-size:9px;font-weight:800;color:#c9a875;
+    border:1px solid #7a5636;border-radius:2px;padding:1px 6px;background:rgba(0,0,0,.18)}
+  .bar{display:flex;gap:7px;padding:8px 10px 10px;border-top:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#4a2b18,#38200f);z-index:2}
+  .btn{flex:1;text-align:center;font-size:11.5px;font-weight:900;padding:8px 0;border-radius:4px;
+    border:1px solid #6b4526;color:#3a2410;background:linear-gradient(180deg,#f2d79f,#d6ac69 55%,#b8893f);
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.7),0 2px 0 #2c1a0e}
+  .btn.ghost{background:linear-gradient(180deg,#5c3a22,#42250f);color:#d8b98a;border-color:#2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,220,170,.18),0 2px 0 #201007}
+
+  /* ---------- 纸条 ---------- */
+  .note{position:relative;flex:0 0 auto;padding:9px 10px 8px 12px;border-radius:2px;
+    background:linear-gradient(160deg,#fdf6e6,#f3e4c3 70%,#ecd9b2);
+    border:1px solid #b99b62;box-shadow:0 3px 6px rgba(20,10,2,.45),inset 0 1px 0 #fff;color:#4a2c14}
+  .note:before{content:"";position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;
+    border-radius:50%;background:radial-gradient(circle at 35% 30%,#e8705f,#a82c22 70%);
+    box-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .q{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;font-weight:900;line-height:1.45}
+  .box{width:12px;height:12px;flex:0 0 12px;margin-top:1px;border-radius:2px;border:1.5px solid #8a5a2b;background:#fffdf6}
+  .meta{display:flex;align-items:center;gap:6px;margin-top:6px;padding-left:18px;font-size:9px;color:#8a6a3c}
+  .rw{margin-left:auto;font-size:9px;font-weight:800;color:#7a5410;background:linear-gradient(180deg,#fff6dc,#f6e3b4);
+    border:1px solid #c9a96b;border-radius:3px;padding:1px 5px}
+
+  /* 讲述型纸条 */
+  .note.talk{background:linear-gradient(160deg,#fffaf0,#f6e8cb 68%,#efdcb8);border-color:#c09050}
+  .note.talk .q{font-family:"KaiTi","STKaiti",serif;font-size:12.5px}
+  .ribbon{position:absolute;right:8px;top:-6px;font-size:8.5px;font-weight:900;letter-spacing:1px;
+    color:#5b3a1e;background:linear-gradient(180deg,#e8cf9c,#cdae74);border:1px solid #8d6a3a;
+    padding:1px 6px;border-radius:2px;box-shadow:0 2px 3px rgba(0,0,0,.35)}
+  .go{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:900;color:#a82c22;
+    margin-top:6px;padding-left:18px}
+  .go .arrow{font-size:12px}
+
+  /* 折叠成一行 */
+  .strip{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:2px;
+    background:linear-gradient(160deg,#f7ecd6,#e9d7b4);border:1px dashed #a88554;
+    box-shadow:0 2px 4px rgba(20,10,2,.3);color:#6b4a24;font-size:10px;font-weight:800}
+  .strip .box.done{background:#3f7a3a;border-color:#2c5a28;position:relative}
+  .strip .box.done:after{content:"✓";position:absolute;left:1px;top:-3px;color:#fff;font-size:10px;font-weight:900}
+  .strip .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* 书写面 */
+  .write{flex:1 1 auto;position:relative;display:flex;flex-direction:column;padding:10px 10px 9px;border-radius:3px;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 25px,rgba(120,90,50,.13) 25px 26px),
+      linear-gradient(160deg,#fffdf6,#f7edd6);
+    border:1px solid #b99b62;box-shadow:inset 0 2px 8px rgba(120,90,50,.14),0 3px 6px rgba(20,10,2,.4);
+    color:#3a2410}
+  .write .kicker{font-size:8.5px;font-weight:900;letter-spacing:3px;color:#9a6428}
+  .write .tq{margin-top:4px;font-family:"KaiTi",serif;font-size:12px;font-weight:700;line-height:1.5}
+  .write .free{margin-top:7px;flex:1;font-family:"KaiTi",serif;font-size:12px;line-height:1.85;color:#3a2410}
+  .caret{display:inline-block;width:1px;height:13px;background:#3a2410;vertical-align:-2px}
+  .count{position:absolute;right:9px;bottom:6px;font-size:8.5px;color:#a9927a;font-family:sans-serif}
+  .dirs{display:flex;gap:4px;margin-top:6px}
+  .dir{font-size:9px;font-weight:900;padding:3px 7px;border-radius:3px;border:1px solid #c09050;
+    background:#f3e2bd;color:#8a5a2b}
+  .dir.on{background:linear-gradient(180deg,#3f7a3a,#2c5a28);border-color:#2c5a28;color:#fff}
+
+  /* 追问 / 复述 */
+  .bubble{position:relative;flex:0 0 auto;padding:8px 10px;border-radius:6px;font-size:10.5px;line-height:1.55;
+    font-weight:800;color:#4a2c14;background:#fdf6e6;border:1px solid #c9a96b;
+    box-shadow:0 3px 6px rgba(0,0,0,.4)}
+  .bubble .n{display:block;font-size:8px;color:#a88554;letter-spacing:1px;margin-bottom:2px}
+  .bubble.me{margin-left:40px;background:linear-gradient(180deg,#ffe9b0,#f0d199);border-color:#c09050}
+  .bubble.me .n{color:#8a5a2b}
+  .recap{position:relative;flex:0 0 auto;padding:9px 10px;border-radius:4px;
+    background:linear-gradient(160deg,#fdf6e6,#f0dfbe);border:1px solid #c9a96b;
+    box-shadow:0 3px 6px rgba(0,0,0,.4);color:#4a2c14}
+  .recap .h{font-size:8.5px;font-weight:900;letter-spacing:2px;color:#9a6428}
+  .recap .p{margin-top:3px;padding-right:46px;font-family:"KaiTi",serif;font-size:11px;line-height:1.62}
+  .seal{position:absolute;right:8px;bottom:6px;width:46px;height:46px;border-radius:50%;
+    border:2px dashed rgba(179,52,42,.55);color:rgba(179,52,42,.55);
+    font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;
+    text-align:center;line-height:1.15;transform:rotate(-12deg)}
+  .foot{margin-top:auto;flex:0 0 auto;font-size:9px;color:#a9927a;text-align:center;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="sheet-head">
+  <h1>sharkpig · 委托页里的「讲给我听」</h1>
+  <span class="sub">2026-11-29 / 它就是第四种纸条：折叠 · 翻面写 · 追问 · 复述</span>
+</div>
+<div class="rule"></div>
+
+<div class="row">
+
+  <!-- A. 折叠态 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span><span class="t">猪猪食堂</span><span class="chip">10/12</span>
+        <span class="sp"></span><span class="hbtn">📌</span><span class="hbtn">🔔</span><span class="hbtn">✕</span>
+      </div>
+      <div class="tabs">
+        <div class="tab">食堂</div>
+        <div class="tab on">委托<span class="dot"></span></div>
+      </div>
+      <div class="board">
+        <div class="board-head"><span class="lbl">今日委托</span><span class="cnt">已盖 1 章</span></div>
+
+        <div class="note">
+          <div class="q"><i class="box"></i><span>摸摸头，五下就好</span></div>
+          <div class="meta"><span>进度 ●●●○○</span><span class="rw">🍜 普通食材</span></div>
+        </div>
+
+        <div class="note">
+          <div class="q"><i class="box"></i><span>十一点前，放我睡觉</span></div>
+          <div class="meta"><span>等今晚过了才知道</span><span class="rw">🎟 饭票 ×1</span></div>
+        </div>
+
+        <div class="note talk">
+          <span class="ribbon">要动脑 · 3 分钟</span>
+          <div class="q"><i class="box"></i><span>都江堰两千多年了还在用，它怎么做到的</span></div>
+          <div class="go">讲讲看 <span class="arrow">›</span></div>
+        </div>
+
+        <div class="foot">三条都做完，多给你一张饭票</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">去赚食材 →</div>
+        <div class="btn">领取 ×1</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">① 折叠</span><b>和别的纸条一模一样</b> —— 只是角落多一个「要动脑」，
+      右边多一个「讲讲看 ›」。没有新入口、没有新页面。
+    </div>
+  </div>
+
+  <!-- B. 翻面写 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span><span class="t">猪猪食堂</span><span class="chip">10/12</span>
+        <span class="sp"></span><span class="hbtn">📌</span><span class="hbtn">🔔</span><span class="hbtn">✕</span>
+      </div>
+      <div class="tabs">
+        <div class="tab">食堂</div>
+        <div class="tab on">委托<span class="dot"></span></div>
+      </div>
+      <div class="board">
+        <div class="strip"><i class="box done"></i><span class="t">摸摸头，五下就好</span><span style="color:#8a6a3c">领取 ›</span></div>
+        <div class="strip"><i class="box"></i><span class="t">十一点前，放我睡觉</span><span style="color:#8a6a3c">等今晚</span></div>
+
+        <div class="write">
+          <div class="kicker">纸条背面</div>
+          <div class="tq">都江堰两千多年了还在用，它怎么做到的</div>
+          <div class="dirs">
+            <span class="dir on">涨点见识</span><span class="dir">练练嘴</span><span class="dir">出去看看</span>
+          </div>
+          <div class="free">
+            它没有大坝，是让水自己分流。<br>
+            鱼嘴把岷江分成两股，飞沙堰把多余的<br>
+            水和沙子甩出去，宝瓶口再控制进成都<br>
+            平原的水量。<span class="caret"></span>
+          </div>
+          <span class="count">42 / 10 字</span>
+        </div>
+
+        <div class="foot">不用写得多好，能让我听懂就行</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">再想想</div>
+        <div class="btn">讲完了</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">② 翻面</span><b>纸条原地翻过来</b> 就变成带横线的书写面。
+      另外两张收成一行，把位置让给它；顶上的三个方向标签点一下等于换题。
+    </div>
+  </div>
+
+  <!-- C. 追问 + 复述 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span><span class="t">猪猪食堂</span><span class="chip">10/12</span>
+        <span class="sp"></span><span class="hbtn">📌</span><span class="hbtn">🔔</span><span class="hbtn">✕</span>
+      </div>
+      <div class="tabs">
+        <div class="tab">食堂</div>
+        <div class="tab on">委托<span class="dot"></span></div>
+      </div>
+      <div class="board">
+        <div class="strip"><i class="box done"></i><span class="t">摸摸头，五下就好</span><span style="color:#8a6a3c">领取 ›</span></div>
+
+        <div class="bubble me"><span class="n">你讲</span>它没有大坝，鱼嘴分水，飞沙堰排沙…</div>
+        <div class="bubble"><span class="n">它问</span>泥沙多了，靠什么排出去</div>
+
+        <div class="recap">
+          <div class="h">它复述</div>
+          <div class="p">我记住了：鱼嘴分水，飞沙堰排沙，宝瓶口引水。<br>你说"让水自己找路"——这句我留着了。</div>
+          <div class="seal">今日<br>已盖</div>
+        </div>
+
+        <div class="foot">这条会写进明日的日记，不另建收藏页</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">去看日记</div>
+        <div class="btn">收下</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">③④</span><b>追问与复述都长在纸条上</b> —— 一张小纸条问、一张小纸条复述，
+      盖同一枚章。收下后它就变成普通已完成纸条。
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

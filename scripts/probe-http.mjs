@@ -146,6 +146,27 @@ const entries = [
         : bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
     },
   },
+  // WP4 委托：这两条是纯错误分支，不写状态（领未知 id / 空讲解）
+  {
+    route: '/quests/claim', label: 'POST /quests/claim（未知 id 应 quest-unknown）', mode: 'probe',
+    run: async () => {
+      const r = await hit(P + '/quests/claim', { method: 'POST', body: { id: '__spg_probe__' } });
+      if (r.error) return bad(r.error);
+      return r.status === 200 && r.json && r.json.ok === false && r.json.reason === 'quest-unknown'
+        ? good('200 quest-unknown')
+        : bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
+    },
+  },
+  {
+    route: '/quests/teach', label: 'POST /quests/teach（空文本应 text-empty）', mode: 'probe',
+    run: async () => {
+      const r = await hit(P + '/quests/teach', { method: 'POST', body: { text: '   ' } });
+      if (r.error) return bad(r.error);
+      return r.status === 200 && r.json && r.json.ok === false && r.json.reason === 'text-empty'
+        ? good('200 text-empty')
+        : bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
+    },
+  },
   {
     route: '/skip', label: 'POST /skip（非 break 相位=no-op）', mode: 'probe',
     run: async () => {
@@ -271,6 +292,17 @@ const entries = [
   { route: '/click', label: 'POST /click', mode: 'skip', why: '会开 11s 用户动作窗口，把宠物按在站姿' },
   { route: '/mood/say', label: 'POST /mood/say', mode: 'skip', why: '会驱动宠物说话' },
   { route: '/mood/resync', label: 'POST /mood/resync', mode: 'skip', why: '会驱动姿态重投' },
+  // ── WP4 委托：以下四条需要"活的用户状态 / 模型 / 真实可见性事件"，不做副作用探针 ──
+  // /presence          需要真实的 visibilitychange；探它会写 app.open/app.hide，
+  //                    若在 23:00–24:00 探，会让当晚「十一点前放我睡觉」误判失败。
+  // /quests/chat       需要一场进行中的对话；探它会替用户回一句、推进轮次预算。
+  // /quests/teach/retry 需要用户的 skipCount；探它会改节奏状态，连点 3 次会停一周。
+  // /quests/teach/review 需要真实的 state.talks；探它会把最近一条标成已复习。
+  // 能实探的错误分支（claim 未知 id / teach 空文本）已经在上面的 probe 区登记。
+  { route: '/presence', label: 'POST /presence', mode: 'skip', why: '需要真实可见性事件；会写 app.open/hide，可能破坏当晚的宵禁委托' },
+  { route: '/quests/chat', label: 'POST /quests/chat', mode: 'skip', why: '需要一场进行中的对话；会消耗用户的一轮回答' },
+  { route: '/quests/teach/retry', label: 'POST /quests/teach/retry', mode: 'skip', why: '需要用户的 skipCount；会改节奏状态（连点 3 次停一周）' },
+  { route: '/quests/teach/review', label: 'POST /quests/teach/review', mode: 'skip', why: '需要真实的 state.talks；会改最近一条的 reviewed' },
 ];
 
 // ─────────────────────────── 覆盖率自证：与 routes.js 对账 ───────────────────────────

@@ -87,3 +87,31 @@ powershell -File scripts\debug.ps1
 - `inspect.mjs` 退出前会 `chrome.kill()` + 清临时 profile；`--attach` 模式不动用户的 Chrome。
 - `probe-http.mjs` 的写接口只打 `dryRun`（不扣库存、不改数值、不驱动宠物）。
 - 工具失败时**不修改任何存档/配置**。
+
+## 5. `run.ps1` 的红不一定是回归：先看 `pose.blocked`
+
+**现象**：`run.ps1` 一次红 10~12 项，全部是 `SPEC-A1 前置失败 / 工作让路前置失败`，但代码没动过。
+
+**原因**：DSH 有活跃会话时宠物被置成 `working`，姿态引擎按设计让路给工作动画，
+强制姿态（好饱/昏迷）那组断言必然前置失败。这不是 bug，是当前这只猪在上班。
+
+**判定**：`curl http://127.0.0.1:3080/sharkpig-games/state` 看
+`debug.moodAnim.pose.blocked.by === "work"` 且 `lastSnap.working === true` → 环境原因，重跑即可。
+
+**正确跑法**：等没有会话在跑时执行。若是由 agent 自己触发，先起一个
+「延迟若干秒再跑 `test/run.ps1`」的后台任务，然后立刻结束这一轮——
+会话空闲后断言才会绿（实测空闲时 130 / 114 全过）。
+
+**另一个坑**：无头 Chrome 跑 harness 的 `--virtual-time-budget` 设小了会 **0 断言**（页面停在
+`running…`、`<title>` 还是 `harness`），现在的下限是 240000。
+
+**补充：goal 自动续轮也会让猪进入 working。** 如果你是在一个带自动续轮的会话里跑 `run.ps1`，
+「延迟几分钟再跑」也不够——续轮一开始，猪又去上班了。真正能绿的窗口只有：
+**没有任何会话在跑**（人没在说话、也没有自动续轮）。所以姿态那组断言由人来跑最靠谱：
+
+```powershell
+powershell -File test\run.ps1     # 在你和 agent 都不忙的时候
+```
+
+判断"是不是环境红"只看两条：`lastSnap.working === true` 且 `pose.blocked.by === "work"`；
+这两条成立时，`full` / `faint` 那组必红，**功能类断言（接口、路由、存档）不受影响**。

@@ -11,6 +11,8 @@ import { MOOD_ANIM } from '../../core/mood.js';
 test('时长猜测：已知片段优先，前缀规则兜底，未知返回 null', () => {
   assert.equal(durationHint('番茄钟-站岗'), 10_100);
   assert.equal(durationHint('进食-快吃'), 8400);
+  // 直接喂的接食片只有 5s：让路预算按它算，别把"吃完回待机"拖到 10.6s
+  assert.equal(durationHint('进食-张嘴接食'), 5000);
   assert.equal(durationHint('点击回应-挥手'), 10_100);
   assert.equal(durationHint('吃什么-啃玉米'), 10_100);
   assert.equal(durationHint('小动作-挠头'), 10_100);

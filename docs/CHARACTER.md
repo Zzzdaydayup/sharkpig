@@ -23,7 +23,8 @@
 | `route` | 上游 dsh-pet 的路由前缀（它源码里的 `ROUTE_SEGMENT`） | `/dsh-pet-7340` |
 | `assetVersion` | 素材缓存号，等价于 `?v=`；素材重做后 +1 | `14` |
 | `menuOwner` | 注册到宠物右键菜单的 owner 名 | `🐷 鲨猪` |
-| `clips.eat` | 进食片段 | `进食-快吃` |
+| `clips.eat` | 进食片段（放桌上：走过去之后背身猛吃） | `进食-快吃` |
+| `clips.directEat` | 直接喂的片段（正面、猪自己张吃豆人的大嘴） | `进食-张嘴接食` |
 | `clips.aftertaste` | 吃完舔嘴片段 | `吃什么-舔嘴回味-短` |
 | `clips.walk` | 放桌上时走过去用的片段 | `移动-赶路` |
 | `clips.guard` | 番茄钟站岗片段 | `番茄钟-站岗` |

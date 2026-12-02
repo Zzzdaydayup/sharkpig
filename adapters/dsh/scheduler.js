@@ -112,7 +112,10 @@ export function createScheduler(deps) {
         pet.setLastLockRenew(nowT);
         await pet.lock(deps.port);
       }
-      if (pet.getLockHandle() && nowT - deps.lastGuardPost >= GUARD_REPLAY_MS) {
+      // 动作窗口内（吃/走/用户点的动作）绝不能再投站岗：否则进食片会被站岗顶掉。
+      // 续租照旧做（上面那段），只跳过重播。
+      const busy = typeof deps.actionBusy === 'function' ? deps.actionBusy() : false;
+      if (!busy && pet.getLockHandle() && nowT - deps.lastGuardPost >= GUARD_REPLAY_MS) {
         deps.lastGuardPost = nowT;
         deps.lastAnimResult = await pet.animByUrl(deps.port, pet.guardUrl(deps.port));
         if (deps.lastAnimResult && deps.lastAnimResult.ok === false) log('站岗动画被拒：' + JSON.stringify(deps.lastAnimResult));
