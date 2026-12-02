@@ -103,8 +103,8 @@ boot ──► live ──► disposed
 | 步 | 做什么 | 验收 |
 |---|---|---|
 | 0 ✅ | 白闪 v2 + `flash-probe`（空窗帧=0） | `node scripts/flash-probe.mjs` PASS |
-| 1 | `build-clip-catalog` 脚本（scripts/ 下，.mjs）→ `core/clip-catalog.js`（45 段实测时长/帧数），测试校验目录与 webm 一致 | 新增单测；`DURATION_HINTS` 改为目录生成 |
-| 2 | `director.js`（core/ 下）：纯状态机（租约/优先级/切换点/序列推进），零 IO、可注入时钟 | 穷举 + 随机事件序列的 property 测试：不变量恒成立 |
+| 1 ✅ | `build-clip-catalog` 脚本（scripts/ 下，.mjs）+ `webm-meta` → `core/clip-catalog.js`：45 段实测时长/帧数（进食-快吃 8334ms、回味-短 2834ms、站岗 10042ms，与 ffprobe 一致），测试反向校验「素材变了目录没重建就红」 | `node --test test/core/clip-catalog.test.mjs` 3 项 |
+| 2 ✅ | `director.js`（core/ 下）：租约 / 优先级 / 合法切换点 / 序列与循环 / 让位 / 终止，零 IO、时间由调用方传入 | 22 项单测，含 2000 步随机事件的不变量测试 |
 | 3 | `director.js`（lib/ 下）：唯一 effectful 适配器（锁、`/anim`、`/state` 对账、单 tick） | 假宠物下跑通现有 286 项回归 |
 | 4 | 强制状态迁入 Director（替换 `lib/pose.js` 的 enter/loop/exit/guard） | SPEC-A1/A2 断言不变；`pose.js` 删除后 `npm test` 全绿 |
 | 5 | 喂食演出迁入 Director（删掉 `routes.js` 的 3 个 `setTimeout`） | SPEC-A7；「吃完不呆站」；被点击打断时数值不回滚 |

@@ -1330,3 +1330,42 @@ node scripts/regen-meme.mjs --in <png> [--install]    # 检测→重绘→合成
 
 **“补丁已应用”不等于“问题已消失”**：用 marker 自证的检查等于没有检查。此后凡是补丁，都要有一条
 “行为不变式”断言（这里是“任何一帧至少一层有画面”），并用真机逐帧采样来验。
+---
+
+## 附录 G · 2026-12-02 演出编排器（地基）：实测时基目录 + 纯状态机
+
+按 `docs/DIRECTOR.md` 的 7 步迁移，这一步只做「地基」，不动任何现有行为。
+
+### 1) 时基：从"猜"改成"量"
+
+- `scripts/webm-meta.mjs`：纯 Node 读 WebM 容器（Info/Duration × TimecodeScale + Block 计数），
+  不解码、不依赖 ffmpeg，45 段素材毫秒级跑完。
+- `scripts/build-clip-catalog.mjs` → `core/clip-catalog.js`：45 段实测时长/帧数。
+  - 实测值与 ffprobe 一致：`进食-快吃` 8334ms、`吃什么-舔嘴回味-短` 2834ms、`番茄钟-站岗` 10042ms、`待机` 10042ms。
+  - 顺带暴露两个历史偏差：站岗片真长 10042ms（原按 9800ms 重播，每拍最多露 0.76s 待机）、
+    `移动-赶路` 真长 8292ms（`DURATION_HINTS` 写 8300）。
+- `test/core/clip-catalog.test.mjs`：反向校验「素材变了但目录没重建 → 红」，外加 3 条回归锚点。
+
+### 2) 核心：租约 + 优先级 + 合法切换点
+
+`core/director.js`（零 IO / 零定时器 / 时间由调用方传入）：
+
+- **租约**：任何演出先 `request()`，拿到 lease 才允许投帧；`tick(now)` 在**片尾前 300ms** 推进下一段，
+  天然没有"片尾回待机再被接上"的空窗；`stop()` 只结束匹配 kind/token 的租约，防误杀别人的画面。
+- **优先级**：`user-touch(1) > feed(2) > guard(3) > forced-mood(4) > work(5，只让位不投) > ambient(6) > idle(7)`；
+  同级不抢占；低优先级不许抢；非用户手势必须在片尾前 300ms 或租约声明 `interruptible` 才能抢。
+- **循环**：站岗/强制状态用 `loop + loopFrom` 表达，不再靠"每 9.8 秒重投一次"的拍子猜。
+- **让位**：`observe({working})` 在宠物本体播工作状态时取消租约（用户手势/喂食不被掐）。
+- **强制状态**：`setForced()` 记录事实；`ambient` 在强制状态期间一律拒绝（SPEC-A1）。
+
+### 验证
+
+- `node --test test/core/director.test.mjs test/core/clip-catalog.test.mjs` → **25 项全过**，
+  其中一条是 2000 步随机事件序列的不变量测试（有租约才投帧、clip 与 idx 自洽、lastPlayAt 单调、
+  两次投帧间隔 ≥150ms、流水不超上限）。
+- `npm test` 全量 → **310 项全过**（原有 285 + 新增 25）。
+
+### 下一步
+
+`lib/director.js` 适配器（唯一持有锁 + 唯一发 `/anim` + `/state` 对账 + 单 tick），
+然后把强制状态、喂食、站岗依次迁进来，最后删掉 `lib/pose.js` 的旧引擎。
