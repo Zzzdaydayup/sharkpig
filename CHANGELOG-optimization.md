@@ -1893,3 +1893,20 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 - `npm test`（干净树）：**419 项全过**（新增 1 项端到端推进延迟）。
 - `director-timeline --quick`：六条不变量全过（时间线剧本是直喂，只有一段，推进指标由
   上面的独立用例覆盖；把空转的断言留在探针里只会制造假绿，已删除）。
+
+---
+
+## 附录 Y · 2026-12-03 构建自证补洞：core/ 下 10 个模块之前根本没被校验
+
+`deploy.ps1` 会把 `lib/*.js`、`core/*.js`、`adapters/**/*.js` 全部拷到线上，但
+`MODULE_FILES`（构建自证清单）只列了"重构过的那几个"：`core/director.js`、`core/clip-catalog.js`、
+`core/ambient.js`、`core/canteen.js`、`core/lines.js`、`core/pomodoro.js`、`core/progress.js`、
+`core/settings.js`、`core/stock.js`、`core/wheel.js` 全都不在。
+
+后果：这些文件拷贝失败/拷贝成旧版时，`deploy` 依然报"构建 hash 一致"——自证只覆盖了它自己列的
+子集。也就是说，这一轮改的 `lateBy`（在 `core/director.js`）上线时**没有任何自证兜底**。
+
+修法：把 core/ 下所有会被部署的模块补进清单（19 个模块全覆盖）。以后任何一个 core 文件与线上
+不一致，`deploy` 都会红。
+
+验证：`load-plugin` 通过；干净树部署后 `debug.build.modules` 出现全部 10 个新键且 hash 与仓库一致。
