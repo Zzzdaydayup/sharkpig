@@ -18,11 +18,12 @@ function makePet({ lockBusy = false, animRejectOnce = null, state = {}, screenRe
     setLockBusy(v) { busy = !!v; },
     async fetch(port, path, opts = {}) {
       calls.push({ path, opts });
-      if (path === '/state') {
+      if (path.startsWith('/state')) {
         const st = screenRef
           ? { url: screenRef.clip ? 'http://x/' + encodeURIComponent(screenRef.clip) + '.webm' : '', work: screenRef.work || 'idle' }
           : state;
         return {
+          counter: (pet.__c = (pet.__c || 0) + 1),
           pets: { sharkpig1: { anim: { data: st.url ? { url: st.url } : {} } } },
           sections: { workStatus: { data: { state: st.work || 'idle' } } },
         };
@@ -140,7 +141,7 @@ test('用户手势不被工作状态掐掉（优先级 1）', async () => {
   assert.equal(d.lease.kind, 'user-touch');
 });
 
-test('dispose：清定时器并释放锁（锁泄漏门禁）', async () => {
+test('dispose：清 tick 定时器、停掉观察循环、释放锁（锁泄漏门禁）', async () => {
   const cleared = [];
   const pet = makePet();
   const d = createDirector({
@@ -150,9 +151,12 @@ test('dispose：清定时器并释放锁（锁泄漏门禁）', async () => {
   d.start();
   d.request({ kind: 'guard', clips: [{ name: GUARD }], token: 'g' });
   await flush();
+  const pollsBefore = pet.calls.filter((c) => c.path.startsWith('/state')).length;
   d.dispose();
-  await flush();
-  assert.equal(cleared.length, 2, '两个定时器都要清掉');
+  await new Promise((r) => setTimeout(r, 400));
+  const pollsAfter = pet.calls.filter((c) => c.path.startsWith('/state')).length;
+  assert.equal(cleared.length, 1, 'tick 定时器要被清掉（观察已改成长轮询循环，不是定时器）');
+  assert.equal(pollsAfter, pollsBefore, 'dispose 后观察循环必须停下来');
   assert.equal(pet.calls.some((c) => c.path === '/lock/release'), true);
 });
 
@@ -219,4 +223,19 @@ test('宿主不支持 /playback：自动退回纯时长，不产生 stall', asyn
   d.request({ kind: 'guard', token: 'g1', clips: [{ name: '番茄钟-站岗' }], loop: true });
   for (let i = 0; i < 8; i++) await flush();
   assert.equal(d.snapshot().stalls, 0, '不支持回执的宿主不该被记 stall');
+});
+test('长轮询观察：工作状态一变就立刻让位（不等 1 秒轮询）', async () => {
+  const screenRef = { clip: '状态-昏迷-循环', work: 'idle' };
+  const pet = makePet({ screenRef });
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true });
+  await flush();
+  assert.ok(d.lease, '前置：应当有强制状态租约');
+
+  screenRef.work = 'working';
+  const usedLongPoll = await d.pumpObserve();   // 手动驱动一拍（不依赖定时器）
+  await flush();
+  assert.equal(usedLongPoll, true, '应当走长轮询（宿主返回了 counter）');
+  assert.equal(d.lease, null, '工作状态一变就该让位');
+  assert.equal(d.snapshot().screen.working, true);
 });

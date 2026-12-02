@@ -1741,3 +1741,27 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 - `npm test` **396 项全过**（比上一轮少 19 项——删掉的正是死代码的测试）。
 - `load-plugin` 通过；`doc-gate` 通过（ARCHITECTURE 的"现状"表同步为真实模块）。
 - 线上 `/state.debug.moodAnim.actionBusy` 现在与 `/state.debug.director.lease` 完全一致。
+
+---
+
+## 附录 T · 2026-12-03 观察改成长轮询：工作状态抢画面从「最多晚 1 秒」变成「立刻」
+
+上一版 `observe` 是每秒 `GET /state` 轮询。可 dsh-pet 的 `/state` 本来就是**长轮询**：
+`/state?since=<counter>&timeout=<ms>` 在任意叶子变化或超时后返回。1 秒轮询等于白白把
+"发现别人抢画面/工作状态开始"的延迟扩大了一个数量级。
+
+### 改动（`lib/director.js`）
+
+- 新增 `pumpObserve()`：发一次长轮询（`since` 游标 + 5s timeout），拿到 `counter` 后
+  用同一份 `applyStatePayload()` 折算成"屏幕上是什么 / 要不要让位"。
+- `observeForever()`：一个循环串起来；dispose 后立刻退出。
+- 宿主没有长轮询能力（老版本/假宠物）→ 自动退回每秒轮询，不会刷错。
+- 两个坑都补了：①宿主"立刻返回"时纯微任务死循环会饿死定时器（dispose 跑不到）→ 每拍至少让出 100ms；
+  ②退回轮询模式时按 `observeMs` 节流，不会变成 100ms 一次。
+
+### 验证
+
+- `test/integration/director-adapter.test.mjs` 14 项：新增「长轮询观察：工作状态一变就立刻让位」；
+  dispose 用例改为断言「tick 定时器被清 + 观察循环停下 + 锁释放」。
+- `npm test` 全量 **397 项全过**。
+- 线上：`/state.debug.director.screen.at` 会随长轮询返回持续刷新（超时也是一次刷新）。
