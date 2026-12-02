@@ -108,7 +108,7 @@ boot ──► live ──► disposed
 | 3 ✅ | `director.js`（lib/ 下）：唯一持锁 / 唯一发 `/anim` / `/state` 对账 / 锁挡住时每秒补投 / `dispose` 放锁 | 9 项适配层测试（桩宠物：lock-lost 重试、锁被占、让位、dispose 不泄漏） |
 | 4 ✅ | 强制状态迁入 Director：`lib/mood-show.js` 取代旧姿态引擎（594 行删除）；新增「外部占地（用户动作窗口）」与「工作状态优先级」两个 first-class 事实 | 全量 323 项全过（含 SPEC-A1/A2 的 51 项宿主断言） |
 | 5 | 喂食演出迁入 Director（删掉 `routes.js` 的 3 个 `setTimeout`） | SPEC-A7；「吃完不呆站」；被点击打断时数值不回滚 |
-| 6 | 站岗 / 点击回应 / 菜单动作 / 随机动作迁入 | 时间线：两次换片最小间隔 ≥150ms；无“呆站” |
+| 6 ◐ | 站岗（循环租约，片尾前 300ms 自动重播）/ 庆祝 / 碎碎念 / 放弃演出已迁入；锁续租归编排器。**待办**：宠物本体的随机动作与点击回应（`animations.categories` / `clicks`）还没关，需要先有 ambient 驱动器 | 全量 324 项全过 |
 | 7 | 删旧引擎 + 门禁固化（`flash-probe`、时间线不变量进 `run.ps1`） | 全绿 + 60s 真机采样 |
 
 ---

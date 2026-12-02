@@ -165,9 +165,10 @@ export function request(show0, intent, now = show0.now) {
     const pNew = priorityOf(kind);
     const pCur = priorityOf(cur.kind);
     if (pNew >= pCur) {
-      // 用户又点了一次同类演出（连点/连喂）：替换掉旧的尾巴，而不是并发两段。
+      // 用户又点了一次同类演出（连点/连喂），或者用户的新操作压过上一段"用户演出"（例如庆祝片还在播，
+      // 用户直接点喂食）：替换掉旧的尾巴，而不是并发两段，也不让用户操作被一段旧动画挡住（SPEC-A7）。
       // 随机动作/站岗这类非用户触发的不替换——那才是"两条动作叠在一起"。
-      if (pNew === pCur && userInitiated(kind)) {
+      if (userInitiated(kind) && userInitiated(cur.kind)) {
         note(show, { op: 'replace', kind, from: cur.token });
         show.lease = null;
       } else {
