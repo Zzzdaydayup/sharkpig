@@ -145,6 +145,8 @@ function truthyFlag(v) {
  * 必须放在模块作用域——handler 里的 `let` 每个请求都会重置，token 会退化成常量。
  */
 let feedShowSeq = 0;
+/** 每次点击一个唯一 token：连点要能各自重放（同 token 会被编排器判 duplicate） */
+let clickShowSeq = 0;
 
 export function createRouteHandler(deps) {
   const {
@@ -564,7 +566,7 @@ export function createRouteHandler(deps) {
             // 这样"点一下猪"仍然有反馈，但换哪段片由我们决定（不再绕过编排器）。
             if (Array.isArray(CLICK_ANIMS) && CLICK_ANIMS.length) {
               const clip = CLICK_ANIMS[Math.floor(Math.random() * CLICK_ANIMS.length)];
-              director.request({ kind: 'user-touch', token: 'click', clips: [{ name: clip }], interruptible: 'immediate' });
+              director.request({ kind: 'user-touch', token: 'click:' + (++clickShowSeq), clips: [{ name: clip }], interruptible: 'immediate' });
             }
             return json(res, 200, { ok: true, untilMs: USER_ACTION_MS });
           }

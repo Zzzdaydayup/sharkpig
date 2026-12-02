@@ -1679,3 +1679,45 @@ test('十天模拟（桩）：从后往前连写 10 天 → ≥3 种风格、lyr
   const retried = stub.calls.filter((c) => /上一稿被打回/.test(c.messages[0].content[0].text));
   assert.equal(retried.length, 9, '应有 9 次重写请求，实际 ' + retried.length);
 });
+
+test('喂食途中点宠物：点击回应顶掉进食，但数值照常上涨（SPEC-A5/A7）', async () => {
+  for (let i = 0; i < 60; i += 1) {
+    if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
+    await sleep(250);
+  }
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 20, thirst: 20 });
+  const before = (await get('/sharkpig-games/state')).canteen.satiety;
+  const t0 = Date.now();
+  const feeding = post('/sharkpig-games/feed', { key: 'snack.corn' });
+  await sleep(400);
+  await post('/sharkpig-games/click');   // 喂食正在演，用户点了猪
+  const fed = await feeding;
+  assert.equal(fed.status, 200);
+  assert.equal(fed.body.ok, true, '喂食应当被接受：' + (fed.body.reason || ''));
+  await sleep(1200);
+
+  const details = (await get('/dsh-pet-7340/_events')).events
+    .filter((e) => e.kind === 'anim' && Number(e.at) >= t0)
+    .map((e) => String(e.detail));
+  assert.ok(details.some((d) => d.includes('进食')), '应当先演进食：' + JSON.stringify(details));
+  const clickIdx = details.findIndex((d) => d.includes('点击回应'));
+  assert.ok(clickIdx >= 0, '点击回应应当出现（用户手势优先级最高）：' + JSON.stringify(details));
+  const posesAfterClick = details.slice(clickIdx + 1).filter((d) => /状态-(昏迷|好饱)/.test(d));
+  assert.deepEqual(posesAfterClick, [], '点击窗口内不该再投姿态帧：' + JSON.stringify(details));
+
+  const s2 = await get('/sharkpig-games/state');
+  assert.ok(s2.canteen.satiety > before, '数值应照常上涨（动画被打断也不能吞数值）');
+});
+
+test('连点两次宠物：两次都重放点击回应（每次一个唯一 token，不叠姿态）', async () => {
+  const t0 = Date.now();
+  await post('/sharkpig-games/click');
+  await sleep(300);
+  await post('/sharkpig-games/click');
+  await sleep(900);
+  const details = (await get('/dsh-pet-7340/_events')).events
+    .filter((e) => e.kind === 'anim' && Number(e.at) >= t0)
+    .map((e) => String(e.detail));
+  const clicks = details.filter((d) => d.includes('点击回应'));
+  assert.ok(clicks.length >= 2, '连点两次应各播一次：' + JSON.stringify(details));
+});
