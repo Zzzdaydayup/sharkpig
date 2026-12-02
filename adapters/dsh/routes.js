@@ -144,6 +144,7 @@ let feedShowSeq = 0;
 export function createRouteHandler(deps) {
   const {
     pet, pose, director, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
+    CLICK_ANIMS,
     moodView, snapshot, json, readJsonBody, readBody, handleLabel, markAction, moodSay, openWaiters,
     startGuardLoop, stopGuardLoop, nowMs, feedLineFor,
     questEvent, questPresence, questGrant, questAllDone, refreshQuestProgress,
@@ -455,6 +456,12 @@ export function createRouteHandler(deps) {
           if (rest === '/click' && req.method === 'POST') {
             markAction(USER_ACTION_MS, 'pet-click');
             questEvent('pet.click', null);
+            // dsh-pet 自己的点击回应已关（animations.clicks: []）：改由编排器播一段 user-touch 演出，
+            // 这样"点一下猪"仍然有反馈，但换哪段片由我们决定（不再绕过编排器）。
+            if (Array.isArray(CLICK_ANIMS) && CLICK_ANIMS.length) {
+              const clip = CLICK_ANIMS[Math.floor(Math.random() * CLICK_ANIMS.length)];
+              director.request({ kind: 'user-touch', token: 'click', clips: [{ name: clip }], interruptible: 'immediate' });
+            }
             return json(res, 200, { ok: true, untilMs: USER_ACTION_MS });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());

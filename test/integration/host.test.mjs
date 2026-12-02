@@ -293,8 +293,11 @@ test('点宠物：开一个用户动作窗口，期间不再投昏迷（避免�
   const before = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim').length;
   assert.equal((await post('/sharkpig-games/click')).status, 200);
   await sleep(2200);
-  const after = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim').length;
-  assert.equal(after, before, '用户动作窗口内又投了姿态帧（会把点击动作顶掉）');
+  const fresh = (await get('/dsh-pet-7340/_events')).events.filter((e) => e.kind === 'anim').slice(before);
+  // 2026-12-02：点击回应改由编排器播（dsh-pet 的 animations.clicks 已清空）。
+  // 窗口内允许出现「点击回应-*」，但绝不允许姿态帧（昏迷/好饱）把点击动作顶掉。
+  const poses = fresh.filter((e) => /状态-(昏迷|好饱)/.test(String(e.detail)));
+  assert.deepEqual(poses, [], '用户动作窗口内又投了姿态帧（会把点击动作顶掉）：' + JSON.stringify(fresh.map((e) => e.detail)));
 });
 
 test('点宠物：用户动作窗口必须真的被 /state 看见（快照不能缓存旧值）', async () => {

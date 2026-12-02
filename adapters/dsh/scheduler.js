@@ -14,7 +14,7 @@ import { PET_ROUTE, GUARD_ANIM } from '../../lib/pet.js';
 export function createScheduler(deps) {
   const {
     alive, amActive, diag, life, P, ensureDay, syncMealTokens, finishFocus, persist, log, nowMs,
-    pose, director, pet, maybeMutter, syncMenu, handleLabel, menuLabels, clickDiag,
+    pose, director, pet, maybeMutter, maybeAmbient, syncMenu, handleLabel, menuLabels, clickDiag,
     BEG_BELOW, BEG_GAP_MS, MENU_REFRESH_MS, OWNER,
   } = deps;
 
@@ -103,6 +103,7 @@ export function createScheduler(deps) {
       if (deps.port) {
         await pose.sync(moodNowRes);
         maybeMutter(moodNowRes, moodNowT);
+        maybeAmbient(moodNowRes, moodNowT);
       }
     }
     // —— 番茄钟站岗：一段循环租约 ——

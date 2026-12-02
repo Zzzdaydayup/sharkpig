@@ -1495,3 +1495,41 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 宠物本体的随机动作（`animations.categories`）与点击回应（`animations.clicks`）还没关——它们会绕过编排器
 直接换片。要彻底做到「单一权威」，下一步是：把这两类关掉，由编排器自己驱动 ambient（小动作/玩耍/吃什么）
 与点击回应，然后删掉 `actionBusyUntil` 的手动延长语义。
+
+---
+
+## 附录 L · 2026-12-02 关掉宠物本体的自主动作：画面终于只有一个来源
+
+第 6 步（后半）。在这之前，dsh-pet 客户端自己还会挑片：随机的"小动作/玩耍/吃什么"、点击回应。
+它们绕过编排器直接换掉画面——这就是用户说的"打断/抢占"的最后一块地基。
+
+### 做法
+
+- `pet/鲨猪-config.jsonc`：
+  - `animations.clicks: []`（点击回应不再由客户端播）
+  - `animationWeights` 从 `25/5/10` 改成 `70/10/20` —— `idle+turn+move` 占满 100%，
+    客户端 `rollKind` 再也不会滚到 `action`，于是不再随机播 `categories` 里的片段。
+    注意**不能用 weight: 0 关类目**：`pickWeightedCategory` 的 `totalW || 1` 会让 0 权重退化成"总选最后一个"。
+  - `categories` 保留：右键菜单还要用它列出动作。
+- `core/ambient.js`：环境演出的纯调度规则（3–7 分钟一次；专注/勿扰/面板开着/静默时段/强制状态/编排器忙都不演；
+  离上次不足 60s 也不演）。
+- `lib/index.js`：`maybeAmbient()` 挂在每秒 tick 上，从 `config/character.json` 的 `ambient.pool` 选片，
+  用 `ambient` 租约播出。
+- `adapters/dsh/routes.js`：`/click` 现在自己播一段 `user-touch` 租约（`config/character.json` 的 `clicks` 池），
+  不再依赖客户端。
+
+### 效果
+
+- 宠物的每一次换片都经过编排器：随机的、点击的、站岗的、喂食的、强制状态的，全部是租约。
+- "被别人的随机动作顶掉"这一类问题不再有发生的地基（foreign-restore 只用于兜底第三方）。
+- 手感保留了：小动作仍会自己冒出来，只是变成 3–7 分钟一次、由我们控制节奏。
+
+### 验收
+
+- `npm test` 全量 **329 项全过**（新增 4 项 `planAmbient` 门禁/区间测试；`/click` 的用例改成
+  「窗口内允许点击回应、绝不允许姿态帧」）。
+- 全量宿主断言 51 项全过（含站岗、点击、喂食、强制状态）。
+
+### 下一步
+
+第 7 步：把白闪探针与时间线不变量接进门禁，合并回主树。
