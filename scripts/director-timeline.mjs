@@ -32,6 +32,7 @@ const post = async (p, body) => (await fetch(host.url + p, {
 const get = async (p) => (await fetch(host.url + p)).json();
 
 const timeline = [];
+const starts = [];        // 编排器日志里所有 'start'（片段, 时刻），比 200ms 采样密得多
 let sampling = true;
 const sampler = (async () => {
   while (sampling) {
@@ -44,7 +45,14 @@ const sampler = (async () => {
         lease: s.debug?.director?.lease?.kind ?? null,
         clip: s.debug?.director?.lease?.clip ?? null,
         busy: s.debug?.moodAnim?.actionBusy?.forMs ?? 0,
+        stalls: s.debug?.director?.stalls ?? 0,
       });
+      for (const e of (s.debug?.director?.log || [])) {
+        if (e.op === 'start' && e.clip) {
+          const key = e.at + '|' + e.clip;
+          if (!starts.some((x) => x.key === key)) starts.push({ key, at: Number(e.at) || 0, clip: e.clip });
+        }
+      }
     }
     await sleep(200);
   }
@@ -124,6 +132,19 @@ for (const k of ['guard', 'feed', 'user-touch', 'forced-mood']) {
   if (!kinds.has(k)) problems.push(`时间线里没出现 ${k} 租约（剧本没生效？）`);
 }
 
+// ⑤ 没有「幽灵投递」：每一段投出去的片子，之前 600ms 内必须有一个声称在演它的租约
+//    （有人绕过编排器直接 /anim，或者租约记的和实际投的不是同一段，都会在这里现形）
+for (const e of events) {
+  const name = clipOf(e);
+  const at = Number(e.at) || 0;
+  const hit = starts.some((x) => x.clip === name && x.at <= at + 800 && x.at >= at - 1500);
+  if (!hit) problems.push(`幽灵投递：「${name}」在 ${at} 被投出，但时间线里没有对应的租约`);
+}
+
+// ⑥ 独立宿主没有 /playback 接口：回执应当自动关闭，stalls 必须为 0
+const lastSnap = timeline[timeline.length - 1];
+if (lastSnap && lastSnap.stalls !== 0) problems.push('独立宿主不该累计 stall，实际=' + lastSnap.stalls);
+
 // ④ 收尾：回到 idle 后编排器不该还占着租约/锁
 const tail = timeline.slice(-3);
 if (tail.length && tail[tail.length - 1].lease) problems.push('收尾阶段编排器仍持有租约：' + JSON.stringify(tail));
@@ -142,5 +163,5 @@ if (problems.length) {
   for (const p of problems) console.error('  · ' + p);
   process.exitCode = 1;
 } else {
-  console.log('\n✓ 时间线不变量全过（目录一致 / 无重复投递 / 四类租约都出现 / 收尾无锁）');
+  console.log('\n✓ 时间线不变量全过（目录一致 / 无重复投递 / 四类租约都出现 / 无幽灵投递 / 无 stall / 收尾无锁）');
 }

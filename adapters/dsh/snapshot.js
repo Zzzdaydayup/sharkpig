@@ -17,6 +17,7 @@ import { settleDay, eventDay } from '../../core/events.js';
 import { deriveProgress } from '../../core/quests.js';
 import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
 import { STYLES } from '../../core/diary.js';
+import { ARCADE_ANSWERS, ASKS_MAX, wordById } from '../../core/arcade-word.js';
 import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
 
@@ -181,6 +182,38 @@ export function createSnapshot(deps) {
             at: Number(e.at) || 0,
           }));
         return { entries, today };
+      })(),
+      // —— 游乐园 · 猜词投影（docs/ARCADE-WORD-DESIGN.md §5 / §7，契约冻结）——
+      // 安全线：**未猜中时 word 必须是空字符串**，答案词绝不出现在客户端状态里。
+      // 跨天但 tick/路由还没跑：把旧词当作不存在（不投影旧答案），等下一次 ensure 归档换词。
+      arcade: (() => {
+        const today = dayKey();
+        const a = deps.state.arcade && typeof deps.state.arcade === 'object' && !Array.isArray(deps.state.arcade)
+          ? deps.state.arcade : {};
+        const raw = a.word && typeof a.word === 'object' && !Array.isArray(a.word) && a.word.day === today
+          ? a.word : null;
+        const asks = (Array.isArray(raw && raw.asks) ? raw.asks : [])
+          .filter((x) => x && typeof x === 'object' && typeof x.q === 'string' && ARCADE_ANSWERS.includes(x.a))
+          .slice(-ASKS_MAX)
+          .map((x) => ({ q: x.q, a: x.a }));
+        const solved = Number(raw && raw.solvedAt) > 0;
+        const entry = raw ? wordById(raw.key) : null;
+        const reward = solved && raw.reward && typeof raw.reward === 'object'
+          && typeof raw.reward.key === 'string' && raw.reward.key
+          ? {
+            key: raw.reward.key,
+            name: typeof raw.reward.name === 'string' ? raw.reward.name : '',
+            rarity: typeof raw.reward.rarity === 'string' ? raw.reward.rarity : '',
+          }
+          : null;
+        return {
+          day: today,
+          count: asks.length,
+          solved,
+          asks,
+          word: solved && entry ? entry.word : '',
+          reward,
+        };
       })(),
       interruptsToday: s.interrupts || 0,
       interruptsTotal: deps.state.interruptsTotal || 0,

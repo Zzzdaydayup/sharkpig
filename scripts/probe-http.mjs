@@ -185,6 +185,24 @@ const entries = [
       return good('200 bad-day / future-day（都不落盘）');
     },
   },
+  // 游乐园 · 猜词：只打纯错误分支（空文本 / 超长），两条都在碰存档之前返回，
+  // 所以探针不会换词、不会调模型、不会写盘——当天已猜中也不影响（错误分支优先）。
+  {
+    route: '/arcade/word', label: 'POST /arcade/word（空文本 / 超长）', mode: 'probe',
+    run: async () => {
+      const empty = await hit(P + '/arcade/word', { method: 'POST', body: { text: '   ' } });
+      if (empty.error) return bad(empty.error);
+      if (empty.status !== 200 || !empty.json || empty.json.ok !== false || empty.json.reason !== 'empty') {
+        return bad('empty 分支没通：' + empty.status + ' ' + JSON.stringify(empty.json && empty.json.reason));
+      }
+      const long = await hit(P + '/arcade/word', { method: 'POST', body: { text: '字'.repeat(61) } });
+      if (long.error) return bad(long.error);
+      if (long.status !== 200 || !long.json || long.json.ok !== false || long.json.reason !== 'too-long') {
+        return bad('too-long 分支没通：' + long.status + ' ' + JSON.stringify(long.json && long.json.reason));
+      }
+      return good('200 empty / too-long（都不落盘、不调模型）');
+    },
+  },
   {
     route: '/skip', label: 'POST /skip（非 break 相位=no-op）', mode: 'probe',
     run: async () => {

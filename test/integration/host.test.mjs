@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost } from '../../standalone/create-host.mjs';
 import { buildSystemPrompt, buildUserPrompt, parseJson } from '../../adapters/dsh/pig-llm.js';
+import { pickWordForDay } from '../../core/arcade-word.js';
 
 // 一个进程只能有一个宿主（DSH_HOME 是进程级变量），所以整个文件共用一个
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-it-'));
@@ -1831,4 +1832,211 @@ test('日记：旧档没有 days[day].pig → compose 不崩、不写出"0"', as
     undefined,
     '读侧不该把缺失的 pig 补成 0',
   );
+});
+
+// ---------------------------------------------------------------- 游乐园 · 猜词（WP15）
+const todayWord = () => pickWordForDay(localDay());
+/** 把今天的猜词状态换成给定形状，再让宿主重读（和日记/委托同一套手法）。 */
+async function seedArcade(arcade) {
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.arcade = arcade;
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+}
+/** 今日、未猜中的干净开局（key 必须用当天的词，否则路由会按坏 key 重选）。 */
+const freshArcade = () => ({
+  word: { day: localDay(), key: todayWord().id, solvedAt: 0, asks: [], reward: null },
+  history: [],
+});
+const asksOf = (n) => Array.from({ length: n }, (_, i) => ({ q: '旧问题' + i, a: '不是', at: 1 }));
+const invTotal = (inventory) => Object.values(inventory || {}).reduce((n, v) => n + (Number(v) || 0), 0);
+
+test('猜词：首次提问调模型 → 三词之一、count +1、/state 里 word === ""', async () => {
+  const word = todayWord();
+  await seedArcade(freshArcade());
+  const stub = stubLlm(['不是']);
+
+  const r = await post('/sharkpig-games/arcade/word', { text: '是能吃的吗' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true, '提问失败：' + r.body.reason);
+  assert.ok(['是', '不是', '不好说'].includes(r.body.a), '回答不是三词之一：' + r.body.a);
+  assert.equal(r.body.solved, false);
+  assert.equal(r.body.arcade.count, 1, 'count 没有 +1');
+  assert.equal(r.body.arcade.asks.at(-1).q, '是能吃的吗');
+  assert.equal(r.body.arcade.word, '', '未猜中时响应里就泄露了答案词');
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.arcade.word, '', '/state 未猜中时必须投影空字符串（安全线）');
+  assert.equal(s.arcade.count, 1);
+  assert.equal(s.arcade.solved, false);
+
+  assert.equal(stub.calls.length, 1, '首次提问应调一次模型');
+  const prompt = stub.calls[0].messages[0].content[0].text;
+  assert.ok(prompt.includes('那个词：' + word.word), '提示词里没有那个词');
+  for (const t of word.traits) assert.ok(prompt.includes(t), '提示词缺属性：' + t);
+  assert.match(prompt, /只输出「是」「不是」「不好说」之一/);
+  assert.match(stub.calls[0].system, /答案不许改/);
+  assert.match(stub.calls[0].system, /等价/);
+
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).arcade;
+  assert.equal(stored.word.asks.length, 1, '问答没有落盘');
+  assert.equal(stored.word.solvedAt, 0);
+});
+
+test('猜词：输入含答案词 → solved、/state.arcade.word 非空、奖励只发一次', async () => {
+  const word = todayWord();
+  await seedArcade(freshArcade());
+  const stub = stubLlm(['不是']);   // 猜中路径不该碰它
+  const before = invTotal((await get('/sharkpig-games/state')).inventory);
+
+  const r = await post('/sharkpig-games/arcade/word', { text: '我猜' + word.word });
+  assert.equal(r.body.ok, true, '猜中失败：' + r.body.reason);
+  assert.equal(r.body.solved, true);
+  assert.equal(r.body.a, '是');
+  assert.equal(r.body.arcade.word, word.word, '猜中后 /state 必须给出答案词');
+  assert.ok(r.body.arcade.reward && r.body.arcade.reward.key, '猜中后没有奖励');
+  assert.ok(['rare', 'common'].includes(r.body.arcade.reward.rarity), '奖励档位不对：' + r.body.arcade.reward.rarity);
+  assert.equal(stub.calls.length, 0, '猜中判定不该调模型');
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.arcade.word, word.word);
+  assert.equal(s.arcade.solved, true);
+  const after = invTotal(s.inventory);
+  assert.equal(after, before + 1, '奖励没有进背包（或进了两份）');
+
+  // 猜中后再问 → solved-today，且不能再发一次奖励
+  const again = await post('/sharkpig-games/arcade/word', { text: '是能吃的吗' });
+  assert.equal(again.body.ok, false);
+  assert.equal(again.body.reason, 'solved-today');
+  assert.equal(invTotal((await get('/sharkpig-games/state')).inventory), after, '第二次请求又发了一份奖励');
+
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).arcade.word;
+  assert.ok(stored.solvedAt > 0, 'solvedAt 没有落盘');
+  assert.ok(stored.reward && stored.reward.key, '奖励没有落盘');
+});
+
+test('猜词闸门：模型回「是，能吃的」→ 打回重写；两次都不合格 → 不好说', async () => {
+  await seedArcade(freshArcade());
+  const stub = stubLlm(['是，能吃的']);   // 脚本只剩一项时，重写也复用它
+
+  const r = await post('/sharkpig-games/arcade/word', { text: '是每天见吗' });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.a, '不好说', '两次都不合格必须兜底「不好说」，实际：' + r.body.a);
+  assert.equal(r.body.solved, false);
+  assert.equal(stub.calls.length, 2, '不合格必须且只能重写一次');
+  const retryPrompt = stub.calls[1].messages[0].content[0].text;
+  assert.match(retryPrompt, /上一次输出/, '重写请求没有带上被打回的原文');
+  assert.match(retryPrompt, /不合格/);
+  assert.equal(r.body.arcade.count, 1);
+  assert.equal(r.body.arcade.asks.at(-1).a, '不好说');
+});
+
+test('猜词历史一致：同一问题问两次，第二次 prompt 里含第一次的答案', async () => {
+  await seedArcade(freshArcade());
+  const stub = stubLlm(['是', '不是']);
+  const q = '是能喝的吗';
+
+  const first = await post('/sharkpig-games/arcade/word', { text: q });
+  assert.equal(first.body.a, '是');
+  const second = await post('/sharkpig-games/arcade/word', { text: q });
+  assert.equal(second.body.a, '不是');
+  assert.equal(second.body.arcade.count, 2);
+
+  assert.equal(stub.calls.length, 2);
+  const prompt2 = stub.calls[1].messages[0].content[0].text;
+  assert.match(prompt2, /已经回答过的问题（答案不许改；等价问题必须同答案）/);
+  assert.ok(prompt2.includes('问：' + q), '第二次 prompt 里没有第一次的问题');
+  assert.match(prompt2, /答：是/, '第二次 prompt 里没有第一次的答案（一致性靠上下文）');
+});
+
+test('猜词跨天：旧词归档并换今日新词', async () => {
+  const oldDay = '2020-01-01';
+  await seedArcade({
+    word: {
+      day: oldDay,
+      key: pickWordForDay(oldDay).id,
+      solvedAt: 777,
+      asks: [{ q: '旧的', a: '不是', at: 1 }, { q: '再问', a: '是', at: 2 }],
+      reward: { key: 'snack.corn', name: '水果玉米', rarity: 'rare' },
+    },
+    history: [],
+  });
+  const stub = stubLlm(['是']);
+
+  const r = await post('/sharkpig-games/arcade/word', { text: '是能吃的吗' });
+  assert.equal(r.body.ok, true, '跨天后提问失败：' + r.body.reason);
+  assert.equal(r.body.arcade.day, localDay(), '没有换到今日的词');
+  assert.equal(r.body.arcade.solved, false, '新词不该是已猜中状态');
+  assert.equal(r.body.arcade.count, 1);
+  assert.equal(r.body.arcade.word, '');
+
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).arcade;
+  assert.equal(stored.word.day, localDay());
+  assert.equal(stored.word.asks.length, 1, '新词的问答没有从空开始');
+  const archived = stored.history.at(-1);
+  assert.equal(archived.day, oldDay, '旧的一天没有归档');
+  assert.equal(archived.solved, true);
+  assert.equal(archived.asks, 2, '归档只记次数，实际：' + JSON.stringify(archived));
+  assert.equal(stub.calls.length, 1);
+});
+
+test('猜词奖励档位：8 问内 rare、超过 common，永不 legendary', async () => {
+  const word = todayWord();
+
+  // 已有 7 问 → 猜中是第 8 问 → rare
+  await seedArcade({
+    word: { day: localDay(), key: word.id, solvedAt: 0, asks: asksOf(7), reward: null },
+    history: [],
+  });
+  const rare = await post('/sharkpig-games/arcade/word', { text: '我猜' + word.word });
+  assert.equal(rare.body.solved, true);
+  assert.equal(rare.body.arcade.reward.rarity, 'rare', '第 8 问应给 rare');
+  assert.notEqual(rare.body.arcade.reward.rarity, 'legendary');
+  const catalog = (await get('/sharkpig-games/state')).catalog;
+  assert.equal(catalog[rare.body.arcade.reward.key].rarity, 'rare', '奖励实物不是 rare');
+
+  // 已有 8 问 → 猜中是第 9 问 → common
+  await seedArcade({
+    word: { day: localDay(), key: word.id, solvedAt: 0, asks: asksOf(8), reward: null },
+    history: [],
+  });
+  const common = await post('/sharkpig-games/arcade/word', { text: '我猜' + word.word });
+  assert.equal(common.body.solved, true);
+  assert.equal(common.body.arcade.reward.rarity, 'common', '第 9 问应给 common');
+  const catalog2 = (await get('/sharkpig-games/state')).catalog;
+  assert.equal(catalog2[common.body.arcade.reward.key].rarity, 'common', '奖励实物不是 common');
+  assert.notEqual(common.body.arcade.reward.rarity, 'legendary');
+});
+
+test('猜词落盘消毒：非法回答丢弃、asks 截到 200、坏日期归档丢弃', async () => {
+  const day = localDay();
+  // 205 条，其中第一条回答非法；读档清洗后应只剩 200 条且全部合法
+  const asks = Array.from({ length: 205 }, (_, i) => ({
+    q: '旧问题' + i,
+    a: i === 0 ? '是，能吃的' : '不是',
+    at: 1,
+  }));
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.arcade = {
+    word: { day, key: todayWord().id, solvedAt: 'x', asks, reward: null },
+    history: [
+      { day: '2026-02-30', solved: true, asks: 5 },   // 不存在的日期：整条丢
+      { day, solved: true, asks: 3 },
+    ],
+  };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  // 触发一次落盘（/grant 会 persist），读回被 sanitizeFields 消毒后的值
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1 });
+
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).arcade;
+  assert.equal(stored.word.solvedAt, 0, '非法 solvedAt 没被收敛成 0');
+  assert.equal(stored.word.asks.length, 200, 'asks 没有截到 200：' + stored.word.asks.length);
+  assert.ok(stored.word.asks.every((x) => ['是', '不是', '不好说'].includes(x.a)), '非法回答没被丢掉');
+  assert.equal(stored.history.some((h) => h.day === '2026-02-30'), false, '坏日期归档没被丢掉');
+  assert.deepEqual(stored.history.map((h) => h.day), [day]);
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.arcade.asks.length, 200);
+  assert.equal(s.arcade.word, '', '未猜中时 /state 泄露了答案');
 });

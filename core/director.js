@@ -229,7 +229,21 @@ export function request(show0, intent, now = show0.now) {
   show.lease = lease;
   show.seq = (show.seq || 0) + 1;
   lease.seq = show.seq;
-  effects.push(playEffect(show, lease, 0));
+  // 同一片段还在播（< MIN_SWITCH_GAP_MS）：**不重启**，继承当前进度，只把后面的尾巴换成新序列。
+  // 典型场景：用户 100ms 内连点两下，第二下不该把同一段点击回应从头再播一次（肉眼可见的跳帧）。
+  const keep = cur && cur.clip && cur.clip === clips[0].name
+    && Number.isFinite(show.lastPlayAt) && (show.now - show.lastPlayAt) < MIN_SWITCH_GAP_MS;
+  if (keep) {
+    lease.idx = 0;
+    lease.clip = clips[0].name;
+    lease.startedAt = cur.startedAt;
+    lease.endsAt = cur.endsAt;
+    lease.playbackId = cur.playbackId || '';
+    show.mode = 'playing';
+    note(show, { op: 'keep-clip', kind, clip: lease.clip, clips: clips.map((c) => c.name) });
+  } else {
+    effects.push(playEffect(show, lease, 0));
+  }
   note(show, { op: 'start', kind, token: lease.token, clip: lease.clip, clips: clips.map((c) => c.name) });
   return { show, effects, accepted: true, reason: 'ok' };
 }

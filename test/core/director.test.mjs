@@ -389,3 +389,17 @@ test('学到的时长会真正用于下一次排期（effectiveMs 夹在 ±25%�
   const endsAt = again.show.lease.endsAt;
   assert.equal(endsAt - 9000, done.show.durations[A], '新的 endsAt 应当等于学到的时长');
 });
+
+test('同片段 150ms 内重复请求：不重启，继承进度，只换尾巴（连点不跳帧）', () => {
+  const A = '点击回应-挥手';
+  const B = '点击回应-害羞';
+  const a = accept(createShow({ now: 0 }), { kind: 'user-touch', token: 'c1', clips: [{ name: A }] }, 0);
+  const b = accept(a.show, { kind: 'user-touch', token: 'c2', clips: [{ name: A }, { name: B }] }, 60);
+  assert.equal(b.effects.some((e) => e.type === 'play'), false, '不该把同一段从头再投一次');
+  assert.equal(b.show.lease.clip, A);
+  assert.equal(b.show.lease.endsAt, a.show.lease.endsAt, '进度要继承，不能重置');
+  assert.equal(b.show.lastPlayAt, a.show.lastPlayAt);
+  // 演完接着播新尾巴
+  const t = tick(b.show, a.show.lease.endsAt);
+  assert.equal(t.effects[0].clip, B);
+});

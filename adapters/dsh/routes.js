@@ -30,6 +30,11 @@ import {
   chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles, STYLES,
 } from '../../core/diary.js';
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
+import { available as arcadeModelAvailable, askWord } from './arcade-llm.js';
+import {
+  ASKS_MAX, QUESTION_MAX, hitAnswer, pickWordForDay, validateAnswer, wordById,
+} from '../../core/arcade-word.js';
+import { applyReward } from '../../core/stock.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { settingsPatch } from '../../core/settings.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
@@ -136,6 +141,7 @@ function truthyFlag(v) {
  *   moodSay、openWaiters、startGuardLoop、stopGuardLoop、ROUTE、GOBBLE_ANIM、DIRECT_EAT_ANIM、PLACE_MODE_ENABLED、
  *   FEED_LINES_EAT、FEED_LINES_DRINK、CANTEEN_REFUSE
  *   llmCtx：Cordis ctx，原样交给 pig-llm（由它每次请求现读 ctx.llm / 默认模型）
+ *   ensureArcadeDay：猜词跨天换词（由宿主提供；/arcade/word 与 tick 共用同一个入口）
  *   可变状态（getter/setter）：state、port、openAt、openPanel、pendingFeed、
  *   lastPos、selftest、selftestAt、feedSeq
  */
@@ -154,6 +160,7 @@ export function createRouteHandler(deps) {
     moodView, snapshot, json, readJsonBody, readBody, handleLabel, moodSay, openWaiters,
     startGuardLoop, stopGuardLoop, nowMs, feedLineFor,
     questEvent, questPresence, questGrant, questAllDone, refreshQuestProgress,
+    ensureArcadeDay,
     llmCtx,
     ROUTE, GOBBLE_ANIM, DIRECT_EAT_ANIM, PLACE_MODE_ENABLED, FEED_LINES_EAT, FEED_LINES_DRINK, CANTEEN_REFUSE,
   } = deps;
@@ -454,6 +461,51 @@ export function createRouteHandler(deps) {
     }].slice(-60);
     if (st.grow) st.grow.pendingId = '';
     return true;
+  }
+
+  /**
+   * 猜中的奖励：**一份食物**，只可能是 rare / common（设计 §8 + SPEC-A9 永不传说）。
+   *
+   * 为什么自己先挑有空位的：stock.applyReward 在"这个食材满了"时会换同类/任意有空位的，
+   * 那个任意分支可能换到传说级。所以在交给人之前先把候选限死在 rare/common 且有库存位，
+   * applyReward 就只会走"进背包"这一条；真全满时它折算饱食 +15（也不是传说）。
+   *
+   * @param {'rare'|'common'} rarity
+   * @param {number} now
+   * @returns {{key:string, name:string, rarity:string}|null}
+   */
+  function grantArcadeFood(rarity, now) {
+    const st = stateNow();
+    const order = Math.random() < 0.5 ? ['snack', 'drink'] : ['drink', 'snack'];
+    const tiers = rarity === 'rare' ? ['rare', 'common'] : ['common'];
+    let key = '';
+    let item = null;
+    for (const tier of tiers) {
+      for (const kind of order) {
+        const pool = Object.entries(CATALOG).filter(([k, v]) => v.kind === kind && v.rarity === tier
+          && (Number(st.inventory && st.inventory[k]) || 0) < 99);
+        if (pool.length) {
+          const hit = pool[Math.floor(Math.random() * pool.length)];
+          key = hit[0];
+          item = hit[1];
+          break;
+        }
+      }
+      if (key) break;
+    }
+    if (!key) {
+      // 背包全满：applyReward 会折算成饱食 +15（仍然不会产出传说）
+      const any = Object.entries(CATALOG).find(([, v]) => v.rarity === 'rare')
+        || Object.entries(CATALOG).find(([, v]) => v.rarity === 'common');
+      if (!any) return null;
+      key = any[0];
+      item = any[1];
+    }
+    const applied = applyReward(st, { type: 'item', key, item }, { now });
+    Object.assign(st, applied.patch);
+    const got = applied.reward;
+    if (!got || got.type !== 'item' || !got.item) return null;
+    return { key: got.key, name: String(got.item.name || ''), rarity: got.item.rarity };
   }
 
   return async (req, res) => {
@@ -1306,6 +1358,104 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             } finally {
               if (diaryInflight.get(day) === job) diaryInflight.delete(day);
             }
+          }
+
+          // ---------------------------------------------------------------- 游乐园 · 猜词
+          // 契约（docs/ARCADE-WORD-DESIGN.md §5 / §7 与前端冻结）：
+          //   POST /arcade/word { text }
+          //     → { ok:true, a:'是'|'不是'|'不好说', solved:boolean, arcade:{...同 /state 投影} }
+          //     → { ok:false, reason:'solved-today'|'empty'|'too-long'|'readonly' }
+          //
+          // 顺序（重要）：
+          //   ① 已猜中 → solved-today（不改存档）；
+          //   ② 空 / 超长 → 在碰存档之前拒绝（探针会打这两条，必须不落盘）；
+          //   ③ 跨天 → 归档旧词、换新词（只有走到这里才可能写盘）；
+          //   ④ **先判猜**：输入里出现答案词/别名 → 直接 solved，不调模型、发奖、落盘；
+          //   ⑤ 普通提问 → 模型 → validateAnswer（不合格重写一次）→ 仍不合格答「不好说」。
+          if (rest === '/arcade/word' && req.method === 'POST') {
+            // 读档降级（SPEC-B3）：写不了盘就不能假装这一问记下了。
+            if (isDegraded()) return json(res, 200, { ok: false, reason: 'readonly' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const text = typeof body.text === 'string' ? body.text.trim() : '';
+            const today = dayKey(new Date(nowMs()));
+
+            // ① 空 / 超长：纯错误分支，**在碰存档之前**拒绝。
+            //    放在 solved-today 前面是有意的：probe-http 用这两条做无副作用探针，
+            //    如果当天已猜中就先返回 solved-today，探针会误判成"错误分支没通"。
+            if (!text) return json(res, 200, { ok: false, reason: 'empty' });
+            if (text.length > QUESTION_MAX) return json(res, 200, { ok: false, reason: 'too-long' });
+
+            // ② 同一天已猜中：任何输入都拒绝，且不写盘。
+            const arc0 = stateNow().arcade;
+            const w0 = arc0 && arc0.word && typeof arc0.word === 'object' ? arc0.word : null;
+            if (w0 && w0.day === today && Number(w0.solvedAt) > 0) {
+              return json(res, 200, { ok: false, reason: 'solved-today' });
+            }
+
+            // ③ 跨天：旧词归档 { day, solved, asks:次数 }，换今日新词（幂等，一天最多写一次）。
+            if (typeof ensureArcadeDay === 'function') ensureArcadeDay();
+            const st = stateNow();
+            const w = st.arcade && st.arcade.word && typeof st.arcade.word === 'object' ? st.arcade.word : null;
+            if (!w) return json(res, 200, { ok: false, reason: 'empty' });   // 形状坏了：让下一次 tick 重建
+            if (Number(w.solvedAt) > 0) return json(res, 200, { ok: false, reason: 'solved-today' });
+
+            let entry = wordById(w.key);
+            if (!entry) {
+              // 存档里的 key 坏了/过期了：按当天种子换一个，不猜旧答案。
+              entry = pickWordForDay(today);
+              w.key = entry.id;
+            }
+            const now = nowMs();
+            const pushAsk = (target, q, a, at) => {
+              const asks = Array.isArray(target.asks) ? target.asks : [];
+              target.asks = [...asks, { q, a, at }].slice(-ASKS_MAX);
+            };
+
+            // ④ 先判猜：不经过模型。模型永远没机会"不小心说漏"——
+            //    它只知道词，不知道用户猜没猜中；猜中与否是服务端拿明文词比的。
+            if (hitAnswer(text, entry)) {
+              pushAsk(w, text, '是', now);
+              w.solvedAt = now || 1;
+              // 档位：把这一问算进去，<=8 问给 rare，否则 common；永不传说。
+              const rarity = w.asks.length <= 8 ? 'rare' : 'common';
+              w.reward = grantArcadeFood(rarity, now);
+              persist();
+              return json(res, 200, { ok: true, a: '是', solved: true, arcade: snapshot().arcade });
+            }
+
+            // ⑤ 普通提问：模型只答三个词之一；不合格带原因重写一次，仍不合格由宿主兜底「不好说」。
+            const history = (Array.isArray(w.asks) ? w.asks : []).map((x) => ({ q: x.q, a: x.a }));
+            let answer = null;
+            if (arcadeModelAvailable(llmCtx)) {
+              const first = await askWord(llmCtx, {
+                word: entry.word, traits: entry.traits, history, question: text,
+              });
+              if (first.ok) {
+                answer = validateAnswer(first.text);
+                if (!answer) {
+                  const second = await askWord(llmCtx, {
+                    word: entry.word,
+                    traits: entry.traits,
+                    history,
+                    question: text,
+                    retry: { answer: first.text, reason: 'only-three-words' },
+                  });
+                  if (second.ok) answer = validateAnswer(second.text);
+                }
+              }
+            }
+            if (!answer) answer = '不好说';
+
+            // 等模型期间状态可能被改（另一个请求猜中 / 跨天 / /reset）：只认此刻的那一份。
+            const arc2 = stateNow().arcade;
+            const w2 = arc2 && arc2.word && typeof arc2.word === 'object' ? arc2.word : null;
+            if (!w2 || w2.key !== entry.id || Number(w2.solvedAt) > 0) {
+              return json(res, 200, { ok: false, reason: 'solved-today' });
+            }
+            pushAsk(w2, text, answer, nowMs());
+            persist();
+            return json(res, 200, { ok: true, a: answer, solved: false, arcade: snapshot().arcade });
           }
 
           return json(res, 404, { ok: false, error: 'not found' });

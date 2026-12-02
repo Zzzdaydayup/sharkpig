@@ -743,11 +743,16 @@
     poke();
     await wait(1600);
     var tabs0 = all('.spg-tab');
-    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」三枚木牌，默认停在食堂',
-      tabs0.length === 3 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
-        && text(tabs0[2]).indexOf('日记') >= 0
-        && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date'),
-      'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board'));
+    var tabWidths = tabs0.map(function (t) { return t.getBoundingClientRect().width; });
+    var tabWMin = tabWidths.length ? Math.min.apply(null, tabWidths) : 0;
+    var tabWMax = tabWidths.length ? Math.max.apply(null, tabWidths) : 0;
+    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」「游乐园」四枚木牌，默认停在食堂；四块等宽且都不被压缩',
+      tabs0.length === 4 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
+        && text(tabs0[2]).indexOf('日记') >= 0 && text(tabs0[3]).indexOf('游乐园') >= 0
+        && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date')
+        && tabWMin > 40 && tabWMax - tabWMin <= 0.5,
+      'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board')
+        + ' widths=' + tabWidths.map(function (w) { return Math.round(w * 10) / 10; }).join('/'));
     var sceneW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
     var sceneSigns = all('.spg-sign').length;
     click(tabs0[1]);
@@ -1108,15 +1113,16 @@
       { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
     ];
 
-    // 1) 三枚木牌都在，默认仍停在食堂
+    // 1) 四枚木牌都在，默认仍停在食堂
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     window.__state = dState(D_NORMAL);
     poke();
     await wait(1600);
     var dTabs = all('.spg-tab');
-    check('日记页签 · 1：食堂顶部三枚木牌（食堂/委托/日记），默认停在食堂',
-      dTabs.length === 3 && dTabs[0].className.indexOf('on') >= 0
+    check('日记页签 · 1：食堂顶部四枚木牌（食堂/委托/日记/游乐园），默认停在食堂',
+      dTabs.length === 4 && dTabs[0].className.indexOf('on') >= 0
         && text(dTabs[0]).indexOf('食堂') >= 0 && text(dTabs[2]).indexOf('日记') >= 0
+        && text(dTabs[3]).indexOf('游乐园') >= 0
         && !!one('.spg-scene') && !one('.spg-diary-date'),
       'tabs=' + dTabs.map(text).join('/') + ' on=' + (dTabs[0] ? text(dTabs[0]) : '-') + ' scene=' + !!one('.spg-scene'));
 
@@ -1210,6 +1216,153 @@
     check('日记页签 · 10：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
       !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-diary-paper'),
       'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' diary=' + !!one('.spg-diary-paper'));
+
+    // ---------- 游乐园页签（ARCADE-WORD-DESIGN §6：猜词纸） ----------
+    // 后端由别人实现，这里按冻结契约打桩：/arcade/word 返回 { ok, a, solved, arcade }。
+    // 关键一条：未猜中时 /state.arcade.word 可能是脏的/空的；页面不许把它带到 DOM 里。
+    var ARC_ASKS = [
+      { q: '是能吃的吗', a: '是' },
+      { q: '是活的吗', a: '不是' },
+      { q: '是每天见得着的吗', a: '不好说' },
+    ];
+    var arcadePostCalls = 0;
+    var arcadePrevFetch = window.fetch;
+    window.fetch = function (url, opts) {
+      var u = String(url);
+      if (u.indexOf('/arcade/word') >= 0) {
+        var abody = null;
+        try { abody = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { abody = null; }
+        arcadePostCalls += 1;
+        window.__calls.push({ url: u, method: 'POST', body: abody });
+        var cur = (window.__state && window.__state.arcade) || {};
+        var next = Object.assign({}, cur, {
+          count: (Number(cur.count) || 0) + 1,
+          asks: (Array.isArray(cur.asks) ? cur.asks : []).concat([{ q: abody && abody.text, a: '是' }]),
+        });
+        window.__state.arcade = next;
+        return Promise.resolve({ ok: true, json: function () {
+          return Promise.resolve({ ok: true, a: '是', solved: false, arcade: next });
+        } });
+      }
+      return arcadePrevFetch(url, opts);
+    };
+    function aState(arcade) {
+      var s = qState(Q_LIVE);
+      s.arcade = arcade;
+      s.openAt = Date.now() + 1200;
+      return s;
+    }
+
+    // 1) 四块木牌都在、默认食堂、四块都不被压缩（宽度 > 40px 且彼此相等）
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    window.__state = aState({
+      day: '2026-12-03', count: 7, solved: false, asks: ARC_ASKS, word: '', reward: null,
+    });
+    poke();
+    await wait(1600);
+    var aTabs = all('.spg-tab');
+    var aTabW = aTabs.map(function (t) { return t.getBoundingClientRect().width; });
+    var aWMin = aTabW.length ? Math.min.apply(null, aTabW) : 0;
+    var aWMax = aTabW.length ? Math.max.apply(null, aTabW) : 0;
+    var aPanelR = one('.spg') ? one('.spg').getBoundingClientRect() : null;
+    var aFirstR = aTabs[0] ? aTabs[0].getBoundingClientRect() : null;
+    var aLastR = aTabs[3] ? aTabs[3].getBoundingClientRect() : null;
+    check('游乐园页签 · 1：四块木牌都在、默认食堂，四块都不被压缩（宽度 > 40px 且彼此相等）',
+      aTabs.length === 4
+        && text(aTabs[0]).indexOf('食堂') >= 0 && text(aTabs[1]).indexOf('委托') >= 0
+        && text(aTabs[2]).indexOf('日记') >= 0 && text(aTabs[3]).indexOf('游乐园') >= 0
+        && aTabs[0].className.indexOf('on') >= 0 && !!one('.spg-scene')
+        && aWMin > 40 && aWMax - aWMin <= 0.5
+        && !!aPanelR && !!aFirstR && !!aLastR
+        && aFirstR.left >= aPanelR.left + 8 && aLastR.right <= aPanelR.right - 8,
+      'tabs=' + aTabs.map(text).join('/') + ' scene=' + !!one('.spg-scene')
+        + ' widths=' + aTabW.map(function (w) { return Math.round(w * 10) / 10; }).join('/')
+        + ' panelW=' + (aPanelR ? Math.round(aPanelR.width) : -1)
+        + ' edges=' + (aFirstR && aPanelR ? Math.round(aFirstR.left - aPanelR.left) : -1) + '/' + (aLastR && aPanelR ? Math.round(aPanelR.right - aLastR.right) : -1));
+
+    // 2) 切到游乐园：标题 + 两个输入框（问 / 猜）
+    click(aTabs[3]);
+    await wait(600);
+    var aPanel = one('.spg');
+    var aPanelW = aPanel ? aPanel.getBoundingClientRect().width : 0;
+    var aTabsBoxW = one('.spg-tabs') ? one('.spg-tabs').getBoundingClientRect().width : 0;
+    check('游乐园页签 · 2：切到游乐园出现「它藏了一个词」与两个输入框',
+      !!aPanel && aPanel.className.indexOf('spg-arcade') >= 0 && !one('.spg-scene')
+        && !!one('.spg-arcade-paper') && text(one('.spg-arcade-title')).indexOf('它藏了一个词') >= 0
+        && all('.spg-arcade-inp').length === 2 && text(one('.spg-arcade-count')) === '第 7 问'
+        && aPanelW >= 318 && aTabsBoxW > 0 && aTabsBoxW <= aPanelW,
+      'panel=' + (aPanel ? aPanel.className : '-') + ' title=' + text(one('.spg-arcade-title'))
+        + ' inputs=' + all('.spg-arcade-inp').length + ' count=' + text(one('.spg-arcade-count'))
+        + ' panelW=' + Math.round(aPanelW) + ' tabsW=' + Math.round(aTabsBoxW));
+
+    // 3) 三条问答 → 三行，回答三色 class 正确
+    var aRows = all('.spg-arcade-ask');
+    var aYes = all('.spg-arcade-a.yes').length;
+    var aNo = all('.spg-arcade-a.no').length;
+    var aUnsure = all('.spg-arcade-a.unsure').length;
+    check('游乐园页签 · 3：三条问答渲染三行，回答三色 class 正确（是绿 / 不是灰 / 不好说黄）',
+      aRows.length === 3 && text(aRows[0]).indexOf('是能吃的吗') >= 0
+        && aYes === 1 && aNo === 1 && aUnsure === 1,
+      'rows=' + aRows.length + ' yes=' + aYes + ' no=' + aNo + ' unsure=' + aUnsure);
+
+    // 4) 输入并点「问」→ 发同一个接口、追加一行、第 N 问 +1
+    var aAskInp = all('.spg-arcade-inp')[0];
+    setVal(aAskInp, '是拿来喝的吗');
+    await wait(80);
+    var aPostBefore = arcadePostCalls;
+    click(all('.spg-arcade-send')[0]);
+    await wait(700);
+    var aRows2 = all('.spg-arcade-ask');
+    var aReqs = calls('/arcade/word');
+    check('游乐园页签 · 4：输入并点「问」→ POST /arcade/word、追加一行、第 N 问 +1',
+      arcadePostCalls === aPostBefore + 1 && aReqs.length >= 1
+        && aReqs[aReqs.length - 1].body.text === '是拿来喝的吗'
+        && aRows2.length === 4 && text(aRows2[3]).indexOf('是拿来喝的吗') >= 0
+        && text(one('.spg-arcade-count')) === '第 8 问',
+      'posts=' + arcadePostCalls + ' rows=' + aRows2.length + ' count=' + text(one('.spg-arcade-count')));
+
+    // 5) 猜中：大字词 + 印章 + 两个输入框 disabled（不是隐藏）
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    window.__state = aState({
+      day: '2026-12-03', count: 9, solved: true, asks: ARC_ASKS, word: '碗',
+      reward: { key: 'snack.rice', name: '油饭', rarity: 'legendary' },
+    });
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[3]);
+    await wait(600);
+    var aWinWord = one('.spg-arcade-word');
+    var aInputs = all('.spg-arcade-inp');
+    var aSends = all('.spg-arcade-send');
+    check('游乐园页签 · 5：猜中 → 出现大字词 / 印章 / 两个输入框 disabled（不是隐藏）',
+      !!aWinWord && aWinWord.textContent === '碗' && !!one('.spg-arcade-stamp')
+        && aInputs.length === 2 && aInputs.filter(function (i) { return !i.disabled; }).length === 0
+        && aSends.length === 2 && aSends.filter(function (b) { return !b.disabled; }).length === 0,
+      'wordLen=' + (aWinWord ? aWinWord.textContent.length : -1)
+        + ' stamp=' + !!one('.spg-arcade-stamp') + ' inputs=' + aInputs.length + ' sends=' + aSends.length);
+
+    // 6) 未猜中：/state.arcade.word 即使有值，页面任何位置都不许出现它（textContent 全查）
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    window.__state = aState({
+      day: '2026-12-03', count: 2, solved: false,
+      asks: [{ q: '是能吃的吗', a: '不是' }], word: '碗', reward: null,
+    });
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[3]);
+    await wait(600);
+    var aBodyTxt = document.body.textContent || '';
+    var aHit = aBodyTxt.indexOf('碗');
+    check('游乐园页签 · 6：未猜中时答案词不出现在页面任何位置（textContent 全查）',
+      aHit < 0 && !one('.spg-arcade-word') && !!one('.spg-arcade-paper'),
+      'hit=' + aHit + ' rows=' + all('.spg-arcade-ask').length);
+
+    // 7) 切回食堂：12 格图鉴仍在
+    click(all('.spg-tab')[0]);
+    await wait(600);
+    check('游乐园页签 · 7：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
+      !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-arcade-paper'),
+      'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' arcade=' + !!one('.spg-arcade-paper'));
 
     finish();
   }
