@@ -156,7 +156,8 @@ dsh plugin --profile web remove dsh-pet-games
 | `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 `parts/` 生成，别手改 |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
 | `pet/` | **角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
-| `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，dsh-pet 升级后重跑 |
+| `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，`--check` 验“先加后撤”的顺序不变式，dsh-pet 升级后重跑 |
+| `scripts/flash-probe.mjs` | 白闪门禁：CDP 驱动真 Chromium 逐帧采样两个 `<video>` 的 opacity，报“空窗/叠影”（`--switches N`） |
 | `install.ps1` | **一键安装**：dsh-pet → 角色素材 → 补丁 → 插件（新机器上就是这一条命令） |
 | `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
