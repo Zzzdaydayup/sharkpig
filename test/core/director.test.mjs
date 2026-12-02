@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   createShow, request, tick, observe, occupy, setForced, stop, snapshot,
+  notePlayback, onEnded, onTimeout, effectiveMs,
   dueAt, canPreempt, priorityOf,
   KIND_PRIORITY, LEAD_MS, MIN_SWITCH_GAP_MS,
 } from '../../core/director.js';
@@ -338,4 +339,72 @@ test('用户连点/连喂：同类演出替换尾巴（不是并发两段，也�
   assert.equal(b.accepted, true);
   assert.equal(b.show.lease.token, 'f2');
   assert.deepEqual(b.effects.map((e) => e.type), ['play']);
+});
+// ────────────────────────────── 播放回执：自校准 + 事件推进
+
+const A = '移动-赶路';   // 8292ms
+const B = '进食-快吃';   // 8334ms
+
+test('播放回执校准片长：用「实际演了多久」的 EWMA，且只在 ±25% 内采信', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'feed', token: 'f1', clips: [{ name: A }, { name: B }] }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'pb-1' }, 0);
+  const done = onEnded(lp.show, { playbackId: 'pb-1' }, 5000);   // 实际 5s（素材 8.3s，超出下界）
+  assert.equal(done.actualMs, 5000);
+  // 8.292s 的下界 75% = 6219ms；所以样本被夹到 6219，而不是 5000
+  assert.equal(done.show.durations[A], 6219);
+  assert.equal(effectiveMs(done.show, { name: A, ms: 8292 }), 6219);
+});
+
+test('结束事件推进下一段：片段真演完就立刻换，而不是等时长兜底', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'feed', token: 'f1', clips: [{ name: A }, { name: B }] }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'pb-1' }, 0);
+  const done = onEnded(lp.show, { playbackId: 'pb-1' }, 8100);
+  assert.equal(done.effects.length, 1);
+  assert.equal(done.effects[0].type, 'play');
+  assert.equal(done.effects[0].clip, B);
+  assert.equal(done.show.lease.clip, B);
+});
+
+test('迟到的旧回执只校准、不推进（预测已经提前换过段了）', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'feed', token: 'f1', clips: [{ name: A }, { name: B }] }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'pb-1' }, 0);
+  // 预测提前换段（dueAt = 8292-300）
+  const advanced = tick(lp.show, 7992);
+  assert.equal(advanced.show.lease.clip, B);
+  const late = onEnded(advanced.show, { playbackId: 'pb-1' }, 8300);
+  assert.deepEqual(late.effects, [], '旧回执不该把已经播到 B 的演出再推一次');
+  assert.ok(late.show.durations[A] > 0, '但时长仍然要校准');
+});
+
+test('最后一段的结束回执 = 收尾（不再空等 endsAt）', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'feed', token: 'f1', clips: [{ name: A }] }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'pb-1' }, 0);
+  const done = onEnded(lp.show, { playbackId: 'pb-1' }, 8200);
+  assert.equal(done.effects.at(-1).type, 'end');
+  assert.equal(done.show.lease, null);
+});
+
+test('回执超时：记一次 stall，不打断时间线（tick 仍按学到的时长兜底）', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'guard', token: 'g1', clips: [{ name: A }], loop: true }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'pb-1' }, 0);
+  const t = onTimeout(lp.show, { playbackId: 'pb-1' }, 12000);
+  assert.equal(t.show.stalls, 1);
+  assert.deepEqual(t.effects, []);
+  assert.equal(t.show.lease.clip, A);
+});
+
+test('学到的时长会真正用于下一次排期（effectiveMs 夹在 ±25%）', () => {
+  const s = createShow({ now: 0 });
+  const r = request(s, { kind: 'ambient', clips: [{ name: A }] }, 0);
+  const lp = notePlayback(r.show, { playbackId: 'p' }, 0);
+  const done = onEnded(lp.show, { playbackId: 'p' }, 8200);
+  assert.equal(done.show.lease, null);
+  const again = request(done.show, { kind: 'ambient', clips: [{ name: A }] }, 9000);
+  const endsAt = again.show.lease.endsAt;
+  assert.equal(endsAt - 9000, done.show.durations[A], '新的 endsAt 应当等于学到的时长');
 });

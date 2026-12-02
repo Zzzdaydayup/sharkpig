@@ -54,6 +54,9 @@ export function createShow({ now = 0 } = {}) {
     forced: null,          // null | 'faint' | 'full'（强制状态是否应该存在）
     blockedUntil: null,    // { kind, until }：外部占地（用户动作窗口/菜单）没到期前，低优先级不许投
     lastPlayAt: Number.NEGATIVE_INFINITY,
+    durations: {},         // 片段名 → 学到的真实时长（播放回执校准，见 effectiveMs）
+    lastPlayed: null,      // { playbackId, clip, startedAt, baseMs }
+    stalls: 0,             // 播放回执迟迟不来的次数（卡死/被冻结的信号）
     seq: 0,
     log: [],
   };
@@ -63,8 +66,23 @@ function clone(show) {
   return {
     ...show,
     lease: show.lease ? { ...show.lease, clips: show.lease.clips.map((c) => ({ ...c })) } : null,
+    durations: { ...(show.durations || {}) },
     log: show.log.slice(),
   };
+}
+
+/**
+ * 这一段实际该按多久排期：优先用**学到的真实时长**（播放回执校准的 EWMA），
+ * 但只在素材实测值的 ±25% 内生效——一次异常回执（比如被系统冻结后补发的 ended）
+ * 不能把整条时间线带偏。没有样本时就是素材实测值。
+ */
+export function effectiveMs(show, clip) {
+  const base = Math.max(1, Number(clip && clip.ms) || 1);
+  const learned = Number(show && show.durations ? show.durations[clip && clip.name] : 0);
+  if (!Number.isFinite(learned) || learned <= 0) return base;
+  const lo = base * 0.75;
+  const hi = base * 1.25;
+  return Math.round(Math.max(lo, Math.min(hi, learned)));
 }
 
 function note(show, entry) {
@@ -96,8 +114,9 @@ function playEffect(show, lease, index) {
   lease.idx = index;
   lease.clip = clip.name;
   lease.startedAt = show.now;
-  // 片长太短时留一点余量，避免 due() 落在这段开始之前
-  lease.endsAt = show.now + Math.max(LEAD_MS, clip.ms);
+  lease.playbackId = '';   // 等 /anim 的回执（notePlayback）再填
+  // 片长太短时留一点余量，避免 due() 落在这段开始之前；时长优先用学到的真实值
+  lease.endsAt = show.now + Math.max(LEAD_MS, effectiveMs(show, clip));
   show.lastPlayAt = show.now;
   show.mode = 'playing';
   return { type: 'play', kind: lease.kind, clip: clip.name, index, at: show.now, endsAt: lease.endsAt };
@@ -310,9 +329,88 @@ export function observe(show0, { working = false, clip = '' } = {}, now = show0.
   return { show, effects };
 }
 
-/** 强制状态该不该存在（好饱/昏迷）。只记录事实，不投帧——投帧由 request 决定。 */
-export function setForced(show0, code, now = show0.now) {
+/**
+ * 记录一次「我们投出去的这一段」的播放回执（/anim 返回的 playbackId）。
+ * 回执是唯一能证明"渲染端真的接了这一段"的证据，也是事件校正的锚点。
+ */
+export function notePlayback(show0, { playbackId } = {}, now = show0.now) {
   const show = clone(show0);
+  show.now = Number(now) || 0;
+  const id = String(playbackId || '');
+  if (!show.lease || !id) return { show, effects: [] };
+  const clip = show.lease.clips[show.lease.idx] || { name: show.lease.clip, ms: 1 };
+  show.lease.playbackId = id;
+  show.lastPlayed = {
+    playbackId: id,
+    clip: clip.name,
+    startedAt: show.lease.startedAt,
+    baseMs: Math.max(1, Number(clip.ms) || 1),
+  };
+  note(show, { op: 'playback', id, clip: clip.name });
+  return { show, effects: [] };
+}
+
+/**
+ * 播放回执：这一段**真的演完了**。两件事：
+ *   1) 校准：用「实际演了多久」更新 show.durations（EWMA，±25% 夹取），下一次排期就用真实时长；
+ *   2) 推进：如果结束的正是当前这一段，立刻推下一段/收尾（不再等 tick 的时长兜底）。
+ *      如果它已经被预测提前推走了（常见），就只校准、不推进——那说明我们估早了，下次会用新样本。
+ */
+export function onEnded(show0, { playbackId } = {}, now = show0.now) {
+  const show = clone(show0);
+  show.now = Number(now) || 0;
+  const effects = [];
+  const id = String(playbackId || '');
+  const lp = show.lastPlayed;
+  let actualMs = null;
+
+  if (lp && id && lp.playbackId === id && Number.isFinite(lp.startedAt)) {
+    actualMs = Math.max(0, show.now - lp.startedAt);
+    const lo = lp.baseMs * 0.75;
+    const hi = lp.baseMs * 1.25;
+    const sample = Math.round(Math.max(lo, Math.min(hi, actualMs)));
+    const prev = Number(show.durations[lp.clip]);
+    show.durations[lp.clip] = Number.isFinite(prev) && prev > 0
+      ? Math.round(prev * 0.7 + sample * 0.3)
+      : sample;
+    note(show, { op: 'calibrate', clip: lp.clip, actualMs, sample, learned: show.durations[lp.clip] });
+  }
+
+  const lease = show.lease;
+  if (!lease || !id || lease.playbackId !== id) return { show, effects, actualMs };
+
+  const last = lease.idx >= lease.clips.length - 1;
+  const canPlay = show.now - show.lastPlayAt >= MIN_SWITCH_GAP_MS;
+  if (!last) {
+    effects.push(playEffect(show, lease, lease.idx + 1));
+    note(show, { op: 'advance-by-ended', from: lease.clip, actualMs });
+  } else if (lease.loop && canPlay) {
+    effects.push(playEffect(show, lease, lease.loopFrom));
+    note(show, { op: 'loop-by-ended', clip: lease.clip, actualMs });
+  } else if (!lease.loop) {
+    finish(show, effects, lease.endWith);
+    note(show, { op: 'finish-by-ended', kind: lease.kind, actualMs });
+  }
+  return { show, effects, actualMs };
+}
+
+/**
+ * 播放回执超时（该结束的片段迟迟没 ended）：记一次 stall，交给 tick 的时长兜底推进。
+ * 这是"视频被冻结/被系统挂起"的唯一可靠信号，写进 /state 方便排障。
+ */
+export function onTimeout(show0, { playbackId } = {}, now = show0.now) {
+  const show = clone(show0);
+  show.now = Number(now) || 0;
+  const id = String(playbackId || '');
+  if (show.lease && id && show.lease.playbackId === id) {
+    show.stalls = (show.stalls || 0) + 1;
+    note(show, { op: 'stall', id, clip: show.lease.clip });
+  }
+  return { show, effects: [] };
+}
+
+/** 强制状态该不该存在（好饱/昏迷）。只记录事实，不投帧——投帧由 request 决定。 */
+export function setForced(show0, code, now = show0.now) {  const show = clone(show0);
   show.now = Number(now) || 0;
   const next = code || null;
   if (show.forced !== next) note(show, { op: 'forced', from: show.forced, to: next });
@@ -356,9 +454,14 @@ export function snapshot(show) {
           endsAt: show.lease.endsAt,
           interruptible: show.lease.interruptible,
           endWith: show.lease.endWith,
+          playbackId: show.lease.playbackId || '',
         }
       : null,
     lastPlayAt: Number.isFinite(show.lastPlayAt) ? show.lastPlayAt : null,
+    // 自校准结果 + 卡死计数：排障时一眼看出"这条时间线学得准不准"
+    durations: { ...(show.durations || {}) },
+    stalls: show.stalls || 0,
+    lastPlayed: show.lastPlayed ? { ...show.lastPlayed } : null,
     log: show.log.slice(-10),
   };
 }

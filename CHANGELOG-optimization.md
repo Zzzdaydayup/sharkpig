@@ -1671,3 +1671,38 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 ### 回归
 
 - `npm test` 全量 **409 项全过**（客户端产物已重建，`lib/client.js` 里有右键守卫）。
+
+---
+
+## 附录 R · 2026-12-02 狂想二期：时间线用播放回执自我校准
+
+上一版的时间线是「按素材实测时长 −300ms 预测投递」。预测有两个天生弱点：估早了会空窗，
+估晚了会晚切。dsh-pet 其实提供了**真实播放回执**：`/anim` 返回 `playbackId`，
+渲染端会往 `/playback/<id>/report` 上报 `playing/ended/cancelled/failed`，
+第三方还能 `GET /playback/<id>?wait=ended&timeout=…` 挂起等结果（已确认实现在
+`src/host/routes/playback.ts`）。
+
+### 做了什么
+
+- `core/director.js`：
+  - `notePlayback({playbackId})`：把回执锚到当前这一段（`lease.playbackId` + `lastPlayed`）。
+  - `onEnded({playbackId})`：①**校准**——用「实际演了多久」更新 `show.durations`（EWMA 0.7/0.3，
+    且只在素材实测 ±25% 内采信，异常回执带不偏时基）；②**推进**——如果结束的就是当前这一段，
+    立刻推下一段/收尾，不用等 tick 的时长兜底。
+  - `onTimeout({playbackId})`：该结束却没结束 → `stalls++`，交给 tick 兜底推进（卡死的唯一可靠信号）。
+  - `effectiveMs()`：排期优先用学到的真实时长，再夹回 ±25%。
+- `lib/director.js`：每次成功投片后挂一个后台长轮询 `GET /playback/<id>?wait=ended`；
+  演完立刻推下一段；宿主没有这个接口（老版本/假宠物）就自动关掉回执、退回纯时长，不刷 stall。
+- `lib/pet.js`：`pet.fetch` 支持 `timeoutMs` 与「path 已带 query」的拼接。
+
+### 验证
+
+- `test/core/director.test.mjs` 29 项：校准夹取、结束即推进、迟到旧回执只校准不推进、
+  最后一段结束即收尾、超时记 stall、学到的时长用于下一次排期。
+- `test/integration/director-adapter.test.mjs` 13 项：回执推进下一段、宿主不支持时自动退化。
+- `npm test` 全量 **417 项全过**。
+
+### 为什么不是「纯事件驱动」
+
+渲染端没有播放队列：`/anim` 是覆盖式点播。等 `ended` 到了再投下一段，中间已经露出一帧待机。
+所以换片必须**预测**，事件只负责校正与兜底——这才是这套系统的最优解。

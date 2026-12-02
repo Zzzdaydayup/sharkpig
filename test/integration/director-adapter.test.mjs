@@ -27,6 +27,9 @@ function makePet({ lockBusy = false, animRejectOnce = null, state = {}, screenRe
           sections: { workStatus: { data: { state: st.work || 'idle' } } },
         };
       }
+      if (path.startsWith('/playback/')) {
+        return pet.playbackStatus ? { status: pet.playbackStatus, matched: true } : { ok: true };
+      }
       if (path === '/anim') {
         if (rejectNext) {
           const r = { ok: false, reason: rejectNext };
@@ -67,7 +70,8 @@ test('request：先拿锁、再带锁投 /anim（业务层不再直接发 /anim�
   assert.equal(r.accepted, true);
   await flush();
   const paths = pet.calls.map((c) => c.path);
-  assert.deepEqual(paths, ['/lock', '/anim']);
+  // 前两条必须是「先拿锁、再投片」；之后可能还有一条 /playback 回执探针（假宠物不支持，会自行关闭）
+  assert.deepEqual(paths.slice(0, 2), ['/lock', '/anim']);
   const anim = pet.calls[1];
   assert.equal(anim.opts.body.url.includes(encodeURIComponent(IDLE)), true);
   assert.equal(anim.opts.lock, true);
@@ -197,4 +201,22 @@ test('画面被外来片段顶掉：宽限 700ms 后把租约里的片段补回�
   const anims = pet.calls.filter((c) => c.path === '/anim');
   assert.equal(anims.length, 2, '应当补投一次');
   assert.equal(String(anims[1].opts.body.url).includes(encodeURIComponent('状态-昏迷-循环')), true);
+});
+test('播放回执 ended：收到回执立刻推下一段，不等 endsAt', async () => {
+  const pet = makePet();
+  pet.playbackStatus = 'ended';
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  d.request({ kind: 'feed', token: 'f1', clips: [{ name: '移动-赶路' }, { name: '进食-快吃' }] });
+  for (let i = 0; i < 10; i++) await flush();
+  const anims = pet.calls.filter((c) => c.path === '/anim');
+  assert.equal(anims.length, 2, '应当由回执推进到第二段，实际投了 ' + anims.length + ' 段');
+  assert.ok(String(anims[1].opts.body.url).includes(encodeURIComponent('进食-快吃')));
+});
+
+test('宿主不支持 /playback：自动退回纯时长，不产生 stall', async () => {
+  const pet = makePet();   // playbackStatus 为空 → /playback 返回 {ok:true}（没有 status）
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  d.request({ kind: 'guard', token: 'g1', clips: [{ name: '番茄钟-站岗' }], loop: true });
+  for (let i = 0; i < 8; i++) await flush();
+  assert.equal(d.snapshot().stalls, 0, '不支持回执的宿主不该被记 stall');
 });
