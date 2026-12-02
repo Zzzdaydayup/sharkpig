@@ -52,11 +52,11 @@ $api = "http://127.0.0.1:3080/sharkpig-games"
 $enc = [Text.Encoding]::UTF8
 $fail = 0
 $script:okCount = 0
-# 断言条数下限（防"删断言即绿"）：前端 149（145 + how 可空 3 条：
-# q_touch 单行不塌陷 / 空 how 不出现「在桌面上」/ 单行两行混排进度奖励对齐
-# + grow how 为空单行且保留「讲讲看 ›」），宿主 114。
+# 断言条数下限（防"删断言即绿"）：前端 156（149 + 日记页签 7 条：
+# 三枚木牌默认食堂 / 切到日记出现日期刻度 / 默认昨天 12/01 / 翻前一天内容变化 /
+# 空页无占位文案 / 缺失日惰性 compose / 切回食堂 12 格图鉴仍在），宿主 114。
 # 有意删减用例时，必须在同一次提交里改这里 + 改文档，让"少测了"成为一次明确的决定。
-$floorFrontend = 149
+$floorFrontend = 156
 $floorHost = 114
 
 function Section($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }

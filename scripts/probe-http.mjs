@@ -167,6 +167,24 @@ const entries = [
         : bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
     },
   },
+  // WP11 日记：两条都是纯错误分支（不写状态、不调模型、不落盘），所以可以实探。
+  // 顺带证明「今天没过完不许写」和「坏日期不许写」这两道闸真的在。
+  {
+    route: '/diary/compose', label: 'POST /diary/compose（坏日期 / 未来日）', mode: 'probe',
+    run: async () => {
+      const badDay = await hit(P + '/diary/compose', { method: 'POST', body: { day: '2026-02-30' } });
+      if (badDay.error) return bad(badDay.error);
+      if (badDay.status !== 200 || !badDay.json || badDay.json.ok !== false || badDay.json.reason !== 'bad-day') {
+        return bad('bad-day 分支没通：' + badDay.status + ' ' + JSON.stringify(badDay.json && badDay.json.reason));
+      }
+      const future = await hit(P + '/diary/compose', { method: 'POST', body: { day: '2999-12-31' } });
+      if (future.error) return bad(future.error);
+      if (future.status !== 200 || !future.json || future.json.ok !== false || future.json.reason !== 'future-day') {
+        return bad('future-day 分支没通：' + future.status + ' ' + JSON.stringify(future.json && future.json.reason));
+      }
+      return good('200 bad-day / future-day（都不落盘）');
+    },
+  },
   {
     route: '/skip', label: 'POST /skip（非 break 相位=no-op）', mode: 'probe',
     run: async () => {

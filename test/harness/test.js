@@ -743,9 +743,10 @@
     poke();
     await wait(1600);
     var tabs0 = all('.spg-tab');
-    check('委托页签 · 1：食堂顶部有「食堂」「委托」两枚木牌，默认停在食堂',
-      tabs0.length === 2 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
-        && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board'),
+    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」三枚木牌，默认停在食堂',
+      tabs0.length === 3 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
+        && text(tabs0[2]).indexOf('日记') >= 0
+        && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date'),
       'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board'));
     var sceneW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
     var sceneSigns = all('.spg-sign').length;
@@ -1075,6 +1076,121 @@
         && Math.abs(relTop(touchReward, touchNote) - relTop(line2Reward, line2Note)) <= 1,
       'prog=' + relTop(touchProg, touchNote).toFixed(1) + '/' + relTop(line2Prog, line2Note).toFixed(1)
         + ' reward=' + relTop(touchReward, touchNote).toFixed(1) + '/' + relTop(line2Reward, line2Note).toFixed(1));
+
+    // ---------- 日记页签（DIARY-DESIGN §8：一页一天 / 空页 / 惰性生成 / 不提醒） ----------
+    // 后端由别人实现，这里按冻结契约打桩：/diary/compose 只返回 { ok, entry }，不返回整份 /state。
+    var diaryComposeCalls = 0;
+    var diaryPrevFetch = window.fetch;
+    window.fetch = function (url, opts) {
+      var u = String(url);
+      if (u.indexOf('/diary/compose') >= 0) {
+        var dbody = null;
+        try { dbody = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { dbody = null; }
+        diaryComposeCalls += 1;
+        window.__calls.push({ url: u, method: 'POST', body: dbody });
+        return Promise.resolve({ ok: true, json: function () {
+          return Promise.resolve({ ok: true, entry: {
+            day: dbody && dbody.day, style: 'log', source: 'template',
+            text: '你走了以后，它把碗舔干净了。\n然后趴在窗边等你。', at: Date.now(),
+          } });
+        } });
+      }
+      return diaryPrevFetch(url, opts);
+    };
+    function dState(entries) {
+      var s = qState(Q_LIVE);
+      s.diary = { today: '2026-12-02', entries: entries };
+      s.openAt = Date.now() + 1200;
+      return s;
+    }
+    var D_NORMAL = [
+      { day: '2026-11-30', style: 'log', source: 'ai', text: '上午十点来了，点了两下。\n中午吃饭去了四十分钟。', at: 1 },
+      { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
+    ];
+
+    // 1) 三枚木牌都在，默认仍停在食堂
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    window.__state = dState(D_NORMAL);
+    poke();
+    await wait(1600);
+    var dTabs = all('.spg-tab');
+    check('日记页签 · 1：食堂顶部三枚木牌（食堂/委托/日记），默认停在食堂',
+      dTabs.length === 3 && dTabs[0].className.indexOf('on') >= 0
+        && text(dTabs[0]).indexOf('食堂') >= 0 && text(dTabs[2]).indexOf('日记') >= 0
+        && !!one('.spg-scene') && !one('.spg-diary-date'),
+      'tabs=' + dTabs.map(text).join('/') + ' on=' + (dTabs[0] ? text(dTabs[0]) : '-') + ' scene=' + !!one('.spg-scene'));
+
+    // 2) 切到日记：场景消失、日期刻度出现
+    click(dTabs[2]);
+    await wait(500);
+    var dPanel = one('.spg');
+    var dPanelW = dPanel ? dPanel.getBoundingClientRect().width : 0;
+    var dTabsW = one('.spg-tabs') ? one('.spg-tabs').getBoundingClientRect().width : 0;
+    check('日记页签 · 2：切到日记后场景消失、出现日期刻度（320 宽，三枚木牌不挤）',
+      !one('.spg-scene') && !!one('.spg-diary-date') && !!dPanel && dPanel.className.indexOf('spg-diary') >= 0
+        && dPanelW >= 318 && dTabsW > 0 && dTabsW <= dPanelW,
+      'scene=' + !!one('.spg-scene') + ' date=' + text(one('.spg-diary-date'))
+        + ' panel=' + Math.round(dPanelW) + ' tabs=' + Math.round(dTabsW)
+        + ' 木牌宽=' + all('.spg-tab').map(function (t) { return Math.round(t.getBoundingClientRect().width * 10) / 10; }).join('/'));
+
+    // 3) 默认就是昨天（今天还没过完，不写）
+    check('日记页签 · 3：默认显示昨天（today=2026-12-02 → 刻度 12/01）',
+      text(one('.spg-diary-date')) === '12/01'
+        && text(one('.spg-diary-body')).indexOf('你来了，又走了。') >= 0,
+      'date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
+
+    // 4) 翻到前一天：日期变、正文跟着变；换行按 text 原样保留
+    click(one('.spg-diary-arrow.prev'));
+    await wait(400);
+    check('日记页签 · 4：翻到前一天，日期变化、内容跟着变（换行原样保留）',
+      text(one('.spg-diary-date')) === '11/30'
+        && text(one('.spg-diary-body')) === '上午十点来了，点了两下。\n中午吃饭去了四十分钟。'
+        && diaryComposeCalls === 0,
+      'date=' + text(one('.spg-diary-date')) + ' body=' + JSON.stringify(text(one('.spg-diary-body'))) + ' compose=' + diaryComposeCalls);
+
+    // 5) 空页：只有日期，正文空白，不出现任何占位文案
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    window.__state = dState([{ day: '2026-12-01', style: 'none', source: 'ai', text: '', at: 3 }]);
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[2]);
+    await wait(500);
+    var dPaper = one('.spg-diary-paper');
+    var dBody = text(one('.spg-diary-body'));
+    var dAllTxt = text(one('.spg'));
+    var dDateTxt = text(one('.spg-diary-date'));
+    var dRest = dPaper ? text(dPaper).replace(dDateTxt, '').replace('‹', '').replace('›', '').trim() : 'NOT-PAPER';
+    check('日记页签 · 5：空页只有日期、正文空白，DOM 不含「暂无/undefined/NaN」',
+      dDateTxt === '12/01' && !!dPaper && dBody === '' && dRest === ''
+        && !one('.spg-diary-writing')
+        && dAllTxt.indexOf('暂无') < 0 && dAllTxt.indexOf('undefined') < 0 && dAllTxt.indexOf('NaN') < 0,
+      'date=' + dDateTxt + ' body=' + JSON.stringify(dBody) + ' rest=' + JSON.stringify(dRest)
+        + ' bad=' + (dAllTxt.indexOf('暂无') >= 0 || dAllTxt.indexOf('undefined') >= 0 || dAllTxt.indexOf('NaN') >= 0));
+
+    // 6) 翻到缺失的日子 → 惰性生成 → 渲染出来（不弹窗、不报错）
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    diaryComposeCalls = 0;
+    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[2]);
+    await wait(500);
+    var composeBefore = diaryComposeCalls;
+    click(one('.spg-diary-arrow.prev'));
+    await wait(1800);
+    check('日记页签 · 6：翻到缺失的日子 → 调 /diary/compose → 渲染生成结果',
+      composeBefore === 0 && diaryComposeCalls === 1
+        && text(one('.spg-diary-date')) === '11/30'
+        && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0
+        && !one('.spg-diary-writing'),
+      'compose=' + diaryComposeCalls + ' date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
+
+    // 7) 切回食堂：12 格图鉴仍在，面板回到像素场景
+    click(all('.spg-tab')[0]);
+    await wait(600);
+    check('日记页签 · 7：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
+      !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-diary-paper'),
+      'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' diary=' + !!one('.spg-diary-paper'));
 
     finish();
   }

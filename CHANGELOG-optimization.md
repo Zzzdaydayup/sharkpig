@@ -1,7 +1,7 @@
 # 鲨猪插件 · 优化迭代记录（10 轮）
 
 > 每轮 = 1 名代码/测试审查 + 2 名用户模拟 → 我修复 → 跑回归 → 记录。
-> 回归脚本：`powershell -File D:\pet\dsh-pet-games\test\run.ps1`（前端真机 **71** 项 + 宿主 API 13 项）
+> 回归脚本：`powershell -File D:\pet\dsh-pet-games\test\run.ps1`（**71 / 13** 是 0.2.0 当时的口径；当前下限见 `AGENTS.md`）
 > 版本：**0.2.0**
 
 ---

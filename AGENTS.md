@@ -105,9 +105,9 @@ powershell -File test\run.ps1
 - **别再只靠 `run.ps1 -Reload`**：它只能证明"某个版本"通过。现在 `run.ps1` 会读回
   `/state.debug.build` 与仓库文件 hash 比对，不一致直接判红（`构建不自证`）。
   历史事故的根源就是"改了代码，测的是内存里旧的那份，报绿"——这条断言把它堵死。
-- 期望输出：`断言通过 149 项` + `宿主断言通过 114 项` + `===== 全部通过 =====`，
+- 期望输出：`断言通过 156 项` + `宿主断言通过 114 项` + `===== 全部通过 =====`，
   并且开头有 `PASS 构建自证通过：index=… client=…` 和 `PASS 单实例权威：active id=…`。
-- **少测就是红**：断言数下限钉死 149/114（不是"至少 100 条"）；`GAP` 必须能在
+- **少测就是红**：断言数下限钉死 156/114（不是"至少 100 条"）；`GAP` 必须能在
   `docs/KNOWN-GAPS.md` 的「当前缺口」里对上号，否则判红——新增缺口等于回归。
 - 需要本机有 Chrome；可用 `CHROME_PATH` 指定。
 - 改的是"某个 bug"时走 `scripts/fix.ps1`：强制「一个假设 + 一个文件」，验证失败**自动回退**，
@@ -147,7 +147,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
 | `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
-| `adapters/dsh/routes.js` | HTTP 分发（40 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `adapters/dsh/routes.js` | HTTP 分发（41 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
 | `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
 | `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
 | `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（~800 行） |

@@ -16,6 +16,8 @@ import { FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
 import { settleDay, eventDay } from '../../core/events.js';
 import { deriveProgress } from '../../core/quests.js';
 import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
+import { STYLES } from '../../core/diary.js';
+import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
 
 // 展示字段（text/how/where/doneLine）是数据表里的契约；纸条实例由 core/quests.makeQuest 生成时
@@ -162,6 +164,24 @@ export function createSnapshot(deps) {
       pity: Number(deps.state.pity || 0),
       achievedAll: deps.state.achievedAll || 0,
       quests,
+      // —— 日记投影（DIARY-DESIGN §9，契约冻结：只有 day/style/source/text/at）——
+      // blocks 留在存档里排障，前端只读 text；末尾 30 条、按 day 升序；
+      // 永远只有 day < 今天 的条目 —— 今天没过完，写出来就是假的（前端默认翻到昨天）。
+      diary: (() => {
+        const today = dayKey();
+        const entries = (Array.isArray(deps.state.diary) ? deps.state.diary : [])
+          .filter((e) => e && typeof e.day === 'string' && e.day < today)
+          .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+          .slice(-DIARY_KEEP)
+          .map((e) => ({
+            day: e.day,
+            style: STYLES.includes(e.style) ? e.style : 'none',
+            source: e.source === 'ai' ? 'ai' : 'template',
+            text: typeof e.text === 'string' ? e.text : '',
+            at: Number(e.at) || 0,
+          }));
+        return { entries, today };
+      })(),
       interruptsToday: s.interrupts || 0,
       interruptsTotal: deps.state.interruptsTotal || 0,
       streakDays: activeStreak(deps.state),

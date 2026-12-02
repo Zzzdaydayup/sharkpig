@@ -25,12 +25,17 @@ import { recordRound } from '../../core/progress.js';
 import { claim as claimQuest, hash32 } from '../../core/quests.js';
 import { allowedMoves, shouldClose, checkLine, normalizeLine } from '../../core/chat.js';
 import { askPig } from './pig-llm.js';
+import {
+  collectFacts, composeTemplateDay, composeDraftDay, validateDiaryDraft,
+  chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles,
+} from '../../core/diary.js';
+import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { settingsPatch } from '../../core/settings.js';
 import { USER_ACTION_MS } from '../../core/pose.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
-import { BACKUP_DIR, BACKUP_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
+import { BACKUP_DIR, BACKUP_KEEP, DIARY_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
 import { PET_ROUTE } from '../../lib/pet.js';
 
 /**
@@ -276,6 +281,105 @@ export function createRouteHandler(deps) {
       return failedPigTurn(convo, now, 'gate:' + accepted.reason + '->' + retried.reason);
     }
     return commitPigTurn(convo, retried, now, { source: 'model', retried: true, ...second.debug });
+  }
+
+  // ---------------------------------------------------------------- 日记（WP11）
+  /**
+   * 同一天正在生成的主编稿：day → Promise。
+   *
+   * SPEC-A5 的精神在日记这里的落法是两条：
+   *   1. 在**任何 await 之前**把"这一天已经有人在写了"落定（diaryInflight.set 是同步的），
+   *      第二个请求只等同一个 Promise，绝不并发调第二次模型；
+   *   2. 模型回来后，state.diary 与落盘在一个同步段里一次做完，之后才回响应——
+   *      不存在"响应发出去了、盘上还没有"的窗口，也就不可能重掷骰子（DIARY-DESIGN §6）。
+   */
+  const diaryInflight = new Map();
+
+  const diaryEntries = (st) => (Array.isArray(st.diary) ? st.diary : []);
+  const diaryEntryOf = (st, day) => diaryEntries(st).find((e) => e && e.day === day) || null;
+
+  /** 对外只投影这五个字段（契约冻结；blocks 只留在存档里排障用）。 */
+  const diaryEntryView = (e) => ({
+    day: e.day,
+    style: e.style,
+    source: e.source,
+    text: typeof e.text === 'string' ? e.text : '',
+    at: Number(e.at) || 0,
+  });
+
+  /** 前几条日记的第一句（防复读；只取到第一个句末，最多 24 字）。 */
+  const recentDiaryOpeners = (st, day, n) => diaryEntries(st)
+    .filter((e) => e && typeof e.day === 'string' && e.day < day && typeof e.text === 'string' && e.text.trim())
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
+    .slice(0, n)
+    .map((e) => e.text.split(/[。！？!?\n]/)[0].trim().slice(0, 24))
+    .filter(Boolean);
+
+  /**
+   * 写一天。调用方保证：day 合法且 < 今天、这一天还没有条目。
+   *
+   * 流程（DIARY-DESIGN §1 / §5）：
+   *   collectFacts → 主编（一次）→ 闸门 → 不过带原因重写一次 → 还不过就模板降级。
+   * 永远不会把"生成失败"抛给前端：最差是一条模板（甚至空页），而不是报错。
+   *
+   * "同一种风格不许连续两天"按**相邻两天**判：用户从后往前翻，补写顺序是倒着的，
+   * 所以避开的风格取自 day±2 内**已经存在**的条目（前后都算，见 core 的 neighborStyles）。
+   *
+   * @returns {Promise<{ok:true, entry:object} | {ok:false, reason:'no-facts'}>}
+   */
+  async function composeDiary(st, day, now) {
+    const facts = collectFacts(st, day);
+    // 事实层什么都没有：不写（契约里这是 no-facts，前端按空页显示；不落条目）。
+    if (!facts.hasAnyEvent) return { ok: false, reason: 'no-facts' };
+
+    const recentStyles = neighborStyles(diaryEntries(st), day);
+    const input = {
+      facts,
+      recentStyles,
+      recentOpeners: recentDiaryOpeners(st, day, 2),
+      templateIds: templateIdsForFacts(facts),
+    };
+    let entry = null;
+    let gate = '';
+    if (diaryModelAvailable(llmCtx)) {
+      const first = await writeDiary(llmCtx, input);
+      if (first.ok) {
+        const verdict = validateDiaryDraft(first.draft, facts, recentStyles);
+        if (verdict.ok) {
+          entry = composeDraftDay(facts, first.draft, { at: now });
+        } else {
+          gate = verdict.reason;
+          // 闸门不过：把准确原因回灌给主编，**只重写一次**（AI-SADDLE 同一套纪律）。
+          const second = await writeDiary(llmCtx, {
+            ...input,
+            retry: { reason: verdict.reason, draft: first.draft },
+          });
+          if (second.ok) {
+            const again = validateDiaryDraft(second.draft, facts, recentStyles);
+            if (again.ok) entry = composeDraftDay(facts, second.draft, { at: now });
+            else gate = again.reason;
+          }
+        }
+      } else {
+        gate = first.reason;
+      }
+    }
+    if (!entry) {
+      // 降级：挑一个最近没用过、当天事实又写得出的风格，交给模板产线（数字一定准）。
+      const style = chooseFallbackStyle(facts, recentStyles);
+      entry = { ...composeTemplateDay(facts, { style }), at: now };
+      if (gate) {
+        // 失败原因进排障事件环（不落盘、不给前端）：事后查"为什么那天是流水账"不用猜。
+        try {
+          deps.debugEvents.push({ at: now, kind: 'diary.fallback', detail: { day, reason: gate, style } });
+          if (deps.debugEvents.length > 300) deps.debugEvents.splice(0, deps.debugEvents.length - 300);
+        } catch { /* 排障信息丢了也不能影响落盘 */ }
+      }
+    }
+    // 落定：状态一次改完 + 同步落盘，之后才回响应（SPEC-A5）。
+    st.diary = [...diaryEntries(st), entry].slice(-DIARY_KEEP);
+    persist();
+    return { ok: true, entry: diaryEntryView(entry) };
   }
 
   /**
@@ -1172,6 +1276,42 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
               ...snapshot(), ok: true, reviewed: !!correct, talk,
               line: correct ? '那我记对了' : '那我再听一遍，你再讲讲',
             });
+          }
+
+          // ---------------------------------------------------------------- 日记（WP11）
+          // 日记写的是「已经过完的日子」：今天不写、未来不写（DIARY-DESIGN §0 / §6）。
+          // 幂等：这一天已有条目就直接返回原条目，**不重新生成**（重掷骰子 = 假日记）。
+          // 业务拒绝只有三种，契约冻结：bad-day / future-day / no-facts；
+          // readonly（读档降级，SPEC-B3）与 bad-request 是宿主级错误，不是"这一天不能写"。
+          if (rest === '/diary/compose' && req.method === 'POST') {
+            // 读档降级（SPEC-B3）：写不了盘就不能假装写好了（否则下次打开又是新的一条）。
+            if (isDegraded()) return json(res, 200, { ok: false, reason: 'readonly' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const day = typeof body.day === 'string' ? body.day.trim() : '';
+            if (!isDiaryDay(day)) return json(res, 200, { ok: false, reason: 'bad-day' });
+            // 「今天」还没过完：今天写出来只能是假的。今天及以后一律按 future-day 拒。
+            if (day >= dayKey(new Date(nowMs()))) return json(res, 200, { ok: false, reason: 'future-day' });
+
+            const st = stateNow();
+            const existing = diaryEntryOf(st, day);
+            if (existing) return json(res, 200, { ok: true, entry: diaryEntryView(existing) });
+
+            // 同一天已经有人在写：等它的结果（同一个 Promise），不再调一次模型。
+            const prior = diaryInflight.get(day);
+            if (prior) {
+              const r = await prior;
+              return json(res, 200, r.ok ? { ok: true, entry: r.entry } : { ok: false, reason: r.reason });
+            }
+            // 同步占位 → 然后才 await 模型（SPEC-A5：先落定，再等）。
+            const job = composeDiary(st, day, nowMs());
+            diaryInflight.set(day, job);
+            try {
+              const r = await job;
+              return json(res, 200, r.ok ? { ok: true, entry: r.entry } : { ok: false, reason: r.reason });
+            } finally {
+              if (diaryInflight.get(day) === job) diaryInflight.delete(day);
+            }
           }
 
           return json(res, 404, { ok: false, error: 'not found' });
