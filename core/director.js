@@ -42,6 +42,8 @@ export const MIN_SWITCH_GAP_MS = 150;
 export const LOG_KEEP = 40;
 
 export const priorityOf = (kind) => KIND_PRIORITY[kind] ?? 99;
+/** 用户主动触发（点击/喂食）：允许即时打断，不受防抖限制（SPEC-A3） */
+const userInitiated = (kind) => kind === 'user-touch' || kind === 'feed';
 
 /** 新建一个编排器状态。`now` 由调用方给（测试可以给 0）。 */
 export function createShow({ now = 0 } = {}) {
@@ -162,13 +164,27 @@ export function request(show0, intent, now = show0.now) {
     if (intent.token && cur.token && intent.token === cur.token) return reject('duplicate');
     const pNew = priorityOf(kind);
     const pCur = priorityOf(cur.kind);
-    if (pNew >= pCur) return reject(pNew === pCur ? 'same-priority' : 'busy');
-    if (!canPreempt(cur, kind, show.now)) return reject('switch-point');
-    if (show.now - show.lastPlayAt < MIN_SWITCH_GAP_MS) return reject('too-soon');
-    effects.push({ type: 'preempt', from: cur.kind, fromClip: cur.clip, to: kind, at: show.now });
-    note(show, { op: 'preempt', from: cur.kind, to: kind, fromClip: cur.clip });
+    if (pNew >= pCur) {
+      // 用户又点了一次同类演出（连点/连喂）：替换掉旧的尾巴，而不是并发两段。
+      // 随机动作/站岗这类非用户触发的不替换——那才是"两条动作叠在一起"。
+      if (pNew === pCur && userInitiated(kind)) {
+        note(show, { op: 'replace', kind, from: cur.token });
+        show.lease = null;
+      } else {
+        return reject(pNew === pCur ? 'same-priority' : 'busy');
+      }
+    } else if (!canPreempt(cur, kind, show.now)) {
+      return reject('switch-point');
+    } else if (!userInitiated(kind) && show.now - show.lastPlayAt < MIN_SWITCH_GAP_MS) {
+      return reject('too-soon');
+    }
+    // 只有"更高优先级抢走"才是 preempt；同类替换只是把旧尾巴换掉，不产生打断语义。
+    if (pNew < pCur) {
+      effects.push({ type: 'preempt', from: cur.kind, fromClip: cur.clip, to: kind, at: show.now });
+      note(show, { op: 'preempt', from: cur.kind, to: kind, fromClip: cur.clip });
+    }
     show.lease = null;
-  } else if (show.now - show.lastPlayAt < MIN_SWITCH_GAP_MS) {
+  } else if (!userInitiated(kind) && show.now - show.lastPlayAt < MIN_SWITCH_GAP_MS) {
     return reject('too-soon');
   }
 

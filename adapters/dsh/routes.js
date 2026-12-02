@@ -135,9 +135,15 @@ function truthyFlag(v) {
  *   可变状态（getter/setter）：state、port、openAt、openPanel、pendingFeed、actionBusyUntil、
  *   lastPos、selftest、selftestAt、feedSeq
  */
+/**
+ * 喂食演出的唯一 token：编排器用它做幂等判定（同一段演出的重复请求会被拒为 duplicate）。
+ * 必须放在模块作用域——handler 里的 `let` 每个请求都会重置，token 会退化成常量。
+ */
+let feedShowSeq = 0;
+
 export function createRouteHandler(deps) {
   const {
-    pet, pose, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
+    pet, pose, director, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
     moodView, snapshot, json, readJsonBody, readBody, handleLabel, markAction, moodSay, openWaiters,
     startGuardLoop, stopGuardLoop, nowMs, feedLineFor,
     questEvent, questPresence, questGrant, questAllDone, refreshQuestProgress,
@@ -677,21 +683,23 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const placeMode = PLACE_MODE_ENABLED && body.mode === 'place' && Number.isFinite(Number(body.x)) && Number.isFinite(Number(body.y));
             // 直接喂有自己的片段（正面、猪自己张吃豆人的嘴）；「放桌上」继续用背身猛吃那段
             const eatClip = placeMode ? GOBBLE_ANIM : DIRECT_EAT_ANIM;
-            const eatUrl = pet.clipUrl(port, eatClip, placeMode ? 2 : 1);
 
             if (port) {
+              // ① 只在小猪空闲时允许（站岗中不差遣它）
+              let walkDur = 0;
+              let tx = 0;
+              let ty = 0;
+              let sx = 0.5;
+              let sy = 0.5;
               if (placeMode) {
-                // ① 只在小猪空闲时允许（站岗中不差遣它）
                 if (P().phase !== 'idle') {
                   state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-              persist(); // 退回库存
+                  persist(); // 退回库存
                   return json(res, 200, { ...snapshot(), ok: false, reason: 'pet-busy' });
                 }
-                const tx = Math.max(0, Math.min(1, Number(body.x)));
+                tx = Math.max(0, Math.min(1, Number(body.x)));
                 // 中心对准食物：食物画在宠物图层下面，猪一站过去就把它挡住（符合"背身偷吃"的镜头）
-                const ty = Math.max(0.04, Math.min(0.96, Number(body.y)));
-                let sx = 0.5;
-                let sy = 0.5;
+                ty = Math.max(0.04, Math.min(0.96, Number(body.y)));
                 const hint = (body.from && Number.isFinite(Number(body.from.x)) && Number.isFinite(Number(body.from.y)))
                   ? body.from
                   : (lastPos && nowMs() - lastPos.at < 5000 ? lastPos : null);
@@ -700,19 +708,28 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                   sy = Math.max(0, Math.min(1, Number(hint.y)));
                 }
                 const dist = Math.hypot(tx - sx, ty - sy);
-                const dur = Math.round(Math.max(1500, Math.min(3600, 1100 + dist * 2200)));
-                // 赶路专用：裁掉了原片段开头 1.75 秒静止，避免人未走、位置先飘
-                const walkUrl = pet.clipUrl(port, character().clips.walk, 1);
-                // ② 走路本身也要占住窗口：不然姿态循环会在半路把它按回躺姿
-                markAction(dur + 600, 'walk');
-                pose.noteOurClip('移动-赶路', dur + 2500);
-                await pet.lock(port);
-                await new Promise((r) => setTimeout(r, 120));
-                // ③ 走路片段
-                await pet.fetch(port, '/anim', { body: { url: walkUrl }, lock: true });
-                await new Promise((r) => setTimeout(r, 90));
-                // ④ ease-out 采样（先快后慢，到位自然减速）
-                const steps = Math.max(10, Math.min(70, Math.round(dur / 40)));
+                walkDur = Math.round(Math.max(1500, Math.min(3600, 1100 + dist * 2200)));
+              }
+
+              // ② 整段演出交给编排器：走路（可选）→ 进食 → 回味。
+              //    片尾前 300ms 自动换段（不用手写 8300/11800 的 setTimeout）；演完释放锁；
+              //    强制状态由 mood-show 在下一拍接手（≤1s），不会再"吃完投待机把姿态盖掉"。
+              const clips = placeMode
+                ? [{ name: character().clips.walk, ms: walkDur }, { name: eatClip }, { name: character().clips.aftertaste }]
+                : [{ name: eatClip }];
+              markAction(placeMode ? 11500 : 5800, 'eat');
+              const started = director.request({ kind: 'feed', token: 'feed:' + (++feedShowSeq), clips, endWith: 'idle' });
+              if (!started.accepted) {
+                // 演出没起来：把库存还回去，别让玩家白丢一份（白盒 BUG-27）
+                state.inventory[key] = (state.inventory[key] ?? 0) + 1;
+                actionBusyUntil = deps.actionBusyUntil = 0;
+                persist();
+                return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
+              }
+
+              if (placeMode) {
+                // ③ ease-out 采样（先快后慢，到位自然减速）
+                const steps = Math.max(10, Math.min(70, Math.round(walkDur / 40)));
                 let aborted = false;
                 for (let i = 1; i <= steps; i++) {
                   const u = i / steps;
@@ -729,60 +746,14 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                   await new Promise((r2) => setTimeout(r2, 40));
                 }
                 if (aborted) {
+                  director.stop({ kind: 'feed' });
                   state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                  pet.unlock(port);
+                  actionBusyUntil = deps.actionBusyUntil = 0;
                   return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                 }
               }
-              // 原地吃
-              // 「放桌上」走完整演出（8.3s 猛吃 + 2.6s 回味 + 收尾），窗口必须覆盖到 11.8s；
-              // 直接喂只有 5s 接食片（自带舔嘴）→ 窗口砍到 5.8s，用户不用干等十几秒。
-              markAction(placeMode ? 11500 : 5800, 'eat');
-              // 进食是我们自己投的：登记一下，别让姿态循环把它当成「别人的动作」白等预算
-              pose.noteOurClip(eatClip, placeMode ? 8000 : 5800);
-              const eatRes = await pet.fetch(port, '/anim', { body: { url: eatUrl }, lock: true }); // 持锁期间必须带 lock
-              if (!eatRes || eatRes.ok === false) {
-                // 动画没播成：把库存还回去，别让玩家白丢一份（白盒 BUG-27）
-                state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                actionBusyUntil = deps.actionBusyUntil = 0;   // 别白压动作窗口
-                await pet.unlock(port, { force: true });
-                return json(res, 200, { ...snapshot(), ok: false, reason: (eatRes && eatRes.reason) || 'anim-failed' });
-              }
               // 等它真的咬下去再让数值上涨：新片段 3.5s 才合嘴（旧片段 2.2s）
               await new Promise((r) => setTimeout(r, placeMode ? 2200 : 3600));
-            }
-
-            const mySeq = ++feedSeq;
-            // 吃完主动切回待机，避免趴着的姿态被随机动作硬切
-            if (port) {
-              // 只有「放桌上」才补独立的回味片；直接喂的新素材最后 1.5 秒自带舔嘴
-              if (placeMode) {
-                setTimeout(() => {
-                  if (mySeq !== feedSeq) return;
-                  if (P().phase !== 'idle') return;   // A-9：站岗在跑时别插回味动作
-                  void (async () => {
-                    try {
-                      markAction(3000, 'aftertaste');   // 回味片长 2.6s，窗口别比它长太多，否则吃完多站半秒
-                      pose.noteOurClip('吃什么-舔嘴回味-短', 6000);
-                      // 喂食收尾动作：绕过「强制状态不许插动作」的闸门（否则被自己的 mood-locked 挡掉且不留痕）
-                      await pet.fetch(port, '/anim', { body: { url: pet.aftertasteUrl(port) }, lock: true });
-                    } catch { /* ignore */ }
-                  })();
-                }, 8300);
-              }
-              setTimeout(() => {
-                if (mySeq !== feedSeq) return;
-                // A-9：喂完这段时间内用户可能已经开了番茄钟——那时站岗正持锁，
-                // 这里绝不能 petUnlock + 待机，否则会打断站岗一次
-                if (P().phase !== 'idle') return;
-                void (async () => {
-                  await pet.unlock(port);
-                  // 强制姿态（昏迷/好饱）时绝不投「待机」：那一帧会把刚补上的姿态盖掉，
-                  // 用户看到的就是「吃完就呆站着」。直接让姿态引擎立刻补一帧。
-                  if (moodView(nowMs()).forced) { pose.reassert(); return; }
-                  await pet.fetch(port, '/anim', { body: { name: '待机' } });
-                })();
-              }, placeMode ? 11800 : 6000);
             }
             state.feedCounts = state.feedCounts || {};
             state.feedCounts[key] = (state.feedCounts[key] || 0) + 1;

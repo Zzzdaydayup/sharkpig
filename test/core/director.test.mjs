@@ -286,10 +286,15 @@ test('随机事件序列下不变量恒成立（2000 步）', () => {
     assert.ok(show.log.length <= 40, '流水超上限');
   }
 
-  // 不变量 5：两次投帧至少隔 MIN_SWITCH_GAP_MS
+  // 不变量 5：同一段演出内部的连续投帧至少隔 MIN_SWITCH_GAP_MS
+  // （用户手势/喂食允许即时打断，不受防抖限制，所以只在同 kind + 同 token 内断言）
   for (let i = 1; i < allPlays.length; i++) {
-    assert.ok(allPlays[i].at - allPlays[i - 1].at >= MIN_SWITCH_GAP_MS,
-      `两次投帧间隔过近：${allPlays[i - 1].at} → ${allPlays[i].at}`);
+    const a = allPlays[i - 1];
+    const b = allPlays[i];
+    assert.ok(b.at >= a.at, '投帧时间必须单调');
+    if (a.kind === b.kind && a.token && a.token === b.token) {
+      assert.ok(b.at - a.at >= MIN_SWITCH_GAP_MS, `同一段演出投帧过近：${a.at} → ${b.at}`);
+    }
   }
   assert.ok(allPlays.length > 100, '随机序列应当产生足够多的投帧，实际 ' + allPlays.length);
 });
@@ -313,4 +318,11 @@ test('占用期间已经在播的租约会被让出（yield），不是"等它�
   const o = occupy(a.show, { kind: 'user-touch', until: 4000 }, 1200);
   assert.equal(o.effects[0].type, 'yield');
   assert.equal(o.show.lease, null);
+});
+test('用户连点/连喂：同类演出替换尾巴（不是并发两段，也不是 same-priority 拒绝）', () => {
+  const a = accept(createShow({ now: 0 }), { kind: 'feed', token: 'f1', clips: [{ name: EAT }] }, 0);
+  const b = request(a.show, { kind: 'feed', token: 'f2', clips: [{ name: EAT }] }, 500);
+  assert.equal(b.accepted, true);
+  assert.equal(b.show.lease.token, 'f2');
+  assert.deepEqual(b.effects.map((e) => e.type), ['play']);
 });
