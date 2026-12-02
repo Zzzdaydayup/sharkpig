@@ -307,6 +307,9 @@ export function createSnapshot(deps) {
       locked: !!pet.getLockHandle(),
         lastPostAt: deps.lastGuardPost,
         lastAnim: deps.lastAnimResult,
+        // 编排器的真身：模式 / 当前租约 / 被谁挡住 / 最近 10 条决策。
+        // moodAnim 是兼容旧排障视图的投影；想看"谁在什么时候拿到画面"看这里。
+        director: deps.director ? deps.director.snapshot() : null,
         moodAnim: (() => {
           const ps = pose.snapshot();
           return {
