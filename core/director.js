@@ -28,8 +28,8 @@ export const KIND_PRIORITY = Object.freeze({
   'user-touch': 1,
   feed: 2,
   guard: 3,
-  'forced-mood': 4,
-  work: 5,
+  work: 4,          // 宠物本体的「工作状态」：压过强制状态与随机动作，但让位给站岗/喂食/用户
+  'forced-mood': 5,
   ambient: 6,
   idle: 7,
 });
@@ -50,6 +50,7 @@ export function createShow({ now = 0 } = {}) {
     mode: 'idle',          // idle | playing | yielding
     lease: null,
     forced: null,          // null | 'faint' | 'full'（强制状态是否应该存在）
+    blockedUntil: null,    // { kind, until }：外部占地（用户动作窗口/菜单）没到期前，低优先级不许投
     lastPlayAt: Number.NEGATIVE_INFINITY,
     seq: 0,
     log: [],
@@ -151,6 +152,10 @@ export function request(show0, intent, now = show0.now) {
   const clips = resolveClips(intent);
   if (!clips) return reject('unknown-clip');
 
+  // 外部占地（用户动作窗口）未到期：比它低的优先级一律不许投（SPEC-A1/A3）
+  const occ = show.blockedUntil;
+  if (occ && show.now < occ.until && priorityOf(kind) > priorityOf(occ.kind)) return reject('occupied');
+
   const cur = show.lease;
   if (cur) {
     // 同一段演出的重复请求：幂等（例如站岗每拍都想确认自己在播）
@@ -199,6 +204,8 @@ export function tick(show0, now) {
   const show = clone(show0);
   show.now = Number(now) || 0;
   const effects = [];
+  // 外部占地到期就清掉
+  if (show.blockedUntil && show.now >= show.blockedUntil.until) show.blockedUntil = null;
   const lease = show.lease;
   if (!lease) {
     show.mode = show.mode === 'yielding' ? 'yielding' : 'idle';
@@ -231,6 +238,33 @@ export function tick(show0, now) {
 }
 
 /**
+ * 外部占地：用户动作窗口（点宠物 11s / 菜单 2.2s / 喂食 11.5s）到期前，比它低的优先级不许投。
+ *
+ * 为什么这条必须是 first-class：旧实现把它藏在 `actionBusyUntil` 里，只有姿态引擎自己在
+ * "决策前"看一眼——检查完再 await /state，回来时窗口可能已经打开，于是照样把点击回应顶掉。
+ * 现在它和租约在同一个状态机里，request()/tick() 都会检查，抢不走。
+ */
+export function occupy(show0, { kind = 'user-touch', until = 0 } = {}, now = show0.now) {
+  const show = clone(show0);
+  show.now = Number(now) || 0;
+  const effects = [];
+  const u = Number(until) || 0;
+  if (u > show.now) {
+    show.blockedUntil = { kind, until: u };
+  } else if (show.blockedUntil && show.blockedUntil.until <= show.now) {
+    show.blockedUntil = null;
+  }
+  const b = show.blockedUntil;
+  if (b && show.now < b.until && show.lease && priorityOf(show.lease.kind) > priorityOf(b.kind)) {
+    effects.push({ type: 'yield', by: b.kind, until: b.until, kind: show.lease.kind, at: show.now });
+    note(show, { op: 'yield', by: b.kind, kind: show.lease.kind });
+    show.lease = null;
+    show.mode = 'yielding';
+  }
+  return { show, effects };
+}
+
+/**
  * 外部占用：宠物本体在播「工作状态-*」/ 用户拖拽把画面抢走。
  * 工作状态期间我们**取消**租约（不是"让路一会儿再续投"——那会造成工作动画与姿态来回跳）。
  */
@@ -239,8 +273,8 @@ export function observe(show0, { working = false, clip = '' } = {}, now = show0.
   show.now = Number(now) || 0;
   const effects = [];
   if (working && show.lease && show.lease.kind !== 'work') {
-    // 用户手势/喂食优先级更高：用户主动触发的演出不因为"在工作"被掐掉
-    if (show.lease.priority <= 2) return { show, effects };
+    // 用户手势/喂食/站岗比工作状态高：它们不因为"在工作"被掐掉
+    if (priorityOf(show.lease.kind) <= priorityOf('work')) return { show, effects };
     effects.push({ type: 'yield', by: 'work', clip, kind: show.lease.kind, at: show.now });
     note(show, { op: 'yield', by: 'work', clip, kind: show.lease.kind });
     show.lease = null;
@@ -268,7 +302,7 @@ export function setForced(show0, code, now = show0.now) {
  * 主动结束一段演出（mood 退出、用户拖走、外部接管）。
  * 只结束匹配的租约：`{ kind }` 或 `{ token }`，防止误杀别人的画面。
  */
-export function stop(show0, { kind, token, reason = 'stop' } = {}, now = show0.now) {
+export function stop(show0, { kind, token, reason = 'stop', thenIdle = false } = {}, now = show0.now) {
   const show = clone(show0);
   show.now = Number(now) || 0;
   const effects = [];
@@ -276,7 +310,7 @@ export function stop(show0, { kind, token, reason = 'stop' } = {}, now = show0.n
   if (!lease) return { show, effects, stopped: false };
   if (kind && lease.kind !== kind) return { show, effects, stopped: false };
   if (token && lease.token !== token) return { show, effects, stopped: false };
-  effects.push({ type: 'end', kind: lease.kind, token: lease.token, endWith: lease.endWith, at: show.now, reason });
+  effects.push({ type: 'end', kind: lease.kind, token: lease.token, endWith: lease.endWith, at: show.now, reason, thenIdle: !!thenIdle });
   note(show, { op: 'stop', kind: lease.kind, token: lease.token, reason });
   show.lease = null;
   show.mode = 'idle';

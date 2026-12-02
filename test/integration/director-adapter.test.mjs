@@ -7,7 +7,7 @@ const IDLE = '待机';
 const GUARD = '番茄钟-站岗';
 
 /** 桩宠物：记录每一次 HTTP，模拟锁与 /anim 的拒绝理由 */
-function makePet({ lockBusy = false, animRejectOnce = null, state = {} } = {}) {
+function makePet({ lockBusy = false, animRejectOnce = null, state = {}, screenRef = null } = {}) {
   const calls = [];
   let handle = null;
   let rejectNext = animRejectOnce;
@@ -19,9 +19,12 @@ function makePet({ lockBusy = false, animRejectOnce = null, state = {} } = {}) {
     async fetch(port, path, opts = {}) {
       calls.push({ path, opts });
       if (path === '/state') {
+        const st = screenRef
+          ? { url: screenRef.clip ? 'http://x/' + encodeURIComponent(screenRef.clip) + '.webm' : '', work: screenRef.work || 'idle' }
+          : state;
         return {
-          pets: { sharkpig1: { anim: { data: state.url ? { url: state.url } : {} } } },
-          sections: { workStatus: { data: { state: state.work || 'idle' } } },
+          pets: { sharkpig1: { anim: { data: st.url ? { url: st.url } : {} } } },
+          sections: { workStatus: { data: { state: st.work || 'idle' } } },
         };
       }
       if (path === '/anim') {
@@ -164,4 +167,34 @@ test('readPetScreen：从 /state 形状里解出片段名与工作状态', () =>
   };
   assert.deepEqual(readPetScreen(j, 'p1'), { clip: '舔嘴', working: true });
   assert.deepEqual(readPetScreen({}, 'p1'), { clip: null, working: false });
+});
+
+test('宠物在「工作状态」时，强制状态请求被拒（working）——不许先投昏迷再让位', async () => {
+  const pet = makePet({ state: { work: 'working', url: 'http://x/a.webm' } });
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  await d.refreshScreen();
+  const r = d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }] });
+  assert.equal(r.accepted, false);
+  assert.equal(r.reason, 'working');
+  assert.equal(pet.calls.some((c) => c.path === '/anim'), false);
+});
+
+test('画面被外来片段顶掉：宽限 700ms 后把租约里的片段补回去', async () => {
+  const screenRef = { clip: '状态-昏迷-循环', work: 'idle' };
+  const pet = makePet({ screenRef });
+  let t = 0;
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => t, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true });
+  await flush();
+  await d.refreshScreen();
+  assert.equal(pet.calls.filter((c) => c.path === '/anim').length, 1, '画面是我们的，不该重投');
+
+  // 被宠物自己的随机动作顶掉
+  screenRef.clip = '小动作-挠头';
+  t = 1200;
+  await d.refreshScreen();
+  await flush();
+  const anims = pet.calls.filter((c) => c.path === '/anim');
+  assert.equal(anims.length, 2, '应当补投一次');
+  assert.equal(String(anims[1].opts.body.url).includes(encodeURIComponent('状态-昏迷-循环')), true);
 });

@@ -11,7 +11,7 @@
 
 | # | 驱动器 | 入口 | 它以为自己在管画面 |
 |---|---|---|---|
-| 1 | 姿态引擎 `lib/pose.js` | 每秒 tick → `sync` | 强制状态（昏迷/好饱）的进入/循环/退出 |
+| 1 | 强制状态编排 `lib/mood-show.js`（旧引擎已删） | 每秒 tick → `sync` | 强制状态（昏迷/好饱）的进入/循环/退出 |
 | 2 | 番茄钟站岗 | `adapters/dsh/scheduler.js` 每 2.5s/9.8s | 专注期间的“站岗”循环 |
 | 3 | 喂食演出 `/feed` | `adapters/dsh/routes.js` 里的 3 个 `setTimeout` | 走路 → 进食 → 回味 → 待机 |
 | 4 | 宠物本体 / 客户端 | `dsh-pet` 自己 | 随机动作、点击回应、工作状态、拖拽 |
@@ -106,7 +106,7 @@ boot ──► live ──► disposed
 | 1 ✅ | `build-clip-catalog` 脚本（scripts/ 下，.mjs）+ `webm-meta` → `core/clip-catalog.js`：45 段实测时长/帧数（进食-快吃 8334ms、回味-短 2834ms、站岗 10042ms，与 ffprobe 一致），测试反向校验「素材变了目录没重建就红」 | `node --test test/core/clip-catalog.test.mjs` 3 项 |
 | 2 ✅ | `director.js`（core/ 下）：租约 / 优先级 / 合法切换点 / 序列与循环 / 让位 / 终止，零 IO、时间由调用方传入 | 22 项单测，含 2000 步随机事件的不变量测试 |
 | 3 ✅ | `director.js`（lib/ 下）：唯一持锁 / 唯一发 `/anim` / `/state` 对账 / 锁挡住时每秒补投 / `dispose` 放锁 | 9 项适配层测试（桩宠物：lock-lost 重试、锁被占、让位、dispose 不泄漏） |
-| 4 | 强制状态迁入 Director（替换 `lib/pose.js` 的 enter/loop/exit/guard） | SPEC-A1/A2 断言不变；`pose.js` 删除后 `npm test` 全绿 |
+| 4 ✅ | 强制状态迁入 Director：`lib/mood-show.js` 取代旧姿态引擎（594 行删除）；新增「外部占地（用户动作窗口）」与「工作状态优先级」两个 first-class 事实 | 全量 323 项全过（含 SPEC-A1/A2 的 51 项宿主断言） |
 | 5 | 喂食演出迁入 Director（删掉 `routes.js` 的 3 个 `setTimeout`） | SPEC-A7；「吃完不呆站」；被点击打断时数值不回滚 |
 | 6 | 站岗 / 点击回应 / 菜单动作 / 随机动作迁入 | 时间线：两次换片最小间隔 ≥150ms；无“呆站” |
 | 7 | 删旧引擎 + 门禁固化（`flash-probe`、时间线不变量进 `run.ps1`） | 全绿 + 60s 真机采样 |

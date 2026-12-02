@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  createShow, request, tick, observe, setForced, stop, snapshot,
+  createShow, request, tick, observe, occupy, setForced, stop, snapshot,
   dueAt, canPreempt, priorityOf,
   KIND_PRIORITY, LEAD_MS, MIN_SWITCH_GAP_MS,
 } from '../../core/director.js';
@@ -292,4 +292,25 @@ test('随机事件序列下不变量恒成立（2000 步）', () => {
       `两次投帧间隔过近：${allPlays[i - 1].at} → ${allPlays[i].at}`);
   }
   assert.ok(allPlays.length > 100, '随机序列应当产生足够多的投帧，实际 ' + allPlays.length);
+});
+
+// ────────────────────────────── 外部占地（用户动作窗口）
+
+test('用户动作窗口占用期间：低优先级被拒（occupied），用户手势仍可投，过期自动解除', () => {
+  const s0 = createShow({ now: 0 });
+  const o = occupy(s0, { kind: 'user-touch', until: 5000 }, 0);
+  reject(o.show, { kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }] }, 1000, 'occupied');
+  accept(o.show, { kind: 'user-touch', clips: [{ name: TOUCH }] }, 1000);
+
+  // 窗口过期：占地清掉，强制状态可以进来
+  const later = occupy(o.show, { kind: 'user-touch', until: 5000 }, 5000);
+  assert.equal(later.show.blockedUntil, null);
+  accept(later.show, { kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }] }, 5000);
+});
+
+test('占用期间已经在播的租约会被让出（yield），不是"等它自己演完"', () => {
+  const a = accept(createShow({ now: 0 }), { kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true }, 0);
+  const o = occupy(a.show, { kind: 'user-touch', until: 4000 }, 1200);
+  assert.equal(o.effects[0].type, 'yield');
+  assert.equal(o.show.lease, null);
 });

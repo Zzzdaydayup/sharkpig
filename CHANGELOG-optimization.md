@@ -1387,3 +1387,44 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 
 下一步：把强制状态（好饱/昏迷）的 enter→loop→exit 迁进 Director，替换 `lib/pose.js`，
 用现有 SPEC-A1/A2 断言守住行为不变。
+---
+
+## 附录 I · 2026-12-02 编排器接管强制状态：删掉 594 行的旧姿态引擎
+
+第 4 步。`lib/mood-show.js` 取代 `lib/pose.js`：强制状态（好饱/昏迷）现在只是编排器的一段租约
+（`进入 → 循环(loopFrom=1) → 退出`），不再有"每 loopMs 重投 + 让路预算 + 1s guard"这一整套。
+
+### 迁移中被回归测试逼出来的三个真问题
+
+1. **用户动作窗口没有对应的"事实"**。旧引擎在自己的 `actionUntil` 里看窗口，新模型里没有这个概念 →
+   点宠物后的 11 秒里，昏迷循环照样往下投（测试「点宠物：窗口内不再投昏迷」直接红）。
+   修法：`core/director.js` 新增 `occupy()` 与 `blockedUntil`——外部占地是一等公民，
+   `request()`/`tick()` 都要检查（且已有的租约会立刻让出）。这也顺带修掉了旧实现"检查完再 await，
+   回来时窗口已打开"的经典竞态。
+2. **工作状态的优先级放反了**。`work` 原本排在 `forced-mood` 之后（数字更大=更低），
+   于是"宠物在忙工作"时我们仍然先把昏迷投上去、下一拍才让位——肉眼就是工作动画与昏迷来回切。
+   修法：优先级改为 `user-touch(1) > feed(2) > guard(3) > work(4) > forced-mood(5) > ambient(6)`；
+   `observe({working})` 只让出比 work 低的租约；adapter 在 `request()` 时也直接用"上次读到的 work 事实"拒绝。
+3. **外来片段把画面顶掉后没人抢回**。旧引擎靠 `poseLoop` 每拍比对"屏幕上是不是我们的片"；
+   新模型只有租约，没有"画面被换了"的概念 → 宠物自己的随机动作（转盘/碎碎念带出来的）会一直占着画面。
+   修法：adapter 的 `refreshScreen()` 比对 `screen.clip` 与 `lease.clip`，宽限 700ms 后补投租约片段
+   （700ms = 旧 FOREIGN_GRACE_MS，太短会和刚投出去、/state 还没回写的自己打架）。
+
+### 与旧实现的差异（有意收敛）
+
+- 不再有"进入前先等外来动作演完（最多 12s）"的轮询：要么立刻拿画面，要么被占用拒绝、下一秒再试。
+- 不再有 `resync` 恒为 no-op 的死代码（新 `resync` 真的会把循环补回去）。
+- `/mood/stop` 仍立刻清屏回待机：`director.stop({ thenIdle: true })` 先投待机再放锁。
+- `/state.debug.moodAnim` 的形状保持不变（phase/code/enters/loops/pose/log），测试与排障都不受影响。
+
+### 验收
+
+- `npm test` 全量 **323 项全过**（含 SPEC-A1/A2 的 51 项宿主断言：工作状态不进入昏迷、
+  点宠物后 11 秒内零投帧、强制状态真的播、吃完回好饱/昏迷、随机动作 3 秒内抢回）。
+- `core/director.js` 21 项纯状态机测试；`lib/director.js` 11 项适配层测试。
+- `node test/load-plugin.mjs` 通过（删掉 `lib/pose.js` 后模块图仍然完整）。
+
+### 下一步
+
+第 5 步：把 `/feed` 的演出（走路 → 进食 → 回味）从 `routes.js` 的三个 `setTimeout` 迁进编排器，
+删掉 `actionBusyUntil` 的"手动延长"语义。
