@@ -159,6 +159,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，`--check` 验“先加后撤”的顺序不变式，dsh-pet 升级后重跑 |
 | `scripts/flash-probe.mjs` | 白闪门禁：CDP 驱动真 Chromium 逐帧采样两个 `<video>` 的 opacity，报“空窗/叠影”（`--switches N`） |
 | `scripts/build-clip-catalog.mjs` | 从 `pet/` 的 webm 实测生成 `core/clip-catalog.js`（时长/帧数）；`--check` 给门禁用 |
+| `scripts/pet-gate.ps1` | 发布门禁：客户端补丁顺序不变式 + 时基一致 + 白闪像素（真 Chromium）+ 全量回归；`-SkipChrome` 可离线跑 |
 | `install.ps1` | **一键安装**：dsh-pet → 角色素材 → 补丁 → 插件（新机器上就是这一条命令） |
 | `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |

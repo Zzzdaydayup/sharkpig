@@ -1533,3 +1533,33 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 ### 下一步
 
 第 7 步：把白闪探针与时间线不变量接进门禁，合并回主树。
+
+---
+
+## 附录 M · 2026-12-02 合并与发布门禁：390 项全绿
+
+### 合并
+
+并行会话的「猪猪日记」已于 a1f9444 落地。`director` 分支与之**无冲突**合并成 `merged`（f456c89）：
+`npm test` **390 项全过**（日记新增 61 项 + 编排器重构，两套互不干扰）。
+
+### 门禁：`scripts/pet-gate.ps1`
+
+把「看得见但测不出」的两类问题固化成一条命令：
+
+| 步骤 | 钉住什么 |
+|---|---|
+| `tools/patch-client.mjs --check` | dsh-pet 客户端的「先加新层、首帧后撤旧层」顺序不变式（不是只看 marker） |
+| `scripts/build-clip-catalog.mjs --check` | 片段时长目录与 webm 实测一致（素材变了没重建 → 红） |
+| `scripts/flash-probe.mjs` | 真 Chromium 逐帧采样两个 `<video>` 的 opacity：空窗帧必须为 0 |
+| `npm test` | core 纯状态机 + 适配层 + 宿主契约（390 项） |
+
+- `-SkipChrome` 可离线跑（前三步里白闪那条跳过）。
+- 为什么单独一条而不是塞进 `test/run.ps1`：`run.ps1` 需要 `dsh web` 在跑且会重载插件；
+  这条门禁只读、可重复，适合每次改完就跑。
+
+### 当前状态
+
+- 分支：`main`（日记）→ `merged`（合并后）。
+- 待办：把 `main` 快进到 `merged`（主树还有并行会话的未提交改动，等它收尾）；
+  之后 `deploy.ps1` + `install.ps1`（pet 配置变了）+ 刷新页面，再跑一次 `pet-gate` 做真机验收。

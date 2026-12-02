@@ -1,0 +1,64 @@
+﻿# pet-gate.ps1 —— 发布前一键门禁（白闪 / 时基 / 编排器 / 全量回归）
+#
+# 为什么单独有一条：`test/run.ps1` 是"真机 + 宿主 API"的回归，它需要 dsh web 在跑；
+# 而白闪与时基这两类问题，恰恰是"代码全绿但看得见"的那种，必须用像素/字节证据钉住：
+#   · tools/patch-client.mjs --check  → dsh-pet 客户端的「先加后撤」顺序不变式
+#   · scripts/build-clip-catalog.mjs --check → 片段时长目录与 webm 实测一致
+#   · scripts/flash-probe.mjs        → 真 Chromium 逐帧采样：空窗帧必须为 0
+#   · npm test                       → 纯业务 + 适配层 + 宿主契约
+#
+# 用法：
+#   powershell -File scripts/pet-gate.ps1                # 全跑（需要 dsh web 在 3080 且本机有 Chrome）
+#   powershell -File scripts/pet-gate.ps1 -SkipChrome    # 跳过真机像素（离线/CI 用）
+param(
+  [switch]$SkipChrome,
+  [string]$Chrome = '',
+  [string]$Url = 'http://127.0.0.1:3080'
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$failed = @()
+
+function Step([string]$name, [scriptblock]$body) {
+  Write-Host ""
+  Write-Host ("── " + $name + " ──") -ForegroundColor Cyan
+  try { & $body } catch {
+    $failed += $name
+    Write-Host ("  ✗ " + $_.Exception.Message) -ForegroundColor Red
+  }
+}
+
+Step 'dsh-pet 客户端补丁（白闪顺序不变式）' {
+  & node (Join-Path $root 'tools\patch-client.mjs') --check
+  if ($LASTEXITCODE -ne 0) { $failed += 'patch-client'; Write-Host '  ✗ 补丁未就位或顺序不对（见上方提示）' -ForegroundColor Red }
+}
+
+Step '片段时长目录（与素材实测一致）' {
+  & node (Join-Path $root 'scripts\build-clip-catalog.mjs') --check
+  if ($LASTEXITCODE -ne 0) { $failed += 'clip-catalog'; Write-Host '  ✗ 素材变了但目录没重建' -ForegroundColor Red }
+}
+
+if (-not $SkipChrome) {
+  Step '白闪像素门禁（真 Chromium 逐帧采样）' {
+    $probeArgs = @((Join-Path $root 'scripts\flash-probe.mjs'), '--url', $Url)
+    if ($Chrome) { $probeArgs += @('--chrome', $Chrome) }
+    & node @probeArgs
+    if ($LASTEXITCODE -ne 0) { $failed += 'flash-probe'; Write-Host '  ✗ 空窗帧不为 0（或有其它失败）' -ForegroundColor Red }
+  }
+}
+
+Step '全量回归（core + adapters + 宿主契约）' {
+  Push-Location $root
+  try {
+    & npm test
+    if ($LASTEXITCODE -ne 0) { $failed += 'npm-test'; Write-Host '  ✗ 回归失败' -ForegroundColor Red }
+  } finally { Pop-Location }
+}
+
+Write-Host ""
+if ($failed.Count -gt 0) {
+  Write-Host ("✗ pet-gate 失败：" + ($failed -join '、')) -ForegroundColor Red
+  exit 1
+}
+Write-Host '✓ pet-gate 全过（白闪 0 空窗 / 时基一致 / 回归全绿）' -ForegroundColor Green
+exit 0

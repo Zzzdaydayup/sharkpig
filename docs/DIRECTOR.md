@@ -109,7 +109,7 @@ boot ──► live ──► disposed
 | 4 ✅ | 强制状态迁入 Director：`lib/mood-show.js` 取代旧姿态引擎（594 行删除）；新增「外部占地（用户动作窗口）」与「工作状态优先级」两个 first-class 事实 | 全量 323 项全过（含 SPEC-A1/A2 的 51 项宿主断言） |
 | 5 | 喂食演出迁入 Director（删掉 `routes.js` 的 3 个 `setTimeout`） | SPEC-A7；「吃完不呆站」；被点击打断时数值不回滚 |
 | 6 ◐ | 站岗（循环租约，片尾前 300ms 自动重播）/ 庆祝 / 碎碎念 / 放弃演出已迁入；锁续租归编排器。**待办**：宠物本体的随机动作与点击回应（`animations.categories` / `clicks`）还没关，需要先有 ambient 驱动器 | 全量 324 项全过 |
-| 7 | 删旧引擎 + 门禁固化（`flash-probe`、时间线不变量进 `run.ps1`） | 全绿 + 60s 真机采样 |
+| 7 ◐ | 旧引擎已删；发布门禁 `scripts/pet-gate.ps1`（补丁顺序不变式 + 时基一致 + 白闪像素 + 全量回归）已落地；`merged` 分支（main + director）390 项全绿。**待办**：真机 `run.ps1` 采样、把 main 快进到 merged（等并行会话收尾） | pet-gate 全过 |
 
 ---
 
