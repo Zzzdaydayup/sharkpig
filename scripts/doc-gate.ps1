@@ -109,7 +109,8 @@ if (Test-Path -LiteralPath $agentsAbs) {
 
 # ── 5. 脱敏（全仓库扫描，排除 .git / node_modules / test/out） ──────
 $secretRes = @('sk-[A-Za-z0-9]{20,}', 'AKIA[0-9A-Z]{16}', 'ghp_[A-Za-z0-9]{30,}')
-$skipDirs = @('.git', 'node_modules')
+# .task/ 是运行期状态（基线、测试日志），不是文档/源码：既不该被脱敏扫描，也经常正被别的进程写着
+$skipDirs = @('.git', 'node_modules', '.task')
 
 function Get-ScanFiles([string]$dir) {
   $out = @()
@@ -126,7 +127,8 @@ $allFiles = @(Get-ScanFiles $root)
 $scanned = 0
 foreach ($f in $allFiles) {
   if ($f.Length -gt 4 * 1024 * 1024) { continue }
-  $bytes = [IO.File]::ReadAllBytes($f.FullName)
+  # 并行会话可能正在写某个文件（日志/产物）：读不到就跳过，别让门禁因为"别人在写"而红
+  try { $bytes = [IO.File]::ReadAllBytes($f.FullName) } catch { continue }
   $isBinary = $false
   $limit = [Math]::Min($bytes.Length, 8192)
   for ($i = 0; $i -lt $limit; $i++) {

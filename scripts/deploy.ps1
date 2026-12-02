@@ -1,6 +1,7 @@
 ﻿param(
   [string]$Profile = 'web',
-  [switch]$NoReload
+  [switch]$NoReload,
+  [switch]$AllowDirty
 )
 # 部署：把仓库里的 lib/**.js 同步到 DSH profile 的 node_modules，再安全重载插件。
 #
@@ -11,6 +12,19 @@
 # 任何一步失败都自动回滚到部署前的版本，绝不把坏插件留在线上。
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+
+# ── 工作树必须干净（2026-12-03 事故：两个会话共用一个工作树，一次 deploy 把另一个会话
+#    未提交的 WIP 直接推上了线，而且构建自证"通过"——因为自证比的是同一棵脏树。）
+#    要部署成品：在干净的 worktree 里检出目标 commit 再跑；确实要部署脏树才加 -AllowDirty。
+# 未跟踪的代码（lib/core/adapters 下）同样会进部署包，也要拦；design/docs 下的草稿不拦。
+$porcelain = @(git -C $root status --porcelain --untracked-files=all 2>$null)
+$dirty = @($porcelain | Where-Object { ($_ -notmatch '^\?\?') -or ($_ -match '^\?\? (lib|core|adapters)/') })
+if ($dirty.Count -gt 0 -and -not $AllowDirty) {
+  Write-Host "✗ 工作树有未提交改动，拒绝部署（避免把并行会话的 WIP 推上线）：" -ForegroundColor Red
+  $dirty | Select-Object -First 10 | ForEach-Object { Write-Host ("    " + $_) }
+  Write-Host "  确认要部署当前工作树：加 -AllowDirty；要部署成品请用干净 worktree 检出目标 commit。" -ForegroundColor Yellow
+  exit 1
+}
 $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
 $pauseFile = Join-Path $dshHome 'dsh-pet\watchdog.pause'
 $api = 'http://127.0.0.1:3080/sharkpig-games/state'
