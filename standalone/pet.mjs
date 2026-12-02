@@ -13,6 +13,8 @@
  *   POST /dsh-pet-7340/menu/item               → 注册菜单项
  *   GET  /dsh-pet-7340/menu/events?wait=       → 长轮询点击事件（我们在这里注入"用户点击"）
  *   GET  /dsh-pet-7340/thumb/:pet/:name.webm   → 真素材（从角色包读）
+ *   POST /dsh-pet-7340/playback/:id/report      → 渲染端上报（真宠物由浏览器发；这里由假宠物自己模拟）
+ *   GET  /dsh-pet-7340/playback/:id?wait=ended  → 播放回执（长轮询；到时长自动 ended）
  *
  * 额外给开发页用的私有接口（真宠物没有，真实运行也不会调到）：
  *   GET  /dsh-pet-7340/_now      → 当前在播的片段 / 最后一句台词
@@ -20,6 +22,7 @@
  *   GET  /dsh-pet-7340/_events   → 最近调用流水（便于确认插件到底发了什么）
  */
 import { readFile } from 'node:fs/promises';
+import { CLIP_MS } from '../core/clip-catalog.js';
 import { join } from 'node:path';
 
 const ROUTE = '/dsh-pet-7340';
@@ -29,7 +32,7 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
   /** @type {{items: {owner:string,label:string}[], anim: {name:string,at:number}|null, say: {text:string,duration:number,at:number}|null, waiters: Function[]}} */
   // currentClip 初值是待机：真宠物永远有在播的片段，不会返回空。
   // 空的语义是「未知」，姿态引擎会当成「别人的动作」并等满预算，测试里就会白等 12 秒。
-  const s = { items: [], anim: null, currentClip: '待机', say: null, lockId: null, waiters: [], events: [], workState: 'idle' };
+  const s = { items: [], anim: null, currentClip: '待机', say: null, lockId: null, waiters: [], events: [], workState: 'idle', counter: 0, playbacks: new Map() };
 
   const push = (kind, detail) => {
     s.events.push({ at: Date.now(), kind, detail });
@@ -89,6 +92,9 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
     if (rest === '/state' && req.method === 'GET') {
       return json(res, 200, {
         ok: true,
+        // 真宠物是长轮询：counter 变化即唤醒 /state?since=…。这里也要给，
+        // 否则编排器的观察层会判定"宿主不支持长轮询"并退回每秒轮询，端到端就测不到事件驱动。
+        counter: s.counter,
         sections: {
           menu: { counter: Date.now(), data: { items: s.items } },
           // 工作状态：真宠物由 DSH 会话事件驱动；这里给个可切换的开关，供测试与开发页用
@@ -98,13 +104,51 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
       }), true;
     }
 
+    // 播放回执：真宠物由渲染端上报；假宠物在这里按素材时长自己"演完"。
+    // 编排器靠它校准时长、发现卡死，所以独立宿主也必须实现，事件路径才有端到端覆盖。
+    if (rest.startsWith('/playback/') && req.method === 'POST') {
+      const id = decodeURIComponent(rest.slice('/playback/'.length).replace(/\/report$/, ''));
+      const rec = s.playbacks.get(id);
+      const body = await readBody(req);
+      if (!rec) return json(res, 200, { ok: false, reason: 'unknown-playback' }), true;
+      if (body && typeof body.status === 'string') rec.status = body.status;
+      s.counter += 1;
+      return json(res, 200, { ok: true }), true;
+    }
+
+    if (rest.startsWith('/playback/') && req.method === 'GET') {
+      const id = decodeURIComponent(rest.slice('/playback/'.length));
+      const rec = s.playbacks.get(id);
+      if (!rec) return json(res, 200, { ok: false, reason: 'unknown-playback' }), true;
+      const url = new URL(req.url, 'http://x');
+      const timeout = Math.max(0, Math.min(10000, Number(url.searchParams.get('timeout')) || 0));
+      const due = Math.max(0, rec.endsAt - Date.now());
+      if (rec.status === 'ended' || due <= 0) {
+        rec.status = 'ended';
+        return json(res, 200, { ...rec, matched: true }), true;
+      }
+      const wait = Math.min(due, timeout || due);
+      await new Promise((r) => setTimeout(r, wait));
+      const ended = Date.now() >= rec.endsAt;
+      if (ended) rec.status = 'ended';
+      return json(res, 200, { ...rec, matched: ended }), true;
+    }
+
     if (rest === '/anim' && req.method === 'POST') {
       const payload = await readBody(req);
       const name = takeName(payload);
       s.anim = { name, at: Date.now() };
       if (name) s.currentClip = name;
       push('anim', name);
-      return json(res, 200, { ok: true, name }), true;
+      const pb = 'pb-' + (s.counter + 1);
+      const ms = Number(CLIP_MS[name]) || 3000;
+      // 上一段被顶掉：真宠物会把它标成 cancelled（回执语义要对齐）
+      for (const [oldId, oldRec] of s.playbacks) {
+        if (oldRec.status === 'playing') { oldRec.status = 'cancelled'; s.playbacks.set(oldId, oldRec); }
+      }
+      s.playbacks.set(pb, { playbackId: pb, status: 'playing', clip: name || '', startedAt: Date.now(), endsAt: Date.now() + ms, matched: false });
+      s.counter += 1;
+      return json(res, 200, { ok: true, name, playbackId: pb }), true;
     }
 
     // 位置：放桌上（place）会把小猪一路挪到食物旁边，这里必须真的应答，

@@ -46,6 +46,7 @@ const sampler = (async () => {
         clip: s.debug?.director?.lease?.clip ?? null,
         busy: s.debug?.moodAnim?.actionBusy?.forMs ?? 0,
         stalls: s.debug?.director?.stalls ?? 0,
+        durations: s.debug?.director?.durations || {},
       });
       for (const e of (s.debug?.director?.log || [])) {
         if (e.op === 'start' && e.clip) {
@@ -141,9 +142,12 @@ for (const e of events) {
   if (!hit) problems.push(`幽灵投递：「${name}」在 ${at} 被投出，但时间线里没有对应的租约`);
 }
 
-// ⑥ 独立宿主没有 /playback 接口：回执应当自动关闭，stalls 必须为 0
+// ⑥ 回执真的在流：stalls 必须为 0，且至少有一段被校准过（durations 非空）
 const lastSnap = timeline[timeline.length - 1];
-if (lastSnap && lastSnap.stalls !== 0) problems.push('独立宿主不该累计 stall，实际=' + lastSnap.stalls);
+if (lastSnap && lastSnap.stalls !== 0) problems.push('不该累计 stall，实际=' + lastSnap.stalls);
+if (lastSnap && Object.keys(lastSnap.durations || {}).length === 0) {
+  problems.push('一段都没有被校准（durations 为空）：播放回执没有生效');
+}
 
 // ④ 收尾：回到 idle 后编排器不该还占着租约/锁
 const tail = timeline.slice(-3);
@@ -163,5 +167,5 @@ if (problems.length) {
   for (const p of problems) console.error('  · ' + p);
   process.exitCode = 1;
 } else {
-  console.log('\n✓ 时间线不变量全过（目录一致 / 无重复投递 / 四类租约都出现 / 无幽灵投递 / 无 stall / 收尾无锁）');
+  console.log('\n✓ 时间线不变量全过（目录一致 / 无重复投递 / 四类租约都出现 / 无幽灵投递 / 无 stall / 回执已校准 / 收尾无锁）');
 }

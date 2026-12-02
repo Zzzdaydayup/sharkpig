@@ -1838,3 +1838,31 @@ life 失效零请求、`/state` 形状解析）。全量 `npm test` **319 项全
 
 - `npm test`（干净树）：**402 项全过**（397 + keep-clip 1 + 模糊 1 + 混乱 3）。
 - `director-timeline --quick`：六条不变量全过（目录 / 重复投递 / 四类租约 / 幽灵投递 / stall / 收尾无锁）。
+
+---
+
+## 附录 W · 2026-12-03 独立宿主补上播放回执，事件校正有了端到端覆盖
+
+事件校正（附录 R）之前只在单测里跑过：`standalone` 的假宠物不返回 `playbackId`、也没有
+`/playback`，编排器在独立宿主里直接退化成"纯时长兜底"。也就是说，**真正上线的那条路径
+（回执 → 校准 → 推进）从来没在端到端里跑过**。
+
+### 改动（`standalone/pet.mjs`）
+
+- `/anim` 返回 `playbackId`，并按 `core/clip-catalog.js` 的实测时长开始"播放"；
+  上一段还在播时标成 `cancelled`（对齐真宠物的回执语义）。
+- `GET /playback/<id>?wait=ended&timeout=`：到时长返回 `ended`，未到则长轮询等待（上限 10s，
+  与真宠物一致）。
+- `POST /playback/<id>/report`：接受渲染端上报（假宠物没有渲染端，留接口对齐协议）。
+- `/state` 补上顶层 `counter`——没有它，编排器会判定"宿主不支持长轮询"并退回每秒轮询，
+  事件驱动那条路就测不到。
+
+### 断言（`scripts/director-timeline.mjs`）
+
+新增「回执真的在流」：`stalls` 必须为 0，且至少有一段被校准过（`durations` 非空）。
+没有这条，"回执没生效"会静默通过——因为纯时长兜底的结果看起来也完全正常。
+
+### 验证
+
+- `npm test`（干净树）：**418 项全过**——宿主契约套件现在也在回执路径上跑。
+- `director-timeline --quick`：七条不变量全过（含"回执已校准"）。
