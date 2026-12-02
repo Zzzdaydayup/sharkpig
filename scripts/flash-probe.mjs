@@ -130,16 +130,41 @@ async function driveSwitches(send) {
     const st = await (await fetch('${ROUTE}/state')).json();
     const id = Object.keys(st.pets || {})[0];
     if (!id) return { ok: false, reason: 'no-pet' };
-    const out = [];
     const names = ${JSON.stringify(names)};
+
+    // 2026-12 起 /anim 由编排器持锁：先等它空闲（有租约时第三方点播会被 lock-required 拒掉），
+    // 再自己拿一把锁把画面借出来，切完还回去。否则探针只能测到 4/6 次换片。
+    const idleBy = Date.now() + 20000;
+    while (Date.now() < idleBy) {
+      const now = await (await fetch('${ROUTE}/state')).json();
+      if (!now.debug?.director?.lease) break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    let lockId = '';
+    const lk = await fetch('${ROUTE}/lock?pet=' + encodeURIComponent(id), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 60000 }),
+    }).then((x) => x.json()).catch(() => ({}));
+    if (lk && lk.lockId) lockId = lk.lockId;
+    const q = '&lock=' + encodeURIComponent(lockId);
+
+    const charName = (window.__spgChar && window.__spgChar.name) || '鲨猪';
+    const out = [];
     for (const name of names) {
-      const r = await fetch('${ROUTE}/anim?pet=' + encodeURIComponent(id) + '&surface=web', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }),
-      }).then((x) => x.json()).catch((e) => ({ ok: false, reason: 'fetch-failed' }));
+      // 用 url 而不是 name：2026-12 起 animations.clicks 被清空，点击回应已不在宠物的「已知片段池」里，
+      // /anim {name} 会被判 unknown-animation；url 形态只校验 http(s)，正好用来做像素探针。
+      const clipUrl = new URL('${ROUTE}/thumb/' + encodeURIComponent(charName) + '/' + encodeURIComponent(name) + '.webm', location.origin).href;
+      const r = await fetch('${ROUTE}/anim?pet=' + encodeURIComponent(id) + '&surface=web' + q, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: clipUrl }),
+      }).then((x) => x.json()).catch(() => ({ ok: false, reason: 'fetch-failed' }));
       out.push({ name, ok: r.ok !== false, reason: r.reason || '' });
       await new Promise((res) => setTimeout(res, 650));
     }
-    return { ok: true, id, out };
+    if (lockId) {
+      await fetch('${ROUTE}/lock/release?pet=' + encodeURIComponent(id), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lockId }),
+      }).catch(() => {});
+    }
+    return { ok: true, id, lockId, out };
   })()`);
 }
 

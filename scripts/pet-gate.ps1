@@ -23,7 +23,7 @@ function Step([string]$name, [scriptblock]$body) {
   Write-Host ""
   Write-Host ("── " + $name + " ──") -ForegroundColor Cyan
   try { & $body } catch {
-    $failed += $name
+    $script:failed += $name
     Write-Host ("  ✗ " + $_.Exception.Message) -ForegroundColor Red
   }
 }
@@ -48,8 +48,8 @@ if (-not $SkipChrome) {
 }
 
 Step '时间线不变量（独立宿主，无需 DSH）' {
-  & node (Join-Path  'scripts\director-timeline.mjs') --quick
-  if ( -ne 0) {  += 'director-timeline'; Write-Host '  ✗ 时间线不变量失败（见上方问题列表）' -ForegroundColor Red }
+  & node (Join-Path $root 'scripts\director-timeline.mjs') --quick
+  if ($LASTEXITCODE -ne 0) { $failed += 'director-timeline'; Write-Host '  ✗ 时间线不变量失败（见上方问题列表）' -ForegroundColor Red }
 }
 
 Step '全量回归（core + adapters + 宿主契约）' {
