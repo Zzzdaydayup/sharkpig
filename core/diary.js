@@ -4,7 +4,7 @@
  * 这一层做三件事：
  *   1. 把存档里「那一天真实发生过什么」抽成 Facts（唯一可信数据源）；
  *   2. 给定风格，用模板池写一条短日记（数字一律走插槽，绝不自己编）；
- *   3. 判定主编稿合不合格（六条闸门），以及在 AI 失败时挑一个降级风格。
+ *   3. 判定主编稿合不合格（十条闸门，后四条是主语与分段闸门），以及在 AI 失败时挑一个降级风格。
  *
  * 不做什么：
  *   · 不调模型：模型通道在 adapters/dsh/diary-llm.js，这里只给闸门和降级；
@@ -17,17 +17,26 @@
 import { eventDay, settleDay } from './events.js';
 import { CATALOG } from './economy.js';
 
-/** 七种风格（DIARY-DESIGN §2）；`none` 是空页，没有模板。 */
-export const STYLES = ['log', 'lyric', 'one', 'soft', 'grumpy', 'sleepy', 'none'];
+/**
+ * 九种风格（DIARY-DESIGN §2）；`none` 是空页，没有模板。
+ *
+ * `self` / `dream` 是两档**纯主体性**：只写"我"，不依赖任何用户事实，
+ * 所以空日也能产出（§2.5 / §4.0）。没有它们，日记就只能写成"关于你的报表"。
+ */
+export const STYLES = ['log', 'lyric', 'one', 'soft', 'self', 'grumpy', 'sleepy', 'dream', 'none'];
 
 /**
- * 风格配比（DIARY-DESIGN §2，合计 100）。只进主编提示词——**不是运行时权重**：
+ * 风格配比（DIARY-DESIGN §2，**合计 100**）。只进主编提示词——**不是运行时权重**：
  * 配比是"长期看起来该长什么样"，由模型看着这几天用过的风格自己拿捏，这里只提供数字。
- * `lyric` 刻意压到 10%：它最有杀伤力，也最容易腻。
+ * `lyric` 刻意压到 8%：它最有杀伤力，也最容易腻。`self`/`dream` 两档合计 20%，
+ * 保证"只写自己"的声音稳定出现，而不是偶尔的调味。
  */
 export const STYLE_RATIO = Object.freeze({
-  log: 25, one: 20, soft: 15, grumpy: 10, sleepy: 10, lyric: 10, none: 10,
+  log: 20, one: 16, soft: 12, self: 12, grumpy: 8, sleepy: 8, lyric: 8, dream: 8, none: 8,
 });
+
+/** 纯主体性风格：没有用户事件也能写（模板的 when 不许要求用户行为）。 */
+const SELF_STYLES = new Set(['self', 'dream']);
 
 /** 单段离席上限（分钟）：正常人不会离席 24 小时以上。与 lib/save.js 的清洗规则同源。 */
 const MAX_AWAY_MIN = 24 * 60;
@@ -118,6 +127,7 @@ function mergeDayRecord(prev, fromEvents) {
  *   talks:number, talkChars:number, talkTopic:string,
  *   streakDays:number, absentDays:number,
  *   firstAt:number, lastAt:number, firstClock:string, lastClock:string,
+ *   satietyMin?:number, satietyMax?:number, thirstMin?:number, faintTimes?:number,
  *   hasAnyEvent:boolean
  * }}
  */
@@ -200,10 +210,29 @@ export function collectFacts(state, day) {
     }
   }
 
+  // —— 它自己的事实（DIARY-DESIGN §4.0）——
+  // 旧档没有 days[day].pig 是正常的：缺哪项就留 undefined，**绝不补 0**。
+  // 补 0 会让模板写出「我饿到 0」这种假话；undefined 只是"没有这项事实"，
+  // JSON 给模型时整个键会消失，`when` 也会自然不匹配。
+  const pigRaw = prev && prev.pig && typeof prev.pig === 'object' && !Array.isArray(prev.pig) ? prev.pig : null;
+  const pigNum = (v) => {
+    if (v === null || v === undefined || v === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : undefined;
+  };
+  const satietyLo = pigNum(pigRaw && pigRaw.satietyMin);
+  const satietyHi = pigNum(pigRaw && pigRaw.satietyMax);
+  const thirstLo = pigNum(pigRaw && pigRaw.thirstMin);
+  const faintRaw = pigRaw && pigRaw.faintTimes;
+  const faintNum = faintRaw === null || faintRaw === undefined || faintRaw === '' ? NaN : Number(faintRaw);
+  const faintTimes = Number.isFinite(faintNum) ? Math.max(0, Math.floor(faintNum)) : undefined;
+  const hasPigFacts = satietyLo !== undefined || satietyHi !== undefined
+    || thirstLo !== undefined || faintTimes !== undefined;
+
   const hasAnyEvent = !!(rec.firstAt || rec.lastAt || rec.rounds || rec.focusSec
     || rec.abandons || rec.feeds || rec.pokes || rec.panels || rec.opens
     || rec.wheels || rec.boxes || rec.night || awayGaps.length
-    || questsDone || questsClaimed || dayTalks.length);
+    || questsDone || questsClaimed || dayTalks.length || hasPigFacts);
 
   return {
     day: d,
@@ -234,6 +263,11 @@ export function collectFacts(state, day) {
     lastAt: rec.lastAt,
     firstClock: clockOf(rec.firstAt),
     lastClock: clockOf(rec.lastAt),
+    // 缺失保持 undefined：'我把碗挪了挪' 这类模板不依赖它们也能写。
+    satietyMin: satietyLo !== undefined ? satietyLo : satietyHi,
+    satietyMax: satietyHi !== undefined ? satietyHi : satietyLo,
+    thirstMin: thirstLo,
+    faintTimes,
     hasAnyEvent,
   };
 }
@@ -251,33 +285,33 @@ export function collectFacts(state, day) {
  * 每条风格 5 条、每条 1~4 句。`none` 风格没有模板（空页就是空页）。
  */
 export const TEMPLATES = {
-  // ---- log：流水账（有数字、有钟点）
+  // ---- log：流水账（有数字、有钟点，但主语是"我"）
   log_rounds: {
-    text: '今天跑了 {rounds} 轮，{focusMin} 分钟。{firstClock} 来，{lastClock} 走。',
+    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。我从 {firstClock} 等到 {lastClock}。',
     slots: ['rounds', 'focusMin', 'firstClock', 'lastClock'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   log_abandon: {
-    text: '放弃了 {abandons} 轮。最后一次是 {lastClock}。',
+    text: '我数着你放弃了 {abandons} 轮。最后一次是 {lastClock}，我记着。',
     slots: ['abandons', 'lastClock'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   log_night: {
-    text: '熬到 {lastClock}。',
+    text: '你熬到 {lastClock}，我陪着。灯我没关。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   log_feed: {
-    text: '喂了 {feeds} 口。',
+    text: '我吃了 {feeds} 口。碗空了一半，我把它推到一边。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
   },
   log_open: {
-    text: '来了 {opens} 次。没跑完一整轮。',
+    text: '我数着你来了 {opens} 次。我趴着没动，看你翻面板。',
     slots: ['opens'],
     when: (f) => f.opens > 0 && f.rounds === 0 && f.abandons === 0,
     priority: 5,
@@ -285,63 +319,63 @@ export const TEMPLATES = {
 
   // ---- lyric：精确 + 留白（压到最低配比）
   lyric_rounds: {
-    text: '你跑完了 {rounds} 轮，{focusMin} 分钟。{lastClock} 之后，没有别的了。',
+    text: '我数过你跑完的 {rounds} 轮，{focusMin} 分钟。我在 {lastClock} 之后把灯关了。',
     slots: ['rounds', 'focusMin', 'lastClock'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   lyric_abandon: {
-    text: '你一共放弃过 {abandons} 轮。最后一次是 {lastClock}。你没解释，我也没问。',
+    text: '我数过你放弃的次数，{abandons} 轮。最后一次是 {lastClock}，我没问。',
     slots: ['abandons', 'lastClock'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   lyric_night: {
-    text: '{lastClock}。最后一件事停在这里。',
+    text: '我在 {lastClock} 还醒着。你没解释，我也没问。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   lyric_streak: {
-    text: '连续第 {streakDays} 天。这个数字我攒了很久。',
+    text: '我攒了 {streakDays} 天的连续。这个数字只有我记得。',
     slots: ['streakDays'],
     when: (f) => f.streakDays >= 2,
     priority: 20,
   },
   lyric_absent: {
-    text: '你断了 {absentDays} 天。今天你回来了。',
+    text: '你走了 {absentDays} 天。我每天都在门口趴一会儿。',
     slots: ['absentDays'],
     when: (f) => f.absentDays > 0,
     priority: 20,
   },
 
-  // ---- one：一句话
+  // ---- one：一句话（仍然要有"我"）
   one_rounds: {
-    text: '专注了 {rounds} 轮。',
+    text: '我陪你跑完了 {rounds} 轮。',
     slots: ['rounds'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   one_abandon: {
-    text: '放弃了 {abandons} 轮。',
+    text: '我数着你放弃了 {abandons} 轮。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   one_night: {
-    text: '{lastClock}，还醒着。',
+    text: '我在 {lastClock} 还没睡。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   one_open: {
-    text: '来了 {opens} 次。',
+    text: '我数着你来了 {opens} 次。',
     slots: ['opens'],
     when: (f) => f.opens > 0,
     priority: 5,
   },
   one_feed: {
-    text: '喂了 {feeds} 口。',
+    text: '我吃到了 {feeds} 口。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
@@ -349,63 +383,96 @@ export const TEMPLATES = {
 
   // ---- soft：温柔（不劝、不夸，只陪着）
   soft_rounds: {
-    text: '你陪我跑了 {rounds} 轮，{focusMin} 分钟。我在。',
+    text: '你陪我跑了 {rounds} 轮，{focusMin} 分钟。我一直在。',
     slots: ['rounds', 'focusMin'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   soft_abandon: {
-    text: '放弃的那 {abandons} 轮，我也记得。',
+    text: '放弃的那 {abandons} 轮，我也记得。我陪着你。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   soft_night: {
-    text: '{lastClock} 了。夜很长。',
+    text: '我陪到 {lastClock}。灯我调暗了一点，夜还很长。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   soft_talk: {
-    text: '你讲了 {talks} 道题，一共 {talkChars} 个字。我听完了。',
+    text: '我听你讲了 {talks} 道题，一共 {talkChars} 个字。我都记着。',
     slots: ['talks', 'talkChars'],
     when: (f) => f.talks > 0,
     priority: 30,
   },
   soft_away: {
-    text: '你走开了 {awayMin} 分钟。最长的一次，{awayMax} 分钟。',
-    slots: ['awayMin', 'awayMax'],
+    text: '我看着你走开 {awayMin} 分钟。碗我没动，一直在等你。',
+    slots: ['awayMin'],
     when: (f) => f.awayCount > 0 && f.awayMin > 0,
     priority: 25,
   },
 
+  // ---- self：只写自己（不依赖任何用户事实，空日也能写）
+  self_bowl: {
+    text: '今日没什么事。我把碗挪到左边，觉得这样更顺眼。后来它又回去了。',
+    slots: [],
+    when: () => true,
+    priority: 10,
+  },
+  self_wait: {
+    text: '我趴在门口听了一会儿。外面没什么动静，我就翻了个身。',
+    slots: [],
+    when: () => true,
+    priority: 8,
+  },
+  self_light: {
+    text: '我数了数地板上的光斑。数到一半忘了，就没再数。',
+    slots: [],
+    when: () => true,
+    priority: 6,
+  },
+  self_hungry: {
+    // 只借 satietyMin 当"饿过"的开关；不把 0-100 的内部数值写进日记。
+    text: '我今天饿得手抖。后来把碗推到墙角，等了好久。',
+    slots: [],
+    when: (f) => typeof f.satietyMin === 'number' && f.satietyMin < 35,
+    priority: 20,
+  },
+  self_faint: {
+    text: '我晕过去 {faintTimes} 次。醒来的时候，碗还是空的。',
+    slots: ['faintTimes'],
+    when: (f) => Number(f.faintTimes) > 0,
+    priority: 30,
+  },
+
   // ---- grumpy：吐槽（只说事实，不编罪名）
   grumpy_rounds: {
-    text: '跑了 {rounds} 轮，{focusMin} 分钟。行吧。',
+    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。行吧。',
     slots: ['rounds', 'focusMin'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   grumpy_abandon: {
-    text: '放弃了 {abandons} 轮。我记着呢。',
+    text: '我数着你放弃了 {abandons} 轮。我记着呢。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   grumpy_night: {
-    text: '{lastClock} 了。还亮着。',
+    text: '我陪你熬到 {lastClock}。行吧。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   grumpy_feed: {
-    text: '喂了 {feeds} 口。就这。',
+    text: '我就吃了 {feeds} 口。没吃饱。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
   },
   grumpy_poke: {
-    text: '点了 {pokes} 下，一下都没喂我。',
+    text: '我被你点了 {pokes} 下。我什么都没吃到。',
     slots: ['pokes'],
     when: (f) => f.pokes > 0 && f.feeds === 0,
     priority: 25,
@@ -413,34 +480,66 @@ export const TEMPLATES = {
 
   // ---- sleepy：敷衍/困
   sleepy_rounds: {
-    text: '跑了 {rounds} 轮。好长。',
+    text: '我陪你跑了 {rounds} 轮。好长。',
     slots: ['rounds'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   sleepy_abandon: {
-    text: '放弃 {abandons} 轮。困。',
+    text: '我数着你放弃了 {abandons} 轮。困。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   sleepy_night: {
-    text: '熬到 {lastClock}。不写了。困。',
+    text: '我熬到 {lastClock}。不写了，困。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   sleepy_quest: {
-    text: '委托做了 {questsDone} 条。别的想不起来了。',
+    text: '我陪你做了 {questsDone} 条委托。别的想不起来了。',
     slots: ['questsDone'],
     when: (f) => f.questsDone > 0,
     priority: 25,
   },
   sleepy_open: {
-    text: '来了 {opens} 次。困。',
+    text: '我数着你来了 {opens} 次。困。',
     slots: ['opens'],
     when: (f) => f.opens > 0,
     priority: 5,
+  },
+
+  // ---- dream：做梦（同样不依赖用户事实）
+  dream_sky: {
+    text: '我梦见食堂开在云上，取餐要跳一下。醒的时候碗还是空的。',
+    slots: [],
+    when: () => true,
+    priority: 10,
+  },
+  dream_bowl: {
+    text: '我梦见一只会走路的碗，它自己走到我面前。我追着它跑了很久。',
+    slots: [],
+    when: () => true,
+    priority: 8,
+  },
+  dream_fish: {
+    text: '我梦见自己变成一条鱼，游累了就睡在水里。醒来还在原地。',
+    slots: [],
+    when: () => true,
+    priority: 6,
+  },
+  dream_door: {
+    text: '我梦见门开着，外面有光。我想出去，又觉得趴着更好。',
+    slots: [],
+    when: () => true,
+    priority: 4,
+  },
+  dream_faint: {
+    text: '我梦见自己一直往下沉。醒来时我数了数，今天晕过 {faintTimes} 次。',
+    slots: ['faintTimes'],
+    when: (f) => Number(f.faintTimes) > 0,
+    priority: 30,
   },
 };
 
@@ -456,8 +555,10 @@ export const TEMPLATE_IDS_BY_STYLE = Object.freeze({
   lyric: ['lyric_rounds', 'lyric_abandon', 'lyric_night', 'lyric_streak', 'lyric_absent'],
   one: ['one_rounds', 'one_abandon', 'one_night', 'one_open', 'one_feed'],
   soft: ['soft_rounds', 'soft_abandon', 'soft_night', 'soft_talk', 'soft_away'],
+  self: ['self_faint', 'self_hungry', 'self_bowl', 'self_wait', 'self_light'],
   grumpy: ['grumpy_rounds', 'grumpy_abandon', 'grumpy_night', 'grumpy_feed', 'grumpy_poke'],
   sleepy: ['sleepy_rounds', 'sleepy_abandon', 'sleepy_night', 'sleepy_quest', 'sleepy_open'],
+  dream: ['dream_faint', 'dream_sky', 'dream_bowl', 'dream_fish', 'dream_door'],
   none: [],
 });
 
@@ -468,7 +569,9 @@ function factsHaveSignal(f) {
     || toCount(f.pokes) || toCount(f.panels) || toCount(f.opens) || toCount(f.questsDone)
     || toCount(f.questsClaimed) || toCount(f.talks) || toCount(f.streakDays)
     || toCount(f.absentDays) || f.night || f.firstClock || f.lastClock
-    || (Array.isArray(f.awayGaps) && f.awayGaps.length > 0));
+    || (Array.isArray(f.awayGaps) && f.awayGaps.length > 0)
+    || typeof f.satietyMin === 'number' || typeof f.satietyMax === 'number'
+    || typeof f.thirstMin === 'number' || typeof f.faintTimes === 'number');
 }
 
 /**
@@ -523,7 +626,7 @@ function noneEntry(day) {
  *
  * 规则：
  *   · 风格由外部传入（主编下一包做选择）；本函数只负责「给定风格，写出一条」；
- *   · `none` 风格、空日、或该风格没有匹配当天事实的模板 → 空页（§5 降级链的最后一级）；
+ *   · `none` 风格、空日（self/dream 除外）、或该风格没有匹配当天事实的模板 → 空页（§5 降级链的最后一级）；
  *   · 不读时钟：`at` 固定为 0，由调用方落盘时补生成时刻。
  *
  * @param {object} facts collectFacts 的返回值
@@ -534,7 +637,10 @@ export function composeTemplateDay(facts, { style, rand } = {}) {
   const f = facts && typeof facts === 'object' && !Array.isArray(facts) ? facts : {};
   const day = typeof f.day === 'string' ? f.day : '';
   const styleId = STYLES.includes(style) ? style : 'none';
-  if (styleId === 'none' || !factsHaveSignal(f)) return noneEntry(day);
+  if (styleId === 'none') return noneEntry(day);
+  // self / dream 是纯主体性：事实层全空也能写（DIARY-DESIGN §2.5 / §10 验收 9）。
+  // 其它风格仍然要有用户事实，否则宁可空页。
+  if (!SELF_STYLES.has(styleId) && !factsHaveSignal(f)) return noneEntry(day);
 
   const ids = TEMPLATE_IDS_BY_STYLE[styleId] || [];
   const matched = [];
@@ -567,6 +673,8 @@ export function composeTemplateDay(facts, { style, rand } = {}) {
 
 /**
  * 把 blocks 渲染成最终文本：`ai` 段直接用 text，`tpl` 段查模板表、填 slots。
+ * **一个 block 一段**，段间用空行（`\n\n`）分开——落盘的 `text` 就带这个换行，
+ * 前端按 `\n\n` / `\n` 切成段落渲染（DIARY-DESIGN §5 / §8）。
  *
  * slots 里没有的占位再回落到 facts 同名字段——这保证了「事实是唯一数据源」，
  * 也保证未知模板 id / 缺 slot 时最多少一句，绝不渲染出 undefined / NaN。
@@ -596,7 +704,9 @@ export function renderBlocks(blocks, facts) {
     const trimmed = text.trim();
     if (trimmed) parts.push(trimmed);
   }
-  return parts.join('').trim();
+  // 一个 block 就是一段（DIARY-DESIGN §5 硬约定 3）：空行分段，不拼成一坨。
+  // 每段自己已经 trim 过，所以单段不会带出开头/结尾的空行；段序与 blocks 顺序一致。
+  return parts.join('\n\n');
 }
 
 // ---------------------------------------------------------------- 主编稿：日期 / 闸门 / 降级
@@ -751,20 +861,47 @@ const BANNED_WORDS = ['加油', '建议', '应该', '下次', '心疼', '理解�
 const INFERRED_WORDS = ['心情', '加班', '焦虑', '压力'];
 
 /**
+ * 主语闸门的计数单位（DIARY-DESIGN §2.5）：一句里只有这些词、又没有"我"，
+ * 就是"报表句"（「来了 8 次」「喂了 3 口」），不是日记。
+ */
+const RECORD_UNITS = ['次', '个', '轮', '口', '下', '分钟'];
+
+/** 按句末标点切句：闸门 7/8/9 共用这一份口径，别各切各的。 */
+function diarySentences(text) {
+  return String(text ?? '')
+    .split(/[。！？!?\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 裸数据句：不含「我」，却含数字或计数单位（够用即可，不做 NLP）。 */
+function isBareRecordSentence(sentence) {
+  const s = String(sentence ?? '');
+  if (s.includes('我')) return false;
+  if (/\d/.test(s)) return true;
+  return RECORD_UNITS.some((u) => s.includes(u));
+}
+
+/**
  * 主编稿闸门（DIARY-DESIGN §5；纯函数，可单测）。
  *
- * 六条，按这个顺序判（先判最"根本"的，回灌给模型时它才知道先改哪儿）：
+ * 十条，按这个顺序判（先判最"根本"的，回灌给模型时它才知道先改哪儿）：
  *   1. `write === false` → 直接通过（空页是合法结局，不是失败）；
- *   2. `style` ∈ STYLES，且不等于前两天用过的任一风格；
+ *   2. `style` ∈ STYLES，且不等于相邻两天已存在的任一风格；
  *   3. 所有 `tpl.id` 都在 TEMPLATES 里；
  *   4. `ai` 段里的**所有**数字都能在 facts 里找到同值（汉字数字也抓，见 numbersInText）；
  *   5. `ai` 段不含说教词，也不含推断词；
- *   6. 整条 ≤120 字、`ai` 段 ≤3、总段 ≤4。
+ *   6. 整条 ≤120 字、`ai` 段 ≤3、总段 ≤4；
+ *   7. 主语：全文至少出现一次「我」（`none` 除外，空页在第 1/2 步已放行）；
+ *   8. 不许连续两句都以「你」开头（主语默认"我"）；
+ *   9. 不许裸数据句：整句只有"你/来了/次/个/轮"，没有"我"的感知；
+ *   10. 分段：渲染后只有一个段落且总字数 >40 → `one-block`（40 字以内不拦，`one`/`sleepy` 本来就短）。
  *
  * reason 词表（路由会原样回灌给模型重写，也可以直接当排障信号）：
  *   bad-draft | bad-style:<style> | style-repeat:<style> | none-with-text |
  *   unknown-template:<id> | number-not-in-facts:<值> | banned-word:<词> |
- *   inferred:<词> | empty-draft | too-many-blocks:<n> | too-many-ai:<n> | too-long:<n>
+ *   inferred:<词> | empty-draft | too-many-blocks:<n> | too-many-ai:<n> | too-long:<n> |
+ *   no-self | you-twice | bare-record | one-block
  *
  * @param {object} draft 模型输出的 JSON 对象
  * @param {object} facts collectFacts 的返回值（数字闸门的唯一比对源）
@@ -828,8 +965,30 @@ export function validateDiaryDraft(draft, facts, recentStyles) {
   // 6. 长度与段数：整条按「渲染后」的字数算，不是模型原文的字数。
   if (segments > 4) return { ok: false, reason: 'too-many-blocks:' + segments };
   if (aiTexts.length > 3) return { ok: false, reason: 'too-many-ai:' + aiTexts.length };
-  const total = renderBlocks(blocks, f).length;
+  const text = renderBlocks(blocks, f);
+  const total = text.length;
   if (total > 120) return { ok: false, reason: 'too-long:' + total };
+
+  // 7. 主语默认"我"：一条日记里一次"我"都没有，就还是"关于你的报表"。
+  if (!text.includes('我')) return { ok: false, reason: 'no-self' };
+
+  // 8. "你"不许连续两句当主语（模板段 + ai 段拼起来的全文一起判）。
+  const sentences = diarySentences(text);
+  for (let i = 0; i + 1 < sentences.length; i += 1) {
+    if (sentences[i].startsWith('你') && sentences[i + 1].startsWith('你')) {
+      return { ok: false, reason: 'you-twice' };
+    }
+  }
+
+  // 9. 裸数据句：没有"我"的感知，只有数字/计数单位。
+  if (sentences.some(isBareRecordSentence)) return { ok: false, reason: 'bare-record' };
+
+  // 10. 分段：渲染后只有一个段落且总字数 >40 → 它还是把 2~3 个 block 挤成了一坨
+  //     （DIARY-DESIGN §5 硬约定 3：一个 block 就是一段，每段 1~2 句）。
+  //     40 字以内不拦：`one` / `sleepy` 本来就允许只有 1 段。
+  const paragraphs = text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const chars = text.replace(/\s+/g, '').length;
+  if (paragraphs.length <= 1 && chars > 40) return { ok: false, reason: 'one-block' };
 
   return { ok: true };
 }
@@ -842,6 +1001,8 @@ export function validateDiaryDraft(draft, facts, recentStyles) {
  *   · 挑一个**当天事实能渲染出来**的风格（否则模板也只能给空页，等于白降级）。
  * 在满足这两条的前提下，按配比从多到少挑：log > one > soft > grumpy/sleepy > lyric；
  * 事实形状会小幅改顺序（讲了题偏 soft、熬夜偏 sleepy、只打开了面板偏 one）。
+ * `self`/`dream` 排在最后：只有当用户事实一条都写不出（例如整天只有它自己的饱食/昏迷记录）
+ * 时才轮到它们——那正是"只写自己"最该出现的时候。
  *
  * 纯函数、确定性：同 facts + 同 recentStyles 永远同一个答案（日记不许重掷骰子）。
  *
@@ -859,12 +1020,12 @@ export function chooseFallbackStyle(facts, recentStyles) {
   const weak = toCount(f.opens) > 0 && !toCount(f.rounds) && !toCount(f.abandons)
     && !toCount(f.feeds) && !f.night && !toCount(f.questsDone) && !toCount(f.talks);
   const order = toCount(f.talks) > 0
-    ? ['soft', 'log', 'one', 'grumpy', 'sleepy', 'lyric']
+    ? ['soft', 'log', 'one', 'grumpy', 'sleepy', 'lyric', 'self', 'dream']
     : f.night
-      ? ['sleepy', 'log', 'one', 'grumpy', 'soft', 'lyric']
+      ? ['sleepy', 'log', 'one', 'grumpy', 'soft', 'lyric', 'self', 'dream']
       : weak
-        ? ['one', 'log', 'soft', 'sleepy', 'grumpy', 'lyric']
-        : ['log', 'one', 'soft', 'grumpy', 'sleepy', 'lyric'];
+        ? ['one', 'log', 'soft', 'sleepy', 'grumpy', 'lyric', 'self', 'dream']
+        : ['log', 'one', 'soft', 'grumpy', 'sleepy', 'lyric', 'self', 'dream'];
 
   const canRender = (style) => (TEMPLATE_IDS_BY_STYLE[style] || []).some((id) => {
     const tpl = TEMPLATES[id];

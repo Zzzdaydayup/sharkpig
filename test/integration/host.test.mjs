@@ -335,7 +335,7 @@ test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗�
     phase = (await get('/sharkpig-games/state')).debug.moodAnim.phase;
     if (phase === 'looping') break;
   }
-  assert.equal(phase, 'looping', '前置失败：没有进入昏迷循环');
+  assert.equal(phase, 'looping', '前置失败：没有进入昏迷循环（当前租约=' + JSON.stringify((await get('/sharkpig-games/state')).debug.director?.lease) + '）');
 
   const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
   assert.equal(r.status, 200);
@@ -1358,7 +1358,7 @@ async function seedDiary(days, diary = []) {
 const diaryDraft = (style) => JSON.stringify({
   write: true,
   style,
-  blocks: [{ t: 'ai', text: '来过，坐了一会儿。' }],
+  blocks: [{ t: 'ai', text: '我坐了一会儿。' }],
 });
 
 /** 有专注的一天：3 轮 / 75 分钟 / 09:05 来 10:05 走 */
@@ -1430,19 +1430,28 @@ test('日记闸门：失败 → 带准确原因回灌，重写一次就通过（
   const day = daysAgo(-2);
   await seedDiaryDay(day, focusDay(day));
   const stub = stubLlm([
-    // 第一稿：facts 里是 3 轮，它写「四轮」→ 数字闸门拦
-    JSON.stringify({ write: true, style: 'one', blocks: [{ t: 'ai', text: '今天四轮。' }] }),
-    JSON.stringify({ write: true, style: 'one', blocks: [{ t: 'ai', text: '今天就这样。' }] }),
+    // 第一稿：facts 里是 3 轮，它写「四轮」→ 数字闸门拦；style 故意和重写稿不同
+    JSON.stringify({ write: true, style: 'log', blocks: [{ t: 'ai', text: '今天四轮。' }] }),
+    JSON.stringify({ write: true, style: 'soft', blocks: [{ t: 'ai', text: '我就这样过了一天。' }] }),
   ]);
 
   const r = await post('/sharkpig-games/diary/compose', { day });
   assert.equal(r.body.ok, true, '重写后应该通过：' + r.body.reason);
   assert.equal(r.body.entry.source, 'ai');
-  assert.equal(r.body.entry.text, '今天就这样。');
+  assert.equal(r.body.entry.text, '我就这样过了一天。');
+  // 落盘 style 必须取**最后通过闸门的那一稿**（soft），不是首稿（log）
+  assert.equal(r.body.entry.style, 'soft', '落盘 style 取了首稿/默认值：' + r.body.entry.style);
   assert.equal(stub.calls.length, 2, '闸门失败必须且只能重写一次');
   const retryPrompt = stub.calls[1].messages[0].content[0].text;
   assert.match(retryPrompt, /上一稿被打回/);
   assert.match(retryPrompt, /number-not-in-facts:4/, '重写请求没把具体原因回灌给主编');
+
+  // 响应、/state、存档三处 style 必须与最终 draft 一致
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.diary.entries.find((e) => e.day === day).style, 'soft');
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).diary.find((e) => e.day === day);
+  assert.equal(stored.style, 'soft');
+  assert.equal(stored.text, r.body.entry.text);
 });
 
 test('日记降级：两次都不过 → 模板条目（source=template），不是空页也不是报错', async () => {
@@ -1477,7 +1486,7 @@ test('日记降级：没有 ctx.llm → 直接走模板，不调模型也不报�
 test('日记幂等：同一天连调两次 → 同一条，模型只被调用一次（不重掷骰子）', async () => {
   const day = daysAgo(-5);
   await seedDiaryDay(day, { rounds: 1, focusSec: 1500, abandons: 1, firstAt: clockAt(day, 9, 5), lastAt: clockAt(day, 9, 30) });
-  const stub = stubLlm([JSON.stringify({ write: true, style: 'one', blocks: [{ t: 'ai', text: '来过，走了。' }] })]);
+  const stub = stubLlm([JSON.stringify({ write: true, style: 'one', blocks: [{ t: 'ai', text: '我来过，又走了。' }] })]);
 
   const first = await post('/sharkpig-games/diary/compose', { day });
   const second = await post('/sharkpig-games/diary/compose', { day });
@@ -1566,7 +1575,7 @@ test('日记落盘：存档消毒 —— 收敛为数组、字段合法、一天
   assert.equal(kept.length, 30, '只该留末尾 30 条，实际 ' + kept.length);
   for (const e of kept) {
     assert.match(e.day, /^\d{4}-\d{2}-\d{2}$/, '坏日期没被丢掉');
-    assert.ok(['log', 'lyric', 'one', 'soft', 'grumpy', 'sleepy', 'none'].includes(e.style), 'style 没消毒：' + e.style);
+    assert.ok(['log', 'lyric', 'one', 'soft', 'self', 'grumpy', 'sleepy', 'dream', 'none'].includes(e.style), 'style 没消毒：' + e.style);
     assert.ok(['ai', 'template'].includes(e.source), 'source 没消毒：' + e.source);
     assert.equal(typeof e.text, 'string');
   }
@@ -1587,6 +1596,36 @@ test('日记落盘：存档消毒 —— 收敛为数组、字段合法、一天
     assert.equal(Object.keys(e).sort().join(','), 'at,day,source,style,text');
   }
   assert.deepEqual(view.map((e) => e.day), [...view.map((e) => e.day)].sort());
+});
+
+test('日记落盘：none 带正文是历史脏值 → style 落 log、正文不动；真空页仍是 none', async () => {
+  const dirtyDay = daysAgo(-10);
+  const emptyDay = daysAgo(-11);
+  const badDay = daysAgo(-12);
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.diary = [
+    { day: dirtyDay, style: 'none', source: 'ai', text: '我还是写了点东西。', at: 1, blocks: [{ t: 'ai', text: '我还是写了点东西。' }] },
+    { day: emptyDay, style: 'none', source: 'ai', text: '', at: 2, blocks: [] },
+    { day: badDay, style: 'bogus', source: 'ai', text: '标签坏了但正文还在。', at: 3, blocks: [] },
+  ];
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
+
+  const kept = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).diary;
+  const fixed = kept.find((e) => e.day === dirtyDay);
+  assert.ok(fixed, '脏条目被整条丢了（正文不能丢）');
+  assert.equal(fixed.style, 'log', 'none 带正文必须修成 log');
+  assert.equal(fixed.text, '我还是写了点东西。', '只修标签，不许动正文');
+  assert.deepEqual(fixed.blocks, [{ t: 'ai', text: '我还是写了点东西。' }], 'blocks 也要原样保留');
+
+  const blank = kept.find((e) => e.day === emptyDay);
+  assert.equal(blank.style, 'none', '真空页仍然是 none');
+  assert.equal(blank.text, '');
+
+  const bad = kept.find((e) => e.day === badDay);
+  assert.equal(bad.style, 'log', '非法 style 但有正文 → log');
+  assert.equal(bad.text, '标签坏了但正文还在。');
 });
 
 test('日记风格：从后往前补写也守「相邻两天不许同风格」（D+1 已经写过也算）', async () => {
@@ -1720,4 +1759,72 @@ test('连点两次宠物：两次都重放点击回应（每次一个唯一 toke
     .map((e) => String(e.detail));
   const clicks = details.filter((d) => d.includes('点击回应'));
   assert.ok(clicks.length >= 2, '连点两次应各播一次：' + JSON.stringify(details));
+});
+test('日记事实：days[today].pig 随饱食/喂食记录 min/max（喂一口 → max 更新）', async () => {
+  const today = localDay();
+  // 先把今天的 pig 放到一个已知低点，同时把食堂数值拉到 80
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 80, thirst: 80 });
+  const j0 = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j0.days = j0.days || {};
+  j0.days[today] = {
+    ...(j0.days[today] || {}),
+    pig: { satietyMin: 40, satietyMax: 40, thirstMin: 40, faintTimes: 0 },
+  };
+  writeFileSync(SAVE_PATH, JSON.stringify(j0, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  // reload 只重读存档、不重跑 apply；补一次 grant 触发 persist，让宿主把当前 80 采进 pig
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 80, thirst: 80 });
+
+  let pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  assert.ok(pig, '宿主没有给今天记 days[today].pig');
+  assert.equal(pig.satietyMin, 40, '落盘应保留已有的 min');
+  assert.ok(pig.satietyMax >= 80, '落盘应把当前饱食 80 记进 max：' + JSON.stringify(pig));
+
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 92, thirst: 60 });
+  pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  assert.ok(pig.satietyMax >= 92, '设到 92 后 max 没跟上：' + JSON.stringify(pig));
+  const beforeMax = pig.satietyMax;
+
+  const r = await post('/sharkpig-games/feed', { key: 'snack.corn' });
+  assert.equal(r.body.ok, true, '喂食失败：' + r.body.reason);
+  pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  assert.ok(pig.satietyMax > beforeMax, '喂一口后 satietyMax 没有更新：' + JSON.stringify(pig));
+  assert.equal(pig.satietyMin, 40, '喂食不该把 satietyMin 抬高');
+});
+
+test('日记事实：进入 faint 一次 → faintTimes +1（同一段昏迷不重复记）', async () => {
+  const today = localDay();
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 80, thirst: 80 });   // 先醒来
+  let pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  const before = Number(pig && pig.faintTimes) || 0;
+
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 10, thirst: 10 });    // <15 → 昏迷
+  pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  assert.equal(pig.faintTimes, before + 1, '进入昏迷一次，faintTimes 没 +1：' + JSON.stringify(pig));
+  assert.ok(pig.satietyMin <= 10, '昏迷时的饱食没有记进 min：' + JSON.stringify(pig));
+
+  // 同一段昏迷里再次落盘：不许重复计数
+  await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 10, thirst: 10 });
+  pig = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[today].pig;
+  assert.equal(pig.faintTimes, before + 1, '同一段昏迷被重复计数：' + JSON.stringify(pig));
+});
+
+test('日记：旧档没有 days[day].pig → compose 不崩、不写出"0"', async () => {
+  unplugLlm();   // 强制走模板产线
+  const day = daysAgo(-7);
+  await seedDiaryDay(day, { opens: 1, firstAt: clockAt(day, 9, 0), lastAt: clockAt(day, 9, 30) });
+  const raw = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  assert.equal(raw.days[day].pig, undefined, '前置：旧档这一天没有 pig');
+
+  const r = await post('/sharkpig-games/diary/compose', { day });
+  assert.equal(r.body.ok, true, '旧档 compose 失败：' + r.body.reason);
+  assert.equal(r.body.entry.source, 'template');
+  assert.equal(/undefined|NaN/.test(r.body.entry.text), false, '旧档写出了脏值：' + r.body.entry.text);
+  assert.equal(/饿到 0|渴到 0|晕过 0|晕过去 0/.test(r.body.entry.text), false, '旧档缺 pig 却写出了 0：' + r.body.entry.text);
+  assert.equal(r.body.entry.text.includes('我'), true, '模板日记的主语必须是"我"：' + r.body.entry.text);
+  assert.equal(
+    JSON.parse(readFileSync(SAVE_PATH, 'utf8')).days[day].pig,
+    undefined,
+    '读侧不该把缺失的 pig 补成 0',
+  );
 });

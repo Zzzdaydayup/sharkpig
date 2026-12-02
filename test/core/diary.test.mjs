@@ -71,12 +71,17 @@ function fullFacts(overrides = {}) {
     lastAt: at(2026, 12, 2, 23, 40),
     firstClock: '09:05',
     lastClock: '23:40',
+    // 它自己的事实（DIARY-DESIGN §4.0）：有猪的一天才会有
+    satietyMin: 38,
+    satietyMax: 92,
+    thirstMin: 20,
+    faintTimes: 1,
     hasAnyEvent: true,
     ...overrides,
   };
 }
 
-/** 只要句子里的「事实信号」，给 fixtures 用 */
+/** 只要句子里的「事实信号」，给 fixtures 用（pig 字段默认缺失，模拟旧档 / 没有它自己的记录） */
 function factsOf(overrides = {}) {
   return fullFacts({
     rounds: 0, focusSec: 0, focusMin: 0, abandons: 0, feeds: 0,
@@ -84,6 +89,7 @@ function factsOf(overrides = {}) {
     awayGaps: [], awayMin: 0, awayMax: 0, awayCount: 0, night: false,
     questsDone: 0, questsClaimed: 0, talks: 0, talkChars: 0, talkTopic: '',
     streakDays: 0, absentDays: 0,
+    satietyMin: undefined, satietyMax: undefined, thirstMin: undefined, faintTimes: undefined,
     firstAt: at(2026, 12, 2, 9, 5), lastAt: at(2026, 12, 2, 9, 6),
     firstClock: '09:05', lastClock: '09:06',
     ...overrides,
@@ -92,13 +98,13 @@ function factsOf(overrides = {}) {
 
 // ---------------------------------------------------------------- 契约常量
 
-test('STYLES：七种风格，顺序固定，none 在最后', () => {
-  assert.deepEqual(STYLES, ['log', 'lyric', 'one', 'soft', 'grumpy', 'sleepy', 'none']);
+test('STYLES：九种风格，顺序固定，none 在最后', () => {
+  assert.deepEqual(STYLES, ['log', 'lyric', 'one', 'soft', 'self', 'grumpy', 'sleepy', 'dream', 'none']);
 });
 
 // ---------------------------------------------------------------- 模板池自检
 
-test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不出现推断词', () => {
+test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不出现推断词，且都有「我」', () => {
   const groups = new Map();
   for (const id of Object.keys(TEMPLATES)) {
     const style = String(id).split('_')[0];
@@ -107,6 +113,7 @@ test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不�
     groups.get(style).push(id);
   }
 
+  const RECORD_UNITS = ['次', '个', '轮', '口', '下', '分钟'];
   for (const style of STYLES) {
     if (style === 'none') {
       assert.equal(groups.has(style), false, 'none 是空页，不该有模板');
@@ -117,15 +124,30 @@ test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不�
     for (const id of ids) {
       const tpl = TEMPLATES[id];
       assert.equal(typeof tpl.text, 'string', id + ' 缺 text');
-      assert.ok(Array.isArray(tpl.slots) && tpl.slots.length > 0, id + ' 缺 slots');
+      // 纯主体性模板可以没有插槽（"今日没什么事"本来就不需要事实）；有插槽就必须是数组。
+      assert.ok(Array.isArray(tpl.slots), id + ' 缺 slots');
       // 数字一律走 slot，不许写死
       assert.equal(/\d/.test(tpl.text), false, id + ' 文本里写死了数字：' + tpl.text);
       // 不许推断（心情/加班/焦虑）与说教（加油/建议/应该/下次）
       for (const word of ['心情', '加班', '焦虑', '加油', '建议', '应该', '下次']) {
         assert.equal(tpl.text.includes(word), false, id + ' 出现禁用词「' + word + '」');
       }
-      const sentences = tpl.text.split('。').filter((s) => s.trim());
+      // §2.5：每条模板都要有"我"的视角；没有"我"的句子不许只报数据。
+      assert.ok(tpl.text.includes('我'), id + ' 没有「我」的视角：' + tpl.text);
+      const sentences = tpl.text.split(/[。！？!?\n]/).map((s) => s.trim()).filter(Boolean);
       assert.ok(sentences.length >= 1 && sentences.length <= 4, id + ' 应为 1~4 句，实际 ' + sentences.length);
+      for (const s of sentences) {
+        if (s.includes('我')) continue;
+        assert.equal(/\d/.test(s), false, id + ' 有裸数据句：' + s);
+        assert.equal(RECORD_UNITS.some((u) => s.includes(u)), false, id + ' 有裸数据句：' + s);
+      }
+      for (let i = 0; i + 1 < sentences.length; i += 1) {
+        assert.equal(
+          sentences[i].startsWith('你') && sentences[i + 1].startsWith('你'),
+          false,
+          id + ' 连续两句都以「你」开头：' + tpl.text,
+        );
+      }
     }
   }
 });
@@ -175,6 +197,27 @@ test('空日：hasAnyEvent=false → 空页，不出现 0 / undefined / NaN', ()
   // 就算有人直接拿空事实硬套模板，也不能渲染出脏值
   const text = renderBlocks([{ t: 'tpl', id: 'log_rounds', slots: {} }], facts);
   assert.equal(/undefined|NaN/.test(text), false, '空日渲染出脏值：' + text);
+});
+
+test('空日 + self：没有用户事实也能写出（纯主体性）', () => {
+  const facts = collectFacts({}, DAY);
+  assert.equal(facts.hasAnyEvent, false, '前置：这天什么用户事实都没有');
+  const entry = composeTemplateDay(facts, { style: 'self', rand: mulberry32(1) });
+  assert.equal(entry.style, 'self');
+  assert.equal(entry.blocks.length, 1);
+  assert.ok(entry.text.length > 0, 'self 在空日应该能写出一条');
+  assert.ok(entry.text.includes('我'), 'self 的主语必须是"我"：' + entry.text);
+  assert.equal(entry.text.includes('你'), false, 'self 不该依赖/提及用户：' + entry.text);
+});
+
+test('空日 + dream：同样能写，且不依赖用户事实', () => {
+  const facts = collectFacts({}, DAY);
+  const entry = composeTemplateDay(facts, { style: 'dream', rand: mulberry32(1) });
+  assert.equal(entry.style, 'dream');
+  assert.equal(entry.blocks.length, 1);
+  assert.ok(entry.text.length > 0, 'dream 在空日应该能写出一条');
+  assert.ok(entry.text.includes('我'), 'dream 的主语必须是"我"：' + entry.text);
+  assert.ok(entry.text.includes('梦'), 'dream 应该真的是梦：' + entry.text);
 });
 
 test('空页：style=none 或非法风格 → blocks=[]、text=\'\'，不报错', () => {
@@ -228,11 +271,11 @@ test('夹具：熬夜日 → 文本包含「熬」和最后时刻', () => {
 
 test('夹具：吃到东西 → 文本包含喂食口数；零专注但有打开 → 文本包含打开次数', () => {
   const fed = composeTemplateDay(factsOf({ feeds: 2 }), { style: 'log', rand: mulberry32(2) });
-  assert.match(fed.text, /喂了 2 口/);
+  assert.match(fed.text, /我吃了 2 口/);
 
   const opened = composeTemplateDay(factsOf({ opens: 2 }), { style: 'log', rand: mulberry32(2) });
-  assert.match(opened.text, /来了 2 次/);
-  assert.match(opened.text, /没跑完一整轮/);
+  assert.match(opened.text, /我数着你来了 2 次/);
+  assert.match(opened.text, /我趴着没动/);
 });
 
 test('夹具：讲了一道题 → 文本包含题数与字数', () => {
@@ -244,10 +287,10 @@ test('夹具：讲了一道题 → 文本包含题数与字数', () => {
 
 test('夹具：连续第 N 天 / 断了几天回来', () => {
   const streak = composeTemplateDay(factsOf({ streakDays: 4 }), { style: 'lyric', rand: mulberry32(4) });
-  assert.match(streak.text, /连续第 4 天/);
+  assert.match(streak.text, /我攒了 4 天的连续/);
 
   const back = composeTemplateDay(factsOf({ absentDays: 3 }), { style: 'lyric', rand: mulberry32(4) });
-  assert.match(back.text, /断了 3 天/);
+  assert.match(back.text, /你走了 3 天/);
 });
 
 // ---------------------------------------------------------------- collectFacts
@@ -375,6 +418,39 @@ test('collectFacts：null / 脏输入不抛异常，也不产生 NaN', () => {
   assert.equal(dirty.talkChars, 0);
 });
 
+test('collectFacts：days[day].pig 落到事实里；缺失就是 undefined，绝不补 0', () => {
+  const withPig = collectFacts({
+    days: { [DAY]: { opens: 1, pig: { satietyMin: 38, satietyMax: 92, thirstMin: 20, faintTimes: 1 } } },
+  }, DAY);
+  assert.equal(withPig.satietyMin, 38);
+  assert.equal(withPig.satietyMax, 92);
+  assert.equal(withPig.thirstMin, 20);
+  assert.equal(withPig.faintTimes, 1);
+
+  // 旧档：没有 pig 字段 → 四个字段都不存在（不是 0）
+  const old = collectFacts({ days: { [DAY]: { opens: 1 } } }, DAY);
+  assert.equal(old.satietyMin, undefined, '缺失的饱食最小值不许写成 0');
+  assert.equal(old.satietyMax, undefined);
+  assert.equal(old.thirstMin, undefined);
+  assert.equal(old.faintTimes, undefined);
+  assert.equal(old.hasAnyEvent, true, '其它用户事实仍然在');
+
+  // 只有 pig（当天没来）也算"有值得写的信号"：self / dream 正为这种日子准备
+  const pigOnly = collectFacts({
+    days: { [DAY]: { pig: { satietyMin: 30, satietyMax: 80, thirstMin: 18, faintTimes: 0 } } },
+  }, DAY);
+  assert.equal(pigOnly.hasAnyEvent, true);
+  assert.equal(pigOnly.rounds, 0);
+  assert.equal(pigOnly.opens, 0);
+});
+
+test('collectFacts：pig 只有一半（只记了 min）也不崩，按已有的一半补另一半', () => {
+  const f = collectFacts({ days: { [DAY]: { pig: { satietyMin: 38 } } } }, DAY);
+  assert.equal(f.satietyMin, 38);
+  assert.equal(f.satietyMax, 38, '只有一个值时 min/max 都取它，而不是 undefined');
+  assert.equal(f.thirstMin, undefined, '没记的水分仍然缺失');
+});
+
 // ---------------------------------------------------------------- renderBlocks
 
 test('renderBlocks：ai 段照抄、tpl 段查表填 slot、未知模板跳过、缺 slot 回落到 facts', () => {
@@ -387,7 +463,28 @@ test('renderBlocks：ai 段照抄、tpl 段查表填 slot、未知模板跳过�
     { t: 'unknown', text: '忽略' },
     null,
   ];
-  assert.equal(renderBlocks(blocks, facts), '上午十点来了。喂了 2 口。喂了 2 口。');
+  // 一个 block 一段（DIARY-DESIGN §5）：段间是空行，不是零间隔拼接。
+  assert.equal(
+    renderBlocks(blocks, facts),
+    '上午十点来了。\n\n我吃了 2 口。碗空了一半，我把它推到一边。\n\n我吃了 2 口。碗空了一半，我把它推到一边。',
+  );
+});
+
+test('renderBlocks：两个 ai block → 中间有空行，且两段顺序与 blocks 一致', () => {
+  const text = renderBlocks([
+    { t: 'ai', text: '第一段。' },
+    { t: 'ai', text: '第二段。' },
+  ], factsOf());
+  assert.equal(text, '第一段。\n\n第二段。');
+  assert.deepEqual(text.split('\n\n'), ['第一段。', '第二段。']);
+});
+
+test('renderBlocks：单个 block 不出现多余的段首/段尾空行', () => {
+  const one = renderBlocks([{ t: 'ai', text: '就这一段。' }], factsOf());
+  assert.equal(one, '就这一段。');
+  assert.equal(one.startsWith('\n'), false, '单段不该以换行开头');
+  assert.equal(one.endsWith('\n'), false, '单段不该以换行结尾');
+  assert.equal(/\n{2,}/.test(one), false, '单段不该出现空行');
 });
 
 test('composeTemplateDay：blocks 里的 slot 值来自 Facts，且只带模板声明的 slot', () => {
@@ -404,11 +501,19 @@ test('composeTemplateDay：blocks 里的 slot 值来自 Facts，且只带模板�
 
 // ---------------------------------------------------------------- 配比与日期
 
-test('STYLE_RATIO：七个风格各一份、合计 100，lyric 压到 10%', () => {
+test('STYLE_RATIO：九种风格各一份、合计 100，lyric/dream 各 8%', () => {
   assert.deepEqual(Object.keys(STYLE_RATIO).sort(), [...STYLES].sort());
-  assert.equal(Object.values(STYLE_RATIO).reduce((a, b) => a + b, 0), 100);
-  assert.equal(STYLE_RATIO.lyric, 10, 'lyric 是最容易腻的一档，必须压到 10%（DIARY-DESIGN §2）');
-  assert.equal(STYLE_RATIO.log, 25);
+  assert.deepEqual({ ...STYLE_RATIO }, {
+    log: 20, one: 16, soft: 12, self: 12, grumpy: 8, sleepy: 8, lyric: 8, dream: 8, none: 8,
+  });
+  assert.equal(
+    Object.values(STYLE_RATIO).reduce((a, b) => a + b, 0),
+    100,
+    '配比是百分比，合计必须正好 100（DIARY-DESIGN §2）',
+  );
+  assert.equal(STYLE_RATIO.lyric, 8, 'lyric 是最容易腻的一档，必须压到 8%（DIARY-DESIGN §2）');
+  assert.equal(STYLE_RATIO.self, 12);
+  assert.equal(STYLE_RATIO.dream, 8);
 });
 
 test('isDiaryDay：格式 + 真实日期都判（2026-02-30 不能过）', () => {
@@ -449,12 +554,22 @@ test('templateIdsForFacts：只把当天 when(facts) 配得上的 id 发给主�
       assert.equal(typeof tpl.when === 'function' ? !!tpl.when(facts) : true, true, id + ' 的 when 其实不成立');
     }
   }
-  // 空日：全部为空（模板产线本来也写不出东西）
-  const empty = templateIdsForFacts(collectFacts({}, DAY));
-  for (const style of STYLES) assert.deepEqual(empty[style], [], style + ' 空日不该有可用模板');
+  // 空日：报表类风格全部为空；self/dream 仍然给"纯主体性"模板（不依赖任何用户事实）
+  const emptyFacts = collectFacts({}, DAY);
+  const empty = templateIdsForFacts(emptyFacts);
+  for (const style of ['log', 'lyric', 'one', 'soft', 'grumpy', 'sleepy', 'none']) {
+    assert.deepEqual(empty[style], [], style + ' 空日不该有可用模板');
+  }
+  assert.deepEqual(empty.self, ['self_bowl', 'self_wait', 'self_light'], '空日 self 只该给不依赖 pig 的三条');
+  assert.deepEqual(empty.dream, ['dream_sky', 'dream_bowl', 'dream_fish', 'dream_door'], '空日 dream 只该给纯梦模板');
+  // 有 pig 的"饿过 / 晕过"模板只在真发生时才出现（缺失时绝不硬套）
+  const pigFacts = collectFacts({ days: { [DAY]: { pig: { satietyMin: 20, faintTimes: 1 } } } }, DAY);
+  const pigIds = templateIdsForFacts(pigFacts);
+  assert.equal(pigIds.self.includes('self_hungry'), true);
+  assert.equal(pigIds.self.includes('self_faint'), true);
 });
 
-// ---------------------------------------------------------------- 主编闸门（六条）
+// ---------------------------------------------------------------- 主编闸门（九条，含三条主语闸门）
 
 test('neighborStyles：只取 D±2 内已存在的风格，去重、排除当天自己、按日期升序', () => {
   // 线上现场：只有 12-01 sleepy，写 11-30（D+1）时必须看到它 —— 这正是"从后往前补写"
@@ -508,7 +623,7 @@ test('闸门 1：write=false 直接通过（style 写错也不拦：空页是合
 
 test('闸门 2：style 不在 STYLES → bad-style；与给出的要避开风格相同 → style-repeat', () => {
   const facts = factsOf({ rounds: 3 });
-  const draft = (style) => ({ write: true, style, blocks: [{ t: 'ai', text: '你来过。' }] });
+  const draft = (style) => ({ write: true, style, blocks: [{ t: 'ai', text: '我见你来过。' }] });
   assert.equal(validateDiaryDraft(draft('diary'), facts, []).reason, 'bad-style:diary');
   assert.equal(validateDiaryDraft(draft(''), facts, []).reason, 'bad-style:(empty)');
   assert.equal(validateDiaryDraft(draft('lyric'), facts, ['lyric', 'soft']).reason, 'style-repeat:lyric');
@@ -534,8 +649,8 @@ test('闸门 4：ai 段里的数字必须在 facts 里找到同值（阿拉伯�
   const facts = factsOf({ rounds: 3, focusSec: 4500, focusMin: 75 });
   const draft = (text) => ({ write: true, style: 'one', blocks: [{ t: 'ai', text }] });
   assert.equal(validateDiaryDraft(draft('跑了 5 轮。'), facts, []).reason, 'number-not-in-facts:5');
-  // 同值放行：3 与 75 都在事实里
-  assert.deepEqual(validateDiaryDraft(draft('跑了 3 轮，75 分钟。'), facts, []), { ok: true });
+  // 同值放行：3 与 75 都在事实里（并且有"我"，过主语闸门）
+  assert.deepEqual(validateDiaryDraft(draft('我陪你跑了 3 轮，75 分钟。'), facts, []), { ok: true });
 });
 
 test('数字闸门：facts 里有 3 轮，AI 写「四轮」→ 拦（汉字数字也抓）', () => {
@@ -544,7 +659,7 @@ test('数字闸门：facts 里有 3 轮，AI 写「四轮」→ 拦（汉字数�
   assert.deepEqual(validateDiaryDraft(draft, facts, []), { ok: false, reason: 'number-not-in-facts:4' });
   // 同一个字换成事实里有的 3 就放行
   assert.deepEqual(
-    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: '今天三轮。' }] }, facts, []),
+    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: '我陪你跑了三轮。' }] }, facts, []),
     { ok: true },
   );
 });
@@ -552,7 +667,7 @@ test('数字闸门：facts 里有 3 轮，AI 写「四轮」→ 拦（汉字数�
 test('闸门 4 的边界：不带计数单位的汉字数字不算数字（「一共」「一点」不误伤）', () => {
   const facts = factsOf({ rounds: 3 });
   const draft = (text) => ({ write: true, style: 'one', blocks: [{ t: 'ai', text }] });
-  assert.deepEqual(validateDiaryDraft(draft('一共就这些，一点没剩。'), facts, []), { ok: true });
+  assert.deepEqual(validateDiaryDraft(draft('我就剩这些，一点没剩。'), facts, []), { ok: true });
 });
 
 test('闸门 5：说教词 → banned-word；推断词 → inferred（只查 ai 段）', () => {
@@ -574,11 +689,12 @@ test('闸门 6：总长 ≤120、ai 段 ≤3、总段 ≤4', () => {
   const tpl = { t: 'tpl', id: 'log_rounds' };
 
   assert.equal(
-    validateDiaryDraft({ write: true, style: 'one', blocks: [ai('好'.repeat(121))] }, facts, []).reason,
+    validateDiaryDraft({ write: true, style: 'one', blocks: [ai('我' + '好'.repeat(120))] }, facts, []).reason,
     'too-long:121',
   );
+  // 上限本身（渲染后 59 + '\n\n' + 59 = 120）应该放行；拆成两段也顺带避开闸门 10。
   assert.deepEqual(
-    validateDiaryDraft({ write: true, style: 'one', blocks: [ai('好'.repeat(120))] }, facts, []),
+    validateDiaryDraft({ write: true, style: 'one', blocks: [ai('我' + '好'.repeat(58)), ai('好'.repeat(59))] }, facts, []),
     { ok: true },
     '120 字是上限本身，应该放行',
   );
@@ -611,6 +727,78 @@ test('闸门：空稿与自相矛盾的空页分开判（empty-draft / none-with
   assert.equal(validateDiaryDraft(null, facts, []).reason, 'bad-draft');
 });
 
+test('闸门 7（no-self）：全篇一次「我」都没有 → 打回', () => {
+  const facts = factsOf({ opens: 8 });
+  const draft = { write: true, style: 'one', blocks: [{ t: 'ai', text: '来了，坐了一会儿。' }] };
+  assert.deepEqual(validateDiaryDraft(draft, facts, []), { ok: false, reason: 'no-self' });
+  // 换成"我"的视角就过
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: '我坐着，等你来。' }] }, facts, []),
+    { ok: true },
+  );
+});
+
+test('闸门 8（you-twice）：连续两句都以「你」开头 → 打回', () => {
+  const facts = factsOf({ rounds: 3, opens: 8 });
+  const draft = { write: true, style: 'soft', blocks: [{ t: 'ai', text: '你来过。你又走了。我还在。' }] };
+  assert.deepEqual(validateDiaryDraft(draft, facts, []), { ok: false, reason: 'you-twice' });
+  // 中间隔一句"我"，就不算连续
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'soft', blocks: [{ t: 'ai', text: '你来过。我在门口。你又走了。' }] }, facts, []),
+    { ok: true },
+  );
+});
+
+test('闸门 9（bare-record）：没有「我」的数字/计数句 → 打回', () => {
+  const facts = factsOf({ opens: 8 });
+  const draft = { write: true, style: 'one', blocks: [{ t: 'ai', text: '我坐了一会儿。你来了 8 次。' }] };
+  assert.deepEqual(validateDiaryDraft(draft, facts, []), { ok: false, reason: 'bare-record' });
+  // 同一件事包进感知：过
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: '我数着你来了 8 次。' }] }, facts, []),
+    { ok: true },
+  );
+});
+
+test('闸门 10（one-block）：50 字单段 → 拦；30 字单段（one 风格）→ 放行', () => {
+  const facts = factsOf();
+  const long = '我' + '坐'.repeat(49);          // 50 字，挤成一段
+  assert.equal(long.length, 50);
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: long }] }, facts, []),
+    { ok: false, reason: 'one-block' },
+  );
+  const short = '我' + '坐'.repeat(29);         // 30 字，one 风格允许只有一段
+  assert.equal(short.length, 30);
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'one', blocks: [{ t: 'ai', text: short }] }, facts, []),
+    { ok: true },
+  );
+  // 同样的 50 字拆成两段就放行：拦的是「挤成一段」，不是长度。
+  assert.deepEqual(
+    validateDiaryDraft({
+      write: true,
+      style: 'log',
+      blocks: [{ t: 'ai', text: '我' + '坐'.repeat(24) }, { t: 'ai', text: '我' + '坐'.repeat(24) }],
+    }, facts, []),
+    { ok: true },
+  );
+});
+
+test('闸门 7/8/9 的组合：模板段 + ai 段拼起来一起判', () => {
+  const facts = factsOf({ rounds: 3, focusSec: 4500, focusMin: 75 });
+  // 模板本身有"我"，所以 ai 段没有"我"也能靠模板过闸门 7
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'log', blocks: [{ t: 'ai', text: '上午你来了。' }, { t: 'tpl', id: 'log_rounds' }] }, facts, []),
+    { ok: true },
+  );
+  // 但"连续两句你开头"是按整条文本判的：ai 段 + 模板段都算
+  assert.deepEqual(
+    validateDiaryDraft({ write: true, style: 'log', blocks: [{ t: 'ai', text: '你来了。你走了。' }, { t: 'tpl', id: 'log_rounds' }] }, facts, []),
+    { ok: false, reason: 'you-twice' },
+  );
+});
+
 // ---------------------------------------------------------------- 降级风格
 
 test('chooseFallbackStyle：避开要防的风格，且挑一个当天写得出的风格', () => {
@@ -631,10 +819,14 @@ test('chooseFallbackStyle：事实形状会改偏好（讲题→soft / 熬夜→
   assert.equal(chooseFallbackStyle(factsOf({ opens: 2 }), []), 'one');
 });
 
-test('chooseFallbackStyle：空事实 → none；要防的风格一定不会再选', () => {
+test('chooseFallbackStyle：空事实 → none；只有 pig → self/dream；要防的风格一定不会再选', () => {
   assert.equal(chooseFallbackStyle(collectFacts({}, DAY), []), 'none');
-  // 有事实、但没有任何风格写得了（只开了面板）：也是 none —— 空页是设计里的合法结局
-  assert.equal(chooseFallbackStyle(factsOf({ panels: 3 }), []), 'none');
+  // 用户什么都没干，但有它自己的记录（饿过）：报表风格全写不出，退到只写自己的 self
+  const pigOnly = collectFacts({ days: { [DAY]: { pig: { satietyMin: 30, faintTimes: 1 } } } }, DAY);
+  assert.equal(chooseFallbackStyle(pigOnly, []), 'self');
+  assert.equal(chooseFallbackStyle(pigOnly, ['self']), 'dream');
+  // 只开了面板：报表写不出，但 self 能写（不再是空页——主体性两档就是为了这一天）
+  assert.equal(chooseFallbackStyle(factsOf({ panels: 3 }), []), 'self');
   const facts = factsOf({ rounds: 3, focusSec: 4500, focusMin: 75 });
   const recent = ['log', 'one'];
   const picked = chooseFallbackStyle(facts, recent);
@@ -673,5 +865,17 @@ test('composeDraftDay：write=false / style=none → 空页（blocks=[]、text=\
     assert.deepEqual(entry.blocks, []);
     assert.equal(entry.text, '');
     assert.equal(entry.source, 'ai');
+  }
+});
+
+test('composeDraftDay：落盘 style 跟着通过闸门的那一稿（self/dream 不许被洗成 none）', () => {
+  const facts = factsOf({ rounds: 3, focusSec: 4500, focusMin: 75 });
+  for (const style of ['log', 'lyric', 'one', 'soft', 'self', 'grumpy', 'sleepy', 'dream']) {
+    const draft = { write: true, style, blocks: [{ t: 'ai', text: '我坐了一会儿。' }] };
+    assert.deepEqual(validateDiaryDraft(draft, facts, []), { ok: true }, style + ' 应该过闸门');
+    const entry = composeDraftDay(facts, draft, { at: 1 });
+    assert.equal(entry.style, style, '落盘 style 必须取 draft 的 style：' + style);
+    assert.ok(entry.text.length > 0);
+    assert.notEqual(entry.style, 'none', '有正文就不能落 none');
   }
 });

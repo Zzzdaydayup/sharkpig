@@ -27,7 +27,7 @@ import { allowedMoves, shouldClose, checkLine, normalizeLine } from '../../core/
 import { askPig } from './pig-llm.js';
 import {
   collectFacts, composeTemplateDay, composeDraftDay, validateDiaryDraft,
-  chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles,
+  chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles, STYLES,
 } from '../../core/diary.js';
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
@@ -316,6 +316,21 @@ export function createRouteHandler(deps) {
     at: Number(e.at) || 0,
   });
 
+  /**
+   * 主编稿 → 落盘条目：style 必须取**通过闸门的那一稿**，不在这里重新挑。
+   *
+   * 线上出过「style:'none' 却有正文」：`composeDraftDay` 对不认识的 style 会回落 'none'，
+   * 但 blocks/text 照旧保留——core 与 save 的 STYLES 版本错位时就会写出这种脏标签。
+   * 这里做最后一道：有正文就必须有真实风格，取不到就返回 null，让调用方走模板降级
+   * （降级风格的 `chooseFallbackStyle` 保证当天写得出来，同样不会产出 none 带正文）。
+   */
+  function entryFromDraft(facts, draft, now) {
+    const entry = composeDraftDay(facts, draft, { at: now });
+    if (!entry.text) return entry;                      // 真空页：style=none 是对的
+    const style = draft && STYLES.includes(draft.style) ? draft.style : '';
+    return style ? { ...entry, style } : null;
+  }
+
   /** 前几条日记的第一句（防复读；只取到第一个句末，最多 24 字）。 */
   const recentDiaryOpeners = (st, day, n) => diaryEntries(st)
     .filter((e) => e && typeof e.day === 'string' && e.day < day && typeof e.text === 'string' && e.text.trim())
@@ -355,7 +370,9 @@ export function createRouteHandler(deps) {
       if (first.ok) {
         const verdict = validateDiaryDraft(first.draft, facts, recentStyles);
         if (verdict.ok) {
-          entry = composeDraftDay(facts, first.draft, { at: now });
+          // 落盘 style = 这一稿（通过闸门的那一稿）的 style，不另挑、不回落。
+          entry = entryFromDraft(facts, first.draft, now);
+          if (!entry) gate = 'bad-style:' + String(first.draft.style || '(empty)');
         } else {
           gate = verdict.reason;
           // 闸门不过：把准确原因回灌给主编，**只重写一次**（AI-SADDLE 同一套纪律）。
@@ -365,8 +382,11 @@ export function createRouteHandler(deps) {
           });
           if (second.ok) {
             const again = validateDiaryDraft(second.draft, facts, recentStyles);
-            if (again.ok) entry = composeDraftDay(facts, second.draft, { at: now });
-            else gate = again.reason;
+            if (again.ok) {
+              // 取第二稿的 style：首稿被拦时，最终落盘的是重写稿，不是首稿。
+              entry = entryFromDraft(facts, second.draft, now);
+              if (!entry) gate = 'bad-style:' + String(second.draft.style || '(empty)');
+            } else gate = again.reason;
           }
         }
       } else {

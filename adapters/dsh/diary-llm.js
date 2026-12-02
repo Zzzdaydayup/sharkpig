@@ -6,9 +6,9 @@
  *   · 解析：先剥 ```json 围栏，再 JSON.parse（复用 pig-llm 的 parseJson，不写第二份）；
  *   · 判失败：一律返回 { ok:false, reason }，**不抛异常** —— 宿主拿 reason 走模板降级。
  *
- * 这里**不判稿子合不合格**：六条闸门在 core/diary.js 的 validateDiaryDraft；
+ * 这里**不判稿子合不合格**：十条闸门在 core/diary.js 的 validateDiaryDraft；
  * 这里只负责"让主编写一稿 + 把稿子拿回来"。提示词的组装也在这里（人设与红线见
- * docs/DIARY-DESIGN.md §2 / §3 / §5）。
+ * docs/DIARY-DESIGN.md §2 / §2.5 / §3 / §5 / §6.0）。
  *
  * 三个不要改的约定：
  *   1. 属性访问 ctx.llm，**不要**写 inject: ['llm'] —— standalone 没有 dsh-base，
@@ -43,13 +43,17 @@ const FAIL_HINT = Object.freeze({
   'too-many-blocks': '总段数超过 4 个',
   'too-many-ai': 'ai 段超过 3 个',
   'too-long': '太长，整条删到 120 字以内',
+  'no-self': '整条里一次「我」都没有；日记的主语是「我」，至少写一句我自己的感受',
+  'you-twice': '连续两句都以「你」开头；把其中一句换成「我」的视角',
+  'bare-record': '有一句只有数据、没有「我」的感知；把数字包进感知，例如「我数着你来了 8 次」',
+  'one-block': '整条挤成了一段；每段 1~2 句、全文 2~4 段，用多个 block 分段（one / sleepy 可以只有 1 段）',
 });
 
 /** 取 reason 的前缀部分（`style-repeat:lyric` → `style-repeat`） */
 const reasonKey = (reason) => String(reason || '').split(':')[0];
 
-/** 配比相同时的先后（产品表顺序：lyric 排在 10% 那一档的最后，和 DIARY-DESIGN §2 一致）。 */
-const RATIO_TIE_ORDER = ['log', 'one', 'soft', 'grumpy', 'sleepy', 'lyric', 'none'];
+/** 配比相同时的先后（产品表顺序：log 20｜one 16｜soft 12｜self 12｜grumpy 8｜sleepy 8｜lyric 8｜dream 8｜none 8）。 */
+const RATIO_TIE_ORDER = ['log', 'one', 'soft', 'self', 'grumpy', 'sleepy', 'lyric', 'dream', 'none'];
 
 /**
  * 风格按「配比从多到少、同配比按产品表顺序」排。
@@ -62,7 +66,7 @@ function stylesByRatio() {
 }
 
 /**
- * 主编人设 + 硬规矩（DIARY-DESIGN §2 / §3 / §5）。
+ * 主编人设 + 硬规矩（DIARY-DESIGN §2 / §2.5 / §3 / §5 / §6.0）。
  * 纯静态：风格池、配比、字数上限都从 core 常量读，避免提示词和闸门各写一份数字。
  * @returns {string}
  */
@@ -70,11 +74,18 @@ export function buildDiarySystemPrompt() {
   const ratio = stylesByRatio().map((s) => s + ' ' + STYLE_RATIO[s] + '%').join('｜');
   return [
     '你是一只叫鲨猪的桌宠猪，现在在写日记。你不是助手，不是老师，也不是客服。',
-    '日记写的是「已经过完的那一天」：你只写你还记得的那点事，有事实，也有留白。',
-    '不夸人、不劝人、不讲道理；不替主人解释他为什么这样。',
+    '日记写的是「已经过完的那一天」，而且它是**你的**日记，不是关于主人的报表。',
+    '',
+    '主语规则（违反会被打回重写）：',
+    '1. 默认用「我」当主语：每一条日记里至少有一句是"我"在看、在等、在饿、在困、在想。',
+    '2. 关于「你」（主人）的每一句必须真实，只能来自「关于你的」事实；关于「我」的每一句可以自由——',
+    '   饿了、做梦了、觉得碗该放左边，都可以写。',
+    '3. 「你」不许连续两句当主语；写你的时候，后半句要回到"我"的感知上。',
+    '4. 不许写裸数据：不写「来了 8 次」「喂了 3 口」，要写成「我数着你来了 8 次」「我吃了 3 口」。',
+    '   一条里最多出现一个数字。',
     '',
     '你同时是这本日记的主编：今天写不写、用什么风格、哪一段交给模板、哪一段自己写，都由你定。',
-    '但事实只有一份（服务器给的「当日事实」），你只能用它，不能编。',
+    '但事实只有一份（服务器给的「当日事实」）：关于"你"的部分只能用它，不能编；关于"我"的部分可以自由。',
     '',
     '硬规矩（违反任何一条，这一页会被打回重写）：',
     '1. 只输出一个 JSON 对象，不要代码块、不要解释、不要前后缀。',
@@ -84,11 +95,21 @@ export function buildDiarySystemPrompt() {
     '5. 不许推断：不写心情、加班、焦虑、压力这类事实里没有的东西。',
     '6. 不许说教，也不许鼓励：不写「加油」「建议」「应该」「下次」「心疼」「理解你」。',
     '7. 整条 ≤120 字，ai 段 ≤3 个，blocks 总数 ≤4 个。',
-    '8. 没什么可写就不写：{"write":false,"style":"none","blocks":[]}。空一页不是失败。',
+    '8. 每段只写 1~2 句，全文 2~4 段；不要写成一整段。one / sleepy 可以只有 1 段。',
+    '9. 没什么可写就不写：{"write":false,"style":"none","blocks":[]}。空一页不是失败。',
     '',
     '风格与配比（长期看，越靠前越常见）：',
     ratio,
     '同一种风格不许连续两天用。',
+    '',
+    'self / dream 是两档「只写自己」的风格：',
+    '- self：只写我这一天怎么过的，可以完全不提你；碗、光斑、门口的风都行。今天你什么都没干也能写。',
+    '- dream：写我做的梦；梦里食堂在云上、碗会走路都行。同样不需要你出现。',
+    '- 当天事实很空、或者只有我自己的饱食/口渴/昏迷记录时，优先选 self 或 dream。',
+    '',
+    '每条日记是独立的（不设"连续剧"）：',
+    '- 不要"昨天说要做的事今天兑现"，也不要给自己留作业；',
+    '- 前两条日记的第一句只用来防复读；想回想就回想一句，不想就一个字都不提——回想不是义务。',
     '',
     '写多少：事实多（放弃 / 熬夜 / 吃到稀有 / 讲了题）就 3~4 句；平平常常 1~2 句；',
     '几乎没来 0~1 句，或者干脆空页。',
@@ -96,13 +117,46 @@ export function buildDiarySystemPrompt() {
     '多段拼起来只有你自己写才做得到。',
     '',
     '只输出 JSON：',
-    '{"write":true,"style":"log","blocks":[{"t":"ai","text":"……"},{"t":"tpl","id":"log_rounds"},{"t":"ai","text":"……"}]}',
+    '{"write":true,"style":"log","blocks":[{"t":"ai","text":"上午你来了，坐了一会儿。我以为你会多待一会儿。"},{"t":"tpl","id":"log_rounds"},{"t":"ai","text":"走的时候你没说话。我趴回门口，把碗往你那边推了推。"}]}',
   ].join('\n');
 }
 
+/** 「关于你的」事实字段：每一句引用都必须真实（不许编主人的生活）。 */
+const ABOUT_YOU_KEYS = [
+  'day', 'rounds', 'focusSec', 'abandons', 'feeds', 'feedKinds',
+  'pokes', 'panels', 'opens', 'awayGaps', 'awayMin', 'awayMax', 'awayCount',
+  'night', 'questsDone', 'questsClaimed', 'talks', 'talkChars', 'talkTopic',
+  'streakDays', 'absentDays', 'firstAt', 'lastAt', 'firstClock', 'lastClock', 'hasAnyEvent',
+];
+
 /**
- * user 消息：当日事实、最近几天用过的风格（day±2 邻居）、前两条日记的第一句、
- * 按风格分组的模板 id 名单、以及（重写时）上一稿与打回原因。
+ * 把事实拆成两组（DIARY-DESIGN §4 / §4.0）：
+ *   · 关于你的：只能引用，不能编；
+ *   · 关于我的：它自己的感受与经历，可以自由发挥（饿、渴、晕、做梦、觉得碗该放左边）。
+ * `focusMin` / `feedNames` 按 §4.0 归到"我"这一组（我站岗多久、我吃了什么）；
+ * 缺失的 pig 字段**不出现**在 JSON 里——模型看到的是"没有这项事实"，而不是 0。
+ * @param {object} facts collectFacts 的返回值
+ * @returns {{aboutYou:object, aboutMe:object}}
+ */
+function splitFactsForPrompt(facts) {
+  const f = facts && typeof facts === 'object' && !Array.isArray(facts) ? facts : {};
+  const aboutYou = {};
+  for (const k of ABOUT_YOU_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(f, k)) aboutYou[k] = f[k];
+  }
+  const aboutMe = {};
+  for (const k of ['satietyMin', 'satietyMax', 'thirstMin', 'faintTimes']) {
+    if (f[k] !== undefined && f[k] !== null) aboutMe[k] = f[k];
+  }
+  if (Number(f.focusMin) > 0) aboutMe.focusMin = f.focusMin;
+  if (Array.isArray(f.feedNames) && f.feedNames.length) aboutMe.feedNames = f.feedNames;
+  if (typeof f.feedText === 'string' && f.feedText.trim()) aboutMe.feedText = f.feedText;
+  return { aboutYou, aboutMe };
+}
+
+/**
+ * user 消息：当日事实（分「关于你的 / 关于我的」两组）、最近几天用过的风格（day±2 邻居）、
+ * 前两条日记的第一句、按风格分组的模板 id 名单、以及（重写时）上一稿与打回原因。
  *
  * 模板 id 名单按风格分组给：主编要先选风格、再挑 id，所以它需要的是"我选的那一组的名单"，
  * 而不是某一组的名单（风格此刻还没定）。名单只收 TEMPLATES 里真存在的 id。
@@ -118,11 +172,23 @@ export function buildDiarySystemPrompt() {
  */
 export function buildDiaryUserPrompt(input = {}) {
   const { facts, recentStyles, recentOpeners, templateIds, retry } = input || {};
-  const lines = ['当日事实（JSON，唯一可信数据源）：'];
+  const { aboutYou, aboutMe } = splitFactsForPrompt(facts);
+  const lines = ['当日事实（唯一可信数据源，分两组）：'];
+  lines.push('【关于你的（必须真实，只能引用，不许编）】');
   try {
-    lines.push(JSON.stringify(facts && typeof facts === 'object' ? facts : {}, null, 2));
+    lines.push(JSON.stringify(aboutYou, null, 2));
   } catch {
     lines.push('（事实读不出来）');
+  }
+  lines.push('【关于我的（可以自由：饿、渴、晕、做梦、觉得碗该放左边）】');
+  if (Object.keys(aboutMe).length) {
+    try {
+      lines.push(JSON.stringify(aboutMe, null, 2));
+    } catch {
+      lines.push('（事实读不出来）');
+    }
+  } else {
+    lines.push('（今天没有我自己的记录——这很正常，self / dream 仍然可以写）');
   }
 
   const styles = (Array.isArray(recentStyles) ? recentStyles : [])
@@ -146,6 +212,8 @@ export function buildDiaryUserPrompt(input = {}) {
   lines.push('');
   lines.push('风格（style 只能从这些里选；括号里是长期配比）：');
   lines.push(stylesByRatio().map((s) => s + '（' + STYLE_RATIO[s] + '%）').join('、'));
+  lines.push('提示：self 只写自己（可以整条一次都不提你）；dream 写梦（同样不依赖你）。');
+  lines.push('空日、或者只剩我自己的饱食/口渴/昏迷记录时，优先 self / dream——今天什么都不用写你也能写。');
 
   lines.push('');
   lines.push('模板 id 名单（tpl 段只能从这里选；必须用和你选的 style 同前缀的那一组）：');

@@ -5,7 +5,7 @@
 ## 1. 一句话结论
 
 插件已拆成 **`core/`（~1080 行业务）+ `adapters/`（~1240 行薄壳）+ `lib/index.js`（~800 行装配）**，
-`npm test` 跑 **245 条**测试（整体约 108 秒，core 部分毫秒级）；仓库合并成 **一个 `sharkpig`**（插件 + 45 个角色素材 + 一键安装脚本）。
+`npm test` 跑 **358 条**测试（整体约 112 秒，core 部分毫秒级）；仓库合并成 **一个 `sharkpig`**（插件 + 45 个角色素材 + 一键安装脚本）。
 线上跑的是同一份代码（deploy 用构建 hash 自证），桌面表现与业务规则都能各自独立验证。
 
 > **2026-11-29 追加**：委托套件的四个纯函数模块（事件流 / 题库 / 聊天 / 委托引擎）已落地并各自带测试，
@@ -16,7 +16,7 @@
 
 | 层 | 规模 | 说明 |
 |---|---|---|
-| `core/` | ~1080 行 / 14 个模块 | 纯函数、零 IO；`test/core/*` 毫秒级。其中 4 个是委托套件（`events` / `question-bank` / `chat` / `quests`，未接线） |
+| `core/` | ~19 个模块 | 纯函数、零 IO；`test/core/*` 毫秒级。委托套件（`events` / `question-bank` / `chat` / `quests`）与日记（`diary`）均已接线 |
 | `adapters/dsh/` | `routes.js` ~690（33 个接口）、`snapshot.js` ~250、`scheduler.js` ~303 | HTTP 分发 / `/state` 投影 / tick 与长轮询 |
 | `lib/` | `index.js` ~800、`pose.js` ~590、`save.js` ~340、`pet.js` ~255、`character.js` ~105、`lifecycle.js` ~95 | 只剩装配与 IO |
 | 客户端 | `parts/` 10 个片段 → `client.js` ~3200 行 | 片段式拆分，产物由 `scripts/build-client.mjs` 生成 |

@@ -1139,16 +1139,30 @@
         && text(one('.spg-diary-body')).indexOf('你来了，又走了。') >= 0,
       'date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
 
-    // 4) 翻到前一天：日期变、正文跟着变；换行按 text 原样保留
+    // 4) 翻到前一天：日期变、正文跟着变；text 里的换行按段渲染（一个 block 一段）
     click(one('.spg-diary-arrow.prev'));
     await wait(400);
-    check('日记页签 · 4：翻到前一天，日期变化、内容跟着变（换行原样保留）',
+    check('日记页签 · 4：翻到前一天，日期变化、内容跟着变（按段渲染）',
       text(one('.spg-diary-date')) === '11/30'
-        && text(one('.spg-diary-body')) === '上午十点来了，点了两下。\n中午吃饭去了四十分钟。'
+        && text(one('.spg-diary-body')) === '上午十点来了，点了两下。中午吃饭去了四十分钟。'
         && diaryComposeCalls === 0,
       'date=' + text(one('.spg-diary-date')) + ' body=' + JSON.stringify(text(one('.spg-diary-body'))) + ' compose=' + diaryComposeCalls);
 
-    // 5) 空页：只有日期，正文空白，不出现任何占位文案
+    // 5) 正文是多个 .spg-diary-p 节点，数量 = mock 文本的段数（DIARY-DESIGN §8）
+    var dParas = all('.spg-diary-p');
+    check('日记页签 · 5：正文渲染成多个段落节点（.spg-diary-p 数量 = 文本段数）',
+      dParas.length === 2
+        && text(dParas[0]) === '上午十点来了，点了两下。'
+        && text(dParas[1]) === '中午吃饭去了四十分钟。',
+      'paras=' + dParas.length + ' [' + dParas.map(text).join(' | ') + ']');
+
+    // 6) 段间距 > 0：靠 margin 撑，不是靠空行
+    var dParaGap = dParas.length ? parseFloat(getComputedStyle(dParas[0]).marginBottom) : 0;
+    check('日记页签 · 6：段间距 > 0（.spg-diary-p 的 marginBottom）',
+      dParaGap > 0,
+      'marginBottom=' + dParaGap + 'px');
+
+    // 7) 空页：只有日期，正文空白，不出现任何占位文案
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     window.__state = dState([{ day: '2026-12-01', style: 'none', source: 'ai', text: '', at: 3 }]);
     poke();
@@ -1160,14 +1174,19 @@
     var dAllTxt = text(one('.spg'));
     var dDateTxt = text(one('.spg-diary-date'));
     var dRest = dPaper ? text(dPaper).replace(dDateTxt, '').replace('‹', '').replace('›', '').trim() : 'NOT-PAPER';
-    check('日记页签 · 5：空页只有日期、正文空白，DOM 不含「暂无/undefined/NaN」',
+    check('日记页签 · 7：空页只有日期、正文空白，DOM 不含「暂无/undefined/NaN」',
       dDateTxt === '12/01' && !!dPaper && dBody === '' && dRest === ''
         && !one('.spg-diary-writing')
         && dAllTxt.indexOf('暂无') < 0 && dAllTxt.indexOf('undefined') < 0 && dAllTxt.indexOf('NaN') < 0,
       'date=' + dDateTxt + ' body=' + JSON.stringify(dBody) + ' rest=' + JSON.stringify(dRest)
         + ' bad=' + (dAllTxt.indexOf('暂无') >= 0 || dAllTxt.indexOf('undefined') >= 0 || dAllTxt.indexOf('NaN') >= 0));
 
-    // 6) 翻到缺失的日子 → 惰性生成 → 渲染出来（不弹窗、不报错）
+    // 8) 空页仍然没有任何段落节点（不渲染空 div，也不出现占位字）
+    check('日记页签 · 8：空页没有任何 .spg-diary-p',
+      all('.spg-diary-p').length === 0,
+      'paras=' + all('.spg-diary-p').length);
+
+    // 9) 翻到缺失的日子 → 惰性生成 → 渲染出来（不弹窗、不报错）
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     diaryComposeCalls = 0;
     window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
@@ -1178,17 +1197,17 @@
     var composeBefore = diaryComposeCalls;
     click(one('.spg-diary-arrow.prev'));
     await wait(1800);
-    check('日记页签 · 6：翻到缺失的日子 → 调 /diary/compose → 渲染生成结果',
+    check('日记页签 · 9：翻到缺失的日子 → 调 /diary/compose → 渲染生成结果',
       composeBefore === 0 && diaryComposeCalls === 1
         && text(one('.spg-diary-date')) === '11/30'
         && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0
         && !one('.spg-diary-writing'),
       'compose=' + diaryComposeCalls + ' date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
 
-    // 7) 切回食堂：12 格图鉴仍在，面板回到像素场景
+    // 10) 切回食堂：12 格图鉴仍在，面板回到像素场景
     click(all('.spg-tab')[0]);
     await wait(600);
-    check('日记页签 · 7：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
+    check('日记页签 · 10：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
       !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-diary-paper'),
       'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' diary=' + !!one('.spg-diary-paper'));
 
