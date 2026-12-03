@@ -279,13 +279,15 @@ export function tick(show0, now) {
     return { show, effects };
   }
 
-  // 最后一段播完：循环还是收尾
+  // 最后一段：循环还是收尾。
+  // **循环必须在片尾前 LEAD 就重投**（和普通换段同一个切换点）。等 t >= endsAt 再投，
+  // 视频已经播完、客户端已把画面切回「待机」，肉眼就是"断层 + 一闪"——昏迷/站岗循环都看得到。
+  if (lease.loop && t >= dueAt(lease) && canPlay) {
+    effects.push(playEffect(show, lease, lease.loopFrom));
+    note(show, { op: 'loop', kind: lease.kind, clip: lease.clip });
+    return { show, effects };
+  }
   if (t >= lease.endsAt) {
-    if (lease.loop && canPlay) {
-      effects.push(playEffect(show, lease, lease.loopFrom));
-      note(show, { op: 'loop', kind: lease.kind, clip: lease.clip });
-      return { show, effects };
-    }
     finish(show, effects, lease.endWith);
     note(show, { op: 'finish', kind: lease.kind, endWith: lease.endWith });
   }
