@@ -48,6 +48,14 @@ if (-not $SkipChrome) {
 
   # 循环态是另一条路径：同一片段连续重投（昏迷/站岗）。它此前完全没有像素级验证，
   # 2026-12-03 的"循环中间有断层/白闪"就是从这条盲区溜过去的。
+  # 拖拽是另一条会接管播放的路径（dsh-pet 自己处理拖拽/物理/位置），此前也没有像素级验证。
+  Step '拖拽像素门禁（真拖一次，逐帧看空窗与播放进度）' {
+    $dragArgs = @((Join-Path $root 'scripts\drag-probe.mjs'))
+    if ($Chrome) { $dragArgs += @('--chrome', $Chrome) }
+    & node @dragArgs
+    if ($LASTEXITCODE -ne 0) { $failed += 'drag-probe'; Write-Host '  ✗ 拖拽期间出现空窗/拖影/视频冻结' -ForegroundColor Red }
+  }
+
   Step '循环态像素门禁（同一片段连续重投）' {
     $loopArgs = @((Join-Path $root 'scripts\loop-probe.mjs'), '--seconds', '26')
     if ($Chrome) { $loopArgs += @('--chrome', $Chrome) }
