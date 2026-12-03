@@ -1961,3 +1961,37 @@ feed 结束 → forced full → 但 request(forced-mood) 被 working 拦下 → 
 `后续段 → looping`。强制状态的语义不变（含退出段 `exiting`）。
 
 验证：`npm test` **419 项全过**（core 319 + 集成 100），无断言回归。
+
+---
+
+## 附录 AB · 2026-12-03 工作状态契约化：只让位给"看得见的工作"
+
+### 问题
+
+`workStatus=working` 被无条件信任。某个会话死在中途、flag 永远停在 working 时，编排器一直让位，
+而屏幕上根本没有工作动画（一直待机）——宠物冻在默认态。上一版用「90 秒 + 没出现工作片段」
+兜住，但那是猜：既可能误判真实工作，又要等 90 秒。
+
+### 契约（可观测、无时钟）
+
+- **让位的唯一依据** = 屏幕上真正在播 `工作状态-*`（dsh-pet 播工作动画 → 我们让位，行为不变）；
+- flag=working 但屏幕没有工作动画 → 判定**幽灵**，不让位，宠物照常演出；
+- `/state.debug.director.screen` 新增 `workOnScreen` / `workGhost` / `workFlag`：
+  幽灵状态在排障面板里直接可见，不再需要翻日志推断；
+- `screen.working` 改为**有效工作态**（= `workOnScreen`），上游（mood-show / request）读的就是它。
+
+### 测试
+
+- 适配层「屏幕出现工作动画就立刻让位」；
+- 适配层「幽灵工作状态：flag=working 但屏幕没工作动画 → 不让位，且 `workGhost=true`」；
+- 宿主契约「工作状态：不进入昏迷姿态」——假宠物在 working 时也播工作片段（与真宠物一致），
+  否则契约在测试里会被误判成幽灵；
+- `npm test` 全量 **423 项全过**。
+
+### 线上验证（部署后立即）
+
+```
+lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=faint   phase=looping
+```
+
+也就是说：dsh-pet 那个幽灵 working 还在，但宠物**立刻恢复了昏迷循环**，不再冻结。
