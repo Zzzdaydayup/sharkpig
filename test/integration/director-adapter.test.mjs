@@ -121,7 +121,8 @@ test('租约结束：释放宠物锁（不再有"投完待机还不解锁"）', 
 });
 
 test('宠物本体进入工作状态：让位（取消租约并放锁）', async () => {
-  const pet = makePet({ state: { work: 'working', url: 'http://x/%E5%B7%A5%E4%BD%9C.webm' } });
+  // 真实工作 = 屏幕上真的在播工作动画（契约：只让位给'看得见的工作'）
+  const pet = makePet({ state: { work: 'working', url: 'http://x/' + encodeURIComponent('工作状态-打字') + '.webm' } });
   const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
   d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true }, );
   await flush();
@@ -133,7 +134,8 @@ test('宠物本体进入工作状态：让位（取消租约并放锁）', async
 });
 
 test('用户手势不被工作状态掐掉（优先级 1）', async () => {
-  const pet = makePet({ state: { work: 'working', url: 'http://x/%E5%B7%A5%E4%BD%9C.webm' } });
+  // 真实工作 = 屏幕上真的在播工作动画（契约：只让位给'看得见的工作'）
+  const pet = makePet({ state: { work: 'working', url: 'http://x/' + encodeURIComponent('工作状态-打字') + '.webm' } });
   const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
   d.request({ kind: 'user-touch', clips: [{ name: '点击回应-挥手' }] });
   await flush();
@@ -178,7 +180,7 @@ test('readPetScreen：从 /state 形状里解出片段名与工作状态', () =>
 });
 
 test('宠物在「工作状态」时，强制状态请求被拒（working）——不许先投昏迷再让位', async () => {
-  const pet = makePet({ state: { work: 'working', url: 'http://x/a.webm' } });
+  const pet = makePet({ state: { work: 'working', url: 'http://x/' + encodeURIComponent('工作状态-打字') + '.webm' } });
   const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
   await d.refreshScreen();
   const r = d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }] });
