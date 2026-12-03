@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createRuntime } from '../../lib/runtime.js';
+import { createRouteHandler } from '../../adapters/dsh/routes.js';
 
 // 默认关闭是本模块的第一条契约：测试进程里先确保 env 没有把它打开
 const ENV_KEY = 'DSH_GAMES_RUNTIME';
@@ -151,6 +152,61 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   rt.dispose();
 });
 
+test('input pose：更新 LifeState.screen（x/y 夹 0..1、scale 夹 0.5..2），rev++ 但不动 intent 身份', () => {
+  const clock = makeClock(30_000);
+  const rt = createRuntime({ now: clock.now });
+  rt.setEnabled(true);
+
+  rt.onSessionEvent(SID, { type: 'turn/start', seq: 1 });
+  const intentBefore = rt.tick(clock.advance(100));
+  const revBefore = rt.snapshot().rev;
+  assert.deepEqual(rt.snapshot().pose, { x: 0.5, y: 0.92, scale: 1, flip: false }, 'pose 前是默认值');
+
+  rt.input({ type: 'pose', x: 1.4, y: -0.3, scale: 9, flip: true });
+  const snap = rt.snapshot();
+  assert.deepEqual(snap.pose, { x: 1, y: 0, scale: 2, flip: true });
+  assert.equal(snap.rev, revBefore + 1, 'pose/set 必须推进 rev');
+  // intent 里的 rev 跟着状态走；playKey 只认 action|at|mood，所以动作身份不变。
+  assert.equal(snap.intent.rev, intentBefore.rev + 1);
+  assert.deepEqual(
+    { action: snap.intent.action, at: snap.intent.at, mood: snap.intent.mood, intensity: snap.intent.intensity, durationMs: snap.intent.durationMs },
+    { action: intentBefore.action, at: intentBefore.at, mood: intentBefore.mood, intensity: intentBefore.intensity, durationMs: intentBefore.durationMs },
+    'pose 不改动作身份（action/at/mood 不变）',
+  );
+
+  const low = rt.input({ type: 'pose', x: -1, y: 2, scale: 0.1, flip: -1 });
+  assert.deepEqual(low.pose, { x: 0, y: 1, scale: 0.5, flip: true });
+
+  // 只给 x/y/scale 时 flip 保持上一次；不传非法字段
+  const keepFlip = rt.input({ type: 'pose', x: 0.25, y: 0.5, scale: 1.25 });
+  assert.deepEqual(keepFlip.pose, { x: 0.25, y: 0.5, scale: 1.25, flip: true });
+
+  const bad = rt.input({ type: 'pose', x: '0.2', y: 0.5, scale: 1 });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reason, 'bad-input');
+  assert.deepEqual(rt.snapshot().pose, { x: 0.25, y: 0.5, scale: 1.25, flip: true }, '坏 pose 不能改状态');
+  rt.dispose();
+});
+
+test('input pose：关闭时返回 disabled 快照，不推进 rev', () => {
+  const clock = makeClock(35_000);
+  const rt = createRuntime({ now: clock.now });
+  const snap = rt.input({ type: 'pose', x: 0.1, y: 0.2, scale: 1, flip: false });
+  assert.deepEqual(snap, { ok: true, enabled: false, reason: 'disabled' });
+  rt.dispose();
+});
+
+test('initialEnabled：settings.runtime === "canvas" 等效于启动即开（env 优先仍开）', () => {
+  const rt = createRuntime({ now: () => 1, initialEnabled: true });
+  assert.equal(rt.enabled, true);
+  assert.equal(rt.snapshot().enabled, true);
+  rt.dispose();
+
+  const off = createRuntime({ now: () => 1, initialEnabled: false });
+  assert.equal(off.enabled, false);
+  off.dispose();
+});
+
 test('setEnabled(false)：回到 disabled，timer 停（rev 不再前进）', async () => {
   const clock = makeClock(40_000);
   const rt = createRuntime({ now: clock.now });
@@ -276,4 +332,89 @@ test('确定性：同事件 + 同 now 序列，两次的 intent / snapshot 完�
     assert.notEqual(value, undefined);
     if (typeof value === 'number') assert.equal(Number.isFinite(value), true);
   }
+});
+
+test('routes：/runtime/input 只收数字 pose；/runtime/enable 写 settings.runtime 并走 persist()', async () => {
+  let currentBody = null;
+  let settle = null;
+  let persists = 0;
+  const state = { pomodoro: { settings: {} } };
+  const runtime = {
+    enabled: false,
+    atlasDir: '',
+    setEnabled(value) { this.enabled = value; return value; },
+    input(payload) { return { ok: true, got: payload }; },
+    snapshot() { return { ok: true, enabled: this.enabled }; },
+  };
+  const deps = {
+    runtime,
+    state,
+    persist: () => { persists += 1; },
+    P: () => state.pomodoro,
+    json: (res, status, obj) => {
+      res.statusCode = status;
+      res.body = obj;
+      res.end();
+      if (settle) settle(res);
+    },
+    readJsonBody: async () => currentBody,
+    readBody: async () => JSON.stringify(currentBody || {}),
+    ROUTE: '/sharkpig-games',
+    pet: {}, pose: {}, director: {},
+  };
+  const handler = createRouteHandler(deps);
+
+  function post(path, body, headers = { 'x-dsh-games-dev': '1' }) {
+    currentBody = body;
+    return new Promise((resolve, reject) => {
+      const res = {
+        statusCode: 0,
+        headers: {},
+        body: null,
+        setHeader(name, value) { this.headers[name] = value; },
+        end() {},
+      };
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        resolve(res);
+      }, 500);
+      settle = (r) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(r);
+      };
+      Promise.resolve(handler({ url: path, method: 'POST', headers }, res)).catch((err) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  let res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 1.4, y: -0.2, scale: 9, flip: true });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.got, { type: 'pose', x: 1.4, y: -0.2, scale: 9, flip: true }, '夹取在 core/life，路由只做类型校验');
+
+  res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: '0.2', y: 0.3, scale: 1 });
+  assert.equal(res.statusCode, 400, '字符串 x 不能静默变成 0');
+  res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 0.2, y: 0.3, scale: 1, flip: 'yes' });
+  assert.equal(res.statusCode, 400, 'flip 只收 boolean / ±1');
+
+  res = await post('/sharkpig-games/runtime/enable', { enabled: true });
+  assert.equal(res.statusCode, 200);
+  assert.equal(state.pomodoro.settings.runtime, 'canvas');
+  assert.equal(persists, 1, '打开必须走现有持久化路径');
+  res = await post('/sharkpig-games/runtime/enable', { enabled: false });
+  assert.equal(res.statusCode, 200);
+  assert.equal(state.pomodoro.settings.runtime, 'off');
+  assert.equal(persists, 2);
+
+  res = await post('/sharkpig-games/runtime/enable', { enabled: true }, {});
+  assert.equal(res.statusCode, 403, '没有 dev 头不能写开关');
+  assert.equal(state.pomodoro.settings.runtime, 'off');
+  assert.equal(persists, 2, '403 不能写盘');
 });

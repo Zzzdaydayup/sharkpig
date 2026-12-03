@@ -85,6 +85,47 @@ test('user/feed：6s eat 与同一用户窗口', () => {
   assert.equal(after.userUntil, 8100);
 });
 
+test('pose/set：只改 screen，x/y 夹 0..1、scale 夹 0.5..2、flip 归一成 boolean', () => {
+  const before = createLife({ now: 1000 });
+  const after = reduce(before, {
+    type: 'pose/set',
+    pose: { x: 1.4, y: -0.2, scale: 9, flip: true },
+  }, 2000);
+
+  assert.deepEqual(after.screen, { x: 1, y: 0, scale: 2, flip: true });
+  assert.equal(after.rev, 1);
+  assert.equal(after.t, 2000);
+  assert.deepEqual(after.action, before.action, '位置不是行为，不能打断当前动作');
+  assert.deepEqual(after.work, before.work);
+  assert.deepEqual(before.screen, { x: 0.5, y: 0.92, scale: 1, flip: false }, 'reduce 不改入参');
+
+  const low = reduce(before, {
+    type: 'pose/set',
+    pose: { x: 0.25, y: 0.6, scale: 0.1, flip: -1 },
+  }, 3000);
+  assert.deepEqual(low.screen, { x: 0.25, y: 0.6, scale: 0.5, flip: true }, '-1 与 true 同义（镜像）');
+
+  // 也可以直接把字段放在事件上（runtime.input 用 pose 包一层，测试两种入口都成立）
+  const direct = reduce(before, { type: 'pose/set', x: 0.3, y: 0.4, scale: 1.5, flip: false }, 4000);
+  assert.deepEqual(direct.screen, { x: 0.3, y: 0.4, scale: 1.5, flip: false });
+});
+
+test('pose/set：非法/缺字段忽略，不把已有位置写坏；未知事件仍原样返回', () => {
+  const before = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  const bad = reduce(before, {
+    type: 'pose/set',
+    pose: { x: '0.2', y: null, scale: Number.NaN, flip: 'yes' },
+  }, 100);
+  assert.deepEqual(bad.screen, before.screen, '脏字段一个都不能写进 screen');
+  assert.equal(bad.rev, before.rev + 1, '事件本身仍推进 rev');
+
+  const partial = reduce(before, { type: 'pose/set', pose: { scale: 1.8 } }, 200);
+  assert.deepEqual(partial.screen, { x: 0.5, y: 0.92, scale: 1.8, flip: false });
+  assert.equal(partial.action.kind, 'work', 'pose/set 不能把 work 动作顶掉');
+});
+
 test('work/snapshot：working/thinking/result → work，waiting → wait', () => {
   for (const workState of ['working', 'thinking', 'result']) {
     const state = reduce(createLife({ now: 0 }), {

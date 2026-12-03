@@ -20,6 +20,8 @@ const X_MIN = 0.08;
 const X_MAX = 0.92;
 const WORK_ACTIVE = new Set(['thinking', 'working', 'result', 'waiting']);
 const WORK_TERMINAL = new Set(['success', 'error']);
+const SCALE_MIN = 0.5;
+const SCALE_MAX = 2;
 const EVENT_TYPES = new Set([
   'user/click',
   'user/feed',
@@ -27,6 +29,7 @@ const EVENT_TYPES = new Set([
   'ambient/request',
   'action/end',
   'force/action',
+  'pose/set',
 ]);
 
 function finite(value, fallback = 0) {
@@ -51,6 +54,14 @@ function drawRandom(state) {
 function clampX(value) {
   if (!Number.isFinite(value)) return 0.5;
   return Math.max(X_MIN, Math.min(X_MAX, value));
+}
+
+function clampUnit(value) {
+  return Math.max(0, Math.min(1, value));
+}
+
+function clampScale(value) {
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, value));
 }
 
 function actionCooldown(kind) {
@@ -299,6 +310,18 @@ export function reduce(state, event, now) {
         closeAmbient(next, t);
         startTimed(next, kind, t, ms, PRIORITY.forced, 'forced');
       }
+      break;
+    }
+
+    // 用户把宠物拖到新位置 / 挂载层按旧桌宠尺寸摆位。
+    // 只改 screen，不碰 action/work/userUntil：位置不是行为，不该打断当前演出。
+    case 'pose/set': {
+      const raw = event.pose && typeof event.pose === 'object' ? event.pose : event;
+      if (Number.isFinite(raw.x)) next.screen.x = clampUnit(raw.x);
+      if (Number.isFinite(raw.y)) next.screen.y = clampUnit(raw.y);
+      if (Number.isFinite(raw.scale)) next.screen.scale = clampScale(raw.scale);
+      if (typeof raw.flip === 'boolean') next.screen.flip = raw.flip;
+      else if (raw.flip === 1 || raw.flip === -1) next.screen.flip = raw.flip === -1;
       break;
     }
 

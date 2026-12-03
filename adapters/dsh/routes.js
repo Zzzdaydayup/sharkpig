@@ -648,18 +648,40 @@ export function createRouteHandler(deps) {
           if (rest === '/runtime' && req.method === 'GET') {
             return json(res, 200, deps.runtime.snapshot());
           }
-          // 用户输入（click / feed）：非法 type 在宿主层直接 400，不交给 runtime。
+          // 用户输入（click / feed / pose）：非法 type / pose 字段在宿主层直接 400，不交给 runtime。
           if (rest === '/runtime/input' && req.method === 'POST') {
             const body = await readJsonBody(req);
             const type = body && typeof body.type === 'string' ? body.type : '';
+            if (type === 'pose') {
+              // 只认真正的数字：Number(null) === 0、Number('0.5') 也能过，会把脏值静默夹成 0。
+              if (typeof body.x !== 'number' || !Number.isFinite(body.x)
+                || typeof body.y !== 'number' || !Number.isFinite(body.y)
+                || typeof body.scale !== 'number' || !Number.isFinite(body.scale)) {
+                return json(res, 400, { ok: false, reason: 'bad-input' });
+              }
+              // flip 允许 boolean 或 ±1（旧客户端/测试常用 ±1），统一成 boolean 再进 core。
+              let flip;
+              if (body.flip === true || body.flip === 1) flip = true;
+              else if (body.flip === false || body.flip === -1) flip = false;
+              else if (body.flip !== undefined) return json(res, 400, { ok: false, reason: 'bad-input' });
+              return json(res, 200, deps.runtime.input({
+                type: 'pose', x: body.x, y: body.y, scale: body.scale, flip,
+              }));
+            }
             if (type !== 'click' && type !== 'feed') return json(res, 400, { ok: false, reason: 'bad-input' });
             return json(res, 200, deps.runtime.input({ type }));
           }
-          // 开发开关：只改内存，不写存档；dev 头守卫由上面的 DEV_PATHS 负责。
+          // 开发开关：改内存开关，并把选择写进存档（只走现有 persist 唯一写盘路径，SPEC-B1）。
+          // 旧档没有 settings.runtime 就是 off；只有 'canvas' 会在下次启动时初始打开。
           if (rest === '/runtime/enable' && req.method === 'POST') {
             const body = await readJsonBody(req);
             if (!body || typeof body.enabled !== 'boolean') return json(res, 400, { ok: false, reason: 'bad-request' });
             deps.runtime.setEnabled(body.enabled);
+            const settings = deps.state && deps.state.pomodoro && deps.state.pomodoro.settings;
+            if (settings && typeof settings === 'object') {
+              settings.runtime = body.enabled ? 'canvas' : 'off';
+              persist();
+            }
             return json(res, 200, { ok: true, enabled: deps.runtime.enabled });
           }
           // 图集页图（只读）：文件名只允许 [A-Za-z0-9._-] 且必须字母数字开头（挡 .. 与点文件），

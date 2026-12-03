@@ -1,11 +1,13 @@
 /**
- * W3b · 客户端挂载接线的测试（无真实浏览器）
+ * W3b / P2a · 客户端挂载接线的测试（无真实浏览器）
  *
- * 两部分：
+ * 三部分：
  *   1) 纯函数：vm 直接加载 86-runtime-mount.js（不提供 DOM/React），验证
- *      offset / playKey / URL / 轮询间隔；加载成功本身也证明顶层不碰 DOM。
- *   2) 行为：最小 React/DOM 桩 + 假渲染器，只验证「轮询快照 → play/setPose」的门控，
- *      不验证 Canvas 绘制；真实浏览器渲染仍由真机验收。
+ *      offset / playKey / URL / 轮询间隔 / 默认摆位 / 拖拽换算 / 菜单项；
+ *      加载成功本身也证明顶层不碰 DOM。
+ *   2) 行为：最小 React/DOM 桩 + 假渲染器，验证「轮询快照 → play/setPose」和
+ *      P2a 的默认摆位 / 拖拽提交 / 右键菜单开关。
+ *   3) 不验证 Canvas 绘制、真实层叠与 DPR；那些仍由真机验收。
  *
  * 重点回归：rev 每 100ms 都变，play 只认 action|at|mood，不能被 rev 带着 10Hz 重启。
  */
@@ -27,10 +29,20 @@ function loadPart() {
 const part = loadPart();
 const M = part.SPG_RUNTIME_MOUNT;
 
+function closeTo(actual, expected, label, epsilon = 1e-9) {
+  assert.ok(
+    Math.abs(actual - expected) <= epsilon,
+    (label || '值') + ' 不接近：' + actual + ' vs ' + expected,
+  );
+}
+
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'w3b-1');
-  for (const name of ['clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval']) {
+  assert.equal(M.version, 'w3b-2');
+  for (const name of [
+    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval',
+    'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
+  ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
   assert.equal(typeof part.RuntimeMount, 'function');
@@ -91,22 +103,223 @@ test('interval：关闭 1s；打开 10Hz；页面隐藏一律 1s', () => {
   assert.equal(M.interval(true, true), 1000);
 });
 
+test('isDefaultPose：只认 0.5 / 0.92 / 1（容差 1e-3），flip 不参与；缺字段一律非默认', () => {
+  assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92, scale: 1, flip: false }), true);
+  assert.equal(M.isDefaultPose({ x: 0.5004, y: 0.9204, scale: 1.0004, flip: true }), true);
+  assert.equal(M.isDefaultPose({ x: 0.6, y: 0.92, scale: 1 }), false);
+  assert.equal(M.isDefaultPose({ x: 0.5, y: 0.8, scale: 1 }), false);
+  assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92, scale: 1.2 }), false);
+  assert.equal(M.isDefaultPose(null), false);
+  assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92 }), false);
+});
+
+test('placement：420/360 缩放，右上角 margin 24/100；viewport 缺失返回 null', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const vp = { w: 1920, h: 1080 };
+  const p = M.placement(bounds, vp);
+  const scale = 420 / 360;
+  closeTo(p.scale, scale, 'scale');
+  closeTo(p.x, (1920 - 24 - (319 * scale) / 2) / 1920, 'x');
+  closeTo(p.y, (100 + 297 * scale) / 1080, 'y');
+  assert.equal(p.flip, false);
+
+  // 小视口：x/y 必须夹到 0..1，不能把宠物摆到屏外
+  const tiny = M.placement(bounds, { w: 200, h: 200 });
+  assert.ok(tiny.x >= 0 && tiny.x <= 1 && tiny.y >= 0 && tiny.y <= 1);
+
+  assert.equal(M.placement(null, vp), null);
+  assert.equal(M.placement(bounds, null), null);
+  assert.equal(M.placement({ w: 0, h: 297 }, vp), null);
+  assert.equal(M.placement(bounds, { w: 0, h: 1080 }), null);
+});
+
+test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1', () => {
+  const base = { x: 0.5, y: 0.5, scale: 1.166666, flip: false };
+  const vp = { w: 1000, h: 500 };
+  const p = M.poseFromDelta(base, 100, 50, vp);
+  closeTo(p.x, 0.6, 'x');
+  closeTo(p.y, 0.6, 'y');
+  closeTo(p.scale, base.scale, 'scale');
+  assert.equal(p.flip, false);
+
+  const clamped = M.poseFromDelta(base, 99999, -99999, vp);
+  assert.deepEqual({ ...clamped }, { x: 1, y: 0, scale: base.scale, flip: false });
+
+  const mirrored = M.poseFromDelta({ ...base, flip: -1 }, 0, 0, vp);
+  assert.equal(mirrored.flip, true);
+
+  assert.equal(M.poseFromDelta(base, 10, 10, null), null);
+  assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
+});
+
+test('menuItems：固定三项；勿扰文案跟 dnd 切换', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开']);
+});
+
+test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
+  assert.deepEqual({ ...M.normalizePose({ x: 0.2, y: 0.3, scale: 1.2, flip: true }) }, {
+    x: 0.2, y: 0.3, scale: 1.2, flip: true,
+  });
+  assert.deepEqual({ ...M.normalizePose({ x: 2, y: -1, scale: 1, flip: -1 }) }, {
+    x: 1, y: 0, scale: 1, flip: true,
+  });
+  assert.equal(M.normalizePose({ x: '0.2', y: 0.3, scale: 1 }), null);
+  assert.equal(M.normalizePose({ x: 0.2, y: 0.3, scale: 0 }), null);
+  assert.equal(M.normalizePose(null), null);
+});
+
+test('84-runtime.bounds()：返回 319×297 与锚点；scale≠1 时 transform 仍把锚点放到 pose*vw/vh', () => {
+  const source = readFileSync(new URL('../../lib/client/parts/84-runtime.js', import.meta.url), 'utf8');
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {},
+    getContext() {
+      return {
+        imageSmoothingEnabled: true,
+        setTransform() {},
+        clearRect() {},
+        drawImage() {},
+      };
+    },
+  };
+  const container = {
+    clientWidth: 800,
+    clientHeight: 600,
+    appendChild() {},
+    removeChild() {},
+  };
+  const sandbox = { console, Promise };
+  sandbox.globalThis = sandbox;
+  sandbox.window = { devicePixelRatio: 1 };
+  sandbox.document = {
+    visibilityState: 'visible',
+    createElement: () => canvas,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  vm.runInNewContext(source, sandbox, { filename: '84-runtime.js' });
+  const RT = sandbox.SPG_RUNTIME;
+  const page = { id: 'p', image: 'p.webp', w: 600, h: 600 };
+  const frame = { page: 'p', rect: [10, 10, 319, 297], off: [152.58, 285] };
+  const action = (loop) => ({ fps: 24, loop, frames: [frame] });
+  const atlas = {
+    version: 1,
+    character: 'sharkpig',
+    sourceSize: [640, 360],
+    anchor: [318.58, 337],
+    pages: [page],
+    actions: {
+      idle: action('cycle'),
+      walk: action('cycle'),
+      eat: action('cycle'),
+      react: action('cycle'),
+      work: action('cycle'),
+      wait: action('cycle'),
+      sleep: action('pingpong'),
+      stretch: action('pingpong'),
+      celebrate: action('cycle'),
+    },
+  };
+  const renderer = RT.createRenderer({ container, atlas, now: () => 0, raf: () => 0, cancelRaf: () => {} });
+
+  const bounds = renderer.bounds();
+  assert.deepEqual({ ...bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285 });
+  assert.deepEqual({ ...renderer.stats().bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285 });
+
+  // 锚点 = (0.7*800, 0.5*600) = (560, 300)；translate 不乘 scale → 560-152.58 / 300-285。
+  renderer.setPose({ x: 0.7, y: 0.5, scale: 2, flip: false });
+  assert.equal(canvas.style.transformOrigin, '152.58px 285px');
+  const parseTransform = (text) => {
+    const m = /translate\(([-\d.]+)px,([-\d.]+)px\) scale\(([-\d.]+),([-\d.]+)\)/.exec(text);
+    assert.ok(m, 'transform 格式不符：' + text);
+    return m.slice(1).map(Number);
+  };
+  const doubled = parseTransform(canvas.style.transform);
+  closeTo(doubled[0], 407.42, 'translate x');
+  closeTo(doubled[1], 15, 'translate y');
+  closeTo(doubled[2], 2, 'scale x');
+  closeTo(doubled[3], 2, 'scale y');
+
+  // 同一公式在旧桌宠 scale=420/360 下：平移仍是「目标锚点 - 未缩放锚点」。
+  const scale = 420 / 360;
+  renderer.setPose({ x: 0.5, y: 0.5, scale, flip: false });
+  const placed = parseTransform(canvas.style.transform);
+  closeTo(placed[0], 400 - 152.58, '旧尺寸 translate x');
+  closeTo(placed[1], 15, '旧尺寸 translate y');
+  closeTo(placed[2], scale, '旧尺寸 scale x');
+  closeTo(placed[3], scale, '旧尺寸 scale y');
+});
+
 // ── 行为测试：最小 React/DOM 桩 + 假渲染器 ────────────────────────────────
-// 只验证「每份 enabled 快照 → setPose；只有 playKey 变 → play」的计数。
 // 不实现 Canvas/Shadow DOM 的真实语义，真实渲染由真机验收。
 
 function makeElement(tag) {
-  return {
-    tag, style: {}, attrs: {}, children: [], textContent: '', id: '',
-    setAttribute(name, value) { this.attrs[name] = value; },
-    appendChild(child) { this.children.push(child); child.parentNode = this; },
+  const el = {
+    tag,
+    style: {},
+    attrs: {},
+    children: [],
+    textContent: '',
+    id: '',
+    parentNode: null,
+    listeners: {},
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    },
+    appendChild(child) {
+      if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    },
     removeChild(child) {
       const index = this.children.indexOf(child);
       if (index >= 0) this.children.splice(index, 1);
-      child.parentNode = null;
+      if (child.parentNode === this) child.parentNode = null;
+      return child;
+    },
+    addEventListener(type, handler) {
+      (this.listeners[type] || (this.listeners[type] = [])).push(handler);
+    },
+    removeEventListener(type, handler) {
+      this.listeners[type] = (this.listeners[type] || []).filter((entry) => entry !== handler);
+    },
+    dispatch(type, event) {
+      for (const handler of this.listeners[type] || []) handler.call(this, event || { type, target: this });
+    },
+    querySelector(selector) { return queryIn(this, selector); },
+    contains(node) {
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
     },
     get firstChild() { return this.children[0] || null; },
   };
+  return el;
+}
+
+/** 只支持测试用到的两种选择器：[attr] / [attr="value"]（递归子节点）。 */
+function queryIn(root, selector) {
+  const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(String(selector || ''));
+  if (!m) return null;
+  const attr = m[1];
+  const value = m[2];
+  function walk(node) {
+    for (const child of node.children || []) {
+      if (child.attrs && child.attrs[attr] !== undefined
+        && (value === undefined || child.attrs[attr] === value)) return child;
+      const found = walk(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  return walk(root);
 }
 
 function makeMountHarness() {
@@ -115,38 +328,65 @@ function makeMountHarness() {
   const timers = new Map();
   const plays = [];
   const poses = [];
+  const posts = [];
+  const menuPosts = [];
+  let inputHandler = null;
   let snapshot = { ok: true, enabled: false, reason: 'disabled' };
+  let hostPose = { x: 0.5, y: 0.92, scale: 1, flip: false };
+  let dnd = false;
   const atlas = { version: 1, pages: [], actions: {} };
 
   const head = makeElement('head');
-  const shadow = {
-    children: [],
-    appendChild(child) { this.children.push(child); },
-    querySelector(selector) {
-      const attr = selector.slice(1, -1);
-      return this.children.find((child) => child.attrs[attr] !== undefined) || null;
-    },
-  };
+  const shadow = makeElement('shadow-root');
+  shadow.attach = true;
   const root = {
     shadowRoot: null,
     attachShadow(options) { this.mode = options.mode; this.shadowRoot = shadow; return shadow; },
   };
+  const docListeners = {};
   const document = {
     head,
     documentElement: makeElement('html'),
     hidden: false,
     visibilityState: 'visible',
     createElement: makeElement,
-    getElementById(id) { return head.children.find((child) => child.id === id) || null; },
-    addEventListener() {}, removeEventListener() {},
+    getElementById(id) {
+      function walk(node) {
+        for (const child of node.children || []) {
+          if (child.id === id) return child;
+          const found = walk(child);
+          if (found) return found;
+        }
+        return null;
+      }
+      return walk(head) || walk(document.documentElement);
+    },
+    addEventListener(type, handler) {
+      (docListeners[type] || (docListeners[type] = [])).push(handler);
+    },
+    removeEventListener(type, handler) {
+      docListeners[type] = (docListeners[type] || []).filter((entry) => entry !== handler);
+    },
+    dispatch(type, event) {
+      for (const handler of docListeners[type] || []) handler(event || { type });
+    },
+  };
+  const window = {
+    innerWidth: 1920,
+    innerHeight: 1080,
+    devicePixelRatio: 1,
+    addEventListener() {},
+    removeEventListener() {},
   };
   const renderer = {
     mount() {},
     play(intent) { plays.push(intent); },
-    setPose(pose) { poses.push(pose); },
+    setPose(pose) { poses.push({ ...pose }); },
+    bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285 }; },
     destroy() {},
   };
 
+  const resp = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
   const sandbox = {
     console,
     API: '/sharkpig-games',
@@ -160,14 +400,28 @@ function makeMountHarness() {
     clearTimeout(id) { timers.delete(id); },
     Date: { now: () => now },
     document,
+    window,
   };
   sandbox.globalThis = sandbox;
-  sandbox.SPG_RUNTIME = { createRenderer() { return renderer; } };
-  sandbox.fetch = (url) => {
-    if (url.endsWith('/atlas.json')) {
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(atlas) });
+  sandbox.SPG_RUNTIME = {
+    createRenderer(options) { inputHandler = options.onInput; return renderer; },
+  };
+  sandbox.fetch = (url, opts) => {
+    const u = String(url);
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    if (u.endsWith('/atlas.json')) return resp(atlas);
+    if (u.endsWith('/runtime/input')) {
+      posts.push(body);
+      if (body && body.type === 'pose') {
+        // 假宿主：把提交的 pose 写回 LifeState，下一次 /runtime 快照带上它（与真实宿主同语义）。
+        hostPose = { x: body.x, y: body.y, scale: body.scale, flip: body.flip === true };
+      }
+      return resp({ ok: true });
     }
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(snapshot) });
+    if (u.endsWith('/runtime')) return resp({ ...snapshot, pose: { ...hostPose } });
+    if (u.endsWith('/state')) return resp({ settings: { dnd } });
+    if (u.endsWith('/menu/action')) { menuPosts.push(body); return resp({ ok: true }); }
+    return resp({ ok: true });
   };
   let effect = null;
   const ref = { current: root };
@@ -187,7 +441,15 @@ function makeMountHarness() {
   return {
     plays,
     poses,
+    posts,
+    menuPosts,
+    shadow,
+    document,
+    flush,
+    get inputHandler() { return inputHandler; },
     setSnapshot(next) { snapshot = next; },
+    setHostPose(pose) { hostPose = { ...pose }; },
+    setDnd(value) { dnd = !!value; },
     async step(ms = 100) {
       now += ms;
       const due = [];
@@ -209,7 +471,7 @@ function enabledSnapshot(intent) {
     rev: intent.rev,
     serverNow: 1_700_000_000_000,
     intent,
-    pose: { x: 0.5, y: 1, scale: 1, flip: 1 },
+    pose: { x: 0.5, y: 0.92, scale: 1, flip: false },
     atlas: { base: '/sharkpig-games/runtime/atlas', version: 1 },
   };
 }
@@ -256,5 +518,138 @@ test('挂载：mood 变（working→waiting）→ play 2 次', async () => {
 
   assert.equal(harness.plays.length, 2, 'mood 变了也要重播');
   assert.equal(harness.plays[1].mood, 'waiting');
+  harness.cleanup();
+});
+
+test('P2a 默认摆位：首次 enabled + 宿主默认 pose → POST 一次 pose，scale=420/360、右上角 margin 24/100', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
+  assert.equal(posePosts.length, 1, '默认摆位必须提交且只提交一次');
+
+  const sent = posePosts[0];
+  closeTo(sent.scale, 420 / 360, 'scale');
+  closeTo(sent.x, (1920 - 24 - (319 * (420 / 360)) / 2) / 1920, 'x');
+  closeTo(sent.y, (100 + 297 * (420 / 360)) / 1080, 'y');
+  assert.equal(sent.flip, false);
+
+  // 本地先跟手（ADR-001 §4：输入期间允许本地 setPose），下一拍宿主回显后仍用同一位置。
+  const localPose = harness.poses.find((pose) => Math.abs(pose.scale - 420 / 360) < 1e-9);
+  assert.ok(localPose, '本地也必须先 setPose，不能等 100ms 才动');
+  closeTo(localPose.x, sent.x, 'local x');
+  closeTo(localPose.y, sent.y, 'local y');
+  harness.cleanup();
+});
+
+test('P2a 默认摆位：宿主 pose 非默认（之前拖过）→ 不覆盖、不提交 pose', async () => {
+  const harness = makeMountHarness();
+  harness.setHostPose({ x: 0.2, y: 0.3, scale: 1.2, flip: true });
+  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
+  await harness.step(16);
+
+  assert.equal(harness.posts.filter((body) => body && body.type === 'pose').length, 0, '非默认 pose 绝不能覆盖');
+  const settled = harness.poses.at(-1);
+  assert.deepEqual({ ...settled }, { x: 0.2, y: 0.3, scale: 1.2, flip: true });
+  harness.cleanup();
+});
+
+test('P2a 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend 提交最终 pose 且不发 click', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  await harness.flush();
+  const startPose = harness.poses.at(-1);
+  const posePostsBefore = harness.posts.filter((body) => body && body.type === 'pose').length;
+  const clicksBefore = harness.posts.filter((body) => body && body.type === 'click').length;
+
+  harness.inputHandler({ type: 'drag', dx: 100, dy: 50 });
+  harness.inputHandler({ type: 'drag', dx: 20, dy: 10 });
+
+  const expected = M.poseFromDelta(startPose, 120, 60, { w: 1920, h: 1080 });
+  const dragged = harness.poses.at(-1);
+  closeTo(dragged.x, expected.x, 'drag x');
+  closeTo(dragged.y, expected.y, 'drag y');
+  closeTo(dragged.scale, startPose.scale, 'drag scale 不变');
+
+  // 拖动期间不得触发 click（渲染器只在 pointerup 非拖拽时发 click；这里证明挂载层不补发）
+  assert.equal(
+    harness.posts.filter((body) => body && body.type === 'click').length,
+    clicksBefore,
+    '拖拽不能触发 click',
+  );
+
+  harness.inputHandler({ type: 'dragend' });
+  await harness.flush();
+  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
+  assert.equal(posePosts.length, posePostsBefore + 1, 'dragend 必须提交一次最终 pose');
+  const sent = posePosts.at(-1);
+  closeTo(sent.x, expected.x, '提交 x');
+  closeTo(sent.y, expected.y, '提交 y');
+  closeTo(sent.scale, startPose.scale, '提交 scale');
+  assert.equal(sent.flip, startPose.flip);
+
+  // 普通 click 仍照常上报
+  harness.inputHandler({ type: 'click' });
+  await harness.flush();
+  assert.equal(
+    harness.posts.filter((body) => body && body.type === 'click').length,
+    clicksBefore + 1,
+    '非拖拽的 click 必须照常上报',
+  );
+  harness.cleanup();
+});
+
+test('P2a 右键菜单：三项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  harness.setDnd(true);
+
+  harness.inputHandler({ type: 'contextmenu', x: 600, y: 400 });
+  await harness.flush();
+
+  const menuEl = harness.shadow.querySelector('[data-spg-menu]');
+  assert.ok(menuEl, '右键应弹出 shadow 内菜单');
+  assert.equal(menuEl.children.length, 3);
+  assert.deepEqual(
+    Array.from(menuEl.children, (item) => item.textContent),
+    ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开'],
+    '第三项应跟 GET /state 的 settings.dnd',
+  );
+  const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
+  assert.ok(styleEl && styleEl.textContent.includes('2147483000'), '菜单 z-index 必须足够高');
+  assert.ok(styleEl.textContent.includes('pointer-events:auto'), '菜单必须能接收指针事件');
+
+  const first = menuEl.children[0];
+  menuEl.dispatch('click', {
+    target: first,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  await harness.flush();
+  assert.equal(harness.menuPosts.length, 1);
+  assert.equal(harness.menuPosts[0].label, '🍅 番茄钟');
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '点击菜单项后必须关闭');
+  harness.cleanup();
+});
+
+test('P2a 菜单关闭路径：Esc / 点外部 / 再次右键', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+
+  // Esc
+  harness.inputHandler({ type: 'contextmenu', x: 10, y: 10 });
+  await harness.flush();
+  assert.ok(harness.shadow.querySelector('[data-spg-menu]'));
+  harness.document.dispatch('keydown', { key: 'Escape' });
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, 'Esc 应关闭菜单');
+
+  // 点外部
+  harness.inputHandler({ type: 'contextmenu', x: 10, y: 10 });
+  await harness.flush();
+  assert.ok(harness.shadow.querySelector('[data-spg-menu]'));
+  harness.document.dispatch('pointerdown', { target: harness.document.documentElement });
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '点外部应关闭菜单');
+
+  // 再次右键
+  harness.inputHandler({ type: 'contextmenu', x: 10, y: 10 });
+  await harness.flush();
+  assert.ok(harness.shadow.querySelector('[data-spg-menu]'));
+  harness.inputHandler({ type: 'contextmenu', x: 20, y: 20 });
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '再次右键应关闭菜单');
   harness.cleanup();
 });
