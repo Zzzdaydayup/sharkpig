@@ -224,7 +224,7 @@ test('宿主不支持 /playback：自动退回纯时长，不产生 stall', asyn
   for (let i = 0; i < 8; i++) await flush();
   assert.equal(d.snapshot().stalls, 0, '不支持回执的宿主不该被记 stall');
 });
-test('长轮询观察：工作状态一变就立刻让位（不等 1 秒轮询）', async () => {
+test('长轮询观察：屏幕出现工作动画就立刻让位（不等 1 秒轮询）', async () => {
   const screenRef = { clip: '状态-昏迷-循环', work: 'idle' };
   const pet = makePet({ screenRef });
   const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
@@ -232,10 +232,29 @@ test('长轮询观察：工作状态一变就立刻让位（不等 1 秒轮询�
   await flush();
   assert.ok(d.lease, '前置：应当有强制状态租约');
 
+  // 真实工作：workStatus=working 且屏幕上真的在播工作动画
   screenRef.work = 'working';
+  screenRef.clip = '工作状态-打字';
   const usedLongPoll = await d.pumpObserve();   // 手动驱动一拍（不依赖定时器）
   await flush();
   assert.equal(usedLongPoll, true, '应当走长轮询（宿主返回了 counter）');
-  assert.equal(d.lease, null, '工作状态一变就该让位');
+  assert.equal(d.lease, null, '屏幕出现工作动画就该让位');
   assert.equal(d.snapshot().screen.working, true);
+});
+
+test('幽灵工作状态：flag=working 但屏幕没工作动画 → 不让位，宠物照常演出', async () => {
+  const screenRef = { clip: '状态-昏迷-循环', work: 'idle' };
+  const pet = makePet({ screenRef });
+  const d = createDirector({ pet, life: makeLife(), port: () => 1, now: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+  d.request({ kind: 'forced-mood', clips: [{ name: '状态-昏迷-循环' }], loop: true });
+  await flush();
+  assert.ok(d.lease, '前置：应当有强制状态租约');
+
+  // 幽灵：flag 停在 working，但屏幕上还是「待机」——2026-12-03 猪冻住的形态
+  screenRef.work = 'working';
+  screenRef.clip = '待机';
+  await d.pumpObserve();
+  await flush();
+  assert.ok(d.lease, '幽灵工作状态不该让位（否则宠物会一直冻着）');
+  assert.equal(d.snapshot().screen.workGhost, true, '幽灵状态要可观测');
 });
