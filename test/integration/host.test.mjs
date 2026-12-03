@@ -1834,6 +1834,113 @@ test('日记：旧档没有 days[day].pig → compose 不崩、不写出"0"', as
   );
 });
 
+// ---------------------------------------------------------------- 日记 UX（预生成 / 左边界）
+/**
+ * 'YYYY-MM-DD' 加减天数：按 UTC 日期算（和宿主投影、core 的 shiftDay 同一口径），
+ * 不依赖机器时区有没有夏令时。
+ */
+const shiftDayKey = (day, delta) => {
+  const [y, m, d] = String(day).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() + delta);
+  const p = (n) => String(n).padStart(2, '0');
+  return t.getUTCFullYear() + '-' + p(t.getUTCMonth() + 1) + '-' + p(t.getUTCDate());
+};
+
+/**
+ * 用给定的 days / diary 覆盖存档。
+ * quests.day 钉在今天：验 firstDay 时不想让 tick 顺手把 days 再 settle/prune 一遍。
+ */
+async function seedDiaryArchive(days, diary = []) {
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.days = days;
+  j.diary = diary;
+  j.quests = { ...(j.quests || {}), day: localDay() };
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+}
+
+test('日记投影 firstDay：days 最早有效键 / 空 days = 昨天 / 不越过 365 天存档上限', async () => {
+  unplugLlm();   // 不预热：这一条只验投影
+  const today = localDay();
+  const early = shiftDayKey(today, -40);
+  const late = shiftDayKey(today, -10);
+
+  await seedDiaryArchive({ [late]: focusDay(late), [early]: focusDay(early) }, []);
+  let s = await get('/sharkpig-games/state');
+  assert.equal(s.diary.firstDay, early, 'firstDay 不是 days 里最早的有效日期键：' + s.diary.firstDay);
+
+  await seedDiaryArchive({}, []);
+  s = await get('/sharkpig-games/state');
+  assert.equal(s.diary.firstDay, shiftDayKey(today, -1), 'days 为空时应只能看前一日：' + s.diary.firstDay);
+
+  // 脏存档塞了 400 天前的键：边界收在 today-365，不许跟着翻出存档上限
+  const tooOld = shiftDayKey(today, -400);
+  await seedDiaryArchive({ [tooOld]: focusDay(tooOld) }, []);
+  s = await get('/sharkpig-games/state');
+  assert.equal(s.diary.firstDay, shiftDayKey(today, -365), 'firstDay 越过了 365 天存档上限：' + s.diary.firstDay);
+  assert.ok(s.diary.firstDay < s.diary.today, 'firstDay 必须早于今天');
+});
+
+test('日记预生成：跨天 tick 自动写前一日（不用调 /diary/compose，模型只调一次）', async () => {
+  const today = localDay();
+  const y = shiftDayKey(today, -1);
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.days = {};
+  j.diary = [];
+  j.quests = { ...(j.quests || {}), day: y, list: [] };
+  // 前一日的事实放在事件流里：跨天时 ensureQuestDay 会 settleDay 成日记录，
+  // 预生成必须读到"结算之后"的那份事实（挂在 tick 链上的意义就在这里）。
+  j.events = [
+    { t: clockAt(y, 9, 5), k: 'focus.start', v: null, s: 1 },
+    { t: clockAt(y, 9, 30), k: 'focus.complete', v: { sec: 1500 }, s: 2 },
+    { t: clockAt(y, 10, 0), k: 'app.open', v: null, s: 3 },
+  ];
+  j.__eventSeq = 3;
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+  const stub = stubLlm([diaryDraft('log')]);
+
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await sleep(2400);   // 等一拍 tick：换日 → settleDay → 预生成 → persist
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.quests.day, today, '换日没有完成：' + s.quests.day);
+  const got = s.diary.entries.find((e) => e.day === y);
+  assert.ok(got, '跨天后前一日没有自动出现（预生成没跑）：' + JSON.stringify(s.diary.entries.map((e) => e.day)));
+  assert.equal(got.source, 'ai');
+  assert.match(got.text, /我坐了一会儿/);
+  assert.equal(stub.calls.length, 1, '预生成应只调一次模型，实际 ' + stub.calls.length);
+
+  const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).diary.find((e) => e.day === y);
+  assert.ok(stored, '预生成的条目没有落盘');
+});
+
+test('日记预生成失败静默：无 ctx.llm → 条目不变、不抛、换日照常完成', async () => {
+  unplugLlm();
+  const today = localDay();
+  const y = shiftDayKey(today, -1);
+  const oldDay = shiftDayKey(today, -3);
+  const oldEntry = { day: oldDay, style: 'one', source: 'template', text: '旧条目。', at: 1 };
+  const j = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  j.days = { [y]: focusDay(y) };
+  j.diary = [oldEntry];
+  j.quests = { ...(j.quests || {}), day: y, list: [] };
+  j.events = [
+    { t: clockAt(y, 9, 5), k: 'focus.start', v: null, s: 1 },
+    { t: clockAt(y, 9, 30), k: 'focus.complete', v: { sec: 1500 }, s: 2 },
+  ];
+  j.__eventSeq = 2;
+  writeFileSync(SAVE_PATH, JSON.stringify(j, null, 2), 'utf8');
+
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+  await sleep(2400);   // tick 必须照常换日，且预生成不许抛异常打断它
+
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.quests.day, today, '无模型时换日被预生成影响了：' + s.quests.day);
+  assert.equal(s.diary.entries.filter((e) => e.day === oldDay).length, 1, '旧条目被动了');
+  assert.equal(s.diary.entries.some((e) => e.day === y), false, '无模型不该写前一日（连模板也不写）');
+});
+
 // ---------------------------------------------------------------- 游乐园 · 猜词（WP15）
 const todayWord = () => pickWordForDay(localDay());
 /** 把今天的猜词状态换成给定形状，再让宿主重读（和日记/委托同一套手法）。 */

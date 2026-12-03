@@ -16,7 +16,7 @@ import { FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
 import { settleDay, eventDay } from '../../core/events.js';
 import { deriveProgress } from '../../core/quests.js';
 import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
-import { STYLES } from '../../core/diary.js';
+import { STYLES, isDiaryDay } from '../../core/diary.js';
 import { ARCADE_ANSWERS, ASKS_MAX, wordById } from '../../core/arcade-word.js';
 import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
@@ -24,6 +24,41 @@ import { character } from '../../lib/character.js';
 // 展示字段（text/how/where/doneLine）是数据表里的契约；纸条实例由 core/quests.makeQuest 生成时
 // 只带判定字段，所以投影按 id 回查定义表，顺便让旧存档里已 roll 的纸条也能立刻用上新文案。
 const QUEST_DEFS = new Map(QUEST_POOL.map((q) => [q.id, q]));
+
+/** 'YYYY-MM-DD' 加减天数（按 UTC 日期算，不受本地夏令时影响——和 core/diary.js 同一口径）。 */
+function shiftDayKey(day, delta) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  d.setUTCDate(d.getUTCDate() + Number(delta || 0));
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+}
+
+/**
+ * /state.diary.firstDay —— 左翻的最早边界（DIARY-DESIGN §8）。
+ *
+ * 三条兜底，缺一不可：
+ *   ① 取 `state.days` 里**最早的有效日期键**（只算今天以前的：今天还没过完，不能当一页）；
+ *   ② 没有可用日记录（新存档 / 只有今天）→ 昨天，只能看前一日；
+ *   ③ 再早也不许越过 365 天存档上限（脏存档塞了 2020 年的键，边界也只到 today-365）。
+ *
+ * 边界交给前端做 `Math.max(firstDay, latest-365)`；这里给的是"有事实的最早一天"。
+ * @param {unknown} days state.days（脏值一律当空表）
+ * @param {string} today 'YYYY-MM-DD'
+ * @returns {string}
+ */
+function diaryFirstDay(days, today) {
+  const floor = shiftDayKey(today, -365);
+  const table = days && typeof days === 'object' && !Array.isArray(days) ? days : {};
+  let earliest = '';
+  for (const day of Object.keys(table)) {
+    if (!isDiaryDay(day) || day >= today) continue;   // 坏键 / 今天 / 未来都不算
+    if (!earliest || day < earliest) earliest = day;
+  }
+  if (!earliest) return shiftDayKey(today, -1);
+  return earliest < floor ? floor : earliest;
+}
 
 export function createSnapshot(deps) {
   const {
@@ -181,7 +216,7 @@ export function createSnapshot(deps) {
             text: typeof e.text === 'string' ? e.text : '',
             at: Number(e.at) || 0,
           }));
-        return { entries, today };
+        return { entries, today, firstDay: diaryFirstDay(deps.state.days, today) };
       })(),
       // —— 游乐园 · 猜词投影（docs/ARCADE-WORD-DESIGN.md §5 / §7，契约冻结）——
       // 安全线：**未猜中时 word 必须是空字符串**，答案词绝不出现在客户端状态里。

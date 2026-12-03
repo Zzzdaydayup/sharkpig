@@ -1102,9 +1102,11 @@
       }
       return diaryPrevFetch(url, opts);
     };
-    function dState(entries) {
+    function dState(entries, firstDay) {
       var s = qState(Q_LIVE);
       s.diary = { today: '2026-12-02', entries: entries };
+      // firstDay 是左翻边界（DIARY-DESIGN §8）；不传 = 旧行为（latest-365），老用例继续有效。
+      if (firstDay) s.diary.firstDay = firstDay;
       s.openAt = Date.now() + 1200;
       return s;
     }
@@ -1210,10 +1212,83 @@
         && !one('.spg-diary-writing'),
       'compose=' + diaryComposeCalls + ' date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
 
-    // 10) 切回食堂：12 格图鉴仍在，面板回到像素场景
+    // 10) 左边界：firstDay 到了以后箭头置灰，再点左箭头日期不变、且不再发生成请求
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    diaryComposeCalls = 0;
+    window.__state = dState([
+      { day: '2026-11-30', style: 'log', source: 'ai', text: '十一月最后一天。', at: 1 },
+      { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
+    ], '2026-11-30');
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[2]);
+    await wait(500);
+    click(one('.spg-diary-arrow.prev'));   // 12/01 → 11/30（= firstDay，已有条目）
+    await wait(300);
+    var dBoundBefore = text(one('.spg-diary-date'));
+    var dBoundCalls = diaryComposeCalls;
+    var dPrevBtn = one('.spg-diary-arrow.prev');
+    click(dPrevBtn);                        // 到边界后继续点左箭头
+    click(one('.spg-diary-edge.prev'));     // 纸边的左翻也一样
+    await wait(300);
+    check('日记页签 · 10：到 firstDay 后箭头置灰、日期不变、且不再发 compose',
+      dBoundBefore === '11/30' && text(one('.spg-diary-date')) === '11/30'
+        && !!dPrevBtn && dPrevBtn.disabled === true
+        && dBoundCalls === 0 && diaryComposeCalls === dBoundCalls,
+      'date=' + text(one('.spg-diary-date')) + ' disabled=' + (dPrevBtn ? dPrevBtn.disabled : '-')
+        + ' calls=' + dBoundCalls + '→' + diaryComposeCalls);
+
+    // 11) 打开已有条目的日子：全程不该出现「它正在写…」
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    diaryComposeCalls = 0;
+    var dWritingSeen = 0;
+    var dWritingObs = new MutationObserver(function () {
+      if (one('.spg-diary-writing')) dWritingSeen += 1;
+    });
+    dWritingObs.observe(document.body, { childList: true, subtree: true });
+    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[2]);
+    await wait(900);
+    dWritingObs.disconnect();
+    check('日记页签 · 11：打开已有条目的日子不出现「它正在写…」',
+      dWritingSeen === 0 && !one('.spg-diary-writing') && diaryComposeCalls === 0
+        && text(one('.spg-diary-body')).indexOf('你来了') >= 0,
+      'seen=' + dWritingSeen + ' node=' + !!one('.spg-diary-writing') + ' compose=' + diaryComposeCalls);
+
+    // 12) 生成在 400ms 内返回：「它正在写…」全程不出现（mock 立即返回 + 10ms 采样）
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    diaryComposeCalls = 0;
+    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
+    poke();
+    await wait(1600);
+    click(all('.spg-tab')[2]);
+    await wait(500);
+    var dFastSeen = 0;
+    var dFastSamples = 0;
+    var dFastObs = new MutationObserver(function () {
+      if (one('.spg-diary-writing')) dFastSeen += 1;
+    });
+    dFastObs.observe(document.body, { childList: true, subtree: true });
+    var dFastIv = setInterval(function () {
+      dFastSamples += 1;
+      if (one('.spg-diary-writing')) dFastSeen += 1;
+    }, 10);
+    click(one('.spg-diary-arrow.prev'));     // 11/30 没条目 → 发 compose（mock 立即返回）
+    await wait(600);
+    clearInterval(dFastIv);
+    dFastObs.disconnect();
+    check('日记页签 · 12：400ms 内返回的生成不出现「它正在写…」（延迟显示生效）',
+      dFastSeen === 0 && dFastSamples >= 20 && diaryComposeCalls === 1
+        && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0,
+      'seen=' + dFastSeen + ' samples=' + dFastSamples + ' compose=' + diaryComposeCalls
+        + ' body=' + text(one('.spg-diary-body')));
+
+    // 13) 切回食堂：12 格图鉴仍在，面板回到像素场景
     click(all('.spg-tab')[0]);
     await wait(600);
-    check('日记页签 · 10：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
+    check('日记页签 · 13：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
       !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-diary-paper'),
       'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' diary=' + !!one('.spg-diary-paper'));
 

@@ -52,12 +52,14 @@ $api = "http://127.0.0.1:3080/sharkpig-games"
 $enc = [Text.Encoding]::UTF8
 $fail = 0
 $script:okCount = 0
-# 断言条数下限（防"删断言即绿"）：前端 166（159 + 游乐园页签 7 条：
+# 断言条数下限（防"删断言即绿"）：前端 169（159 + 日记 UX 3 条：
+# 到 firstDay 后不再发 compose / 已有条目日不出现「它正在写…」/ 400ms 内返回不闪；
+# + 游乐园页签 7 条：
 # 四块木牌等宽不被压缩且默认食堂 / 切到游乐园标题与两个输入框 / 三条问答三色 /
 # 输入并点「问」→ 请求+追加+count 变 / 猜中大字+印章+输入框 disabled /
 # 未猜中时答案词不在 textContent 里 / 切回食堂 12 格图鉴仍在），宿主 114。
 # 有意删减用例时，必须在同一次提交里改这里 + 改文档，让"少测了"成为一次明确的决定。
-$floorFrontend = 166
+$floorFrontend = 169
 $floorHost = 114
 
 function Section($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
