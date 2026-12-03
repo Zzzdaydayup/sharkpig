@@ -2053,3 +2053,40 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 - `npm test` 全量 **429 项全过**（新增 6 项锁对抗）；
 - 部署后线上 `config/character.json OK` + `✓ 接口健康 + 构建 hash 一致`，
   `character.present=true, fallback=false`。
+---
+
+## 附录 AE · 2026-12-03 模块重写评估：数据说"别重写 routes.js"，改成棘轮 + 畸形输入横扫
+
+### 数据（近 30 天）
+
+| 模块 | 行数 | 提交数 |
+|---|---|---|
+| `lib/index.js` | ~1430 | **133** |
+| `lib/client.js`（生成物） | ~4360 | **96** |
+| `adapters/dsh/routes.js` | ~1470 | **18** |
+| `lib/director.js` | ~400 | 12 |
+| `lib/mood-show.js` | ~215 | 4 |
+
+结论：`routes.js` **稳定**，改动多是"加新接口"；高频区是宿主装配与客户端 UI。
+对稳定的大文件做整体重写 = 低收益高风险，所以**不重写**，改成两条机械门禁：
+
+### 1) 架构棘轮（`test/core/architecture-ratchet.test.mjs`）
+
+给核心文件钉死行数上限（`routes.js` 1550 / `index.js` 1500 / `director.js` 450 / `mood-show.js` 260）。
+**只许往下调，不许往上抬**——涨了就必须先拆分，而不是改阈值。
+
+同时把"依赖方向"也变成断言：`core/` 里不许出现 `../lib`、`../adapters` 或 `node:http|fs|net` 之类的
+反向/IO 依赖（之前只靠注释与 review）。
+
+### 2) 路由畸形输入横扫（`test/integration/routes-fuzz.test.mjs`）
+
+从 `routes.js` 源码里提取所有 `rest === '/…'` 路径（新接口自动纳入），对每个路径发 10 种垃圾 body
+（空 / null / 数组 / 字符串 / 数字 / 坏 JSON / 全字段类型错 / 超长字符串 / `__proto__` 投毒）
+外加 PUT/DELETE，断言：**任何情况下都不许 500、响应必须是 JSON、全局不许被原型污染**。
+
+第一次跑：42 个接口 × 10 种输入 + 方法错，**零 500**（说明现有校验是稳的），
+这条从此成为"新接口别把 500 漏到线上"的棘轮。
+
+### 验证
+
+- `npm test` 全量 **432 项全过**（新增 1 项横扫 + 2 项架构棘轮）。
