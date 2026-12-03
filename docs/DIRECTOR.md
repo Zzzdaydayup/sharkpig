@@ -57,9 +57,9 @@
 |---:|---|---|---|
 | 1 | `user-touch`（点宠物 / 菜单动作） | 只能被新的 user-touch 打断 | 不补演（用户意图已过） |
 | 2 | `feed`（走路→吃→回味） | user-touch | 演出中止，数值/库存不回滚（SPEC-A5） |
-| 3 | `guard`（站岗） | user-touch、feed、forced-mood | 让位，回到时重新起一段 |
-| 4 | `forced-mood`（昏迷/好饱） | user-touch、work | 走 `进入→循环→退出`，绝不闪切（SPEC-A2） |
-| 5 | `work`（宠物本体的工作状态） | 不由我们投：**我们让位**；用户互动后 5 分钟内它也不抢回 | — |
+| 3 | `guard`（站岗） | user-touch、feed | 让位，回到时重新起一段 |
+| 4 | `work`（宠物本体的工作状态） | user-touch、feed、guard | 不由我们投：**我们让位**；用户互动后 5 分钟内它也不抢回 |
+| 5 | `forced-mood`（昏迷/好饱） | user-touch、feed、guard、work | 走 `进入→循环→退出`，绝不闪切（SPEC-A2）；被更高优先级接管时按切换点 / 显式 `immediate` |
 | 6 | `ambient`（小动作/玩耍/吃什么） | 上面任何一类 | 丢弃，不补演 |
 | 7 | `idle` | 任何 | — |
 

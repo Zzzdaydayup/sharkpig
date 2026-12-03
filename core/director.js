@@ -138,9 +138,12 @@ export function dueAt(lease) {
  * 最后一条是 SPEC-A3/A7：用户点了喂食，不能因为"昏迷进入片还剩 3 秒"就拒绝——
  * 旧实现是直接投进食片（等于立刻打断），这里把它写成显式规则。
  */
-export function canPreempt(lease, intentKind, now) {
+export function canPreempt(lease, intentKind, now, immediate = false) {
   if (!lease) return true;
   if (lease.interruptible === 'immediate') return true;
+  // 新请求显式 immediate（站岗/喂食）可以打断旧租约，即便旧租约是 at-end。
+  // SPEC-A1：专注开始时，站岗要在切换点内接管，不能等一整段强制循环。
+  if (immediate) return true;
   if (userInitiated(intentKind)) return true;
   return Number(now) >= dueAt(lease);
 }
@@ -199,7 +202,7 @@ export function request(show0, intent, now = show0.now) {
       } else {
         return reject(pNew === pCur ? 'same-priority' : 'busy');
       }
-    } else if (!canPreempt(cur, kind, show.now)) {
+    } else if (!canPreempt(cur, kind, show.now, intent.interruptible === 'immediate')) {
       return reject('switch-point');
     } else if (!userInitiated(kind) && show.now - show.lastPlayAt < MIN_SWITCH_GAP_MS) {
       return reject('too-soon');

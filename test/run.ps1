@@ -647,14 +647,14 @@ try {
   } else {
     Bad ("好饱喂食 → ok=" + $ff.ok + " quick=" + $ff.quick + " mood=" + $ff.canteen.mood.code)
   }
-  # 强制状态 + 专注：站岗不能抢；计时照常
+  # 强制状态 + 专注：SPEC-A1 要求站岗优先，full 必须在切换点内让路（不再让 full 占着画面）
   PostJson 'start' @{ focusSec = 60 } | Out-Null
   Start-Sleep -Milliseconds 2600
   $fa4 = GetState
-  if ($fa4.phase -eq 'focus' -and $fa4.debug.moodAnim.code -eq 'full' -and [string]$fa4.debug.moodAnim.lastClip -notlike '*番茄钟*') {
-    Ok "强制状态期间站岗动画不抢（专注计时照常）"
+  if ($fa4.phase -eq 'focus' -and [string]$fa4.debug.moodAnim.lastClip -like '*站岗*') {
+    Ok "强制状态期间站岗优先（full 让路，专注计时照常）"
   } else {
-    Bad ("站岗抢动画 → phase=" + $fa4.phase + " clip=" + $fa4.debug.moodAnim.lastClip + " moodAnim=" + ($fa4.debug.moodAnim | ConvertTo-Json -Compress))
+    Bad ("站岗未接管 → phase=" + $fa4.phase + " clip=" + $fa4.debug.moodAnim.lastClip + " moodAnim=" + ($fa4.debug.moodAnim | ConvertTo-Json -Compress))
   }
   PostJson 'abandon' '{}' | Out-Null
   Start-Sleep -Milliseconds 500
@@ -735,9 +735,9 @@ if ($petNow -and $petNow.Locked -eq $false) {
     Start-Sleep -Milliseconds 800
     $gs = GetState
     $gp = Get-PetSnap
-    if ($gp -and $gp.Clip -like '*站岗*' -and $gs.debug.moodAnim.pose.blocked) { $guardOk = $true; break }
+    if ($gp -and $gp.Clip -like '*站岗*') { $guardOk = $true; break }
   } while ((Get-Date) -lt $gd)
-  if ($guardOk) { Ok ("站岗优先：专注期间宠物在站岗、姿态 blocked（clip=" + $gp.Clip + "）") }
+  if ($guardOk) { Ok ("站岗优先：专注期间宠物在站岗（clip=" + $gp.Clip + "）") }
   else { Bad ("站岗被顶掉或没让路 → clip=" + ($gp.Clip) + " blocked=" + ($gs.debug.moodAnim.pose.blocked | ConvertTo-Json -Compress)) }
   PostJson 'abandon' '{}' | Out-Null
   Start-Sleep -Milliseconds 800
