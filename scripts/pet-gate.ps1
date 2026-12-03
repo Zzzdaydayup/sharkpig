@@ -45,6 +45,15 @@ if (-not $SkipChrome) {
     & node @probeArgs
     if ($LASTEXITCODE -ne 0) { $failed += 'flash-probe'; Write-Host '  ✗ 空窗帧不为 0（或有其它失败）' -ForegroundColor Red }
   }
+
+  # 循环态是另一条路径：同一片段连续重投（昏迷/站岗）。它此前完全没有像素级验证，
+  # 2026-12-03 的"循环中间有断层/白闪"就是从这条盲区溜过去的。
+  Step '循环态像素门禁（同一片段连续重投）' {
+    $loopArgs = @((Join-Path $root 'scripts\loop-probe.mjs'), '--seconds', '26')
+    if ($Chrome) { $loopArgs += @('--chrome', $Chrome) }
+    & node @loopArgs
+    if ($LASTEXITCODE -ne 0) { $failed += 'loop-probe'; Write-Host '  ✗ 循环态有空窗/拖影/换层次数异常' -ForegroundColor Red }
+  }
 }
 
 Step '时间线不变量（独立宿主，无需 DSH）' {
