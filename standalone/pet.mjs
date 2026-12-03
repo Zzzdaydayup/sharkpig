@@ -219,7 +219,10 @@ export function createPetStub({ packDir, log = () => {} } = {}) {
     if (rest === '/_work' && req.method === 'POST') {
       const payload = await readBody(req);
       s.workState = String(payload?.state || 'idle') === 'working' ? 'working' : 'idle';
-      push('work', s.workState);
+      // 真宠物在工作时会播 工作状态-*；假宠物也要一致，否则编排器的"只让位给看得见的工作"
+      // 契约在测试里会被误判成幽灵（2026-12-03 的契约）。
+      s.currentClip = s.workState === 'working' ? '工作状态-打字' : '待机';
+      push('work', s.workState + ' clip=' + s.currentClip);
       return json(res, 200, { ok: true, state: s.workState }), true;
     }
 
