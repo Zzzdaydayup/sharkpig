@@ -1995,3 +1995,34 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 ```
 
 也就是说：dsh-pet 那个幽灵 working 还在，但宠物**立刻恢复了昏迷循环**，不再冻结。
+
+---
+
+## 附录 AC · 2026-12-03 config/ 纳入部署与自证：配置缺失 = 部署失败
+
+### 问题
+
+`deploy` 只同步 `lib/core/adapters`。角色档案 `config/character.json` **从不进线上目录**，
+插件于是静默走代码里的 `FALLBACK`——2026-12-03 的"点一下永远招手"就是这么来的。
+而构建自证只比代码 hash，完全看不出这种降级。
+
+### 修法
+
+1. `lib/index.js`：`debug.build.character` 戳（文件 hash / `present` / `fallback` / `sources` / `clicks`），
+   与 index/modules 同一语义（模块加载时算一次）。
+2. `scripts/deploy.ps1`：
+   - 同步 `config/*.json`，每次拷贝后做字节校验；
+   - 覆盖前把线上 `config/` 一起快照，回滚时一起还原；
+   - **门禁 2c2**：`present=false`、`fallback=true`、或 hash 与仓库不一致 → 判红并回滚；
+   - **硬前置**：仓库缺 `config/character.json` → 直接拒绝部署（不发布"会降级"的版本）。
+
+### 验证（双向）
+
+| 场景 | 结果 |
+|---|---|
+| 仓库有档案 | `config/character.json OK` → `✓ 接口健康 + 构建 hash 一致`，线上戳 `{present:true, fallback:false, clicks:5, sources:[…]}` |
+| 仓库缺档案 | `✗ 仓库缺少 config/character.json——角色档案是运行必需资源，拒绝部署`（exit 1，线上不动） |
+
+### 离线门禁
+
+`pet-gate -SkipChrome` 全绿：时基 ✓ / 时间线七条不变量 ✓ / **423 项回归全过**。
