@@ -68,6 +68,26 @@ const bad = (detail) => ({ ok: false, detail });
 const entries = [
   // ─────────────────────────────── 实探：只读 ───────────────────────────────
   {
+    route: '/runtime', label: 'GET /runtime（关闭=disabled / 打开=snapshot）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/runtime');
+      const okShape = r.json && r.json.ok === true
+        && (r.json.enabled === false || (r.json.enabled === true && r.json.intent && r.json.pose));
+      return r.status === 200 && okShape
+        ? good(r.status + ' enabled=' + r.json.enabled)
+        : bad(r.status + ' ' + JSON.stringify(r.json));
+    },
+  },
+  {
+    route: '/runtime/input', label: 'POST /runtime/input（空 body 应 400）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/runtime/input', { method: 'POST', body: {} });
+      return r.status === 400 && r.json && r.json.reason === 'bad-input'
+        ? good(r.status + ' ' + r.ms + 'ms')
+        : bad(r.status + ' ' + JSON.stringify(r.json));
+    },
+  },
+  {
     route: '/state', label: 'GET /state', mode: 'probe',
     run: async () => {
       const r = await hit(P + '/state');
@@ -308,7 +328,7 @@ const entries = [
   },
 
   // ───────────────────────── 仅守卫：有副作用，只验 403 ─────────────────────────
-  ...['/reload', '/backup/save', '/meal/token', '/clear', '/grant', '/reset', '/mood/stop'].map((route) => ({
+  ...['/reload', '/backup/save', '/meal/token', '/clear', '/grant', '/reset', '/mood/stop', '/runtime/enable'].map((route) => ({
     route, label: 'POST ' + route + '（守卫）', mode: 'guard',
     run: async () => {
       const r = await hit(P + route, { method: 'POST', body: {} });
