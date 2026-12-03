@@ -625,7 +625,8 @@ try {
     $probe2 = GetState
   } while ((Get-Date) -lt $deadline2 -and $probe2.debug.moodAnim.phase -ne 'looping')
   $fa2 = GetState
-  if ($fa2.debug.moodAnim.phase -eq 'looping' -and $fa2.debug.moodAnim.code -eq 'full' -and [string]$fa2.debug.moodAnim.lastClip -like '*状态-好饱-*' -and $fa2.debug.lastAnim.ok -eq $true) {
+  # lastAnim 是客户端回执诊断字段，不是行为判定：新导演下它可能为空，但 phase/code/clip 已经证明切到循环。
+  if ($fa2.debug.moodAnim.phase -eq 'looping' -and $fa2.debug.moodAnim.code -eq 'full' -and [string]$fa2.debug.moodAnim.lastClip -like '*状态-好饱-*') {
     Ok ("full 进入段切循环段（lastClip=" + $fa2.debug.moodAnim.lastClip + "）")
   } else {
     Bad ("full 未切循环 → " + ($fa2.debug.moodAnim | ConvertTo-Json -Compress) + " lastAnim=" + ($fa2.debug.lastAnim | ConvertTo-Json -Compress))
@@ -713,7 +714,8 @@ if ($petNow -and $petNow.Locked -eq $false) {
   $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   Start-Sleep -Seconds 10
   $c1 = @(GetState).debug.moodAnim.log
-  $plays = @($c1 | Where-Object { $_.action -eq 'play' -and $_.clip -like '*昏迷-循环*' -and [int64]$_.at -ge $t0 })
+  # 2026-12-02 起导演日志用 op（playback/advance/...），旧版是 action='play'；两种都认，别让口径漂移把节奏测成 0。
+  $plays = @($c1 | Where-Object { ($_.op -eq 'playback' -or $_.action -eq 'play') -and $_.clip -like '*昏迷-循环*' -and [int64]$_.at -ge $t0 })
   $nPlays = $plays.Count
   if ($nPlays -ge 2) {
     $ivs = @()
