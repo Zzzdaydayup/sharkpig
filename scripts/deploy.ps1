@@ -68,6 +68,13 @@ $configDir = Join-Path $root 'config'
 $configFiles = @()
 if (Test-Path $configDir) { $configFiles = @(Get-ChildItem $configDir -File | Where-Object { $_.Extension -eq '.json' } | Sort-Object Name) }
 $targetConfig = Join-Path (Split-Path $target -Parent) 'config'
+# 硬前置：角色档案是插件运行所必需的（没有它就走 FALLBACK）。仓库里缺了它 = 不发布，
+# 而不是"部署成功、线上静默降级"。
+if (-not ($configFiles | Where-Object { $_.Name -eq 'character.json' })) {
+  Write-Host "✗ 仓库缺少 config/character.json——角色档案是运行必需资源，拒绝部署" -ForegroundColor Red
+  Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+  exit 1
+}
 
 function Get-CodeHash([string]$path) {
   return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
@@ -313,7 +320,7 @@ if (-not $NoReload) {
     $ch = $body.debug.build.character
     $wantCh = $localHash['config/character.json']
     if (-not $ch.present) { $charBad += '线上 config/character.json 不存在（会静默走兜底）' }
-    if ($ch.fallback) { $charBad += '角色档案走了 FALLBACK（sources 为空）' }
+    if ($ch.fallback) { $charBad += ('角色档案走了 FALLBACK；stamp=' + ($ch | ConvertTo-Json -Compress)) }
     if ($wantCh -and $ch.hash -ne $wantCh) { $charBad += ('character.json live=' + $ch.hash + ' repo=' + $wantCh) }
   } else {
     $charBad += '线上没有 debug.build.character（老版本？）'
