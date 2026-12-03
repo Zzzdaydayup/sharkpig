@@ -651,7 +651,7 @@ try {
   PostJson 'start' @{ focusSec = 60 } | Out-Null
   Start-Sleep -Milliseconds 2600
   $fa4 = GetState
-  if ($fa4.phase -eq 'focus' -and [string]$fa4.debug.moodAnim.lastClip -like '*站岗*') {
+  if ($fa4.phase -eq 'focus' -and [string]$fa4.debug.moodAnim.lastSnap.clip -like '*站岗*') {
     Ok "强制状态期间站岗优先（full 让路，专注计时照常）"
   } else {
     Bad ("站岗未接管 → phase=" + $fa4.phase + " clip=" + $fa4.debug.moodAnim.lastClip + " moodAnim=" + ($fa4.debug.moodAnim | ConvertTo-Json -Compress))
