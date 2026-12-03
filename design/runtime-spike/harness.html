@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>runtime-spike harness</title>
+<style>
+  html, body { margin: 0; background: #ffffff; }
+  #work { display: none; }
+</style>
+</head>
+<body>
+<canvas id="work"></canvas>
+<script>
+/**
+ * 抽帧 / 量化 / 图集合成的浏览器侧实现。
+ *
+ * 为什么要在页面里做：VP9 alpha 只有浏览器解码器认得，Node 侧没有解码器；
+ * 而且 canvas.getImageData() 拿到的就是「已解 alpha 的 RGBA」——这正是我们要验证的东西。
+ *
+ * 所有函数挂在 window.Spike 上，由 Node 侧通过 CDP Runtime.evaluate 调用。
+ */
+(function () {
+  'use strict';
+
+  const work = document.getElementById('work');
+  const ctx = work.getContext('2d', { willReadFrequently: true, alpha: true });
+  const videos = new Map();
+
+  /** 帧分析：bbox / alpha 直方图 / 半透明噪点 / 绿边 / 双哈希。 */
+  function analyze(data, W, H) {
+    const u32 = new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
+    const n = u32.length;
+    let h1 = 0x811c9dc5;
+    let sum = 0;
+    // 直方图桶：0, 1-15, 16-63, 64-127, 128-191, 192-254, 255
+    const hist = [0, 0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const v = u32[i];
+      const a = v >>> 24;
+      hist[a === 0 ? 0 : a === 255 ? 6 : a < 16 ? 1 : a < 64 ? 2 : a < 128 ? 3 : a < 192 ? 4 : 5]++;
+      h1 = (Math.imul(h1 ^ v, 0x01000193) >>> 0);
+      sum = (sum + a) >>> 0;
+    }
+    let h2 = 0x9e3779b9;
+    for (let i = n - 1; i >= 0; i--) h2 = (Math.imul(h2 ^ u32[i], 0x85ebca6b) >>> 0);
+
+    // 直方图 + bbox（一次扫描）
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let x = 0; x < W; x++) {
+        if (u32[row + x] >>> 24) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    const empty = x1 < 0;
+    if (empty) { x0 = 0; y0 = 0; x1 = -1; y1 = -1; }
+
+    // 半透明噪点 + 绿边：只看 bbox 外扩 1px 的范围
+    let semi = 0, noise = 0, green = 0, greenMax = 0, greenTransparent = 0;
+    let semiOpaqueAdj = 0;
+    if (!empty) {
+      const sx = Math.max(0, x0 - 1), ex = Math.min(W - 1, x1 + 1);
+      const sy = Math.max(0, y0 - 1), ey = Math.min(H - 1, y1 + 1);
+      for (let y = sy; y <= ey; y++) {
+        for (let x = sx; x <= ex; x++) {
+          const v = u32[y * W + x];
+          const a = v >>> 24;
+          if (a === 0) {
+            const g = (v >>> 8) & 255, r = v & 255, b = (v >>> 16) & 255;
+            if (g > 24 && g > r + 12 && g > b + 12) greenTransparent++;
+            continue;
+          }
+          if (a === 255) continue;
+          semi++;
+          const g = (v >>> 8) & 255, r = v & 255, b = (v >>> 16) & 255;
+          const excess = g - Math.max(r, b);
+          if (excess > 20) { green++; if (excess > greenMax) greenMax = excess; }
+          // 8 邻域里有没有"实心"像素：没有 = 孤立的半透明雾点
+          let solid = false;
+          for (let dy = -1; dy <= 1 && !solid; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= H) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= W) continue;
+              if ((u32[yy * W + xx] >>> 24) >= 250) { solid = true; break; }
+            }
+          }
+          if (solid) semiOpaqueAdj++; else noise++;
+        }
+      }
+    }
+
+    return {
+      hash: h1 >>> 0,
+      hash2: h2 >>> 0,
+      sum,
+      bbox: empty ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1],
+      hist,
+      semi,
+      semiOpaqueAdj,
+      noise,
+      green,
+      greenMax,
+      greenTransparent,
+      nonEmpty: !empty,
+    };
+  }
+
+  function dataUrlOf(type, q) {
+    return new Promise((resolve) => {
+      if (q === undefined) resolve(work.toDataURL(type));
+      else work.toBlob((b) => resolve(b), type, q);
+    });
+  }
+
+  async function blobToDataUrl(blob) {
+    return await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  async function open(url) {
+    let v = videos.get(url);
+    if (v) return v;
+    v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.crossOrigin = 'anonymous';
+    v.src = url;
+    document.body.appendChild(v);
+    await new Promise((resolve, reject) => {
+      const ok = () => resolve();
+      v.addEventListener('loadeddata', ok, { once: true });
+      v.addEventListener('error', () => reject(new Error('video error code=' + (v.error && v.error.code))), { once: true });
+      setTimeout(() => (v.readyState >= 2 ? resolve() : reject(new Error('视频加载超时'))), 15000);
+    });
+    videos.set(url, v);
+    return v;
+  }
+
+  function seek(v, t) {
+    return new Promise((resolve, reject) => {
+      if (Math.abs(v.currentTime - t) < 1e-6) {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        return;
+      }
+      const timer = setTimeout(() => { cleanup(); reject(new Error('seek 超时 t=' + t)); }, 8000);
+      function cleanup() { clearTimeout(timer); v.removeEventListener('seeked', onSeeked); }
+      function onSeeked() {
+        cleanup();
+        // seeked 之后帧可能还没真正提交给合成器，等两个 rAF 再 drawImage
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }
+      v.addEventListener('seeked', onSeeked, { once: true });
+      v.currentTime = t;
+    });
+  }
+
+  window.Spike = {
+    /** 打开视频并返回容器/解码器事实。 */
+    async meta(url) {
+      const v = await open(url);
+      return {
+        duration: v.duration,
+        w: v.videoWidth,
+        h: v.videoHeight,
+        readyState: v.readyState,
+        rvfc: typeof v.requestVideoFrameCallback === 'function',
+        buffered: v.buffered.length ? [v.buffered.start(0), v.buffered.end(0)] : null,
+      };
+    },
+
+    /** 连续播放，用 requestVideoFrameCallback 记录每个「真正上屏」的帧时间戳。 */
+    async playTimes(url, maxSec = 3) {
+      const v = await open(url);
+      try { v.pause(); } catch { /* ignore */ }
+      v.currentTime = 0;
+      await seek(v, 0);
+      const times = [];
+      await new Promise((resolve) => {
+        let stop = false;
+        const t0 = performance.now();
+        const onEnd = () => { if (!stop) { stop = true; resolve(); } };
+        const cb = (now, m) => {
+          times.push(+(m.mediaTime || 0).toFixed(6));
+          if (stop) return;
+          if (v.ended || performance.now() - t0 > maxSec * 1000) { stop = true; resolve(); return; }
+          v.requestVideoFrameCallback(cb);
+        };
+        v.requestVideoFrameCallback(cb);
+        v.addEventListener('ended', onEnd, { once: true });
+        v.play().catch(() => resolve());
+      });
+      try { v.pause(); } catch { /* ignore */ }
+      return times;
+    },
+
+    /**
+     * 抽一帧：seek 到 t → drawImage 到 canvas → 分析（可选导出 PNG）。
+     * @returns 帧事实；exportPng=true 时附带 dataURL
+     */
+    async frame(url, t, { exportPng = false, type = 'image/png', q } = {}) {
+      const v = await open(url);
+      await seek(v, t);
+      work.width = v.videoWidth;
+      work.height = v.videoHeight;
+      ctx.clearRect(0, 0, work.width, work.height);
+      ctx.drawImage(v, 0, 0, work.width, work.height);
+      const img = ctx.getImageData(0, 0, work.width, work.height);
+      const stats = analyze(img.data, work.width, work.height);
+      let png = null;
+      if (exportPng) png = q === undefined ? await dataUrlOf(type) : await blobToDataUrl(await dataUrlOf(type, q));
+      return { t, w: work.width, h: work.height, ...stats, png };
+    },
+
+    /** 页面内二次启停：避免同 URL 的多个 video 元素同时解码。 */
+    async closeAll() {
+      for (const v of videos.values()) {
+        try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch { /* ignore */ }
+      }
+      videos.clear();
+      return true;
+    },
+
+    /**
+     * 图集合成：把一批「源 PNG + 裁剪框」画到一张大图上。
+     * sprites: [{ id, src, crop:[x,y,w,h], rect:[x,y,w,h] }]
+     * 返回 PNG/WebP 的 dataURL 与耗时。
+     */
+    async assemble({ width, height, sprites, quantStep = 0, format = 'image/png', quality }) {
+      work.width = width;
+      work.height = height;
+      ctx.clearRect(0, 0, width, height);
+      const t0 = performance.now();
+      const imgs = await Promise.all(sprites.map((s) => new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('图片加载失败 ' + s.src));
+        im.src = s.src;
+      })));
+      ctx.imageSmoothingEnabled = false;
+      for (let i = 0; i < sprites.length; i++) {
+        const s = sprites[i];
+        const [sx, sy, sw, sh] = s.crop;
+        const [dx, dy, dw, dh] = s.rect;
+        ctx.drawImage(imgs[i], sx, sy, sw, sh, dx, dy, dw, dh);
+      }
+      if (quantStep > 0) {
+        const img = ctx.getImageData(0, 0, width, height);
+        const d = img.data;
+        const half = quantStep >> 1;
+        for (let i = 0; i < d.length; i += 4) {
+          const a = d[i + 3];
+          if (a === 0) { d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; continue; }
+          d[i] = Math.min(255, ((d[i] + half) / quantStep | 0) * quantStep);
+          d[i + 1] = Math.min(255, ((d[i + 1] + half) / quantStep | 0) * quantStep);
+          d[i + 2] = Math.min(255, ((d[i + 2] + half) / quantStep | 0) * quantStep);
+          d[i + 3] = Math.min(255, ((a + half) / quantStep | 0) * quantStep);
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+      const tDraw = performance.now() - t0;
+      let dataUrl;
+      if (format === 'image/webp') {
+        dataUrl = await blobToDataUrl(await dataUrlOf('image/webp', quality ?? 0.9));
+      } else {
+        dataUrl = work.toDataURL('image/png');
+      }
+      return { dataUrl, drawMs: +(tDraw).toFixed(1), encodeMs: +(performance.now() - t0 - tDraw).toFixed(1) };
+    },
+
+    /** 1:1 还原校验：把图集里的一块画回源帧坐标系，和源帧逐像素比。 */
+    async verifySprite({ atlasUrl, srcUrl, rect, crop, frameW, frameH }) {
+      const atlas = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('图集加载失败'));
+        im.src = atlasUrl;
+      });
+      const src = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('源帧加载失败'));
+        im.src = srcUrl;
+      });
+      const W = frameW, H = frameH;
+      // 源帧整帧
+      const c1 = document.createElement('canvas');
+      c1.width = W; c1.height = H;
+      const g1 = c1.getContext('2d', { willReadFrequently: true });
+      g1.drawImage(src, 0, 0);
+      const a = g1.getImageData(0, 0, W, H).data;
+      // 图集块放回源帧坐标系
+      const c2 = document.createElement('canvas');
+      c2.width = W; c2.height = H;
+      const g2 = c2.getContext('2d', { willReadFrequently: true });
+      g2.imageSmoothingEnabled = false;
+      g2.drawImage(atlas, rect[0], rect[1], rect[2], rect[3], crop[0], crop[1], crop[2], crop[3]);
+      const b = g2.getImageData(0, 0, W, H).data;
+      let diffPx = 0, maxDiff = 0, sumSq = 0, counted = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i + 3] === 0 && b[i + 3] === 0) continue;
+        counted++;
+        let d = 0;
+        for (let k = 0; k < 4; k++) {
+          const dd = Math.abs(a[i + k] - b[i + k]);
+          if (dd > d) d = dd;
+          sumSq += dd * dd;
+        }
+        if (d > 0) diffPx++;
+        if (d > maxDiff) maxDiff = d;
+      }
+      const mse = counted ? sumSq / (counted * 4) : 0;
+      return {
+        diffPx,
+        countedPx: counted,
+        maxDiff,
+        psnr: mse === 0 ? null : +(10 * Math.log10((255 * 255) / mse)).toFixed(2),
+        identical: diffPx === 0,
+      };
+    },
+
+    /** 放大截图用：把源帧/图集块的同一区域放大 n 倍拼在一张图上。 */
+    async zoomPair({ leftUrl, rightUrl, region, scale = 4, pad = 8, label = '' }) {
+      const img = (u) => new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('加载失败 ' + u));
+        im.src = u;
+      });
+      const [L, R] = await Promise.all([img(leftUrl), img(rightUrl)]);
+      const [rx, ry, rw, rh] = region;
+      const w = rw * scale, h = rh * scale;
+      work.width = w * 2 + pad * 3;
+      work.height = h + pad * 2 + 20;
+      ctx.clearRect(0, 0, work.width, work.height);
+      // 棋盘底，alpha 边缘看得清
+      const cell = 8;
+      for (let y = 0; y < work.height; y += cell) {
+        for (let x = 0; x < work.width; x += cell) {
+          ctx.fillStyle = ((x / cell + y / cell) | 0) % 2 ? '#e8e8e8' : '#ffffff';
+          ctx.fillRect(x, y, cell, cell);
+        }
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(L, rx, ry, rw, rh, pad, pad, w, h);
+      ctx.drawImage(R, rx, ry, rw, rh, pad + w + pad, pad, w, h);
+      ctx.fillStyle = '#111';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('源帧 (左)  vs  图集还原 (右)   ' + label + '  ' + scale + 'x 最近邻', pad, work.height - 4);
+      return work.toDataURL('image/png');
+    },
+  };
+})();
+</script>
+</body>
+</html>

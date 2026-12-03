@@ -2090,3 +2090,41 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 ### 验证
 
 - `npm test` 全量 **432 项全过**（新增 1 项横扫 + 2 项架构棘轮）。
+
+---
+
+## 附录 AE——P1 新地基（影子模式，2026-12-03）
+
+这一轮不是加功能，是换地基。三个前提被拆掉：单槽多写者、屏幕反哺状态、素材黑盒视频。
+
+### 交付
+
+| 层 | 文件 | 说明 |
+|---|---|---|
+| L2 生活/意图 | `core/life.js`、`core/intent.js`、`core/session-fold.js`、`core/behaviors.js` | 纯函数；单写者；`Intent.at` = 动作开始时刻 |
+| 素材 | `design/runtime-spike-v2/`、`assets/pet/atlas/` | 9 个 1.75–2.5s 短循环、457 帧、9 页 WebP q90，5.01MiB；`atlas.json` |
+| L1 渲染 | `lib/client/parts/84-runtime.js` | Canvas2D；页 LRU ≤3；不空白；幂等 play |
+| 宿主 | `lib/runtime.js`、`lib/index.js`、`adapters/dsh/routes.js` | `/runtime`、`/runtime/input`、`/runtime/enable`、`/runtime/atlas/*`；默认关闭 |
+| 客户端挂载 | `lib/client/parts/86-runtime-mount.js`、`90-tail.js` | `shell.overlay` 第二槽；开关切换；启用时隐藏 `.dsh-pet-root` |
+| 工具 | `scripts/install-atlas.mjs`、`scripts/runtime-preview.mjs`、`scripts/preview-probe.mjs` | 装图集 / 预览 / 真 Chromium 空窗探针 |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **531/531**（core 408 + integration 123） |
+| 前端 harness | **169/169**（真 Chromium + 真 React；单槽假实现保留 order 最大的面板） |
+| 客户端挂载 | 9/9（Node） |
+| 宿主 API | 78/78（`host.test.mjs`） |
+| 渲染器空窗 | 真 Chromium：**21 次切换 / 350 帧采样 / 0 空窗**（`scripts/preview-probe.mjs`） |
+| doc-gate | 通过 |
+| `build-client --check` | 通过（15 片段 / 6253 行） |
+
+### 未验证 / 待办
+
+- `test/run.ps1` 的宿主段 114 条需要重启后的 live 插件；本轮不部署，未跑。
+- 真机 DSH 内 `session/event` 折叠与第二槽渲染；部署后验证。
+- 旧导演在影子期仍跑（写隐藏的 `<video>`）；P2 摘除。
+- 客户端还没有自己的右键菜单；启用运行时旧菜单随 `.dsh-pet-root` 一起隐藏。
+- 角色显示尺寸与旧宠物（420 高）尚未对齐（`scale` 默认 1）。
+- 启用：`POST /sharkpig-games/runtime/enable`（dev 头）或 `DSH_GAMES_RUNTIME=1`；默认关闭。

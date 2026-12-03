@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>鲨猪 · 图集预览（Canvas2D 三层合成）</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1115; }
+  #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #hud {
+    position: fixed; left: 12px; top: 12px; z-index: 2;
+    font: 12px/1.5 ui-monospace, Consolas, monospace; color: #cfd3da;
+    background: rgba(20, 22, 28, .72); border: 1px solid #2a2f3a; border-radius: 8px;
+    padding: 8px 10px; white-space: pre; pointer-events: none;
+  }
+  #hint {
+    position: fixed; right: 12px; bottom: 12px; z-index: 2;
+    font: 12px/1.6 ui-monospace, Consolas, monospace; color: #8b93a1;
+    background: rgba(20, 22, 28, .72); border: 1px solid #2a2f3a; border-radius: 8px; padding: 8px 10px;
+  }
+  body.idle #hud { color: #7f8794; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="hud">loading atlas…</div>
+<div id="hint">空格 = 暂停/播放 · N = 下一个动作 · D = 调试图集矩形</div>
+<script>
+/**
+ * 预览页：idle → walk → eat 循环，切换用「两层同帧交叉淡入」，不出现空窗。
+ *
+ * 三层合成（性能预算按这个算）：
+ *   L0 阴影   —— 径向渐变椭圆（程序化，不占图集）
+ *   L1 身体   —— 图集里当前动作的当前帧
+ *   L2 效果   —— 切换中：旧动作的帧（淡出）；平时：脚下一圈柔光（程序化）
+ *
+ * 空闲（暂停）时**完全不重绘**：连 rAF 都不排，主线程占用应接近 0。
+ *
+ * 控制台接口（供 perf.mjs 通过 CDP 驱动）：
+ *   Preview.ready            图集加载完成为 true
+ *   Preview.play() / pause()
+ *   Preview.setMode('idle'|'cycle')
+ *   Preview.stats()          帧数 / 绘制耗时 / 帧间隔
+ *   Preview.reset()
+ */
+(function () {
+  'use strict';
+  const canvas = document.getElementById('stage');
+  const hud = document.getElementById('hud');
+  const ctx = canvas.getContext('2d', { alpha: true });
+  const params = new URLSearchParams(location.search);
+  const ATLAS_URL = params.get('atlas') || '/out/atlas.json';
+
+  const state = {
+    ready: false,
+    atlas: null,
+    pages: [],        // HTMLImageElement[]
+    clipNames: [],
+    clip: null,       // 当前动作名
+    prevClip: null,   // 切换中的旧动作
+    frame: 0,
+    acc: 0,           // 当前帧已显示毫秒
+    clipElapsed: 0,
+    dwellMs: 4000,    // 预览：每个动作停 4 秒
+    fade: 1,          // 1 = 只有当前动作；<1 = 交叉淡入中
+    fadeMs: 240,
+    playing: false,
+    mode: 'cycle',
+    raf: 0,
+    last: 0,
+    // 统计
+    drawTimes: [],
+    frameTimes: [],
+    totalFrames: 0,
+    lastHud: 0,
+  };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  async function load() {
+    const res = await fetch(ATLAS_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error('atlas.json 读不到：' + res.status);
+    const atlas = await res.json();
+    state.atlas = atlas;
+    const dir = ATLAS_URL.slice(0, ATLAS_URL.lastIndexOf('/') + 1);
+    state.pages = await Promise.all(atlas.page.pages.map((p) => new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('图集页加载失败：' + p.file));
+      im.src = dir + (atlas.page.dir ? atlas.page.dir + '/' : '') + p.file;
+    })));
+    state.clipNames = Object.keys(atlas.clips).filter((n) => atlas.clips[n].frames.length);
+    state.clip = state.clipNames[0];
+    state.ready = true;
+    // 画布按 CSS 尺寸 × DPR 设分辨率；1080p 覆盖层预算按 1920×1080 算
+    resize();
+    draw();
+    hud.textContent = 'ready · ' + state.clipNames.join(' / ');
+  }
+
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(innerWidth * dpr);
+    canvas.height = Math.round(innerHeight * dpr);
+  }
+  addEventListener('resize', () => { resize(); if (!state.playing) draw(); });
+
+  const ANCHOR = () => ({ x: canvas.width / 2, y: canvas.height * 0.78 });
+
+  function drawShadow(a) {
+    const g = ctx.createRadialGradient(a.x, a.y, 4, a.x, a.y, 90);
+    g.addColorStop(0, 'rgba(0,0,0,0.28)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(a.x, a.y + 2, 86, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawGlow(a) {
+    const g = ctx.createRadialGradient(a.x, a.y - 120, 10, a.x, a.y - 120, 190);
+    g.addColorStop(0, 'rgba(255,196,222,0.10)');
+    g.addColorStop(1, 'rgba(255,196,222,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(a.x - 200, a.y - 320, 400, 400);
+  }
+
+  function clipData(name) { return state.atlas.clips[name]; }
+
+  /** 画一个动作的某一帧；sprite 按锚点对齐（off 是锚点在图集块内的位置）。 */
+  function drawFrame(name, frameIdx, alpha) {
+    const c = clipData(name);
+    if (!c || !c.frames.length) return;
+    const f = c.frames[frameIdx % c.frames.length];
+    const page = state.pages[f.page];
+    const atlas = state.atlas;
+    const a = ANCHOR();
+    // 精灵按图集原尺寸绘制；预览里放大 zoom 倍更像桌宠的实际观感
+    const zoom = Number(params.get('zoom') || 1.6);
+    // 锚点偏移也要同比例缩放，否则放大后脚底会飘
+    const dx = a.x - f.off[0] * zoom;
+    const dy = a.y - f.off[1] * zoom;
+    const dw = f.rect[2];
+    const dh = f.rect[3];
+    ctx.globalAlpha = alpha;
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.scale(zoom, zoom);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(page, f.rect[0], f.rect[1], dw, dh, 0, 0, dw, dh);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    return { scale: atlas.scale || 1 };
+  }
+
+  function advance(dt) {
+    const c = clipData(state.clip);
+    if (!c) return;
+    const frameMs = 1000 / (c.fps || 24);
+    state.acc += dt;
+    state.clipElapsed += dt;
+    while (state.acc >= frameMs) {
+      state.acc -= frameMs;
+      state.frame = (state.frame + 1) % c.frames.length;
+    }
+    if (state.prevClip) {
+      state.fade = Math.min(1, state.fade + dt / state.fadeMs);
+      if (state.fade >= 1) state.prevClip = null;
+    }
+    // 预览里每个动作停 4 秒就切下一个（idle→walk→eat→idle），不按素材长度等
+    if (state.clipElapsed >= state.dwellMs && !state.prevClip) {
+      const i = state.clipNames.indexOf(state.clip);
+      const next = state.clipNames[(i + 1) % state.clipNames.length];
+      if (next !== state.clip) switchTo(next);
+    }
+  }
+
+  function switchTo(name) {
+    state.prevClip = state.clip;
+    state.prevFrame = state.frame;
+    state.clip = name;
+    state.frame = 0;
+    state.acc = 0;
+    state.fade = 0;
+    state.clipElapsed = 0;
+  }
+
+  function draw() {
+    const t0 = performance.now();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // 背景（模拟桌面，跟宠物无关）
+    const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    bg.addColorStop(0, '#1a1f2a');
+    bg.addColorStop(1, '#0f1115');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const a = ANCHOR();
+    // L0 阴影
+    drawShadow(a);
+    // L2 效果：切换中先画旧动作（不透明垫底，新动作在上面淡入）——这样任何时刻都不空窗
+    if (state.prevClip && state.fade < 1) {
+      drawFrame(state.prevClip, state.prevFrame ?? 0, 1);
+      drawFrame(state.clip, state.frame, state.fade);
+    } else {
+      drawGlow(a);
+      // L1 身体
+      drawFrame(state.clip, state.frame, 1);
+    }
+
+    const ms = performance.now() - t0;
+    state.drawTimes.push(ms);
+    if (state.drawTimes.length > 600) state.drawTimes.shift();
+    state.totalFrames++;
+
+    const c = clipData(state.clip);
+    if (performance.now() - state.lastHud > 200) {
+      state.lastHud = performance.now();
+      const d = state.drawTimes;
+      const avg = d.reduce((s, v) => s + v, 0) / d.length;
+      hud.textContent =
+        'clip ' + state.clip + '  frame ' + (state.frame + 1) + '/' + c.frames.length +
+        '  fps ' + c.fps + '\n' +
+        'draw ' + avg.toFixed(2) + 'ms avg / ' + Math.max(...d).toFixed(2) + 'ms max' +
+        '  canvas ' + canvas.width + 'x' + canvas.height +
+        '\nmode ' + state.mode + (state.playing ? ' · playing' : ' · paused');
+    }
+  }
+
+  function tick(now) {
+    if (!state.playing) return;
+    const dt = state.last ? Math.min(100, now - state.last) : 16;
+    state.frameTimes.push(dt);
+    if (state.frameTimes.length > 600) state.frameTimes.shift();
+    state.last = now;
+    advance(dt);
+    draw();
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (state.playing) return;
+    state.playing = true;
+    state.last = 0;
+    state.raf = requestAnimationFrame(tick);
+  }
+  function pause() {
+    state.playing = false;
+    if (state.raf) cancelAnimationFrame(state.raf);
+    state.raf = 0;
+  }
+
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); state.playing ? pause() : play(); }
+    if (e.key === 'n' || e.key === 'N') switchTo(state.clipNames[(state.clipNames.indexOf(state.clip) + 1) % state.clipNames.length]);
+  });
+
+  window.Preview = {
+    get ready() { return state.ready; },
+    play,
+    pause,
+    setMode(m) {
+      state.mode = m;
+      if (m === 'idle') pause(); else play();
+    },
+    next: () => switchTo(state.clipNames[(state.clipNames.indexOf(state.clip) + 1) % state.clipNames.length]),
+    reset() {
+      state.drawTimes.length = 0;
+      state.frameTimes.length = 0;
+      state.totalFrames = 0;
+    },
+    stats() {
+      const pct = (arr, p) => {
+        if (!arr.length) return null;
+        const s = [...arr].sort((a, b) => a - b);
+        return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(3);
+      };
+      const d = state.drawTimes;
+      return {
+        ready: state.ready,
+        frames: state.totalFrames,
+        drawMean: d.length ? +(d.reduce((s, v) => s + v, 0) / d.length).toFixed(3) : null,
+        drawP50: pct(d, 0.5),
+        drawP95: pct(d, 0.95),
+        drawMax: d.length ? +Math.max(...d).toFixed(3) : null,
+        frameDtMean: state.frameTimes.length ? +(state.frameTimes.reduce((s, v) => s + v, 0) / state.frameTimes.length).toFixed(2) : null,
+        frameDtP95: pct(state.frameTimes, 0.95),
+        canvas: [canvas.width, canvas.height],
+        clip: state.clip,
+        clips: state.clipNames,
+      };
+    },
+  };
+
+  load().catch((e) => {
+    hud.textContent = 'ERROR ' + e.message;
+    window.__previewError = String(e && e.message);
+  });
+})();
+</script>
+</body>
+</html>

@@ -64,10 +64,17 @@
     check('factory 返回 apply', typeof mod.apply === 'function');
 
     var Comp = null;
+    var CompOrder = -Infinity;
     var ctx = {
       slots: {
         inject: function (name, gen) { var it = gen(); it.next(); },
-        register: function (opts, comp) { Comp = comp; return function () {}; },
+        // 单槽假实现：真实 DSH 按 order 渲染多个组件；这里只保留 order 最大的那个（面板 40），
+        // 运行时的挂载层（39）由 test/client/runtime-mount.test.mjs + 预览页单独覆盖。
+        register: function (opts, comp) {
+          var order = opts && typeof opts.order === 'number' ? opts.order : 0;
+          if (!Comp || order >= CompOrder) { Comp = comp; CompOrder = order; }
+          return function () {};
+        },
       },
     };
     try { mod.apply(ctx); } catch (e) { fail('apply 执行', e.message); }

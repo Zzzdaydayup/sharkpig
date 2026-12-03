@@ -538,7 +538,7 @@ export function createRouteHandler(deps) {
           }
           // 调试接口守卫：需要自定义头。浏览器跨站 POST 无法带自定义头（会触发预检且服务端不放行），
           // 所以这既挡 CSRF，也不影响本地 curl / 测试脚本。
-          const DEV_PATHS = ['/grant', '/reset', '/clear', '/selftest', '/selftest/run', '/reload', '/mood/eval', '/mood/stop', '/mutter/eval', '/meal/token', '/meal/eval', '/backup/save', '/backup/restore'];
+          const DEV_PATHS = ['/grant', '/reset', '/clear', '/selftest', '/selftest/run', '/reload', '/mood/eval', '/mood/stop', '/mutter/eval', '/meal/token', '/meal/eval', '/backup/save', '/backup/restore', '/runtime/enable'];
           if (DEV_PATHS.includes(rest) && req.headers['x-dsh-games-dev'] !== '1') {
             return json(res, 403, { ok: false, reason: 'dev-only' });
           }
@@ -640,6 +640,47 @@ export function createRouteHandler(deps) {
             return json(res, 200, { ok: true, untilMs: 0 });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());
+
+          // ---------- 新运行时（P1 / W3a）----------
+          // 契约：宿主算、客户端演。这里只做投影与输入转发，不含行为规则（规则在 core/）。
+          // 这些投影**不**进 /state：默认关闭时旧客户端/旧测试看到的字节完全不变。
+          // 只读快照：关闭时只有 {ok, enabled:false, reason}；打开后是 intent/pose/atlas。
+          if (rest === '/runtime' && req.method === 'GET') {
+            return json(res, 200, deps.runtime.snapshot());
+          }
+          // 用户输入（click / feed）：非法 type 在宿主层直接 400，不交给 runtime。
+          if (rest === '/runtime/input' && req.method === 'POST') {
+            const body = await readJsonBody(req);
+            const type = body && typeof body.type === 'string' ? body.type : '';
+            if (type !== 'click' && type !== 'feed') return json(res, 400, { ok: false, reason: 'bad-input' });
+            return json(res, 200, deps.runtime.input({ type }));
+          }
+          // 开发开关：只改内存，不写存档；dev 头守卫由上面的 DEV_PATHS 负责。
+          if (rest === '/runtime/enable' && req.method === 'POST') {
+            const body = await readJsonBody(req);
+            if (!body || typeof body.enabled !== 'boolean') return json(res, 400, { ok: false, reason: 'bad-request' });
+            deps.runtime.setEnabled(body.enabled);
+            return json(res, 200, { ok: true, enabled: deps.runtime.enabled });
+          }
+          // 图集页图（只读）：文件名只允许 [A-Za-z0-9._-] 且必须字母数字开头（挡 .. 与点文件），
+          // 只认 .json / .webp；目录 = runtime.atlasDir（默认包内 assets/pet/atlas）。
+          if (rest.startsWith('/runtime/atlas/') && req.method === 'GET') {
+            const raw = rest.slice('/runtime/atlas/'.length);
+            let name = '';
+            try { name = decodeURIComponent(raw); } catch { name = ''; }
+            const okName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+            const ext = okName ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
+            if (!okName || (ext !== '.json' && ext !== '.webp')) return json(res, 404, { ok: false, error: 'not found' });
+            try {
+              const buf = await readFile(join(deps.runtime.atlasDir, name));
+              res.statusCode = 200;
+              res.setHeader('content-type', ext === '.json' ? 'application/json; charset=utf-8' : 'image/webp');
+              res.setHeader('cache-control', 'no-cache');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
 
           // ---------- 客户端自检台 ----------
           // POST /debug/report：浏览器心跳（客户端每 5 秒一次）。只存内存，不落盘。

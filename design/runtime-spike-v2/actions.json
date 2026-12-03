@@ -1,0 +1,373 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-03T12:22:52.544Z",
+ "note": "人可编辑的窗口清单。改 start/len 后重跑 run-all.mjs；loop=cycle 正放循环，pingpong 正放再倒放。seamMse = 首帧 vs 末帧之后一帧的 MSE；avgFrameDiff = 窗口内相邻帧 MSE 均值；ratio = seam/avg。",
+ "fps": 24,
+ "anchor": [
+  318.58,
+  337
+ ],
+ "windowParams": {
+  "fps": 24,
+  "minLen": 42,
+  "maxLen": 60,
+  "minSec": 1.75,
+  "maxSec": 2.5,
+  "metric": "MSE over RGBA (both-alpha-0 skipped); seamMse = MSE(first, frameAfterLast); avgFrameDiff = mean adjacent MSE; ratio = seam/avg; ratio<=1.5 => cycle else pingpong",
+  "motionFloor": "max(1.5, 0.5 * clip median adjacent-frame MSE)",
+  "search": "4x downsample enumeration (160x90), top-80 refined at full 640x360"
+ },
+ "actions": [
+  {
+   "action": "idle",
+   "source": "待机",
+   "start": 0,
+   "len": 57,
+   "end": 56,
+   "loop": "cycle",
+   "seamMse": 86.464,
+   "avgFrameDiff": 67.338,
+   "ratio": 1.284,
+   "clipMedianPairMse": 65.658,
+   "windowMotionVsMedian": 1.03,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "walk",
+   "source": "移动-赶路",
+   "start": 40,
+   "len": 48,
+   "end": 87,
+   "loop": "cycle",
+   "seamMse": 98.517,
+   "avgFrameDiff": 1302.574,
+   "ratio": 0.076,
+   "clipMedianPairMse": 1126.567,
+   "windowMotionVsMedian": 1.16,
+   "selection": "manual override: 移动-赶路 start 40 len 48（腿/手臂摆动比 摇摆走 更可读；ratio 0.076 vs 0.067）"
+  },
+  {
+   "action": "eat",
+   "source": "进食-快吃",
+   "start": 66,
+   "len": 60,
+   "end": 125,
+   "loop": "cycle",
+   "seamMse": 133.496,
+   "avgFrameDiff": 2607.096,
+   "ratio": 0.051,
+   "clipMedianPairMse": 100.333,
+   "windowMotionVsMedian": 25.98,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "react",
+   "source": "点击回应-挥手",
+   "start": 100,
+   "len": 44,
+   "end": 143,
+   "loop": "cycle",
+   "seamMse": 85.607,
+   "avgFrameDiff": 278.631,
+   "ratio": 0.307,
+   "clipMedianPairMse": 43.764,
+   "windowMotionVsMedian": 6.37,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "work",
+   "source": "工作状态-忙碌",
+   "start": 30,
+   "len": 52,
+   "end": 81,
+   "loop": "cycle",
+   "seamMse": 66.421,
+   "avgFrameDiff": 188.169,
+   "ratio": 0.353,
+   "clipMedianPairMse": 53.05,
+   "windowMotionVsMedian": 3.55,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "wait",
+   "source": "工作状态-等待",
+   "start": 33,
+   "len": 60,
+   "end": 92,
+   "loop": "cycle",
+   "seamMse": 105.875,
+   "avgFrameDiff": 236.372,
+   "ratio": 0.448,
+   "clipMedianPairMse": 22.347,
+   "windowMotionVsMedian": 10.58,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "sleep",
+   "source": "状态-昏迷-循环",
+   "start": 11,
+   "len": 42,
+   "end": 52,
+   "loop": "pingpong",
+   "seamMse": 391.414,
+   "avgFrameDiff": 108.289,
+   "ratio": 3.615,
+   "clipMedianPairMse": 99.978,
+   "windowMotionVsMedian": 1.08,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "stretch",
+   "source": "小动作-伸懒腰",
+   "start": 80,
+   "len": 42,
+   "end": 121,
+   "loop": "pingpong",
+   "seamMse": 856.649,
+   "avgFrameDiff": 63.132,
+   "ratio": 13.569,
+   "clipMedianPairMse": 126.065,
+   "windowMotionVsMedian": 0.5,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "celebrate",
+   "source": "玩耍-鼓掌",
+   "start": 62,
+   "len": 52,
+   "end": 113,
+   "loop": "cycle",
+   "seamMse": 81.033,
+   "avgFrameDiff": 511.957,
+   "ratio": 0.158,
+   "clipMedianPairMse": 100.932,
+   "windowMotionVsMedian": 5.07,
+   "selection": "min-seam (motion floor met)"
+  }
+ ],
+ "walkCandidates": [
+  {
+   "clip": "移动-赶路",
+   "start": 40,
+   "len": 48,
+   "end": 87,
+   "seamMse": 98.517,
+   "avgFrameDiff": 1302.574,
+   "ratio": 0.076,
+   "loop": "cycle",
+   "motionVsMedian": 1.16,
+   "topCandidates": [
+    {
+     "start": 40,
+     "len": 48,
+     "end": 87,
+     "seamMse": 98.517,
+     "avgFrameDiff": 1302.574,
+     "ratio": 0.076,
+     "motionOk": true,
+     "timeSec": 2.67
+    },
+    {
+     "start": 64,
+     "len": 48,
+     "end": 111,
+     "seamMse": 98.793,
+     "avgFrameDiff": 1301.005,
+     "ratio": 0.076,
+     "motionOk": true,
+     "timeSec": 3.67
+    },
+    {
+     "start": 33,
+     "len": 48,
+     "end": 80,
+     "seamMse": 98.983,
+     "avgFrameDiff": 1300.569,
+     "ratio": 0.076,
+     "motionOk": true,
+     "timeSec": 2.38
+    },
+    {
+     "start": 35,
+     "len": 48,
+     "end": 82,
+     "seamMse": 100.51,
+     "avgFrameDiff": 1301.556,
+     "ratio": 0.077,
+     "motionOk": true,
+     "timeSec": 2.46
+    },
+    {
+     "start": 24,
+     "len": 48,
+     "end": 71,
+     "seamMse": 100.755,
+     "avgFrameDiff": 1334.068,
+     "ratio": 0.076,
+     "motionOk": true,
+     "timeSec": 2
+    },
+    {
+     "start": 28,
+     "len": 49,
+     "end": 76,
+     "seamMse": 101.769,
+     "avgFrameDiff": 1305.055,
+     "ratio": 0.078,
+     "motionOk": true,
+     "timeSec": 2.19
+    }
+   ],
+   "chosen": true
+  },
+  {
+   "clip": "移动-摇摆走",
+   "start": 71,
+   "len": 48,
+   "end": 118,
+   "seamMse": 91.036,
+   "avgFrameDiff": 1351.29,
+   "ratio": 0.067,
+   "loop": "cycle",
+   "motionVsMedian": 1.41,
+   "topCandidates": [
+    {
+     "start": 71,
+     "len": 48,
+     "end": 118,
+     "seamMse": 91.036,
+     "avgFrameDiff": 1351.29,
+     "ratio": 0.067,
+     "motionOk": true,
+     "timeSec": 3.96
+    },
+    {
+     "start": 66,
+     "len": 48,
+     "end": 113,
+     "seamMse": 94.14,
+     "avgFrameDiff": 1354.454,
+     "ratio": 0.07,
+     "motionOk": true,
+     "timeSec": 3.75
+    },
+    {
+     "start": 90,
+     "len": 48,
+     "end": 137,
+     "seamMse": 94.543,
+     "avgFrameDiff": 1348.672,
+     "ratio": 0.07,
+     "motionOk": true,
+     "timeSec": 4.75
+    },
+    {
+     "start": 70,
+     "len": 49,
+     "end": 118,
+     "seamMse": 95.647,
+     "avgFrameDiff": 1324.15,
+     "ratio": 0.072,
+     "motionOk": true,
+     "timeSec": 3.94
+    },
+    {
+     "start": 72,
+     "len": 48,
+     "end": 119,
+     "seamMse": 95.683,
+     "avgFrameDiff": 1304.229,
+     "ratio": 0.073,
+     "motionOk": true,
+     "timeSec": 4
+    },
+    {
+     "start": 104,
+     "len": 48,
+     "end": 151,
+     "seamMse": 95.919,
+     "avgFrameDiff": 1316.956,
+     "ratio": 0.073,
+     "motionOk": true,
+     "timeSec": 5.33
+    }
+   ],
+   "chosen": false
+  },
+  {
+   "clip": "移动-小跑",
+   "start": 46,
+   "len": 46,
+   "end": 91,
+   "seamMse": 203.485,
+   "avgFrameDiff": 2593.613,
+   "ratio": 0.078,
+   "loop": "cycle",
+   "motionVsMedian": 21.18,
+   "topCandidates": [
+    {
+     "start": 46,
+     "len": 46,
+     "end": 91,
+     "seamMse": 203.485,
+     "avgFrameDiff": 2593.613,
+     "ratio": 0.078,
+     "motionOk": true,
+     "timeSec": 2.88
+    },
+    {
+     "start": 102,
+     "len": 46,
+     "end": 147,
+     "seamMse": 206.152,
+     "avgFrameDiff": 2262.392,
+     "ratio": 0.091,
+     "motionOk": true,
+     "timeSec": 5.21
+    },
+    {
+     "start": 71,
+     "len": 47,
+     "end": 117,
+     "seamMse": 206.918,
+     "avgFrameDiff": 2357.972,
+     "ratio": 0.088,
+     "motionOk": true,
+     "timeSec": 3.94
+    },
+    {
+     "start": 45,
+     "len": 47,
+     "end": 91,
+     "seamMse": 214.376,
+     "avgFrameDiff": 2539.734,
+     "ratio": 0.084,
+     "motionOk": true,
+     "timeSec": 2.85
+    },
+    {
+     "start": 101,
+     "len": 47,
+     "end": 147,
+     "seamMse": 216.127,
+     "avgFrameDiff": 2215.393,
+     "ratio": 0.098,
+     "motionOk": true,
+     "timeSec": 5.19
+    },
+    {
+     "start": 71,
+     "len": 53,
+     "end": 123,
+     "seamMse": 220.917,
+     "avgFrameDiff": 2302.887,
+     "ratio": 0.096,
+     "motionOk": true,
+     "timeSec": 4.06
+    }
+   ],
+   "chosen": false
+  }
+ ],
+ "primaryVariant": "q90"
+}

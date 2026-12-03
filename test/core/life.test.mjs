@@ -1,0 +1,505 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  ACTIONS,
+  PRIORITY,
+  canReplace,
+  cloneLife,
+  createLife,
+  lifeDigest,
+  reduce,
+  tick,
+} from '../../core/life.js';
+
+const MIN = 60 * 1000;
+
+function ambientAt(now, seed = 1) {
+  return reduce(createLife({ now: 0, seed }), { type: 'ambient/request' }, now);
+}
+
+function findAmbient(now, wanted, from = 1, limit = 1000) {
+  for (let seed = from; seed <= limit; seed += 1) {
+    const state = ambientAt(now, seed);
+    if (state.action.kind === wanted) return { seed, state };
+  }
+  throw new Error(`no ambient seed for ${wanted}`);
+}
+
+function assertNoShared(original, copy) {
+  assert.notEqual(copy, original);
+  assert.notEqual(copy.action, original.action);
+  assert.notEqual(copy.screen, original.screen);
+  assert.notEqual(copy.work, original.work);
+}
+
+test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', () => {
+  const state = createLife();
+  assert.deepEqual(state, {
+    rev: 0,
+    t: 0,
+    action: {
+      kind: 'idle',
+      startedAt: 0,
+      until: 0,
+      priority: PRIORITY.idle,
+      source: 'idle',
+      targetX: null,
+    },
+    screen: { x: 0.5, y: 0.92, scale: 1, flip: false },
+    work: { state: null, task: null, sessionId: null, ts: 0 },
+    userUntil: 0,
+    ambientReadyAt: 0,
+    rng: 1,
+  });
+
+  const later = createLife({ now: 5000, seed: 0 });
+  assert.equal(later.t, 5000);
+  assert.equal(later.action.startedAt, 5000);
+  assert.equal(later.action.until, 0);
+  assert.equal(later.action.targetX, null);
+  assert.equal(later.ambientReadyAt, 0);
+  assert.equal(later.rng, 0);
+  assert.equal(Number.isInteger(later.rng), true);
+});
+
+test('user/click：1.2s react、user 优先级、8s 用户窗口', () => {
+  const before = createLife({ now: 1000 });
+  const after = reduce(before, { type: 'user/click', at: 2000 }, 2000);
+  assert.equal(after.action.kind, 'react');
+  assert.equal(after.action.startedAt, 2000);
+  assert.equal(after.action.until, 3200);
+  assert.equal(after.action.priority, PRIORITY.user);
+  assert.equal(after.action.source, 'user');
+  assert.equal(after.userUntil, 10_000);
+  assert.equal(after.rev, 1);
+  assert.equal(after.t, 2000);
+  assert.equal(before.action.kind, 'idle', 'reduce 不改入参');
+});
+
+test('user/feed：6s eat 与同一用户窗口', () => {
+  const after = reduce(createLife({ now: 0 }), { type: 'user/feed' }, 100);
+  assert.equal(after.action.kind, 'eat');
+  assert.equal(after.action.until, 6100);
+  assert.equal(after.action.priority, PRIORITY.user);
+  assert.equal(after.userUntil, 8100);
+});
+
+test('work/snapshot：working/thinking/result → work，waiting → wait', () => {
+  for (const workState of ['working', 'thinking', 'result']) {
+    const state = reduce(createLife({ now: 0 }), {
+      type: 'work/snapshot',
+      state: workState,
+      task: '写单写者核心',
+      sessionId: 's1',
+      ts: 40,
+    }, 100);
+    assert.equal(state.action.kind, 'work', workState);
+    assert.equal(state.action.priority, PRIORITY.work);
+    assert.equal(state.action.source, 'work');
+    assert.equal(state.action.until, 0, 'work 是状态驱动，没有硬到期');
+    assert.deepEqual(state.work, {
+      state: workState,
+      task: '写单写者核心',
+      sessionId: 's1',
+      ts: 40,
+    });
+  }
+
+  const waiting = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot',
+    work: { state: 'waiting', task: '等你回答', sessionId: 's2', ts: 9 },
+  }, 200);
+  assert.equal(waiting.action.kind, 'wait');
+  assert.equal(waiting.action.priority, PRIORITY.work);
+  assert.equal(waiting.action.until, 0, 'wait 也是状态驱动，没有硬到期');
+  assert.equal(waiting.work.sessionId, 's2');
+});
+
+test('canReplace 不把 until=0 的状态驱动动作当成已到期', () => {
+  const work = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  assert.equal(work.action.until, 0);
+  assert.equal(canReplace(work, 50, 10 * MIN), false, 'between ambient and work');
+  assert.equal(canReplace(work, PRIORITY.ambient, 1e12), false);
+  assert.equal(canReplace(work, PRIORITY.work, 1e12), true, '同级可以刷新');
+  assert.equal(canReplace(work, PRIORITY.user, 1e12), true);
+
+  const clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
+  assert.equal(clicked.action.until, 2200);
+  assert.equal(canReplace(clicked, PRIORITY.idle, 5000), true, '真正到期的限时动作可以替换');
+});
+
+test('work/snapshot 的 success/error 释放旧 work 动作，但不碰用户动作', () => {
+  let working = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  working = reduce(working, { type: 'work/snapshot', state: 'success' }, 100);
+  assert.equal(working.action.kind, 'idle');
+  assert.equal(working.work.state, 'success');
+  assert.equal(working.action.priority, PRIORITY.idle);
+
+  let clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 100);
+  clicked = reduce(clicked, { type: 'work/snapshot', state: 'error' }, 200);
+  assert.equal(clicked.action.kind, 'react');
+  assert.equal(clicked.work.state, 'error');
+});
+
+test('terminal work（success/error）不再永久挡 ambient', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'work/snapshot', state: 'success' }, 0);
+  assert.equal(state.action.kind, 'idle');
+  assert.equal(state.work.state, 'success');
+
+  state = reduce(state, { type: 'ambient/request' }, 10 * MIN);
+  assert.equal(state.action.kind, 'walk', 'success 后 idle 满 10 分钟应允许 ambient');
+  assert.equal(state.action.source, 'ambient');
+
+  let errored = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  errored = reduce(errored, { type: 'work/snapshot', state: 'error' }, 0);
+  errored = reduce(errored, { type: 'ambient/request' }, 10 * MIN);
+  assert.equal(errored.action.kind, 'walk');
+});
+
+test('用户动作演完要回到 work；窗口内只更新 work 数据，不抢用户动作', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'user/click' }, 1000);
+  assert.equal(state.action.kind, 'react');
+
+  state = reduce(state, { type: 'work/snapshot', state: 'waiting' }, 1200);
+  assert.equal(state.action.kind, 'react', '用户动作还没演完，work 不能压');
+  assert.equal(state.work.state, 'waiting', '但 work 数据要更新');
+
+  state = tick(state, 2200);
+  assert.equal(state.action.kind, 'wait', 'react 到期 → 按最新 work 状态回到 wait');
+  assert.equal(state.action.until, 0);
+  assert.equal(state.userUntil, 9000);
+
+  state = reduce(state, { type: 'work/snapshot', state: 'working' }, 2400);
+  assert.equal(state.action.kind, 'work', '用户窗口只挡正在演的用户动作，不挡 work');
+});
+
+test('click 1.2s / feed 6s 到期后分别回到 work，而不是 idle', () => {
+  let clicked = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  clicked = reduce(clicked, { type: 'user/click' }, 1000);
+  clicked = tick(clicked, 2200);
+  assert.equal(clicked.action.kind, 'work');
+  assert.equal(clicked.action.priority, PRIORITY.work);
+
+  let fed = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'thinking', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  fed = reduce(fed, { type: 'user/feed' }, 1000);
+  assert.equal(fed.action.kind, 'eat');
+  fed = tick(fed, 7000);
+  assert.equal(fed.action.kind, 'work', 'eat 6s 到期回 work');
+  assert.equal(fed.action.priority, PRIORITY.work);
+});
+
+test('eat 演完后用户窗口仍在，waiting 快照必须立刻切成 wait', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'user/feed' }, 0);
+  assert.equal(state.userUntil, 8000);
+  assert.equal(state.action.kind, 'eat');
+
+  state = tick(state, 6000);
+  assert.equal(state.action.kind, 'work', 'eat 6s 结束，settle 回 work');
+
+  state = reduce(state, { type: 'work/snapshot', state: 'waiting' }, 6500);
+  assert.equal(state.action.kind, 'wait', '6.5s 仍在用户窗口，但 action 不是 user，应允许 work');
+  assert.equal(state.userUntil, 8000);
+});
+
+test('forced 动作不会被低优先级 work 压掉；结束后按 work 状态 settle', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'force/action', kind: 'sleep', ms: 500,
+  }, 100);
+  assert.equal(state.action.kind, 'sleep');
+  assert.equal(state.action.priority, PRIORITY.forced);
+  assert.equal(state.action.source, 'forced');
+  assert.equal(state.action.until, 600);
+
+  state = reduce(state, { type: 'work/snapshot', state: 'waiting' }, 200);
+  assert.equal(state.action.kind, 'sleep');
+  assert.equal(state.work.state, 'waiting');
+
+  state = tick(state, 600);
+  assert.equal(state.action.kind, 'wait', 'forced 结束后回到 active work');
+  assert.equal(state.action.priority, PRIORITY.work);
+});
+
+test('限时动作到期回 idle；work/wait 不设硬到期，只能由 terminal 或用户动作离开', () => {
+  const timed = [
+    { event: { type: 'user/click' }, start: 0 },
+    { event: { type: 'user/feed' }, start: 0 },
+    { event: { type: 'force/action', kind: 'stretch', ms: 500 }, start: 0 },
+  ];
+
+  for (const item of timed) {
+    let state = reduce(createLife({ now: item.start }), item.event, item.start);
+    assert.notEqual(state.action.kind, 'idle', item.event.type);
+    const until = state.action.until;
+    state = tick(state, until);
+    assert.equal(state.action.kind, 'idle', item.event.type);
+    assert.equal(state.action.priority, PRIORITY.idle);
+    assert.equal(state.action.source, 'idle');
+    assert.equal(state.action.startedAt, until);
+    assert.equal(state.action.until, 0);
+    assert.equal(state.action.targetX, null);
+  }
+
+  let work = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  assert.equal(work.action.until, 0);
+  const afterTenMinutes = tick(work, 10 * MIN);
+  assert.equal(afterTenMinutes.action.kind, 'work', '60s 无事件的长任务不能掉回 idle');
+  assert.equal(afterTenMinutes.action.until, 0);
+  assert.equal(afterTenMinutes.work.state, 'working');
+
+  const ended = reduce(afterTenMinutes, { type: 'work/snapshot', state: 'success' }, 10 * MIN + 1);
+  assert.equal(ended.action.kind, 'idle', 'terminal 才释放 work');
+  assert.equal(ended.work.state, 'success');
+
+  let wait = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'waiting', task: '等答案', sessionId: 's', ts: 0,
+  }, 0);
+  assert.equal(wait.action.until, 0);
+  wait = tick(wait, 10 * MIN);
+  assert.equal(wait.action.kind, 'wait', 'waiting 十分钟仍然是 wait');
+  assert.equal(wait.action.until, 0);
+});
+
+test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却结束时出手', () => {
+  const early = reduce(createLife({ now: 0 }), { type: 'ambient/request' }, 9 * MIN);
+  assert.equal(early.action.kind, 'idle');
+  assert.equal(early.rev, 1, '不满足条件也推进 rev，但不改动作');
+
+  const walk = reduce(createLife({ now: 0, seed: 1 }), { type: 'ambient/request' }, 10 * MIN);
+  assert.equal(walk.action.kind, 'walk', '10 分钟只满足 wander，必然选中走路');
+
+  const busy = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 10 * MIN);
+  const blocked = reduce(busy, { type: 'ambient/request' }, 10 * MIN);
+  assert.equal(blocked.action.kind, 'work');
+
+  const clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 10 * MIN);
+  const afterClick = reduce(clicked, { type: 'ambient/request' }, 10 * MIN + 10);
+  assert.equal(afterClick.action.kind, 'react');
+});
+
+test('wander：目标在 0.08..0.92，0.12/s 移动，到达回 idle，flip 表示方向', () => {
+  const found = findAmbient(10 * MIN, 'walk');
+  let state = found.state;
+  assert.equal(state.action.source, 'ambient');
+  assert.equal(state.action.priority, PRIORITY.ambient);
+  const startX = state.screen.x;
+  const until = state.action.until;
+  const targetX = state.action.targetX;
+  assert.ok(Number.isFinite(targetX));
+  assert.ok(targetX >= 0.08 && targetX <= 0.92);
+  assert.ok(until - 10 * MIN > 2000, '选一个距离足够长的种子，方便观察中途位移');
+  const direction = state.screen.flip ? -1 : 1;
+  assert.equal(state.screen.flip, direction < 0);
+
+  state = tick(state, 10 * MIN + 500);
+  assert.equal(state.action.kind, 'walk');
+  assert.ok(Math.abs(state.screen.x - (startX + direction * 0.12 * 0.5)) < 1e-9);
+
+  state = tick(state, until);
+  assert.equal(state.action.kind, 'idle');
+  assert.equal(state.action.startedAt, until);
+  assert.equal(state.action.until, 0, '冷却不再塞进 idle.until');
+  assert.ok(Math.abs(state.screen.x - targetX) < 1e-6, '最终 x 必须落到 targetX');
+  assert.ok(state.screen.x >= 0.08 && state.screen.x <= 0.92);
+  assert.equal(state.screen.flip, direction < 0, '到达后保留朝向');
+  assert.ok(state.ambientReadyAt >= until + 15 * MIN, 'ambientReadyAt 带 wander 的 15 分钟冷却');
+});
+
+test('click 打断 walk 时也要记 ambient 冷却', () => {
+  const walk = findAmbient(10 * MIN, 'walk').state;
+  const clicked = reduce(walk, { type: 'user/click' }, 10 * MIN + 1000);
+  assert.equal(clicked.action.kind, 'react');
+  assert.ok(
+    clicked.ambientReadyAt >= 10 * MIN + 1000 + 15 * MIN,
+    'walk 被 click 顶掉也要从打断时刻开始冷却',
+  );
+
+  const afterClick = tick(clicked, clicked.action.until);
+  assert.equal(afterClick.action.kind, 'idle');
+  const blocked = reduce(afterClick, { type: 'ambient/request' }, afterClick.t + 1);
+  assert.equal(blocked.action.kind, 'idle', '冷却没结束不能再走');
+});
+
+test('wander 冷却结束前不会再被选中，结束后可以再走', () => {
+  const found = findAmbient(10 * MIN, 'walk');
+  let state = tick(found.state, found.state.action.until);
+  const idleAt = state.action.startedAt;
+  const cooldownEnd = state.ambientReadyAt;
+  assert.equal(state.action.until, 0);
+  assert.ok(cooldownEnd >= idleAt + 15 * MIN);
+
+  const blocked = reduce(state, { type: 'ambient/request' }, cooldownEnd - 1);
+  assert.equal(blocked.action.kind, 'idle');
+
+  const again = reduce(state, { type: 'ambient/request' }, cooldownEnd);
+  assert.notEqual(again.action.kind, 'idle', '10 分钟 idle 已满足，冷却也结束');
+});
+
+test('stretch 冷却写在 ambientReadyAt，冷却后只有满足 minIdle 的行为可选', () => {
+  const found = findAmbient(30 * MIN, 'stretch');
+  let state = tick(found.state, found.state.action.until);
+  assert.equal(state.action.kind, 'idle');
+  const coolUntil = state.ambientReadyAt;
+  assert.equal(state.action.until, 0);
+  assert.ok(coolUntil >= state.action.startedAt + 10 * MIN);
+
+  const blocked = reduce(state, { type: 'ambient/request' }, coolUntil - 1);
+  assert.equal(blocked.action.kind, 'idle');
+
+  const next = reduce(state, { type: 'ambient/request' }, coolUntil);
+  assert.equal(next.action.kind, 'walk', '此时 stretch 的 30 分钟 minIdle 还不够，只有 wander 可选');
+});
+
+test('ambient 到期晚 tick：冷却从实际 tick 时刻起算，不提前结束', () => {
+  const found = findAmbient(30 * MIN, 'stretch');
+  const until = found.state.action.until;
+  const late = until + 10 * MIN;
+  const state = tick(found.state, late);
+  assert.equal(state.action.kind, 'idle');
+  assert.equal(state.ambientReadyAt, late + 10 * MIN);
+
+  const blocked = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt - 1);
+  assert.equal(blocked.action.kind, 'idle');
+  const allowed = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt);
+  assert.equal(allowed.action.kind, 'walk');
+});
+
+test('ambient 按 weight 选：样本里 stretch 明显多于 wander，且两者都出现', () => {
+  let stretch = 0;
+  let walk = 0;
+  for (let seed = 1; seed <= 400; seed += 1) {
+    const state = ambientAt(30 * MIN, seed);
+    if (state.action.kind === 'stretch') stretch += 1;
+    if (state.action.kind === 'walk') walk += 1;
+  }
+  assert.ok(stretch > 0 && walk > 0);
+  assert.ok(stretch > walk, `stretch=${stretch} wander=${walk}`);
+});
+
+test('action/end 走 settle：无 work 回 idle，有 work 回 work；ambient 冷却照样记', () => {
+  let idle = reduce(createLife({ now: 0 }), { type: 'user/click' }, 100);
+  idle = reduce(idle, { type: 'action/end' }, 200);
+  assert.equal(idle.action.kind, 'idle');
+  assert.equal(idle.action.startedAt, 200);
+  assert.equal(idle.action.until, 0);
+
+  let working = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  working = reduce(working, { type: 'user/click' }, 100);
+  working = reduce(working, { type: 'action/end' }, 200);
+  assert.equal(working.action.kind, 'work', 'action/end 不能把 active work 结束掉');
+
+  const walk = findAmbient(10 * MIN, 'walk').state;
+  const ended = reduce(walk, { type: 'action/end' }, 10 * MIN + 1000);
+  assert.equal(ended.action.kind, 'idle');
+  assert.ok(ended.ambientReadyAt >= 10 * MIN + 1000 + 15 * MIN);
+  assert.equal(ended.action.until, 0);
+});
+
+test('未知事件原样返回、不 throw、不动 rev', () => {
+  const state = createLife({ now: 10 });
+  assert.equal(reduce(state, { type: 'nope', at: 999 }, 20), state);
+  assert.equal(reduce(state, null, 20), state);
+  assert.equal(reduce(state, {}, 20), state);
+  assert.equal(state.rev, 0);
+  assert.equal(state.t, 10);
+});
+
+test('cloneLife 深拷贝；改副本不会影响原件，digest 保持不变', () => {
+  let state = reduce(createLife({ now: 0, seed: 7 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 1,
+  }, 100);
+  state = tick(state, 200);
+  const copy = cloneLife(state);
+  const digest = lifeDigest(state);
+  const originalUntil = state.action.until;
+  assertNoShared(state, copy);
+  assert.equal(lifeDigest(copy), digest);
+
+  copy.action.kind = 'sleep';
+  copy.action.until = 99;
+  copy.action.targetX = 0.2;
+  copy.screen.x = 0.1;
+  copy.work.state = 'error';
+  copy.work.task = 'changed';
+  copy.ambientReadyAt = 123;
+  copy.rng = 0;
+  copy.rev = 999;
+  assert.equal(state.action.kind, 'work');
+  assert.equal(state.action.until, originalUntil);
+  assert.equal(state.action.targetX, null);
+  assert.equal(state.screen.x, 0.5);
+  assert.equal(state.work.state, 'working');
+  assert.equal(state.ambientReadyAt, 0);
+  assert.equal(state.rng, 7);
+  assert.equal(state.rev, 2);
+  assert.notEqual(lifeDigest(state), lifeDigest(copy));
+});
+
+test('lifeDigest 对同状态稳定，对 rev/t/动作/rng 敏感', () => {
+  const a = createLife({ now: 5, seed: 3 });
+  const b = createLife({ now: 5, seed: 3 });
+  assert.equal(lifeDigest(a), lifeDigest(b));
+  assert.notEqual(lifeDigest(a), lifeDigest({ ...a, rev: 1 }));
+  assert.notEqual(lifeDigest(a), lifeDigest({ ...a, t: 6 }));
+  assert.notEqual(lifeDigest(a), lifeDigest({ ...a, rng: 4 }));
+  assert.notEqual(lifeDigest(a), lifeDigest({ ...a, ambientReadyAt: 1 }));
+  assert.notEqual(lifeDigest(a), lifeDigest({
+    ...a,
+    action: { ...a.action, targetX: 0.7 },
+  }));
+
+  const clicked = reduce(a, { type: 'user/click' }, 10);
+  assert.notEqual(lifeDigest(a), lifeDigest(clicked));
+});
+
+test('同一个 seed 的 ambient 完全一致；不同 seed 的 PRNG 状态推进不同', () => {
+  const a = ambientAt(30 * MIN, 42);
+  const b = ambientAt(30 * MIN, 42);
+  const c = ambientAt(30 * MIN, 43);
+  assert.equal(lifeDigest(a), lifeDigest(b));
+  assert.notEqual(lifeDigest(a), lifeDigest(c));
+});
+
+test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
+  const state = createLife({ now: 100, seed: 9 });
+  const reduced = reduce(state, { type: 'ambient/request' }, 200);
+  assert.equal(reduced.rev, 1);
+  assert.equal(reduced.t, 200);
+
+  const ticked = tick(reduced, 300);
+  assert.equal(ticked.rev, 2);
+  assert.equal(ticked.t, 300);
+  assert.deepEqual(ticked.action, reduced.action);
+  assert.deepEqual(ticked.screen, reduced.screen);
+
+  const idleTick = tick(state, 150);
+  assert.equal(idleTick.rev, 1);
+  assert.deepEqual(idleTick.action, state.action);
+
+  assert.deepEqual(ACTIONS, ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait']);
+});

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鲨猪 · 帧图集渲染器预览（W2）</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d22; }
+  #stage {
+    position: fixed; inset: 0; overflow: hidden;
+    background:
+      linear-gradient(45deg, #262a31 25%, transparent 25%, transparent 75%, #262a31 75%) 0 0 / 32px 32px,
+      linear-gradient(45deg, #262a31 25%, #20242a 25%, #20242a 75%, #262a31 75%) 16px 16px / 32px 32px;
+  }
+  #ui {
+    position: fixed; top: 12px; right: 12px; width: 330px;
+    max-height: calc(100vh - 24px); overflow: auto;
+    padding: 12px; border-radius: 12px;
+    background: rgba(20, 22, 27, .92);
+    border: 1px solid rgba(255, 255, 255, .08);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+    color: #e6e8ec; font: 12px/1.5 ui-monospace, Consolas, monospace;
+    z-index: 10;
+  }
+  #ui h1 { margin: 0 0 8px; font-size: 14px; color: #ffd7e2; }
+  #ui h2 { margin: 12px 0 6px; font-size: 12px; color: #9fb3c8; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14);
+    background: #2b303a; color: #e6e8ec; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #353b47; }
+  button.on { background: #ff8fab; border-color: #ff8fab; color: #211318; font-weight: 700; }
+  input[type=range] { width: 100%; }
+  label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  #stats { margin-top: 10px; padding: 8px; border-radius: 8px; background: rgba(255,255,255,.04); white-space: pre-wrap; }
+  #log { margin-top: 8px; height: 92px; overflow: auto; padding: 6px; border-radius: 8px; background: rgba(0,0,0,.25); color: #9fb3c8; }
+  #verdict { margin-top: 8px; font-weight: 700; }
+  .ok { color: #7ee787; } .bad { color: #ff7b72; } .warn { color: #e3b341; }
+  .hint { color: #8b949e; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="ui">
+  <h1>鲨猪 · 帧图集渲染器（W2）</h1>
+  <div class="hint">单 canvas、单时钟、无 &lt;video&gt;。切换时保留上一帧，页没就绪也不空白。</div>
+
+  <h2>动作</h2>
+  <div class="row" id="actions"></div>
+  <div class="row" style="margin-top:6px">
+    <button id="play">▶ Play</button>
+    <span class="hint" id="currentAction">当前：idle</span>
+  </div>
+
+  <h2>位置 / 缩放</h2>
+  <label>x <input id="x" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+  <label>scale <input id="scale" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+  <label><input id="flip" type="checkbox"> 镜像</label>
+
+  <h2>验收</h2>
+  <div class="row">
+    <button id="autoswitch">自动切换 20 次 + 空窗检测</button>
+    <button id="slow">模拟慢页（eat 页延迟 2s）</button>
+  </div>
+  <div id="verdict" class="hint">尚未运行空窗检测</div>
+
+  <div id="stats">加载中…</div>
+  <div id="log"></div>
+</div>
+
+<script src="/renderer.js"></script>
+<script>
+(() => {
+  'use strict';
+  const ACTIONS = ['idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+  const LABELS = {
+    idle: '待机', walk: '走', eat: '吃', react: '回应', work: '工作',
+    wait: '等待', sleep: '睡', stretch: '伸懒腰', celebrate: '庆祝',
+  };
+  const stage = document.getElementById('stage');
+  const statsEl = document.getElementById('stats');
+  const logEl = document.getElementById('log');
+  const verdictEl = document.getElementById('verdict');
+  const log = (line) => {
+    logEl.textContent = (line + '\n' + logEl.textContent).slice(0, 4000);
+  };
+
+  let renderer = null;
+  let atlas = null;
+  let rev = 0;
+  let slowEat = false;
+  let currentAction = 'idle';
+  let lastStatsAt = performance.now();
+  let lastStatsFrames = 0;
+
+  function loadImage(name) {
+    const slow = slowEat && name === 'atlas-2.webp';
+    const started = performance.now();
+    const p = fetch('/atlas/' + encodeURIComponent(name)).then((response) => {
+      if (!response.ok) throw new Error('HTTP ' + response.status + '：' + name);
+      return response.blob();
+    }).then((blob) => createImageBitmap(blob));
+    if (!slow) return p;
+    return new Promise((resolve, reject) => {
+      const delay = Math.max(0, 2000 - (performance.now() - started));
+      setTimeout(() => p.then(resolve, reject), delay);
+    });
+  }
+
+  function play(action) {
+    if (!renderer) return;
+    currentAction = action;
+    rev += 1;
+    const ok = renderer.play({
+      rev,
+      action,
+      intensity: 1,
+      mood: action === 'wait' ? 'waiting' : action === 'work' ? 'busy' : 'ok',
+      // Play 用 performance.now()：与渲染器的 now() 同一时基（W2 时钟契约）。
+      at: performance.now(),
+      durationMs: 0,
+    });
+    document.querySelectorAll('#actions button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.action === action);
+    });
+    const label = document.getElementById('currentAction');
+    if (label) label.textContent = '当前：' + action;
+    if (!ok) log('play 失败：' + action + '（' + (renderer.stats().lastError || '') + '）');
+  }
+
+  function makeButtons() {
+    const wrap = document.getElementById('actions');
+    for (const action of ACTIONS) {
+      const button = document.createElement('button');
+      button.textContent = LABELS[action] || action;
+      button.dataset.action = action;
+      button.addEventListener('click', () => play(action));
+      wrap.appendChild(button);
+    }
+  }
+
+  function wirePose() {
+    const apply = () => {
+      if (!renderer) return;
+      renderer.setPose({
+        x: Number(document.getElementById('x').value),
+        y: 0.92,
+        scale: Number(document.getElementById('scale').value),
+        flip: document.getElementById('flip').checked,
+      });
+    };
+    for (const id of ['x', 'scale', 'flip']) {
+      document.getElementById(id).addEventListener('input', apply);
+      document.getElementById(id).addEventListener('change', apply);
+    }
+    apply();
+  }
+
+  function statsTick() {
+    if (!renderer) return;
+    const s = renderer.stats();
+    const now = performance.now();
+    const fps = ((s.framesDrawn - lastStatsFrames) * 1000) / Math.max(1, now - lastStatsAt);
+    lastStatsAt = now;
+    lastStatsFrames = s.framesDrawn;
+    const pages = (s.pages || []).map((p) => p.id + ':' + p.state + (p.used ? '(used)' : '')).join(' ');
+    statsEl.textContent =
+      'action      ' + s.action + '  #' + s.frameIndex + '\n' +
+      'fps         ' + fps.toFixed(1) + '  (图集 24fps)\n' +
+      'framesDrawn ' + s.framesDrawn + '  lastDraw ' + (s.lastDrawMs || 0).toFixed(2) + 'ms\n' +
+      'pages       ' + (s.pages || []).length + '/3  ' + pages + '\n' +
+      'lastError   ' + (s.lastError || '-');
+  }
+
+  // 空窗检测：切换过程中每帧读 canvas 中心区域的 alpha；全 0 记一次空白。
+  function runAutoSwitch() {
+    if (!renderer) return;
+    const canvas = stage.querySelector('canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const seq = ['idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+    let index = 0;
+    let blanks = 0;
+    let frames = 0;
+    let switches = 0;
+    let lastActionAt = 0;
+    let lastBlankAt = 0;
+    const started = performance.now();
+    verdictEl.textContent = '检测中…';
+    verdictEl.className = 'hint';
+
+    const sample = () => {
+      const w = canvas.width;
+      const h = canvas.height;
+      const sx = Math.max(0, Math.floor(w * 0.25));
+      const sy = Math.max(0, Math.floor(h * 0.25));
+      const sw = Math.max(1, Math.floor(w * 0.5));
+      const sh = Math.max(1, Math.floor(h * 0.5));
+      let data;
+      try { data = ctx.getImageData(sx, sy, sw, sh).data; } catch (_) { return null; }
+      let visible = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 8) { visible += 1; if (visible > 8) break; }
+      return visible;
+    };
+
+    const loop = () => {
+      const now = performance.now();
+      if (now - lastActionAt > 280) {
+        lastActionAt = now;
+        play(seq[index % seq.length]);
+        index += 1;
+        switches += 1;
+      }
+      const visible = sample();
+      // 首帧页解码完成前 canvas 本来就是空的；那不算「切换空窗」。
+      if (visible !== null && renderer.stats().framesDrawn > 0) {
+        frames += 1;
+        if (visible === 0) {
+          blanks += 1;
+          lastBlankAt = now;
+        }
+      }
+      if (now - started < 6500 && switches < 21) {
+        requestAnimationFrame(loop);
+      } else {
+        const total = Math.max(1, frames);
+        if (frames === 0) {
+          verdictEl.textContent = '未采到帧：首帧页没加载成功（看 lastError / --atlas）';
+          verdictEl.className = 'warn';
+        } else if (blanks === 0) {
+          verdictEl.textContent = 'PASS：' + switches + ' 次切换 / ' + total + ' 帧采样，0 空窗';
+          verdictEl.className = 'ok';
+        } else {
+          verdictEl.textContent = 'FAIL：' + blanks + ' / ' + total + ' 帧空白（最后一次 ' + Math.round(lastBlankAt - started) + 'ms）';
+          verdictEl.className = 'bad';
+        }
+        log('空窗检测：switches=' + switches + ' frames=' + total + ' blanks=' + blanks);
+      }
+    };
+    requestAnimationFrame(loop);
+  }
+
+  async function boot() {
+    makeButtons();
+    try {
+      const response = await fetch('/atlas/atlas.json');
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      atlas = await response.json();
+    } catch (error) {
+      statsEl.textContent = 'atlas.json 加载失败：' + error.message + '\n检查 --atlas 是否指向 S1b 的 out 目录。';
+      return;
+    }
+    if (!window.SPG_RUNTIME) {
+      statsEl.textContent = 'SPG_RUNTIME 未加载（/renderer.js 404？）';
+      return;
+    }
+    try {
+      renderer = SPG_RUNTIME.createRenderer({
+        container: stage,
+        atlas,
+        loadImage,
+        now: () => performance.now(),
+        maxPages: 3,
+        smoothing: true,
+        onInput: (event) => log('input ' + JSON.stringify(event)),
+      });
+    } catch (error) {
+      statsEl.textContent = 'createRenderer 失败：' + (error && error.message ? error.message : error);
+      return;
+    }
+    renderer.mount();
+    wirePose();
+    play('idle');
+    setInterval(statsTick, 400);
+    statsTick();
+
+    document.getElementById('autoswitch').addEventListener('click', runAutoSwitch);
+    document.getElementById('play').addEventListener('click', () => play(currentAction));
+    document.getElementById('slow').addEventListener('click', () => {
+      slowEat = !slowEat;
+      const button = document.getElementById('slow');
+      button.classList.toggle('on', slowEat);
+      log('慢页模拟：' + (slowEat ? '开（eat 页 2s）' : '关'));
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

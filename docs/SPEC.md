@@ -48,7 +48,9 @@
 
 ## D. 明确不做的事（避免"顺手优化"）
 
-- 不改 `dsh-pet` 本体（`~/.dsh/dsh-pet` 与 `dsh-pet` 包），只用它的 HTTP 接口。
+- **不改 `dsh-pet` 本体**（`~/.dsh/dsh-pet` 与 `dsh-pet` 包：不 fork、不改它的文件），但**不再要求依赖它**——
+  本插件自带渲染器（见 `docs/PET-RUNTIME-DESIGN.md`）；`dsh-pet` 降级为**可选的降级渲染器**。
+  （2026-12-03 用户明确批准：从"只用它的接口"改为"可以不带它"。）
 - 不改 `~/.dsh/profiles/web/cordis.patch.yml` 的持久内容。唯一例外是 `scripts/reload.ps1`
   的 disable/enable 窗口，且必须 `finally` 还原。
 - 不引入新的运行时依赖（保持 `git clone` 即可跑）。
