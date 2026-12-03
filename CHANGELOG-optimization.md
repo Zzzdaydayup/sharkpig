@@ -2026,3 +2026,30 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 ### 离线门禁
 
 `pet-gate -SkipChrome` 全绿：时基 ✓ / 时间线七条不变量 ✓ / **423 项回归全过**。
+
+---
+
+## 附录 AD · 2026-12-03 锁归属穷举：抓到"借来的锁被释放"的真 bug
+
+锁以前只有注释约定，没有断言。新增 `test/integration/director-lock.test.mjs`，把编排器与锁的
+三种关系全部走一遍：
+
+| 关系 | 断言 |
+|---|---|
+| **自己拿的** | 收尾/dispose 必须释放，且只释放一次 |
+| **借来的**（站岗先拿） | 能用（不重复申请），但**绝不替它释放** |
+| **被偷走的**（force 抢） | 不释放别人的锁；下一次投递 `lock-lost` → 重建锁 → 重试成功 |
+| 拿不到锁 | 不裸投；1 秒后自动补投 |
+| 持有 > 10s | 续租一次（TTL 60s） |
+
+### 抓到的真 bug
+
+第一次跑就红了：`releaseLock()` 在 `ownedHandle` 为空（= 借来的锁）时直接 `unlock`，
+把站岗的锁放掉——站岗下一拍会空转。修法：**只有 `cur === ownedHandle` 才允许释放**；
+锁已易主时只记一条"锁已易主，跳过释放"。
+
+### 验证
+
+- `npm test` 全量 **429 项全过**（新增 6 项锁对抗）；
+- 部署后线上 `config/character.json OK` + `✓ 接口健康 + 构建 hash 一致`，
+  `character.present=true, fallback=false`。
