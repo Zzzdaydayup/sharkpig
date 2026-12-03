@@ -62,6 +62,13 @@ $adapterFiles = @()
 if (Test-Path $adapterDir) { $adapterFiles = @(Get-ChildItem $adapterDir -Recurse -File | Where-Object { $_.Extension -eq '.js' } | Sort-Object FullName) }
 $targetAdapter = Join-Path (Split-Path $target -Parent) 'adapters'
 
+# 角色档案等运行期配置：不拷就等于"线上用兜底/旧配置"，而构建自证看不出这一点
+# （2026-12-03 的"点一下永远招手"就是这么来的）。这里跟着代码一起同步、一起自证。
+$configDir = Join-Path $root 'config'
+$configFiles = @()
+if (Test-Path $configDir) { $configFiles = @(Get-ChildItem $configDir -File | Where-Object { $_.Extension -eq '.json' } | Sort-Object Name) }
+$targetConfig = Join-Path (Split-Path $target -Parent) 'config'
+
 function Get-CodeHash([string]$path) {
   return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
 }
@@ -162,6 +169,11 @@ if (Test-Path $target) {
   # 适配层也必须快照：adapters/ 是在下面才被覆盖的，漏了它就会出现「lib/core 回滚了、
   # 而坏掉的 adapters 留在线上」—— 2026-11-28 的 /backup/restore 恒定 500 就是这一类的后果：
   # 回滚提示写着"已恢复为部署前版本"，而真正坏掉的那个文件根本没被还原。
+  $goodConfig = Join-Path $goodDir 'config'
+  if (Test-Path $targetConfig) {
+    New-Item -ItemType Directory -Force -Path $goodConfig | Out-Null
+    Get-ChildItem $targetConfig -File -Filter *.json | ForEach-Object { Copy-Item $_.FullName (Join-Path $goodConfig $_.Name) -Force }
+  }
   $goodAdapter = Join-Path $goodDir 'adapters'
   if (Test-Path $targetAdapter) {
     Get-ChildItem $targetAdapter -Recurse -File | Where-Object { $_.Extension -eq '.js' } | ForEach-Object {
@@ -187,6 +199,11 @@ function Restore-Previous {
     foreach ($f in (Get-ChildItem $goodCore -File -Filter *.js)) {
       Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
     }
+  }
+  $goodConfig = Join-Path $goodDir 'config'
+  if (Test-Path $goodConfig) {
+    New-Item -ItemType Directory -Force -Path $targetConfig | Out-Null
+    Get-ChildItem $goodConfig -File -Filter *.json | ForEach-Object { Copy-Item $_.FullName (Join-Path $targetConfig $_.Name) -Force }
   }
   $goodAdapter = Join-Path $goodDir 'adapters'
   if (Test-Path $goodAdapter) {
@@ -241,6 +258,19 @@ if ($adapterFiles.Count -gt 0) {
   }
 }
 
+if ($configFiles.Count -gt 0) {
+  New-Item -ItemType Directory -Force -Path $targetConfig | Out-Null
+  foreach ($f in $configFiles) {
+    Copy-Item $f.FullName (Join-Path $targetConfig $f.Name) -Force
+    $want = Get-CodeHash $f.FullName
+    $got = Get-CodeHash (Join-Path $targetConfig $f.Name)
+    $localHash[('config/' + $f.Name)] = $want
+    $ok = ($want -eq $got)
+    Write-Host ("  config/" + $f.Name + "  " + $(if ($ok) { 'OK' } else { '失败' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+    if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
+  }
+}
+
 if (-not $NoReload) {
   Write-Host "重载插件（约 13 秒）…" -ForegroundColor Cyan
   $reloadOk = $true
@@ -276,6 +306,23 @@ if (-not $NoReload) {
   } else {
     $modBad += '线上没有 debug.build.modules（老版本？）'
   }
+  # ── 门禁 2c2：角色档案必须真的被读到（不是兜底、hash 与仓库一致）──
+  # "配置没同步 → 静默走 FALLBACK" 这种事，模块 hash 永远查不出来。
+  $charBad = @()
+  if ($alive -and $body.debug -and $body.debug.build -and $body.debug.build.character) {
+    $ch = $body.debug.build.character
+    $wantCh = $localHash['config/character.json']
+    if (-not $ch.present) { $charBad += '线上 config/character.json 不存在（会静默走兜底）' }
+    if ($ch.fallback) { $charBad += '角色档案走了 FALLBACK（sources 为空）' }
+    if ($wantCh -and $ch.hash -ne $wantCh) { $charBad += ('character.json live=' + $ch.hash + ' repo=' + $wantCh) }
+  } else {
+    $charBad += '线上没有 debug.build.character（老版本？）'
+  }
+  if ($charBad.Count -gt 0) {
+    foreach ($m in $charBad) { Write-Host ("  ✗ 角色档案不一致：" + $m) -ForegroundColor Red }
+    $sameBuild = $false
+  }
+
   if ($modBad.Count -gt 0) {
     foreach ($m in $modBad) { Write-Host ("  ✗ 模块不一致：" + $m) -ForegroundColor Red }
     $sameBuild = $false
