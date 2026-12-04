@@ -41,11 +41,10 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   assert.equal(M.version, 'w3b-2');
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval',
-    'isDefaultPose', 'needsPlacement', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
+    'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
-  closeTo(M.defaultScale, 420 / 640, 'defaultScale');
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
 });
@@ -112,24 +111,6 @@ test('isDefaultPose：只认 0.5 / 0.92 / 1（容差 1e-3），flip 不参与；
   assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92, scale: 1.2 }), false);
   assert.equal(M.isDefaultPose(null), false);
   assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92 }), false);
-});
-
-test('needsPlacement：canonical 或任何非 0.65625 的 scale 都要重算；0.65625（含拖拽后）不重算', () => {
-  const d = 420 / 640;
-  assert.equal(M.defaultScale, d);
-  // canonical 不能丢
-  assert.equal(M.needsPlacement({ x: 0.5, y: 0.92, scale: 1, flip: false }), true);
-  // 旧 1× 但 x/y 不是 canonical（旧页面拖过）：只看 scale
-  assert.equal(M.needsPlacement({ x: 0.79, y: 0.718, scale: 1, flip: true }), true);
-  assert.equal(M.needsPlacement({ x: 0.5, y: 0.92, scale: 1.1667 }), true);
-  assert.equal(M.needsPlacement({ x: 0.2, y: 0.3, scale: 1.2 }), true);
-  // 新默认/拖拽后的 0.65625：不重算
-  assert.equal(M.needsPlacement({ x: 0.2, y: 0.3, scale: d, flip: true }), false);
-  assert.equal(M.needsPlacement({ x: 0.5004, y: 0.9204, scale: d + 0.0004 }), false);
-  // 非法值不触发重算
-  assert.equal(M.needsPlacement(null), false);
-  assert.equal(M.needsPlacement({ x: 0.5, y: 0.92 }), false);
-  assert.equal(M.needsPlacement({ x: 0.5, y: 0.92, scale: 0 }), false);
 });
 
 test('placement：420/640 源宽缩放，右上角 margin 24/100，按源帧锚点算边缘；viewport 缺失返回 null', () => {
@@ -592,120 +573,18 @@ test('P2a 默认摆位：首次 enabled + 宿主默认 pose → POST 一次 pose
   assert.ok(localPose, '本地也必须先 setPose，不能等 100ms 才动');
   closeTo(localPose.x, sent.x, 'local x');
   closeTo(localPose.y, sent.y, 'local y');
-
-  // 宿主回显 0.65625 后不能再每拍重发
-  for (let i = 0; i < 10; i += 1) await harness.step(100);
-  assert.equal(
-    harness.posts.filter((body) => body && body.type === 'pose').length,
-    1,
-    'canonical 的自动摆位也只能做一次',
-  );
   harness.cleanup();
 });
 
-test('P-size-root：宿主 scale=1（旧 1×，x/y 非 canonical）→ 自动算 0.65625 并只 POST 一次', async () => {
+test('P2a 默认摆位：宿主 pose 非默认（之前拖过）→ 不覆盖、不提交 pose', async () => {
   const harness = makeMountHarness();
-  const scale = 420 / 640;
-  // 真实线上出现过的样子：scale=1 但 x/y 已经不是 canonical（旧页面拖过/写过）
-  harness.setHostPose({ x: 0.79296875, y: 0.7181836528758829, scale: 1, flip: true });
+  harness.setHostPose({ x: 0.2, y: 0.3, scale: 1.2, flip: true });
   harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
   await harness.step(16);
 
-  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
-  assert.equal(posePosts.length, 1, '旧 1× 必须自动重算且只提交一次');
-  const sent = posePosts[0];
-  closeTo(sent.scale, scale, 'scale');
-  closeTo(sent.x, (1920 - 24 - (640 - 318.58) * scale) / 1920, 'x');
-  closeTo(sent.y, (100 + 337 * scale) / 1080, 'y');
-  assert.equal(sent.flip, true, '重算尺寸不能把用户翻的面翻回去');
-
-  const localPose = harness.poses.find((pose) => Math.abs(pose.scale - scale) < 1e-9);
-  assert.ok(localPose, '本地也必须先 setPose 到 0.65625');
-  closeTo(localPose.x, sent.x, 'local x');
-  closeTo(localPose.y, sent.y, 'local y');
-
-  // 宿主回显 0.65625 后，连续 10 拍都不许重发（自动重算只做一次）
-  for (let i = 0; i < 10; i += 1) await harness.step(100);
-  assert.equal(
-    harness.posts.filter((body) => body && body.type === 'pose').length,
-    1,
-    '宿主已是 0.65625 时不能再提交默认位',
-  );
-  harness.cleanup();
-});
-
-test('P-size-root：宿主 scale=1.1667（P2a 旧默认）→ 同样重算 0.65625', async () => {
-  const harness = makeMountHarness();
-  const scale = 420 / 640;
-  harness.setHostPose({ x: 0.5, y: 0.92, scale: 1.166666, flip: false });
-  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
-  await harness.step(16);
-
-  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
-  assert.equal(posePosts.length, 1, 'P2a 旧默认也要重算且只提交一次');
-  closeTo(posePosts[0].scale, scale, 'scale');
-  closeTo(posePosts[0].x, (1920 - 24 - (640 - 318.58) * scale) / 1920, 'x');
-  closeTo(posePosts[0].y, (100 + 337 * scale) / 1080, 'y');
-  assert.ok(
-    harness.poses.some((pose) => Math.abs(pose.scale - scale) < 1e-9),
-    '本地必须 setPose 到 0.65625',
-  );
-
-  for (let i = 0; i < 10; i += 1) await harness.step(100);
-  assert.equal(
-    harness.posts.filter((body) => body && body.type === 'pose').length,
-    1,
-    '宿主回显后不能再重发',
-  );
-  harness.cleanup();
-});
-
-test('P2a 默认摆位：宿主已是 0.65625（用户拖过）→ 不覆盖、不提交 pose', async () => {
-  const harness = makeMountHarness();
-  const scale = 420 / 640;
-  harness.setHostPose({ x: 0.2, y: 0.3, scale, flip: true });
-  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
-  await harness.step(16);
-
-  assert.equal(harness.posts.filter((body) => body && body.type === 'pose').length, 0, '0.65625 的拖拽位置绝不能覆盖');
+  assert.equal(harness.posts.filter((body) => body && body.type === 'pose').length, 0, '非默认 pose 绝不能覆盖');
   const settled = harness.poses.at(-1);
-  assert.deepEqual({ ...settled }, { x: 0.2, y: 0.3, scale, flip: true });
-
-  for (let i = 0; i < 5; i += 1) await harness.step(100);
-  assert.equal(harness.posts.filter((body) => body && body.type === 'pose').length, 0, '多拍也不能重算');
-  harness.cleanup();
-});
-
-test('P-size-root：旧客户端重算后又写回 1× → 能再次纠正，但不会每 100ms 重发', async () => {
-  const harness = makeMountHarness();
-  const scale = 420 / 640;
-  const posePosts = () => harness.posts.filter((body) => body && body.type === 'pose');
-  harness.setHostPose({ x: 0.5, y: 0.92, scale: 1, flip: false });
-  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
-  await harness.step(16);
-  assert.equal(posePosts().length, 1, '首次重算');
-  await harness.step(100);   // 宿主回显 0.65625，optimistic 清空
-
-  // 旧客户端写回 1× 并连续 10 拍都保持旧值：冷却窗口内不能每拍重发
-  harness.setHostPose({ x: 0.5, y: 0.92, scale: 1, flip: false });
-  for (let i = 0; i < 10; i += 1) await harness.step(100);
-  assert.equal(posePosts().length, 1, '冷却期内不能每 100ms 重发');
-  closeTo(harness.poses.at(-1).scale, scale, '旧 1× 不能被演出来，保持 0.65625');
-
-  // 冷却结束：只补一次纠正
-  await harness.step(1000);
-  assert.equal(posePosts().length, 2, '冷却后应再次纠正且只一次');
-  closeTo(posePosts().at(-1).scale, scale, '第二次纠正仍是 0.65625');
-  await harness.step(100);   // 宿主回显
-  assert.equal(harness.poses.at(-1).scale, scale);
-
-  // 再写回 P2a 旧默认：同样能纠正，证明不是只对 1× 生效
-  harness.setHostPose({ x: 0.5, y: 0.92, scale: 1.166666, flip: false });
-  for (let i = 0; i < 5; i += 1) await harness.step(100);
-  assert.equal(posePosts().length, 2, '第二次冷却期内也不能重发');
-  await harness.step(2000);
-  assert.equal(posePosts().length, 3, '冷却结束后再次纠正');
-  closeTo(posePosts().at(-1).scale, scale, '第三次纠正仍是 0.65625');
+  assert.deepEqual({ ...settled }, { x: 0.2, y: 0.3, scale: 1.2, flip: true });
   harness.cleanup();
 });
 
