@@ -304,16 +304,17 @@ function makeElement(tag) {
   return el;
 }
 
-/** 只支持测试用到的两种选择器：[attr] / [attr="value"]（递归子节点）。 */
+/** 只支持测试用到的选择器：标签名 / [attr] / [attr="value"]（递归子节点）。 */
 function queryIn(root, selector) {
-  const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(String(selector || ''));
-  if (!m) return null;
-  const attr = m[1];
-  const value = m[2];
+  const tag = /^[A-Za-z][\w-]*$/.test(String(selector || '')) ? String(selector) : '';
+  const m = tag ? null : /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(String(selector || ''));
+  if (!tag && !m) return null;
   function walk(node) {
     for (const child of node.children || []) {
-      if (child.attrs && child.attrs[attr] !== undefined
-        && (value === undefined || child.attrs[attr] === value)) return child;
+      if (tag) {
+        if (child.tag === tag) return child;
+      } else if (child.attrs && child.attrs[m[1]] !== undefined
+        && (m[2] === undefined || child.attrs[m[1]] === m[2])) return child;
       const found = walk(child);
       if (found) return found;
     }
@@ -339,6 +340,8 @@ function makeMountHarness() {
   const head = makeElement('head');
   const shadow = makeElement('shadow-root');
   shadow.attach = true;
+  const canvas = makeElement('canvas');
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 300, width: 320, height: 300 });
   const root = {
     shadowRoot: null,
     attachShadow(options) { this.mode = options.mode; this.shadowRoot = shadow; return shadow; },
@@ -368,21 +371,45 @@ function makeMountHarness() {
       docListeners[type] = (docListeners[type] || []).filter((entry) => entry !== handler);
     },
     dispatch(type, event) {
-      for (const handler of docListeners[type] || []) handler(event || { type });
+      for (const handler of (docListeners[type] || []).slice()) handler(event || { type });
     },
   };
+  const winListeners = [];
   const window = {
     innerWidth: 1920,
     innerHeight: 1080,
     devicePixelRatio: 1,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, handler, options) {
+      winListeners.push({ type, handler, capture: options === true || !!(options && options.capture) });
+    },
+    removeEventListener(type, handler, options) {
+      const capture = options === true || !!(options && options.capture);
+      for (let i = winListeners.length - 1; i >= 0; i -= 1) {
+        const entry = winListeners[i];
+        if (entry.type === type && entry.handler === handler && entry.capture === capture) winListeners.splice(i, 1);
+      }
+    },
+    /** 模拟真实事件：按注册顺序调用（本套件里 contextmenu 只有 capture 监听）。 */
+    dispatch(type, event) {
+      for (const entry of winListeners.slice()) {
+        if (entry.type !== type) continue;
+        entry.handler(event);
+        if (event && event.__immediateStopped) break;
+      }
+    },
+    listenerCount(type) { return winListeners.filter((entry) => entry.type === type).length; },
   };
+  const hitCalls = [];
+  let hitTarget = false;
+  let rendererContainer = null;
   const renderer = {
-    mount() {},
+    mount() {
+      if (rendererContainer && canvas.parentNode !== rendererContainer) rendererContainer.appendChild(canvas);
+    },
     play(intent) { plays.push(intent); },
     setPose(pose) { poses.push({ ...pose }); },
     bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 }; },
+    hitTest(x, y) { hitCalls.push([x, y]); return hitTarget; },
     destroy() {},
   };
 
@@ -404,7 +431,11 @@ function makeMountHarness() {
   };
   sandbox.globalThis = sandbox;
   sandbox.SPG_RUNTIME = {
-    createRenderer(options) { inputHandler = options.onInput; return renderer; },
+    createRenderer(options) {
+      inputHandler = options.onInput;
+      rendererContainer = options.container;
+      return renderer;
+    },
   };
   sandbox.fetch = (url, opts) => {
     const u = String(url);
@@ -445,11 +476,15 @@ function makeMountHarness() {
     menuPosts,
     shadow,
     document,
+    window,
+    canvas,
+    hitCalls,
     flush,
     get inputHandler() { return inputHandler; },
     setSnapshot(next) { snapshot = next; },
     setHostPose(pose) { hostPose = { ...pose }; },
     setDnd(value) { dnd = !!value; },
+    setHitTarget(value) { hitTarget = !!value; },
     async step(ms = 100) {
       now += ms;
       const due = [];
@@ -653,4 +688,243 @@ test('P2a 菜单关闭路径：Esc / 点外部 / 再次右键', async () => {
   harness.inputHandler({ type: 'contextmenu', x: 20, y: 20 });
   assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '再次右键应关闭菜单');
   harness.cleanup();
+});
+
+// ── P4：真实右键（window capture）与光标 ────────────────────────────────
+
+/** 构造一个 contextmenu 事件桩：带 composedPath / 吞事件计数。 */
+function contextMenuEvent(x, y, path) {
+  const evt = {
+    type: 'contextmenu',
+    button: 2,
+    clientX: x,
+    clientY: y,
+    defaultPrevented: false,
+    __prevented: 0,
+    __propagationStopped: 0,
+    __immediateStopped: 0,
+    preventDefault() { evt.__prevented += 1; evt.defaultPrevented = true; },
+    stopPropagation() { evt.__propagationStopped += 1; },
+    stopImmediatePropagation() {
+      evt.__immediateStopped += 1;
+      evt.__propagationStopped += 1;
+    },
+    composedPath() { return path || []; },
+  };
+  return evt;
+}
+
+test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePropagation，只开一次菜单', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  harness.setHitTarget(true);
+
+  // canvas 的 bubble 监听代表 84-runtime 的同名入口；注册更晚的 window capture
+  // 代表宿主页面上的其它监听。stopImmediatePropagation 之后两者都不该被调用。
+  let canvasBubble = 0;
+  harness.canvas.addEventListener('contextmenu', () => { canvasBubble += 1; });
+  let laterWindowCapture = 0;
+  harness.window.addEventListener('contextmenu', () => { laterWindowCapture += 1; }, true);
+
+  const evt = contextMenuEvent(600, 400, [harness.canvas]);
+  harness.window.dispatch('contextmenu', evt);
+  await harness.flush();
+
+  assert.equal(evt.__prevented, 1, '必须 preventDefault，浏览器菜单不能出现');
+  assert.equal(evt.__immediateStopped, 1, '必须 stopImmediatePropagation，同一次事件不再往下传');
+  assert.equal(canvasBubble, 0, 'canvas bubble 不能再收到同一事件（否则会二次 toggle）');
+  assert.equal(laterWindowCapture, 0, '注册更晚的 window capture 也不能收到');
+  assert.deepEqual([...harness.hitCalls.at(-1)], [600, 400], '命中判定必须用真实坐标');
+
+  const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
+  assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
+  assert.equal(menus[0].children.length, 3);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关']);
+  harness.cleanup();
+});
+
+test('P4 window capture 右键：猪身外 → 不拦截、不开菜单', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  harness.setHitTarget(false);
+
+  const evt = contextMenuEvent(40, 40, [harness.canvas]);
+  harness.window.dispatch('contextmenu', evt);
+  await harness.flush();
+
+  assert.equal(evt.__prevented, 0, '猪身外不能 preventDefault（宿主菜单要能开）');
+  assert.equal(evt.__immediateStopped, 0, '猪身外不能吞事件');
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '猪身外不能开我们的菜单');
+  assert.deepEqual([...harness.hitCalls.at(-1)], [40, 40], '即使不拦也要用坐标做命中判定');
+  harness.cleanup();
+});
+
+test('P4 window capture 右键：坐标在猪身上但事件目标是宿主浮层 → 不抢右键', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  harness.setHitTarget(true);
+
+  const overlay = makeElement('div');
+  const evt = contextMenuEvent(600, 400, [overlay]);
+  harness.window.dispatch('contextmenu', evt);
+  await harness.flush();
+
+  assert.equal(evt.__prevented, 0, '事件目标不是 canvas 时不能抢宿主右键');
+  assert.equal(evt.__immediateStopped, 0);
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null);
+  assert.equal(harness.hitCalls.length, 0, 'composedPath 不含 canvas 时连 hitTest 都不该调');
+  harness.cleanup();
+});
+
+test('P4 window capture 菜单关闭路径：再次右键 / 点外部 / Esc 都不回归', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  harness.setHitTarget(true);
+
+  // 打开
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  await harness.flush();
+  assert.ok(harness.shadow.querySelector('[data-spg-menu]'), '第一次右键应打开');
+
+  // 同一位置再次右键：toggle 关闭（而不是重开/叠两个）
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '再次右键应关闭');
+
+  // 菜单就开在落点上，真实第二次右键的 target 是菜单按钮而不是 canvas：
+  // 菜单自己的 contextmenu 必须关掉自己（否则真实页面“再次右键”不生效）。
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  await harness.flush();
+  const menuOnItem = harness.shadow.querySelector('[data-spg-menu]');
+  assert.ok(menuOnItem);
+  let itemPrevented = 0;
+  menuOnItem.dispatch('contextmenu', {
+    target: menuOnItem.children[0],
+    preventDefault() { itemPrevented += 1; },
+    stopPropagation() {},
+  });
+  assert.equal(itemPrevented, 1, '菜单上的右键也要 preventDefault');
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '菜单上再次右键应关闭');
+
+  // 菜单开着 → 点外部
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  await harness.flush();
+  harness.document.dispatch('pointerdown', { target: harness.document.documentElement });
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '点外部应关闭');
+
+  // 菜单开着 → Esc
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  await harness.flush();
+  harness.document.dispatch('keydown', { key: 'Escape' });
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, 'Esc 应关闭');
+
+  // 菜单开着 → 在猪身外右键：我们不管，document 的关闭监听负责收掉
+  harness.window.dispatch('contextmenu', contextMenuEvent(600, 400, [harness.canvas]));
+  await harness.flush();
+  harness.setHitTarget(false);
+  const outside = contextMenuEvent(10, 10, [harness.canvas]);
+  harness.window.dispatch('contextmenu', outside);
+  harness.document.dispatch('contextmenu', outside);
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '猪身外右键应关闭菜单且不重开');
+  harness.cleanup();
+});
+
+test('84-runtime 光标：pointermove 按 hitTest 切 pointer/default，pointerleave 恢复；透明区不吞右键', async () => {
+  const source = readFileSync(new URL('../../lib/client/parts/84-runtime.js', import.meta.url), 'utf8');
+  const listeners = {};
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {},
+    parentNode: null,
+    addEventListener(type, fn) { (listeners[type] || (listeners[type] = [])).push(fn); },
+    removeEventListener(type, fn) { listeners[type] = (listeners[type] || []).filter((entry) => entry !== fn); },
+    dispatch(type, evt) { for (const fn of (listeners[type] || []).slice()) fn(evt); },
+    getContext() {
+      return { imageSmoothingEnabled: true, setTransform() {}, clearRect() {}, drawImage() {} };
+    },
+    // 与下面 atlas 的并集包围盒一致：400×400（锚点 100,100）。
+    getBoundingClientRect() { return { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }; },
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  };
+  const container = {
+    clientWidth: 800,
+    clientHeight: 600,
+    appendChild(child) { child.parentNode = this; this.child = child; },
+    removeChild(child) { if (this.child === child) this.child = null; if (child) child.parentNode = null; },
+  };
+  const sandbox = { console, Promise, Math, Object, Number, Array };
+  sandbox.globalThis = sandbox;
+  sandbox.window = { devicePixelRatio: 1 };
+  sandbox.document = {
+    visibilityState: 'visible',
+    createElement: () => canvas,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  vm.runInNewContext(source, sandbox, { filename: '84-runtime.js' });
+  const RT = sandbox.SPG_RUNTIME;
+
+  const page = { id: 'p', image: 'p.webp', w: 600, h: 600 };
+  // frame0（当前帧）：绘制在 0..100；frame1 把并集包围盒撑到 400×400。
+  const small = { page: 'p', rect: [10, 10, 100, 100], off: [100, 100] };
+  const big = { page: 'p', rect: [10, 10, 200, 200], off: [-100, -100] };
+  const loop = (frames) => ({ fps: 24, loop: 'cycle', frames });
+  const atlas = {
+    version: 1,
+    character: 'sharkpig',
+    sourceSize: [640, 360],
+    anchor: [318.58, 337],
+    pages: [page],
+    actions: {
+      idle: loop([small, big]),
+      walk: loop([small]),
+      eat: loop([small]),
+      react: loop([small]),
+      work: loop([small]),
+      wait: loop([small]),
+      sleep: { fps: 24, loop: 'pingpong', frames: [small] },
+      stretch: { fps: 24, loop: 'pingpong', frames: [small] },
+      celebrate: loop([small]),
+    },
+  };
+  let rafCallback = null;
+  const inputs = [];
+  const renderer = RT.createRenderer({
+    container,
+    atlas,
+    loadImage: () => Promise.resolve({ close() {}, width: 600, height: 600 }),
+    now: () => 0,
+    raf: (cb) => { rafCallback = cb; return 1; },
+    cancelRaf: () => {},
+    onInput: (evt) => inputs.push(evt),
+  });
+  renderer.mount();
+  assert.equal(canvas.style.cursor, 'default', '初始光标必须是 default（整块 canvas 不假装可点）');
+
+  renderer.play({ action: 'idle', at: 0 });
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  assert.equal(typeof rafCallback, 'function', '页就绪后应排一次 rAF');
+  rafCallback();
+  assert.equal(renderer.stats().frameIndex, 0);
+
+  // 当前帧命中：pointer
+  canvas.dispatch('pointermove', { clientX: 50, clientY: 50 });
+  assert.equal(canvas.style.cursor, 'pointer', '进入猪身应变 pointer');
+  // 仍在 canvas 包围盒内、但不在当前帧：不能误报可点
+  canvas.dispatch('pointermove', { clientX: 250, clientY: 250 });
+  assert.equal(canvas.style.cursor, 'default', '透明区必须恢复 default');
+  canvas.dispatch('pointermove', { clientX: 50, clientY: 50 });
+  assert.equal(canvas.style.cursor, 'pointer');
+  canvas.dispatch('pointerleave', {});
+  assert.equal(canvas.style.cursor, 'default', '移出画布必须恢复 default');
+
+  // canvas 自己的 contextmenu 兜底：透明区不吞、不 emit；猪身内才吞并上报。
+  let prevented = 0;
+  canvas.dispatch('contextmenu', { clientX: 250, clientY: 250, preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 0, '透明区不能 preventDefault');
+  assert.equal(inputs.length, 0, '透明区不能上报 contextmenu');
+  canvas.dispatch('contextmenu', { clientX: 50, clientY: 50, preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 1, '猪身内必须吞掉浏览器菜单');
+  assert.equal(inputs.length, 1);
+  assert.equal(inputs[0].type, 'contextmenu');
+  assert.equal(inputs[0].x, 50);
+
+  renderer.destroy();
 });
