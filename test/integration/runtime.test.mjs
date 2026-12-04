@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createRuntime } from '../../lib/runtime.js';
-import { createRouteHandler } from '../../adapters/dsh/routes.js';
+// createRouteHandler 在最后一个用例里动态 import：它会把 lib/save.js 的 STATE_FILE 固定到
+// 当时的 DSH_HOME。宿主接线用例必须先建立临时 DSH_HOME，再加载路由/插件，否则会读到真实存档。
 
 // 默认关闭是本模块的第一条契约：测试进程里先确保 env 没有把它打开
 const ENV_KEY = 'DSH_GAMES_RUNTIME';
@@ -149,6 +150,14 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   const bad = rt.input({ type: 'nope' });
   assert.equal(bad.ok, false);
   assert.equal(bad.reason, 'bad-input');
+
+  // 渲染器点击也走功能层：DND 开着时新的点击仍能 react
+  rt.tick(clock.advance(1200));   // 让上一段 click 到期
+  rt.feature('dnd');
+  assert.equal(rt.snapshot().intent.action, 'sleep');
+  const wake = rt.input({ type: 'click' });
+  assert.equal(wake.intent.action, 'react', '渲染器点击应打断 DND');
+  assert.equal(wake.intent.intensity, 1);
   rt.dispose();
 });
 
@@ -334,7 +343,256 @@ test('确定性：同事件 + 同 now 序列，两次的 intent / snapshot 完�
   }
 });
 
+test('runtime.feature：focus → work，at 稳定；featureClear → idle；关闭时是空操作', () => {
+  const clock = makeClock(100_000);
+  const rt = createRuntime({ now: clock.now });
+
+  assert.deepEqual(rt.feature('focus'), { ok: true, enabled: false, reason: 'disabled' }, '关闭时 feature 不能改状态');
+  assert.deepEqual(rt.featureClear('focus'), { ok: true, enabled: false, reason: 'disabled' });
+
+  rt.setEnabled(true);
+  let snap = rt.feature('focus');
+  assert.equal(snap.intent.action, 'work');
+  assert.equal(snap.intent.intensity, 0.8);
+  assert.equal(snap.intent.at, 100_000);
+  assert.deepEqual(snap.features, [{ kind: 'focus', at: 100_000, until: 0 }]);
+
+  for (let i = 1; i <= 10; i += 1) {
+    rt.tick(clock.advance(100));
+    const intent = rt.snapshot().intent;
+    assert.equal(intent.action, 'work');
+    assert.equal(intent.at, 100_000, '功能动作期间 at 必须稳定');
+    assert.equal(intent.durationMs, 0);
+  }
+
+  // 重复 feature(focus) 不重启（每秒同步不会把动画打回第一帧）
+  snap = rt.feature('focus');
+  assert.equal(snap.intent.at, 100_000);
+
+  snap = rt.featureClear('focus');
+  assert.equal(snap.intent.action, 'idle');
+  assert.equal(snap.features.length, 0);
+  rt.dispose();
+});
+
+test('syncFeatures：关闭再打开按当前事实重建，不保留旧相位', () => {
+  let phase = 'focus';
+  const rt = createRuntime({
+    now: () => 300_000,
+    facts: () => ({ phase, dnd: false, moodCode: 'ok', moodForced: false }),
+  });
+  rt.setEnabled(true);
+  assert.equal(rt.snapshot().intent.action, 'work', '打开即按 focus 站岗');
+
+  rt.setEnabled(false);
+  phase = 'idle';
+  rt.setEnabled(true);
+  assert.equal(rt.snapshot().intent.action, 'idle', '重开时旧 focus 必须被清掉');
+  rt.dispose();
+});
+
+test('runtime.feature：优先级（work > mood、userTouch 同层后发生的赢）、限时到期、非法 kind 拒绝', () => {
+  const clock = makeClock(200_000);
+  const rt = createRuntime({ now: clock.now });
+  rt.setEnabled(true);
+
+  rt.onSessionEvent(SID, { type: 'turn/start', seq: 1 });
+  rt.tick(clock.advance(100));
+  assert.equal(rt.snapshot().intent.action, 'work');
+
+  // DSH work(60) 高于 forced-mood(50)：mood 先记下，但不抢画面
+  let snap = rt.feature('mood');
+  assert.equal(snap.intent.action, 'work');
+  assert.deepEqual(snap.features, [{ kind: 'mood', at: 200_100, until: 0 }]);
+
+  rt.onSessionEvent(SID, { type: 'turn/end', seq: 2, data: { reason: { kind: 'completed' } } });
+  rt.tick(clock.advance(100));
+  assert.equal(rt.snapshot().intent.action, 'sleep', 'work 结束后 mood 自动浮现');
+  assert.equal(rt.snapshot().intent.at, 200_100);
+
+  // 清掉 mood，单独观察 dnd；click 与 dnd 同层，新的 click 可以打断 dnd
+  rt.featureClear('mood');
+  assert.equal(rt.snapshot().intent.action, 'idle');
+  snap = rt.feature('dnd');
+  assert.equal(snap.intent.action, 'sleep');
+  snap = rt.feature('click');
+  assert.equal(snap.intent.action, 'react');
+  assert.equal(snap.intent.intensity, 1);
+
+  // click 1.2s 到期 → 回到 dnd sleep
+  rt.tick(clock.advance(1200));
+  assert.equal(rt.snapshot().intent.action, 'sleep');
+
+  // 关 dnd → idle；单独测限时 meal 6s
+  rt.featureClear('dnd');
+  assert.equal(rt.snapshot().intent.action, 'idle');
+  snap = rt.feature('meal');
+  assert.equal(snap.intent.action, 'eat');
+  assert.equal(snap.intent.durationMs, 6000);
+  rt.tick(clock.advance(6000));
+  assert.equal(rt.snapshot().intent.action, 'idle', 'eat 到期回 idle');
+
+  // 同层后发生的赢：DND 中 meal 可以演 eat；再开 DND 立即 sleep；清 DND 后 meal 回来
+  snap = rt.feature('meal');
+  assert.equal(snap.intent.action, 'eat');
+  snap = rt.feature('dnd');
+  assert.equal(snap.intent.action, 'sleep', '较新的 DND 压过 meal');
+  snap = rt.featureClear('dnd');
+  assert.equal(snap.intent.action, 'eat', 'DND 清掉后仍在时限内的 meal 回来');
+  snap = rt.featureClear('meal');
+  assert.equal(snap.intent.action, 'idle');
+
+  const bad = rt.feature('nope');
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reason, 'bad-input');
+  assert.equal(rt.snapshot().intent.action, 'idle', '非法 kind 不改动作');
+  rt.dispose();
+});
+
+test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /mood 都写进 intent', async () => {
+  // 这段必须真跑 lib/index.js 的 apply()：先建临时 DSH_HOME，再让 createHost 动态加载插件。
+  // 前面的用例只 import 了 lib/runtime.js，不会提前固定 lib/save.js 的 STATE_FILE。
+  const dataHome = mkdtempSync(join(tmpdir(), 'spg-runtime-host-'));
+  const originalHome = process.env.DSH_HOME;
+  process.env[ENV_KEY] = '1';
+  let host = null;
+  const post = async (path, body) => {
+    const r = await fetch(host.url + '/sharkpig-games' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dsh-games-dev': '1' },
+      body: JSON.stringify(body ?? {}),
+    });
+    return r.json();
+  };
+  const intent = async () => (await (await fetch(host.url + '/sharkpig-games/runtime')).json()).intent;
+  try {
+    const { createHost } = await import('../../standalone/create-host.mjs');
+    host = await createHost({ port: 0, dataHome });
+
+    assert.equal((await intent()).action, 'idle', '启动态应是 idle');
+
+    await post('/start', { focusSec: 60 });
+    assert.equal((await intent()).action, 'work', '/start → 站岗 work');
+
+    await post('/pause');
+    assert.equal((await intent()).action, 'wait', '/pause → wait');
+
+    await post('/resume');
+    assert.equal((await intent()).action, 'work', '/resume → 回到 work');
+
+    // 勿扰是用户显式指令（userTouch 90）：focus guard(70) 进行中也必须 sleep。
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    assert.equal((await intent()).action, 'sleep', '/start + dnd 开 → sleep（压过 guard）');
+    await post('/abandon');   // 放弃专注后 DND 仍开着
+    assert.equal((await intent()).action, 'sleep', 'DND 期间放弃专注仍是 sleep');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
+
+    // ── click / DND 双向：后发生的 user-touch 赢，演完回仍在时限内的另一个 ──
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    await post('/click');
+    assert.equal((await intent()).action, 'react', '/click → react（打断 dnd）');
+    await sleep(1450);
+    assert.equal((await intent()).action, 'sleep', '点击演完回 dnd sleep');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
+
+    await post('/click');
+    assert.equal((await intent()).action, 'react', '前置：click 正在演');
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 click');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    await sleep(1300);   // click 时限 1.2s，等它过期
+    assert.equal((await intent()).action, 'idle', 'DND 关后 click 已过期 → idle');
+
+    // finishFocus 真实路径：把 now 拨过 endsAt，再 /pause → routes.js 走 finishFocus(true)。
+    // 不真等 60 秒；celebrate 3s 后应回到 break 的 sleep。
+    const realDateNow = Date.now;
+    let fakeNow = realDateNow();
+    try {
+      Date.now = () => fakeNow;
+      await post('/start', { focusSec: 60 });
+      assert.equal((await intent()).action, 'work', 'finish 前置：重新进入 focus');
+      fakeNow += 61_000;
+      await post('/pause');   // remain <= 0 → finishFocus(true)
+      assert.equal((await intent()).action, 'celebrate', 'finishFocus → celebrate');
+      fakeNow += 3_100;
+      await sleep(350);       // 让 runtime 的 100ms tick 按假时钟过期 celebrate
+      assert.equal((await intent()).action, 'sleep', 'celebrate 3s 后回 break 的 sleep');
+    } finally {
+      Date.now = realDateNow;
+    }
+    await post('/abandon');   // break → idle
+    assert.equal((await intent()).action, 'idle', 'finish 后 abandon 收尾');
+
+    // /mood/resync：昏迷 → sleep；/mood/stop → idle；
+    // 之后 mood code 从 faint 变 full，stop 的压制只针对旧 code，新 code 要重新出现。
+    await post('/grant', { key: 'snack.corn', n: 1, satiety: 5, thirst: 5 });
+    await post('/mood/resync');
+    assert.equal((await intent()).action, 'sleep', '/mood/resync → 昏迷 sleep');
+    await post('/mood/stop');
+    assert.equal((await intent()).action, 'idle', '/mood/stop → idle');
+    await post('/grant', { key: 'snack.corn', n: 1, satiety: 96, thirst: 60 });
+    await post('/mood/resync');
+    assert.equal((await intent()).action, 'sleep', 'mood code 变化后重新 sleep');
+    await post('/mood/stop');
+    assert.equal((await intent()).action, 'idle', '/mood/stop → idle（full）');
+
+    // ── feed / DND 双向：先 feed 再开勿扰（DND 打断 feed），
+    //    再在勿扰中 feed（feed 打断 DND），6s 后回 DND sleep。 ──
+    await post('/grant', { key: 'snack.corn', n: 2, satiety: 20, thirst: 20 });
+    const feed1 = await post('/feed', { key: 'snack.corn' });
+    assert.notEqual(feed1.ok, false, '/feed 前置失败：' + feed1.reason);
+    assert.equal((await intent()).action, 'eat', '/feed 真实投喂 → eat');
+
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 feed');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    assert.equal((await intent()).action, 'eat', 'DND 关后仍在时限内的 feed 恢复');
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    assert.equal((await intent()).action, 'sleep', '再次开 DND');
+
+    const feed2 = await post('/feed', { key: 'snack.corn' });
+    assert.notEqual(feed2.ok, false, 'DND 中 /feed 前置失败：' + feed2.reason);
+    assert.equal((await intent()).action, 'eat', 'DND 开 + /feed → eat（feed 是新动作）');
+    await sleep(6100);
+    assert.equal((await intent()).action, 'sleep', 'feed 6s 后回 DND sleep');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
+
+    // ── /meal 同理：DND 中 /meal → eat；6s 后回 DND sleep；关 DND → idle。 ──
+    await post('/menu/action', { label: '🔔 勿扰：开' });
+    assert.equal((await intent()).action, 'sleep', 'DND 开 → sleep');
+    await post('/meal/token', { n: 1 });
+    const meal = await post('/meal');
+    assert.notEqual(meal.ok, false, '/meal 前置失败：' + meal.reason);
+    assert.equal((await intent()).action, 'eat', 'DND 开 + /meal → eat');
+    await sleep(6100);
+    assert.equal((await intent()).action, 'sleep', 'meal 6s 后回 DND sleep');
+    await post('/menu/action', { label: '🔕 勿扰：关' });
+    assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
+
+    // 普通 /meal + click：click 压 eat，演完回仍在时限内的 eat。
+    await post('/meal/token', { n: 1 });
+    const plainMeal = await post('/meal');
+    assert.notEqual(plainMeal.ok, false, '普通 /meal 前置失败：' + plainMeal.reason);
+    assert.equal((await intent()).action, 'eat', '普通 /meal → eat');
+    await post('/click');
+    assert.equal((await intent()).action, 'react', '/click → react（压过 eat）');
+    await sleep(1450);
+    assert.equal((await intent()).action, 'eat', '点击演完回到仍在时限内的 eat');
+  } finally {
+    if (host) await host.close();
+    if (originalHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = originalHome;
+    if (originalEnv === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = originalEnv;
+    rmSync(dataHome, { recursive: true, force: true });
+  }
+});
+
 test('routes：/runtime/input 只收数字 pose；/runtime/enable 写 settings.runtime 并走 persist()', async () => {
+  const { createRouteHandler } = await import('../../adapters/dsh/routes.js');
   let currentBody = null;
   let settle = null;
   let persists = 0;

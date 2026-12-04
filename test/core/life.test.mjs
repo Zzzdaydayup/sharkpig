@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ACTIONS,
+  FEATURE_PRIORITY,
   PRIORITY,
   canReplace,
   cloneLife,
@@ -11,6 +12,7 @@ import {
   reduce,
   tick,
 } from '../../core/life.js';
+import { deriveIntent } from '../../core/intent.js';
 
 const MIN = 60 * 1000;
 
@@ -48,6 +50,7 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
     },
     screen: { x: 0.5, y: 0.92, scale: 1, flip: false },
     work: { state: null, task: null, sessionId: null, ts: 0 },
+    features: {},
     userUntil: 0,
     ambientReadyAt: 0,
     rng: 1,
@@ -542,5 +545,232 @@ test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
   assert.equal(idleTick.rev, 1);
   assert.deepEqual(idleTick.action, state.action);
 
-  assert.deepEqual(ACTIONS, ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait']);
+  assert.deepEqual(ACTIONS, ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate']);
+});
+
+// ───────────────────────── P4a：功能覆盖层 ─────────────────────────
+test('feature/set：focus → work，记录 {kind,at,until}；clear 回 idle', () => {
+  const before = createLife({ now: 0 });
+  const focused = reduce(before, { type: 'feature/set', kind: 'focus' }, 1000);
+
+  assert.equal(focused.action.kind, 'work');
+  assert.equal(focused.action.priority, FEATURE_PRIORITY.guard);
+  assert.equal(focused.action.source, 'feature');
+  assert.equal(focused.action.startedAt, 1000);
+  assert.equal(focused.action.until, 0);
+  assert.deepEqual(focused.features, { focus: { kind: 'focus', at: 1000, until: 0 } });
+  assert.equal(before.action.kind, 'idle', 'reduce 不改入参');
+
+  const idle = reduce(focused, { type: 'feature/clear', kind: 'focus' }, 2000);
+  assert.equal(idle.action.kind, 'idle');
+  assert.equal(idle.action.startedAt, 2000);
+  assert.equal(idle.action.priority, PRIORITY.idle);
+  assert.deepEqual(idle.features, {});
+});
+
+test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=eat、dnd/mood=sleep、click=react', () => {
+  const cases = [
+    ['break', 'sleep', FEATURE_PRIORITY.guard, 0],
+    ['pause', 'wait', FEATURE_PRIORITY.guard, 0],
+    ['finish', 'celebrate', FEATURE_PRIORITY.userTouch, 3000],
+    ['meal', 'eat', FEATURE_PRIORITY.userTouch, 6000],
+    ['dnd', 'sleep', FEATURE_PRIORITY.userTouch, 0],
+    ['mood', 'sleep', FEATURE_PRIORITY.forcedMood, 0],
+    ['click', 'react', FEATURE_PRIORITY.userTouch, 1200],
+  ];
+  for (const [kind, action, priority, ms] of cases) {
+    const state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind }, 1000);
+    const rec = state.features[kind];
+    assert.equal(state.action.kind, action, kind);
+    assert.equal(state.action.priority, priority, kind);
+    assert.equal(state.action.source, 'feature', kind);
+    assert.equal(state.action.startedAt, 1000, kind);
+    assert.equal(state.action.until, ms > 0 ? 1000 + ms : 0, kind);
+    assert.deepEqual(rec, { kind, at: 1000, until: ms > 0 ? 1000 + ms : 0 }, kind);
+  }
+});
+
+test('feature at 稳定：同一段功能动作连续 tick 10 次，at 不变、durationMs=until-startedAt', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'focus' }, 1000);
+  const first = deriveIntent(state);
+  assert.equal(first.action, 'work');
+  assert.equal(first.at, 1000);
+  assert.equal(first.durationMs, 0);
+
+  let lastRev = first.rev;
+  for (let i = 1; i <= 10; i += 1) {
+    state = tick(state, 1000 + i * 100);
+    const intent = deriveIntent(state);
+    assert.equal(intent.action, 'work');
+    assert.ok(intent.rev > lastRev, 'rev 必须每拍递增');
+    assert.equal(intent.at, 1000, 'at 在功能动作持续期间必须稳定');
+    assert.equal(intent.durationMs, 0);
+    lastRev = intent.rev;
+  }
+
+  // 同一 kind 重复 set（每秒同步那种）也不重启
+  state = reduce(state, { type: 'feature/set', kind: 'focus' }, 2500);
+  assert.equal(state.features.focus.at, 1000);
+  assert.equal(deriveIntent(state).at, 1000);
+});
+
+test('限时功能动作：meal 6s，到期自动回 idle；restart 才换新 at', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'meal' }, 1000);
+  assert.equal(state.action.kind, 'eat');
+  assert.equal(state.action.until, 7000);
+  assert.equal(deriveIntent(state).durationMs, 6000);
+
+  state = tick(state, 4000);
+  assert.equal(state.action.kind, 'eat');
+  assert.equal(deriveIntent(state).at, 1000);
+  assert.equal(deriveIntent(state).durationMs, 6000);
+
+  state = tick(state, 7000);
+  assert.equal(state.action.kind, 'idle', 'eat 到期回 idle');
+  assert.deepEqual(state.features, {});
+  assert.equal(state.action.startedAt, 7000);
+
+  let clicked = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'click' }, 1000);
+  clicked = reduce(clicked, { type: 'feature/set', kind: 'click' }, 1500);
+  assert.equal(clicked.features.click.at, 1000, '默认幂等：不 restart 不换 at');
+  clicked = reduce(clicked, { type: 'feature/set', kind: 'click', restart: true }, 2000);
+  assert.equal(clicked.features.click.at, 2000, 'restart 才重新起一段');
+  assert.equal(clicked.action.until, 3200);
+});
+
+test('功能压 ambient：mood 的 sleep 顶掉 walk；clear 后回 idle（不补演 walk）', () => {
+  const walk = findAmbient(10 * MIN, 'walk').state;
+  const slept = reduce(walk, { type: 'feature/set', kind: 'mood' }, 10 * MIN + 1000);
+  assert.equal(slept.action.kind, 'sleep');
+  assert.equal(slept.action.source, 'feature');
+  assert.equal(slept.action.priority, FEATURE_PRIORITY.forcedMood);
+
+  const idle = reduce(slept, { type: 'feature/clear', kind: 'mood' }, 10 * MIN + 2000);
+  assert.equal(idle.action.kind, 'idle');
+  assert.equal(idle.action.source, 'idle');
+});
+
+test('低优先级功能不抢用户动作；用户动作演完再落到功能层', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
+  state = reduce(state, { type: 'feature/set', kind: 'mood' }, 1100);
+  assert.equal(state.action.kind, 'react', 'mood(50) 不能压 user(80)');
+  assert.equal(state.action.priority, PRIORITY.user);
+  assert.equal(state.features.mood.at, 1100, '被压住的功能仍要记下来');
+
+  state = tick(state, 2200);
+  assert.equal(state.action.kind, 'sleep', 'react 1.2s 结束后落到 mood');
+  assert.equal(state.action.source, 'feature');
+  assert.equal(state.action.startedAt, 1100);
+});
+
+test('focus(guard) 压 DSH work；clear 后回到 work 基础层', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'feature/set', kind: 'focus' }, 1000);
+  assert.equal(state.action.kind, 'work');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.guard);
+  assert.equal(state.action.source, 'feature');
+  assert.equal(state.action.startedAt, 1000);
+
+  state = reduce(state, { type: 'feature/clear', kind: 'focus' }, 2000);
+  assert.equal(state.action.kind, 'work');
+  assert.equal(state.action.priority, PRIORITY.work);
+  assert.equal(state.action.source, 'work');
+  assert.equal(state.action.startedAt, 2000, '基础层从 clear 时刻重新起一段');
+});
+
+test('DSH work(60) 压 mood(50)；work 结束后被压住的 mood 自动浮现', () => {
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'feature/set', kind: 'mood' }, 1000);
+  assert.equal(state.action.kind, 'work', 'work(60) > forced-mood(50)');
+  assert.equal(state.action.source, 'work');
+
+  state = reduce(state, { type: 'work/snapshot', state: 'success' }, 2000);
+  assert.equal(state.action.kind, 'sleep', 'terminal work 释放后回到 mood');
+  assert.equal(state.action.source, 'feature');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.forcedMood);
+  assert.equal(state.action.startedAt, 1000);
+});
+
+test('DND 是用户指令：userTouch(90) 压过 mood(50)；关掉后 mood 回来', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'mood' }, 1000);
+  state = reduce(state, { type: 'feature/set', kind: 'dnd' }, 2000);
+  assert.equal(state.action.kind, 'sleep');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.userTouch, 'dnd 是用户显式指令');
+  assert.equal(state.action.startedAt, 2000, 'dnd 压过 mood');
+  assert.equal(state.features.mood.at, 1000, 'mood 仍保留原 at');
+
+  state = reduce(state, { type: 'feature/clear', kind: 'dnd' }, 3000);
+  assert.equal(state.action.kind, 'sleep');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.forcedMood);
+  assert.equal(state.action.startedAt, 1000, 'dnd 清掉后 mood 按自己的 at 回来');
+});
+
+test('同一 userTouch 层：新的 click/finish 可以打断旧同层动作（preemptSame）', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'dnd' }, 1000);
+  state = reduce(state, { type: 'feature/set', kind: 'click' }, 2000);
+  assert.equal(state.action.kind, 'react', '新点击压过 dnd');
+  assert.equal(state.action.startedAt, 2000);
+
+  state = reduce(state, { type: 'feature/clear', kind: 'dnd' }, 2100);
+  assert.equal(state.action.kind, 'react', 'dnd 关掉不影响正在演的点击');
+
+  state = reduce(state, { type: 'feature/set', kind: 'finish' }, 2200);
+  assert.equal(state.action.kind, 'celebrate', '完成庆祝压过点击');
+  assert.equal(state.action.startedAt, 2200);
+
+  state = reduce(state, { type: 'feature/clear', kind: 'finish' }, 2300);
+  assert.equal(state.action.kind, 'react', 'finish 清掉后回到仍有效的 click');
+  assert.equal(state.action.startedAt, 2000);
+
+  // meal 也是 userTouch + preemptSame：较新的 meal 打断旧 click；较新的 dnd 再打断 meal
+  state = reduce(state, { type: 'feature/set', kind: 'meal' }, 2400);
+  assert.equal(state.action.kind, 'eat', 'meal 压过旧 click');
+  assert.equal(state.action.startedAt, 2400);
+  state = reduce(state, { type: 'feature/set', kind: 'dnd' }, 2500);
+  assert.equal(state.action.kind, 'sleep', 'DND 开立即打断 meal');
+  state = reduce(state, { type: 'feature/clear', kind: 'dnd' }, 2600);
+  assert.equal(state.action.kind, 'eat', 'DND 关后 meal 仍在时限内');
+  assert.equal(state.action.startedAt, 2400);
+});
+
+test('高优先级功能可以顶掉低优先级功能；清掉后低优先级回来', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'mood' }, 1000);
+  state = reduce(state, { type: 'feature/set', kind: 'focus' }, 2000);
+  assert.equal(state.action.kind, 'work');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.guard);
+  assert.equal(state.action.startedAt, 2000);
+
+  state = reduce(state, { type: 'feature/clear', kind: 'focus' }, 3000);
+  assert.equal(state.action.kind, 'sleep');
+  assert.equal(state.action.startedAt, 1000, 'mood 的 at 从未被改写');
+});
+
+test('feature/clear 不传 kind 清全部；未知 kind 忽略且不污染 features', () => {
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'focus' }, 1000);
+  state = reduce(state, { type: 'feature/set', kind: 'mood' }, 1100);
+  state = reduce(state, { type: 'feature/set', kind: 'nope' }, 1200);
+  assert.deepEqual(Object.keys(state.features).sort(), ['focus', 'mood']);
+  assert.equal(state.action.kind, 'work', '未知 kind 不改变当前动作');
+
+  state = reduce(state, { type: 'feature/clear' }, 1300);
+  assert.deepEqual(state.features, {});
+  assert.equal(state.action.kind, 'idle');
+});
+
+test('cloneLife 深拷贝 features；lifeDigest 对功能层敏感', () => {
+  const state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'focus' }, 1000);
+  const copy = cloneLife(state);
+  assert.notEqual(copy.features, state.features);
+  assert.notEqual(copy.features.focus, state.features.focus);
+  assert.equal(lifeDigest(copy), lifeDigest(state));
+
+  copy.features.focus.at = 999;
+  copy.features.focus.until = 123;
+  assert.equal(state.features.focus.at, 1000);
+  assert.equal(state.features.focus.until, 0);
+  assert.notEqual(lifeDigest(state), lifeDigest(copy));
 });

@@ -8,11 +8,27 @@
  */
 import { BEHAVIORS } from './behaviors.js';
 
-export const ACTIONS = ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait'];
+export const ACTIONS = ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate'];
 export const PRIORITY = { forced: 100, user: 80, work: 60, ambient: 40, idle: 0 };
+
+/**
+ * 功能动作（番茄钟/食堂/勿扰/点击/情绪）的优先级。
+ *
+ * 数字越大越优先；同级默认不抢占，但 userTouch 层（点击/完成/投喂/勿扰）都是
+ * 用户显式动作，声明了 preemptSame：新的用户动作可以打断同层的旧动作。
+ * 勿扰和投喂都在 userTouch(90)，所以它们既能压过 guard(70)/work(60)/forced-mood(50)，
+ * 也不会被对方永久挡住——谁后发生谁演，演完回到仍在时限内的另一个。
+ */
+export const FEATURE_PRIORITY = Object.freeze({
+  userTouch: 90,
+  guard: 70,
+  work: PRIORITY.work,
+  forcedMood: 50,
+});
 
 const REACT_MS = 1200;
 const EAT_MS = 6000;
+const CELEBRATE_MS = 3000;
 const USER_WINDOW_MS = 8000;
 const STRETCH_MS = 3000;
 const WALK_SPEED = 0.12;
@@ -22,6 +38,23 @@ const WORK_ACTIVE = new Set(['thinking', 'working', 'result', 'waiting']);
 const WORK_TERMINAL = new Set(['success', 'error']);
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 2;
+
+/**
+ * 功能层固定映射：调用方只报「哪件事」，动作名不越过 core 边界。
+ * 休息用 sleep，暂停用 wait（等用户回来）；其余按任务书固定。
+ */
+const FEATURE_SPECS = Object.freeze({
+  focus: Object.freeze({ kind: 'focus', action: 'work', priority: FEATURE_PRIORITY.guard, ms: 0 }),
+  break: Object.freeze({ kind: 'break', action: 'sleep', priority: FEATURE_PRIORITY.guard, ms: 0 }),
+  pause: Object.freeze({ kind: 'pause', action: 'wait', priority: FEATURE_PRIORITY.guard, ms: 0 }),
+  finish: Object.freeze({ kind: 'finish', action: 'celebrate', priority: FEATURE_PRIORITY.userTouch, ms: CELEBRATE_MS, preemptSame: true }),
+  meal: Object.freeze({ kind: 'meal', action: 'eat', priority: FEATURE_PRIORITY.userTouch, ms: EAT_MS, preemptSame: true }),
+  dnd: Object.freeze({ kind: 'dnd', action: 'sleep', priority: FEATURE_PRIORITY.userTouch, ms: 0, preemptSame: true }),
+  click: Object.freeze({ kind: 'click', action: 'react', priority: FEATURE_PRIORITY.userTouch, ms: REACT_MS, preemptSame: true }),
+  mood: Object.freeze({ kind: 'mood', action: 'sleep', priority: FEATURE_PRIORITY.forcedMood, ms: 0 }),
+});
+export const FEATURE_KINDS = Object.freeze(Object.keys(FEATURE_SPECS));
+
 const EVENT_TYPES = new Set([
   'user/click',
   'user/feed',
@@ -30,6 +63,8 @@ const EVENT_TYPES = new Set([
   'action/end',
   'force/action',
   'pose/set',
+  'feature/set',
+  'feature/clear',
 ]);
 
 function finite(value, fallback = 0) {
@@ -91,7 +126,91 @@ function startTimed(state, kind, now, ms, priority, source) {
   putAction(state, kind, now, now + duration, priority, source);
 }
 
-function settle(state, at) {
+function featureSpecOf(kind) {
+  return typeof kind === 'string' && Object.prototype.hasOwnProperty.call(FEATURE_SPECS, kind)
+    ? FEATURE_SPECS[kind]
+    : null;
+}
+
+/** 当前未到期的功能记录；顺序 = 写入顺序，同级时先写的优先（同级不抢占）。 */
+function activeFeatures(state) {
+  const out = [];
+  const features = state && state.features && typeof state.features === 'object' ? state.features : {};
+  for (const rec of Object.values(features)) {
+    if (!rec || typeof rec !== 'object') continue;
+    const spec = featureSpecOf(rec.kind);
+    if (!spec) continue;
+    const until = finite(rec.until, 0);
+    if (until > 0 && state.t >= until) continue;
+    out.push({ rec, spec });
+  }
+  return out;
+}
+
+function bestFeature(state) {
+  let best = null;
+  for (const item of activeFeatures(state)) {
+    if (!best) { best = item; continue; }
+    if (item.spec.priority > best.spec.priority) { best = item; continue; }
+    // 同层时默认保留先写入的；但 preemptSame 的新 user-touch 可以接过同层（新的点击/完成）。
+    if (item.spec.priority === best.spec.priority
+      && item.spec.preemptSame === true
+      && item.rec.at >= best.rec.at) best = item;
+  }
+  return best;
+}
+
+/** 当前 action 是否由某个仍存在的功能记录产生（用 kind/at/priority 反查，不新增 action 字段）。 */
+function currentFeature(state) {
+  const action = state && state.action;
+  if (!action || action.source !== 'feature') return null;
+  for (const item of activeFeatures(state)) {
+    if (item.spec.action === action.kind
+      && item.spec.priority === action.priority
+      && item.rec.at === action.startedAt) return item;
+  }
+  return null;
+}
+
+function putFeatureAction(state, item) {
+  putAction(state, item.spec.action, item.rec.at, item.rec.until, item.spec.priority, 'feature');
+}
+
+/**
+ * 把功能层叠回 action。规则：
+ *   · 功能优先级 >= 当前动作优先级才顶掉（高优先级的 work/user 不被低功能打断）；
+ *   · 同级功能默认不抢占（user-touch 的 click/finish 例外，新的用户动作可打断旧的）；
+ *   · at 用功能写入时刻，不随 rev/tick 变；until=0 表示状态驱动，durationMs 为 0。
+ */
+function resolveFeature(state, at) {
+  const best = bestFeature(state);
+  const action = state.action;
+  const fromFeature = !!action && action.source === 'feature';
+  if (!best) {
+    if (fromFeature) settleBase(state, at);
+    return;
+  }
+  // 当前记录可能刚被 clear/过期删掉，所以不能只用 currentFeature 判断「有没有功能动作」。
+  const current = fromFeature ? currentFeature(state) : null;
+  if (!fromFeature) {
+    if (action.priority > best.spec.priority) return;
+  } else if (current) {
+    if (current.rec.kind === best.rec.kind) {
+      // 同一段功能动作：只跟随 until（at/priority 不变，playKey 不会因 tick 重启）。
+      action.until = best.rec.until;
+      return;
+    }
+    if (current.spec.priority > best.spec.priority) return;
+    // 同级默认不抢占；但 user-touch（click/finish）显式声明 preemptSame：
+    // 用户的新一次点击/完成可以打断同层的旧 user-touch 动作（DND 之类的用户指令本身不声明）。
+    if (current.spec.priority === best.spec.priority
+      && !(best.spec.preemptSame === true && best.rec.at >= current.rec.at)) return;
+  }
+  putFeatureAction(state, best);
+}
+
+/** 只按 work 状态落回基础动作，不看功能层。 */
+function settleBase(state, at) {
   const work = state.work.state;
   if (work === 'waiting') {
     putAction(state, 'wait', finite(at, state.t), 0, PRIORITY.work, 'work');
@@ -100,6 +219,11 @@ function settle(state, at) {
   } else {
     enterIdle(state, at);
   }
+}
+
+function settle(state, at) {
+  settleBase(state, at);
+  resolveFeature(state, at);
 }
 
 function closeAmbient(state, at) {
@@ -158,6 +282,7 @@ export function createLife({ now = 0, seed = 1 } = {}) {
     },
     screen: { x: 0.5, y: 0.92, scale: 1, flip: false },
     work: { state: null, task: null, sessionId: null, ts: 0 },
+    features: {},
     userUntil: 0,
     ambientReadyAt: 0,
     rng: seedValue(seed),
@@ -192,6 +317,19 @@ export function cloneLife(state) {
       sessionId: src.work && typeof src.work.sessionId === 'string' ? src.work.sessionId : null,
       ts: finite(src.work && src.work.ts, 0),
     },
+    features: (() => {
+      const out = {};
+      const srcFeatures = src.features && typeof src.features === 'object' ? src.features : {};
+      for (const [kind, rec] of Object.entries(srcFeatures)) {
+        if (!featureSpecOf(kind) || !rec || typeof rec !== 'object') continue;
+        out[kind] = {
+          kind,
+          at: finite(rec.at, 0),
+          until: Math.max(0, finite(rec.until, 0)),
+        };
+      }
+      return out;
+    })(),
     userUntil: finite(src.userUntil, 0),
     ambientReadyAt: finite(src.ambientReadyAt, 0),
     rng: seedValue(src.rng),
@@ -313,6 +451,32 @@ export function reduce(state, event, now) {
       break;
     }
 
+    // 功能层：番茄钟/食堂/勿扰/点击/情绪。调用方只给语义 kind，动作映射固定在本文件。
+    // 同一 kind 重复 set（比如每秒同步相位）不重启：只有显式 restart 或记录已过期才换 at。
+    case 'feature/set': {
+      const spec = featureSpecOf(event.kind);
+      if (!spec) break;
+      const requestedMs = Math.max(0, finite(event.ms, spec.ms));
+      const until = requestedMs > 0 ? t + requestedMs : 0;
+      const existing = next.features[spec.kind];
+      const restart = event.restart === true;
+      const expired = existing && finite(existing.until, 0) > 0 && t >= finite(existing.until, 0);
+      const modeChanged = !!existing && (finite(existing.until, 0) > 0) !== (until > 0);
+      if (!existing || restart || expired || modeChanged) {
+        next.features[spec.kind] = { kind: spec.kind, at: t, until };
+      }
+      resolveFeature(next, t);
+      break;
+    }
+
+    case 'feature/clear': {
+      const kind = typeof event.kind === 'string' ? event.kind : '';
+      if (!kind || kind === '*') next.features = {};
+      else delete next.features[kind];
+      resolveFeature(next, t);
+      break;
+    }
+
     // 用户把宠物拖到新位置 / 挂载层按旧桌宠尺寸摆位。
     // 只改 screen，不碰 action/work/userUntil：位置不是行为，不该打断当前演出。
     case 'pose/set': {
@@ -339,7 +503,16 @@ export function tick(state, now) {
   next.rev = finite(prev.rev, 0) + 1;
   next.t = t;
 
+  // 功能层先过期；功能动作的 until 由这里处理，不走下面的普通限时动作收尾。
+  for (const [kind, rec] of Object.entries(next.features)) {
+    if (finite(rec.until, 0) > 0 && t >= finite(rec.until, 0)) delete next.features[kind];
+  }
+
   const action = prev.action;
+  if (action && action.source === 'feature') {
+    resolveFeature(next, t);
+    return next;
+  }
   if (!action || action.kind === 'idle') return next;
 
   const until = finite(action.until, 0);
@@ -411,6 +584,11 @@ export function lifeDigest(state) {
     s.work && s.work.task,
     s.work && s.work.sessionId,
     q(s.work && s.work.ts),
+    Object.keys(s.features || {}).sort().map((kind) => [
+      kind,
+      q(s.features[kind] && s.features[kind].at),
+      q(s.features[kind] && s.features[kind].until),
+    ]),
     q(s.userUntil),
     q(s.ambientReadyAt),
     seedValue(s.rng),
