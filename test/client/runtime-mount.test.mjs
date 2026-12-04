@@ -113,14 +113,14 @@ test('isDefaultPose：只认 0.5 / 0.92 / 1（容差 1e-3），flip 不参与；
   assert.equal(M.isDefaultPose({ x: 0.5, y: 0.92 }), false);
 });
 
-test('placement：1×（360/360）缩放，右上角 margin 24/100，按锚点算边缘；viewport 缺失返回 null', () => {
-  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+test('placement：420/640 源宽缩放，右上角 margin 24/100，按源帧锚点算边缘；viewport 缺失返回 null', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 };
   const vp = { w: 1920, h: 1080 };
   const p = M.placement(bounds, vp);
-  const scale = 360 / 360;
+  const scale = 420 / 640;
   closeTo(p.scale, scale, 'scale');
-  closeTo(p.x, (1920 - 24 - (319 - 152.58) * scale) / 1920, 'x');
-  closeTo(p.y, (100 + 285 * scale) / 1080, 'y');
+  closeTo(p.x, (1920 - 24 - (640 - 318.58) * scale) / 1920, 'x');
+  closeTo(p.y, (100 + 337 * scale) / 1080, 'y');
   assert.equal(p.flip, false);
 
   // 小视口：x/y 必须夹到 0..1，不能把宠物摆到屏外
@@ -225,8 +225,8 @@ test('84-runtime.bounds()：返回 319×297 与锚点；scale≠1 时 transform 
   const renderer = RT.createRenderer({ container, atlas, now: () => 0, raf: () => 0, cancelRaf: () => {} });
 
   const bounds = renderer.bounds();
-  assert.deepEqual({ ...bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285 });
-  assert.deepEqual({ ...renderer.stats().bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285 });
+  assert.deepEqual({ ...bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 });
+  assert.deepEqual({ ...renderer.stats().bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 });
 
   // 锚点 = (0.7*800, 0.5*600) = (560, 300)；translate 不乘 scale → 560-152.58 / 300-285。
   renderer.setPose({ x: 0.7, y: 0.5, scale: 2, flip: false });
@@ -382,7 +382,7 @@ function makeMountHarness() {
     mount() {},
     play(intent) { plays.push(intent); },
     setPose(pose) { poses.push({ ...pose }); },
-    bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285 }; },
+    bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 }; },
     destroy() {},
   };
 
@@ -521,19 +521,20 @@ test('挂载：mood 变（working→waiting）→ play 2 次', async () => {
   harness.cleanup();
 });
 
-test('P2a 默认摆位：首次 enabled + 宿主默认 pose → POST 一次 pose，scale=1、右上角 margin 24/100', async () => {
+test('P2a 默认摆位：首次 enabled + 宿主默认 pose → POST 一次 pose，scale=420/640、右上角 margin 24/100', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
   const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
   assert.equal(posePosts.length, 1, '默认摆位必须提交且只提交一次');
 
   const sent = posePosts[0];
-  closeTo(sent.scale, 1, 'scale');
-  closeTo(sent.x, (1920 - 24 - (319 - 152.58) * 1) / 1920, 'x');
-  closeTo(sent.y, (100 + 285 * 1) / 1080, 'y');
+  const scale = 420 / 640;
+  closeTo(sent.scale, scale, 'scale');
+  closeTo(sent.x, (1920 - 24 - (640 - 318.58) * scale) / 1920, 'x');
+  closeTo(sent.y, (100 + 337 * scale) / 1080, 'y');
   assert.equal(sent.flip, false);
 
   // 本地先跟手（ADR-001 §4：输入期间允许本地 setPose），下一拍宿主回显后仍用同一位置。
-  const localPose = harness.poses.find((pose) => Math.abs(pose.scale - 1) < 1e-9);
+  const localPose = harness.poses.find((pose) => Math.abs(pose.scale - scale) < 1e-9);
   assert.ok(localPose, '本地也必须先 setPose，不能等 100ms 才动');
   closeTo(localPose.x, sent.x, 'local x');
   closeTo(localPose.y, sent.y, 'local y');
