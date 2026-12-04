@@ -1,6 +1,6 @@
 {
   "name": "dsh-pet-games",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "鲨猪桌宠的番茄钟 + 猪猪食堂：专注赚食材、饭点转盘、图鉴收集、合成与保底",
   "type": "module",
   "main": "lib/index.js",
