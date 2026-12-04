@@ -86,7 +86,8 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 - `npm test` **558/558**；`test/run.ps1 -Api <staging>` 前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**，连续 3 次冷启动一致。
 - 构建自证：`index=53647f62… client=26ec6044…`；`client-build.json` 的 `fileSha256` 一致。
-- 线上已发 0.3.0；staging = 独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
+- 线上发布：0.3.0 由 `D:\pet\_diag\r1-deploy.ps1` 在 R1 报告后自动执行（停机约 10 秒，迁移姿态、起机、像素自检），
+  唯一证据是 `D:\pet\_diag\r1-postdeploy.json`；staging = 独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
 - 三条存量红已在 T14 修掉（atlas.test 右键断言 / doc-gate 的 `.json` 误报 / director 的 `blocked=work`）。
 
 ## 7. 风险登记

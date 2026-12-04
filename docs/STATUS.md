@@ -66,7 +66,8 @@ build id 自证；`npm test` **558** 全绿、`test/run.ps1` **169 + 114** 全�
 
 ## 7. 环境
 
-- 线上：0.3.0（本次重启后生效）；存档已做一次 `settings.pose` 迁移（有 `.bak-r1-*` 备份）。
+- 线上发布：0.3.0 由 `_diag/r1-deploy.ps1` 在 R1 报告后自动执行（停机约 10 秒；先迁移 `settings.pose` 再起机，
+  存档有 `.bak-r1-*` 备份），自检证据在 `_diag/r1-postdeploy.json`。
 - staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction，可随时复跑验收。
 - 复跑命令：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
   `node scripts/probe-pixels.mjs --url <token URL>`、`node scripts/atlas-gate.mjs`。
