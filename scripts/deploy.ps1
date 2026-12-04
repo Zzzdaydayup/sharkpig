@@ -1,7 +1,8 @@
 ﻿param(
   [string]$Profile = 'web',
   [switch]$NoReload,
-  [switch]$AllowDirty
+  [switch]$AllowDirty,
+  [string]$Api = 'http://127.0.0.1:3080/sharkpig-games'
 )
 # 部署：把仓库里的 lib/**.js 同步到 DSH profile 的 node_modules，再安全重载插件。
 #
@@ -27,7 +28,14 @@ if ($dirty.Count -gt 0 -and -not $AllowDirty) {
 }
 $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
 $pauseFile = Join-Path $dshHome 'dsh-pet\watchdog.pause'
-$api = 'http://127.0.0.1:3080/sharkpig-games/state'
+# -Api：staging 用 3099 时，自证和 probe-http 都必须跟着走；默认仍是真机 3080。
+$apiBase = if ($Api) { $Api.TrimEnd('/') } else { 'http://127.0.0.1:3080/sharkpig-games' }
+$api = "$apiBase/state"
+$probeBase = if ($apiBase -match '/sharkpig-games$') {
+  $apiBase.Substring(0, $apiBase.Length - '/sharkpig-games'.Length)
+} else {
+  ([uri]$apiBase).GetLeftPart([System.UriPartial]::Authority)
+}
 New-Item -ItemType Directory -Force -Path (Split-Path $pauseFile) | Out-Null
 Set-Content -Path $pauseFile -Value 'deploying' -Encoding ASCII
 
@@ -38,6 +46,32 @@ if (-not (Test-Path $target)) {
   Write-Host "先安装一次：dsh plugin --profile $Profile add file:$($root -replace '\\','/')" -ForegroundColor Yellow
   Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
   exit 1
+}
+
+# ── junction 识别（T11）──────────────────────────────────────────────
+# staging 用 junction 把 profile 指回仓库时，"复制到 profile"只是把仓库文件拷给自己，
+# 快照/回滚也会变成同义反复。此时不假装部署：跳过复制/快照/回滚，改看 build id 与
+# /state.debug.build 的 hash 是否等于仓库文件。
+$pkgRoot = Split-Path $target -Parent
+$repoRoot = (Get-Item -LiteralPath $root).FullName.TrimEnd('\')
+$junctionToRepo = $false
+$junctionTarget = ''
+$pkgItem = $null
+try {
+  $pkgItem = Get-Item -LiteralPath $pkgRoot -Force -ErrorAction Stop
+  if ($pkgItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+    $rawTarget = @($pkgItem.Target)[0]
+    if (-not $rawTarget) { $rawTarget = @($pkgItem.LinkTarget)[0] }
+    if ($rawTarget) {
+      $junctionTarget = [IO.Path]::GetFullPath([string]$rawTarget).TrimEnd('\')
+      $junctionToRepo = ($junctionTarget -ieq $repoRoot)
+    }
+  }
+} catch { }
+if ($junctionToRepo) {
+  Write-Host ("  ✓ profile 是 junction，无需复制；自证改用 build id（" + $junctionTarget + "）") -ForegroundColor Cyan
+} elseif ($pkgItem -and ($pkgItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+  Write-Host ("  ! profile 是 junction 但指向 " + $junctionTarget + "（不是本仓库），按非 junction 处理") -ForegroundColor Yellow
 }
 
 # 需要同步的文件清单：lib/ 下所有 .js（模块拆分后不再只有 index/client 两个）
@@ -123,17 +157,51 @@ Write-Host "  ✓ BOM 检查通过" -ForegroundColor Green
 # 部署前重生成一遍：保证"线上跑的这份"永远等于 parts 里的源码，而不是某次手改后忘了重生成的旧产物。
 # 生成脚本自己会用 vm.Script 把产物当脚本编译一遍，语法错在这里就停，线上不动。
 $builder = Join-Path $root 'scripts\build-client.mjs'
-Write-Host "生成客户端产物（lib/client/parts → lib/client.js）…" -ForegroundColor Cyan
+if ($junctionToRepo) {
+  # junction：仓库就是线上，重生成会直接改工作树。只做 --check，产物过期照样拦下。
+  Write-Host "校验客户端产物（lib/client/parts → lib/client.js，junction 模式不重写）…" -ForegroundColor Cyan
+} else {
+  Write-Host "生成客户端产物（lib/client/parts → lib/client.js）…" -ForegroundColor Cyan
+}
 if (-not (Test-Path -LiteralPath $builder)) {
   Write-Host "  ✗ 找不到 scripts\build-client.mjs，无法确认 lib/client.js 与 parts 一致" -ForegroundColor Red
   Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
   exit 1
 }
-& node $builder
+if ($junctionToRepo) { & node $builder --check } else { & node $builder }
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "  ✗ parts → lib/client.js 生成失败，已中止部署（线上版本未改动）" -ForegroundColor Red
+  Write-Host "  ✗ parts → lib/client.js 产物不一致/生成失败，已中止部署（线上版本未改动）" -ForegroundColor Red
   Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
   exit 1
+}
+
+# ── 门禁 0.6：build id 自证（T7/T11）──
+# junction 下"线上=仓库"是路径事实，不是版本事实：必须证明 lib/client-build.json 的
+# fileSha256 就是当前 lib/client.js 的 sha256，否则 bundle 与元数据对不上。
+$buildMeta = Join-Path $root 'lib\client-build.json'
+if (Test-Path -LiteralPath $buildMeta) {
+  try {
+    $meta = Get-Content $buildMeta -Raw -Encoding UTF8 | ConvertFrom-Json
+    $clientFile = Join-Path $root 'lib\client.js'
+    $clientSha = (Get-FileHash -Path $clientFile -Algorithm SHA256).Hash.ToLower()
+    $metaId = [string]$meta.id
+    $metaSha = ([string]$meta.fileSha256).ToLower()
+    $metaOk = ($metaId -ne '') -and ($metaSha -ne '') -and ($metaSha -eq $clientSha)
+    if ($metaOk) {
+      Write-Host ("  ✓ build id 自证：id=" + $metaId + "  fileSha256=" + $clientSha.Substring(0, 16) + "…（与 lib/client.js 一致）") -ForegroundColor Green
+    } else {
+      Write-Host ("  ✗ build id 自证失败：client-build.json id=" + $metaId + " fileSha256=" + $metaSha + "，实际 sha256=" + $clientSha) -ForegroundColor Red
+      Write-Host "    修复：node scripts/build-client.mjs（重新生成产物与 lib/client-build.json）" -ForegroundColor Yellow
+      Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+      exit 1
+    }
+  } catch {
+    Write-Host ("  ✗ 读不了 lib/client-build.json：" + $_.Exception.Message.Split("`n")[0]) -ForegroundColor Red
+    Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+    exit 1
+  }
+} else {
+  Write-Host "  · 没有 lib/client-build.json（T7 未上线），跳过 build id 自证；/state.debug.build 的 hash 比对照常" -ForegroundColor DarkGray
 }
 
 # ── 门禁 1：新代码必须能被 ESM 解析 ──
@@ -155,6 +223,50 @@ foreach ($f in $files) {
   Write-Host ("  " + $f.Name + "  语法 OK") -ForegroundColor Green
 }
 
+function Restore-Previous {
+  if ($junctionToRepo) {
+    Write-Host "  junction 模式：线上就是仓库，没有可回滚的副本（也无需回滚）" -ForegroundColor Yellow
+    return
+  }
+  if (-not $goodDir) { Write-Host "  没有可用回滚快照" -ForegroundColor Red; return }
+  Write-Host "  回滚到部署前版本…" -ForegroundColor Yellow
+  foreach ($f in (Get-ChildItem $goodDir -File -Filter *.js)) {
+    Copy-Item $f.FullName (Join-Path $target $f.Name) -Force
+  }
+  $goodCore = Join-Path $goodDir 'core'
+  if (Test-Path $goodCore) {
+    New-Item -ItemType Directory -Force -Path $targetCore | Out-Null
+    foreach ($f in (Get-ChildItem $goodCore -File -Filter *.js)) {
+      Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
+    }
+  }
+  $goodConfig = Join-Path $goodDir 'config'
+  if (Test-Path $goodConfig) {
+    New-Item -ItemType Directory -Force -Path $targetConfig | Out-Null
+    Get-ChildItem $goodConfig -File -Filter *.json | ForEach-Object { Copy-Item $_.FullName (Join-Path $targetConfig $_.Name) -Force }
+  }
+  $goodAdapter = Join-Path $goodDir 'adapters'
+  if (Test-Path $goodAdapter) {
+    Get-ChildItem $goodAdapter -Recurse -File -Filter *.js | ForEach-Object {
+      $rel = Get-RelPath $goodAdapter $_.FullName
+      $dst = Join-Path $targetAdapter $rel
+      New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+      Copy-Item $_.FullName $dst -Force
+    }
+  }
+  try { & (Join-Path $root 'scripts\reload.ps1') | Out-Null } catch { }
+  Write-Host "  已回滚（线上恢复为部署前版本）" -ForegroundColor Yellow
+}
+
+$localHash = @{}
+if ($junctionToRepo) {
+  # 线上就是仓库：只算 hash 供后面 /state 自证，不复制、不快照、不回滚。
+  Write-Host ("junction 模式：跳过 Copy-Item/快照/回滚（线上=仓库 " + $repoRoot + "）") -ForegroundColor Cyan
+  foreach ($f in $files) { $localHash[$f.Name] = Get-CodeHash $f.FullName }
+  foreach ($f in $coreFiles) { $localHash['core/' + $f.Name] = Get-CodeHash $f.FullName }
+  foreach ($f in $adapterFiles) { $localHash[$f.Name] = Get-CodeHash $f.FullName }
+  foreach ($f in $configFiles) { $localHash['config/' + $f.Name] = Get-CodeHash $f.FullName }
+} else {
 Write-Host "部署 lib/ → $target" -ForegroundColor Cyan
 # 覆盖前先给"当前线上（最后已知可用）"打快照，失败时按它整体回滚
 $goodRoot = Join-Path $dshHome 'dsh-pet\plugin-good'
@@ -194,38 +306,6 @@ if (Test-Path $target) {
   if ($all.Count -gt 5) { $all | Select-Object -Skip 5 | ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue } }
 }
 
-function Restore-Previous {
-  if (-not $goodDir) { Write-Host "  没有可用回滚快照" -ForegroundColor Red; return }
-  Write-Host "  回滚到部署前版本…" -ForegroundColor Yellow
-  foreach ($f in (Get-ChildItem $goodDir -File -Filter *.js)) {
-    Copy-Item $f.FullName (Join-Path $target $f.Name) -Force
-  }
-  $goodCore = Join-Path $goodDir 'core'
-  if (Test-Path $goodCore) {
-    New-Item -ItemType Directory -Force -Path $targetCore | Out-Null
-    foreach ($f in (Get-ChildItem $goodCore -File -Filter *.js)) {
-      Copy-Item $f.FullName (Join-Path $targetCore $f.Name) -Force
-    }
-  }
-  $goodConfig = Join-Path $goodDir 'config'
-  if (Test-Path $goodConfig) {
-    New-Item -ItemType Directory -Force -Path $targetConfig | Out-Null
-    Get-ChildItem $goodConfig -File -Filter *.json | ForEach-Object { Copy-Item $_.FullName (Join-Path $targetConfig $_.Name) -Force }
-  }
-  $goodAdapter = Join-Path $goodDir 'adapters'
-  if (Test-Path $goodAdapter) {
-    Get-ChildItem $goodAdapter -Recurse -File -Filter *.js | ForEach-Object {
-      $rel = Get-RelPath $goodAdapter $_.FullName
-      $dst = Join-Path $targetAdapter $rel
-      New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
-      Copy-Item $_.FullName $dst -Force
-    }
-  }
-  try { & (Join-Path $root 'scripts\reload.ps1') | Out-Null } catch { }
-  Write-Host "  已回滚（线上恢复为部署前版本）" -ForegroundColor Yellow
-}
-
-$localHash = @{}
 foreach ($f in $files) {
   Copy-Item $f.FullName (Join-Path $target $f.Name) -Force
   $want = Get-CodeHash $f.FullName
@@ -277,12 +357,20 @@ if ($configFiles.Count -gt 0) {
     if (-not $ok) { Restore-Previous; Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue; exit 1 }
   }
 }
+}
 
-if (-not $NoReload) {
-  Write-Host "重载插件（约 13 秒）…" -ForegroundColor Cyan
+# junction 模式下没有"复制"这个动作，但自证仍然必须做：即使 -NoReload，也要对当前
+# 进程核对 build hash 并跑 probe-http（否则 junction 的 deploy 等于什么都没验）。
+$runVerify = (-not $NoReload) -or $junctionToRepo
+if ($runVerify) {
   $reloadOk = $true
-  try { & (Join-Path $root 'scripts\reload.ps1') } catch { $reloadOk = $false }
-  if ($LASTEXITCODE -ne 0) { $reloadOk = $false }
+  if (-not $NoReload) {
+    Write-Host "重载插件（约 13 秒）…" -ForegroundColor Cyan
+    try { & (Join-Path $root 'scripts\reload.ps1') } catch { $reloadOk = $false }
+    if ($LASTEXITCODE -ne 0) { $reloadOk = $false }
+  } else {
+    Write-Host "junction + -NoReload：跳过重载，直接对当前进程做 build 自证 + probe-http" -ForegroundColor DarkGray
+  }
 
   # ── 门禁 2a：重载后接口必须活着 ──
   $alive = $false
@@ -334,15 +422,26 @@ if (-not $NoReload) {
     foreach ($m in $modBad) { Write-Host ("  ✗ 模块不一致：" + $m) -ForegroundColor Red }
     $sameBuild = $false
   }
-  if (-not $reloadOk -or -not $alive -or -not $sameBuild) {
-    Write-Host "  ✗ 部署后校验失败，自动回滚" -ForegroundColor Red
+  $verifyOk = $reloadOk -and $alive -and $sameBuild
+  if (-not $verifyOk) {
+    if ($junctionToRepo) {
+      Write-Host "  ✗ 部署后校验失败（junction 模式：线上就是仓库，没有可回滚副本）" -ForegroundColor Red
+    } else {
+      Write-Host "  ✗ 部署后校验失败，自动回滚" -ForegroundColor Red
+    }
     if (-not $alive) { Write-Host "    原因：重载后 /state 不可达" -ForegroundColor Red }
     elseif (-not $sameBuild) { Write-Host "    原因：线上跑的不是仓库这版（hash 不一致）" -ForegroundColor Red }
-    Restore-Previous
-    Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
-    exit 1
+    if (-not $junctionToRepo) {
+      Restore-Previous
+      Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+      exit 1
+    }
+    # junction：hash 不一致通常是 staging 还没重载。仍然跑 probe-http，留下路由证据；
+    # 最后统一 exit 1，不把"探针跑了"说成"部署验证通过"。
+    Write-Host "  junction 模式：继续跑 probe-http（本次自证不通过，退出码仍为 1）" -ForegroundColor Yellow
+  } else {
+    Write-Host "  ✓ 接口健康 + 构建 hash 一致" -ForegroundColor Green
   }
-  Write-Host "  ✓ 接口健康 + 构建 hash 一致" -ForegroundColor Green
 
   # ── 门禁 2d：路由/静态资源契约（probe-http）──
   # 为什么必须在这里：hash 自证只证明"线上跑的是这版代码"，不证明"这版代码是可用的"。
@@ -351,7 +450,7 @@ if (-not $NoReload) {
   Write-Host "路由契约探针（probe-http）…" -ForegroundColor Cyan
   $probeOk = $true
   try {
-    & node (Join-Path $root 'scripts\probe-http.mjs')
+    & node (Join-Path $root 'scripts\probe-http.mjs') --base $probeBase
     $probeOk = ($LASTEXITCODE -eq 0)
   } catch { $probeOk = $false }
   if (-not $probeOk) {
@@ -361,15 +460,24 @@ if (-not $NoReload) {
     exit 1
   }
   Write-Host "  ✓ 路由契约全过" -ForegroundColor Green
+  if (-not $verifyOk) {
+    Restore-Previous
+    Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
+    exit 1
+  }
 }
 
 Remove-Item $pauseFile -Force -ErrorAction SilentlyContinue
 Write-Host ""
 if ($NoReload) {
-  # 以前这里是"完成。请刷新页面"——但 -NoReload 只复制文件，既不重载也没跑任何校验，
-  # 线上仍在跑旧代码。把"没验证"说成"完成"正是这类门禁最容易骗人的地方。
-  Write-Host "只复制了文件：**没有重载，也没有跑任何校验**。线上仍在跑旧代码，本次没有证明新代码可用。" -ForegroundColor Yellow
-  Write-Host "要验证请重跑一次不带 -NoReload 的 deploy。"
+  if ($junctionToRepo) {
+    Write-Host "junction 模式：没有复制文件；已跑语法门禁 + build id 自证 + probe-http（未重载，线上仍是当前进程）。" -ForegroundColor Yellow
+  } else {
+    # 以前这里是"完成。请刷新页面"——但 -NoReload 只复制文件，既不重载也没跑任何校验，
+    # 线上仍在跑旧代码。把"没验证"说成"完成"正是这类门禁最容易骗人的地方。
+    Write-Host "只复制了文件：**没有重载，也没有跑任何校验**。线上仍在跑旧代码，本次没有证明新代码可用。" -ForegroundColor Yellow
+    Write-Host "要验证请重跑一次不带 -NoReload 的 deploy。"
+  }
 } else {
   Write-Host "完成。请在浏览器里按 Ctrl+Shift+R 强制刷新页面（客户端脚本有缓存）。" -ForegroundColor Yellow
 }

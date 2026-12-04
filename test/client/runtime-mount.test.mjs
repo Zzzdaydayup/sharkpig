@@ -1,12 +1,13 @@
 /**
- * W3b / P2a · 客户端挂载接线的测试（无真实浏览器）
+ * 运行时挂载接线的测试（无真实浏览器）—— R1 / T6 / T7
  *
  * 三部分：
  *   1) 纯函数：vm 直接加载 86-runtime-mount.js（不提供 DOM/React），验证
- *      offset / playKey / URL / 轮询间隔 / 默认摆位 / 拖拽换算 / 菜单项；
+ *      offset / playKey / URL / 轮询间隔 / 摆位 / 拖拽换算 / 菜单项 / buildId；
  *      加载成功本身也证明顶层不碰 DOM。
- *   2) 行为：最小 React/DOM 桩 + 假渲染器，验证「轮询快照 → play/setPose」和
- *      P2a 的默认摆位 / 拖拽提交 / 右键菜单开关。
+ *   2) 行为：最小 React/DOM 桩 + 假渲染器，验证「轮询快照 → play/setPose」、
+ *      settled 的一次性摆位、拖拽提交（不带 scale）、build 不匹配只 reload 一次、
+ *      旧服务端快照兼容。
  *   3) 不验证 Canvas 绘制、真实层叠与 DPR；那些仍由真机验收。
  *
  * 重点回归：rev 每 100ms 都变，play 只认 action|at|mood，不能被 rev 带着 10Hz 重启。
@@ -19,8 +20,8 @@ import vm from 'node:vm';
 const SOURCE = readFileSync(new URL('../../lib/client/parts/86-runtime-mount.js', import.meta.url), 'utf8');
 
 /** 在干净 vm 里加载片段，返回沙箱（globalThis.SPG_RUNTIME_MOUNT 在沙箱上）。 */
-function loadPart() {
-  const sandbox = { console };
+function loadPart(globals) {
+  const sandbox = { console, ...(globals || {}) };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(SOURCE, sandbox, { filename: '86-runtime-mount.js' });
   return sandbox;
@@ -38,15 +39,30 @@ function closeTo(actual, expected, label, epsilon = 1e-9) {
 
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'w3b-2');
+  assert.equal(M.version, 'r1-1');
   for (const name of [
-    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval',
+    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
+});
+
+test('buildId：读取 bundle 注入的 SPG_BUILD；没有注入（纯片段/旧产物）返回空串', () => {
+  assert.equal(M.buildId(), '', '测试沙箱没有注入常量 → 空串，build 检查跳过');
+  const injected = loadPart({ SPG_BUILD: '9f2c00d34d8a11bc' });
+  assert.equal(injected.SPG_RUNTIME_MOUNT.buildId(), '9f2c00d34d8a11bc');
+});
+
+test('displayScale：只认 display.scale 的有限正数；旧快照缺字段返回 null', () => {
+  assert.equal(M.displayScale({ display: { scale: 0.65625 } }), 0.65625);
+  assert.equal(M.displayScale({ display: { scale: 0 } }), null);
+  assert.equal(M.displayScale({ display: { scale: -1 } }), null);
+  assert.equal(M.displayScale({ display: { scale: '0.5' } }), null);
+  assert.equal(M.displayScale({ pose: { scale: 0.5 } }), null);
+  assert.equal(M.displayScale(null), null);
 });
 
 test('clockOffset：offset = serverNow - Date.now()，非法输入回 0', () => {
@@ -131,6 +147,12 @@ test('placement：420/640 源宽缩放，右上角 margin 24/100，按源帧锚�
   assert.equal(M.placement(bounds, null), null);
   assert.equal(M.placement({ w: 0, h: 297 }, vp), null);
   assert.equal(M.placement(bounds, { w: 0, h: 1080 }), null);
+
+  // 第三个参数 = 快照 display.scale：x/y 按同一比例对齐（换宠物宽度后不会偏）。
+  const widened = M.placement(bounds, vp, 0.5);
+  closeTo(widened.scale, 0.5, 'display scale');
+  closeTo(widened.x, (1920 - 24 - (640 - 318.58) * 0.5) / 1920, 'display scale x');
+  closeTo(widened.y, (100 + 337 * 0.5) / 1080, 'display scale y');
 });
 
 test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1', () => {
@@ -323,7 +345,7 @@ function queryIn(root, selector) {
   return walk(root);
 }
 
-function makeMountHarness() {
+function makeMountHarness(options = {}) {
   let now = 1000;
   let nextTimerId = 1;
   const timers = new Map();
@@ -331,9 +353,11 @@ function makeMountHarness() {
   const poses = [];
   const posts = [];
   const menuPosts = [];
+  const warnings = [];
+  const storage = new Map();
+  let reloads = 0;
   let inputHandler = null;
   let snapshot = { ok: true, enabled: false, reason: 'disabled' };
-  let hostPose = { x: 0.5, y: 0.92, scale: 1, flip: false };
   let dnd = false;
   const atlas = { version: 1, pages: [], actions: {} };
 
@@ -414,8 +438,13 @@ function makeMountHarness() {
   };
 
   const resp = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
+  const sandboxConsole = {
+    log: console.log,
+    error: console.error,
+    warn(message) { warnings.push(String(message)); },
+  };
   const sandbox = {
-    console,
+    console: sandboxConsole,
     API: '/sharkpig-games',
     Promise, JSON, Math, Number, Array, Object,
     setTimeout(fn, ms) {
@@ -428,7 +457,15 @@ function makeMountHarness() {
     Date: { now: () => now },
     document,
     window,
+    sessionStorage: {
+      getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+      setItem(key, value) { storage.set(key, String(value)); },
+      removeItem(key) { storage.delete(key); },
+    },
+    location: { reload() { reloads += 1; } },
   };
+  // 模拟构建脚本注入的 `var SPG_BUILD`；传 build:'' 可模拟没有注入的旧 bundle。
+  sandbox.SPG_BUILD = options.build === undefined ? 'test-build-1' : options.build;
   sandbox.globalThis = sandbox;
   sandbox.SPG_RUNTIME = {
     createRenderer(options) {
@@ -444,12 +481,21 @@ function makeMountHarness() {
     if (u.endsWith('/runtime/input')) {
       posts.push(body);
       if (body && body.type === 'pose') {
-        // 假宿主：把提交的 pose 写回 LifeState，下一次 /runtime 快照带上它（与真实宿主同语义）。
-        hostPose = { x: body.x, y: body.y, scale: body.scale, flip: body.flip === true };
+        // 假宿主与真实宿主的 T4/T5 同语义：忽略客户端 scale（尺寸单源），落定 settled=true，
+        // 下一次 /runtime 快照带上新位置。
+        const current = snapshot.pose || {};
+        const displayScale = snapshot.display && snapshot.display.scale;
+        const scale = Number.isFinite(body.scale)
+          ? body.scale
+          : (Number.isFinite(displayScale) ? displayScale : current.scale);
+        snapshot = {
+          ...snapshot,
+          pose: { ...current, x: body.x, y: body.y, scale, flip: body.flip === true, settled: true },
+        };
       }
       return resp({ ok: true });
     }
-    if (u.endsWith('/runtime')) return resp({ ...snapshot, pose: { ...hostPose } });
+    if (u.endsWith('/runtime')) return resp({ ...snapshot, pose: { ...(snapshot.pose || {}) } });
     if (u.endsWith('/state')) return resp({ settings: { dnd } });
     if (u.endsWith('/menu/action')) { menuPosts.push(body); return resp({ ok: true }); }
     return resp({ ok: true });
@@ -474,15 +520,17 @@ function makeMountHarness() {
     poses,
     posts,
     menuPosts,
+    warnings,
+    storage,
     shadow,
     document,
     window,
     canvas,
     hitCalls,
     flush,
+    get reloads() { return reloads; },
     get inputHandler() { return inputHandler; },
     setSnapshot(next) { snapshot = next; },
-    setHostPose(pose) { hostPose = { ...pose }; },
     setDnd(value) { dnd = !!value; },
     setHitTarget(value) { hitTarget = !!value; },
     async step(ms = 100) {
@@ -511,13 +559,36 @@ function enabledSnapshot(intent) {
   };
 }
 
+/** ADR-002 §2.4 的新服务端快照：build + display + pose.settled。 */
+const SPG_DISPLAY_SCALE = 420 / 640;
+const SPG_DISPLAY = { sourceWidth: 640, sourceHeight: 360, petWidth: 420, scale: SPG_DISPLAY_SCALE };
+
+function builtSnapshot(options = {}) {
+  return {
+    ok: true,
+    enabled: true,
+    rev: options.rev || 1,
+    serverNow: 1_700_000_000_000,
+    intent: options.intent || { rev: 1, action: 'idle', at: 5000, mood: 'ok' },
+    pose: options.pose || { x: 0.5, y: 0.92, scale: SPG_DISPLAY_SCALE, flip: false, settled: false },
+    atlas: { base: '/sharkpig-games/runtime/atlas', version: 1 },
+    build: { id: options.buildId || 'test-build-1', ok: true },
+    display: { ...SPG_DISPLAY, ...(options.display || {}) },
+  };
+}
+
 /** 挂载后推进到第一份 enabled 快照处理完（atlas→createRenderer→首次 play）。 */
-async function startEnabled(intent) {
-  const harness = makeMountHarness();
+async function startEnabled(intent, options) {
+  const harness = makeMountHarness(options);
   harness.setSnapshot(enabledSnapshot(intent));
   await harness.step(16);
   assert.equal(harness.plays.length, 1, '首个 intent 必须 play 一次');
   return harness;
+}
+
+/** 本 harness 里所有 pose POST（拖拽/摆位都算）。 */
+function collectPosePosts(harness) {
+  return harness.posts.filter((body) => body && body.type === 'pose');
 }
 
 test('挂载：同 action/at/mood、rev 变 5 次 → play 仍 1 次，setPose 5 次', async () => {
@@ -556,43 +627,94 @@ test('挂载：mood 变（working→waiting）→ play 2 次', async () => {
   harness.cleanup();
 });
 
-test('P2a 默认摆位：首次 enabled + 宿主默认 pose → POST 一次 pose，scale=420/640、右上角 margin 24/100', async () => {
-  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
-  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
-  assert.equal(posePosts.length, 1, '默认摆位必须提交且只提交一次');
+test('T6 settled:true：只按快照渲染，不发起任何 pose POST', async () => {
+  const harness = makeMountHarness();
+  harness.setSnapshot(builtSnapshot({
+    pose: { x: 0.81, y: 0.45, scale: SPG_DISPLAY_SCALE, flip: true, settled: true },
+  }));
+  await harness.step(16);
+  for (let i = 0; i < 4; i += 1) await harness.step(100);
 
-  const sent = posePosts[0];
-  const scale = 420 / 640;
-  closeTo(sent.scale, scale, 'scale');
+  assert.equal(collectPosePosts(harness).length, 0, 'settled:true 绝不能写 pose');
+  const last = harness.poses.at(-1);
+  closeTo(last.x, 0.81, 'x');
+  closeTo(last.y, 0.45, 'y');
+  closeTo(last.scale, SPG_DISPLAY_SCALE, 'scale 来自 snap.pose.scale');
+  assert.equal(last.flip, true);
+  assert.equal(harness.reloads, 0, 'build 相同不刷新');
+  harness.cleanup();
+});
+
+test('T6 settled:false + bounds 就绪：恰好一次 POST，body 含 build、不含 scale，scale 用 display.scale', async () => {
+  const harness = makeMountHarness({ build: 'client-build-1' });
+  harness.setSnapshot(builtSnapshot({ buildId: 'client-build-1' }));
+  await harness.step(16);
+
+  const sentList = collectPosePosts(harness);
+  assert.equal(sentList.length, 1, '首次摆位必须提交且只提交一次');
+  const sent = sentList[0];
+  const scale = SPG_DISPLAY_SCALE;
   closeTo(sent.x, (1920 - 24 - (640 - 318.58) * scale) / 1920, 'x');
   closeTo(sent.y, (100 + 337 * scale) / 1080, 'y');
   assert.equal(sent.flip, false);
+  assert.equal(sent.build, 'client-build-1', '姿态写入必须带 build id');
+  assert.equal('scale' in sent, false, '客户端不得提交 scale（尺寸是服务端配置）');
 
-  // 本地先跟手（ADR-001 §4：输入期间允许本地 setPose），下一拍宿主回显后仍用同一位置。
-  const localPose = harness.poses.find((pose) => Math.abs(pose.scale - scale) < 1e-9);
-  assert.ok(localPose, '本地也必须先 setPose，不能等 100ms 才动');
+  // 本地乐观跟手：提交那一拍就已经按 display.scale / 右上角 setPose。
+  const localPose = harness.poses[0];
   closeTo(localPose.x, sent.x, 'local x');
   closeTo(localPose.y, sent.y, 'local y');
+  closeTo(localPose.scale, scale, 'local scale = display.scale');
+
+  for (let i = 0; i < 5; i += 1) await harness.step(100);
+  assert.equal(collectPosePosts(harness).length, 1, '回显后的快照不得重复摆位');
   harness.cleanup();
 });
 
-test('P2a 默认摆位：宿主 pose 非默认（之前拖过）→ 不覆盖、不提交 pose', async () => {
-  const harness = makeMountHarness();
-  harness.setHostPose({ x: 0.2, y: 0.3, scale: 1.2, flip: true });
-  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
+test('T6 settled:false 且宿主 pose 非默认：仍按 settled 摆一次，不再用“默认 pose”反推', async () => {
+  const harness = makeMountHarness({ build: 'client-build-1' });
+  harness.setSnapshot(builtSnapshot({
+    buildId: 'client-build-1',
+    pose: { x: 0.2, y: 0.3, scale: 1.2, flip: true, settled: false },
+  }));
   await harness.step(16);
 
-  assert.equal(harness.posts.filter((body) => body && body.type === 'pose').length, 0, '非默认 pose 绝不能覆盖');
-  const settled = harness.poses.at(-1);
-  assert.deepEqual({ ...settled }, { x: 0.2, y: 0.3, scale: 1.2, flip: true });
+  const sent = collectPosePosts(harness)[0];
+  assert.ok(sent, 'settled:false 必须摆位（不管宿主当前值像不像默认 pose）');
+  closeTo(sent.x, (1920 - 24 - (640 - 318.58) * SPG_DISPLAY_SCALE) / 1920, 'x 仍按右上角');
+  closeTo(sent.y, (100 + 337 * SPG_DISPLAY_SCALE) / 1080, 'y 仍按右上角');
+  assert.equal(sent.flip, true, 'flip 跟宿主一致');
+  assert.equal('scale' in sent, false, '摆位也不提交 scale');
   harness.cleanup();
 });
 
-test('P2a 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend 提交最终 pose 且不发 click', async () => {
-  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+test('T6 旧服务端快照（无 build/display/settled）：不崩、不摆位、按 pose.scale 渲染', async () => {
+  const harness = makeMountHarness({ build: 'client-build-1' });
+  // 宿主仍是默认 pose：旧逻辑会摆位；新逻辑只认 settled，必须什么都不写。
+  harness.setSnapshot(enabledSnapshot({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }));
+  await harness.step(16);
+  await harness.step(100);
+
+  assert.equal(collectPosePosts(harness).length, 0, '无 settled 不得自动摆位（部署顺序安全）');
+  assert.deepEqual({ ...harness.poses.at(-1) }, { x: 0.5, y: 0.92, scale: 1, flip: false });
+
+  // 旧快照里的任意 scale 都照原样渲染，客户端不重算。
+  const legacy = enabledSnapshot({ rev: 2, action: 'idle', at: 5000, mood: 'ok' });
+  legacy.pose = { x: 0.3, y: 0.4, scale: 1.2, flip: true };
+  harness.setSnapshot(legacy);
+  await harness.step(100);
+  assert.deepEqual({ ...harness.poses.at(-1) }, { x: 0.3, y: 0.4, scale: 1.2, flip: true });
+  assert.equal(collectPosePosts(harness).length, 0);
+  assert.equal(harness.reloads, 0, '无 build 字段 → 跳过 build 检查');
+  assert.equal(harness.warnings.length, 0);
+  harness.cleanup();
+});
+
+test('T6 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend 只提交 x/y/flip/build（不带 scale）', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { build: 'client-build-1' });
   await harness.flush();
   const startPose = harness.poses.at(-1);
-  const posePostsBefore = harness.posts.filter((body) => body && body.type === 'pose').length;
+  const posePostsBefore = collectPosePosts(harness).length;
   const clicksBefore = harness.posts.filter((body) => body && body.type === 'click').length;
 
   harness.inputHandler({ type: 'drag', dx: 100, dy: 50 });
@@ -613,12 +735,13 @@ test('P2a 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend
 
   harness.inputHandler({ type: 'dragend' });
   await harness.flush();
-  const posePosts = harness.posts.filter((body) => body && body.type === 'pose');
-  assert.equal(posePosts.length, posePostsBefore + 1, 'dragend 必须提交一次最终 pose');
-  const sent = posePosts.at(-1);
+  assert.equal(collectPosePosts(harness).length, posePostsBefore + 1, 'dragend 必须提交一次最终 pose');
+  const sent = collectPosePosts(harness).at(-1);
   closeTo(sent.x, expected.x, '提交 x');
   closeTo(sent.y, expected.y, '提交 y');
-  closeTo(sent.scale, startPose.scale, '提交 scale');
+  assert.equal('scale' in sent, false, 'dragend 不再提交 scale（尺寸是服务端配置）');
+  assert.equal(sent.build, 'client-build-1', '姿态写入必须带 build id');
+  assert.equal(sent.flip, startPose.flip);
   assert.equal(sent.flip, startPose.flip);
 
   // 普通 click 仍照常上报
@@ -629,6 +752,48 @@ test('P2a 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend
     clicksBefore + 1,
     '非拖拽的 click 必须照常上报',
   );
+  harness.cleanup();
+});
+
+test('T6 宿主回显后不再 POST：多份快照序列计数，重复 settled:false 也不重摆', async () => {
+  const harness = makeMountHarness({ build: 'client-build-1' });
+  harness.setSnapshot(builtSnapshot({ buildId: 'client-build-1' }));
+  await harness.step(16);
+  assert.equal(collectPosePosts(harness).length, 1, '首次摆位一次');
+
+  for (let i = 0; i < 4; i += 1) await harness.step(100);
+  assert.equal(collectPosePosts(harness).length, 1, '宿主回显后的快照不得再 POST');
+
+  // 服务端重放一份 settled:false（例如快照乱序/回放）：也不能再次摆位。
+  harness.setSnapshot(builtSnapshot({ buildId: 'client-build-1' }));
+  await harness.step(100);
+  await harness.step(100);
+  assert.equal(collectPosePosts(harness).length, 1, '客户端不得因为快照反复重摆');
+  harness.cleanup();
+});
+
+test('T7 build 不匹配：恰好 reload 一次；第二次只 warn 一次且仍正常渲染', async () => {
+  const harness = makeMountHarness({ build: 'client-build-1' });
+  harness.setSnapshot(builtSnapshot({
+    buildId: 'server-build-2',
+    pose: { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true },
+  }));
+
+  await harness.step(16);
+  assert.equal(harness.reloads, 1, '第一次不匹配必须 reload 恰好一次');
+  assert.equal(harness.storage.get('sharkpig-games.build-reload'), 'client-build-1', 'sessionStorage 记下已 reload');
+  assert.equal(harness.plays.length, 0, 'reload 那一拍不继续处理快照（页面要刷新）');
+
+  await harness.step(100);
+  assert.equal(harness.reloads, 1, '同一个 build 不许反复刷');
+  assert.equal(harness.plays.length, 1, 'reload 过仍不匹配 → 继续正常渲染');
+  assert.equal(harness.warnings.filter((w) => w.includes('build')).length, 1, '只 warn 一次');
+
+  await harness.step(100);
+  await harness.step(100);
+  assert.equal(harness.reloads, 1);
+  assert.equal(harness.warnings.filter((w) => w.includes('build')).length, 1);
+  assert.equal(harness.plays.length, 1, '轮询与渲染都继续（不卸载 canvas）');
   harness.cleanup();
 });
 

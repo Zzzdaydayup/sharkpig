@@ -5,6 +5,7 @@
 #   ② doc-gate：AGENTS.md / docs/*.md 的机械校验（尺寸 / 相对时间 / 路径 / 反膨胀 / 脱敏）
 #   ③ node --check：lib/*.js 必须能被 ESM 解析
 #   ④ task.ps1 -Check：改动必须在当前任务允许的文件清单内（没有 .task/current.json 则跳过）
+#   ⑤ 图集门禁：atlas.json 的页/文件/尺寸/帧矩形/总体积
 #
 # 任一失败：exit 1，git commit 被拒绝。
 $ErrorActionPreference = 'Stop'
@@ -99,6 +100,18 @@ if (Test-Path -LiteralPath $taskFile) {
   if ($LASTEXITCODE -ne 0) { $failed += '任务范围' }
 } else {
   Write-Host '· 没有 .task/current.json，跳过任务范围检查' -ForegroundColor DarkGray
+}
+
+# ── ⑤ 图集门禁 ───────────────────────────────────────────────────────
+# 图集是运行期唯一的美术输入；坏页/坏矩形不会让语法或单测变红，只会让画面空白。
+Write-Host '图集门禁（assets/pet/atlas）…' -ForegroundColor Cyan
+$atlasGate = Join-Path $root 'scripts\atlas-gate.mjs'
+if (Test-Path -LiteralPath $atlasGate) {
+  & node $atlasGate
+  if ($LASTEXITCODE -ne 0) { $failed += '图集' }
+} else {
+  Write-Host '✗ 找不到 scripts\atlas-gate.mjs（图集门禁缺失）' -ForegroundColor Red
+  $failed += '图集'
 }
 
 # ── 结论 ─────────────────────────────────────────────────────────────

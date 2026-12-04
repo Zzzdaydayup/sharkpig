@@ -45,6 +45,10 @@
 | **SPEC-C3** | 一次修复只允许一个假设、一个允许改动的文件。越界由 `scripts/task.ps1` 拦截。 | `scripts/task.ps1` |
 | **SPEC-C4** | 修复失败时**回退**，不许"在旁边再实现一个新的"。绕过前必须先写清为什么原实现不可修。 | `docs/BUGFIX.md` |
 | **SPEC-C5** | 任何"门/闸/守卫"不得因为另一个需求而放宽阈值。放宽等同于删除该保护，必须单独提交并写理由。 | 评审时人工核对（见 BUGFIX.md） |
+| **SPEC-C6** | **尺寸只有一个来源**：`display.scale`（角色档案的 `petWidth` ÷ 图集 `sourceSize` 宽）。任何客户端、任何历史页面、任何重启都不得改变它。 | `test/core/life.test.mjs` + `test/integration/runtime.test.mjs` |
+| **SPEC-C7** | **客户端只报事实，不写决策**：可以上报视口/拖拽/点击，但不得根据"屏幕上现在是什么"反推并写回状态。姿态写入必须带 build id。 | `test/client/runtime-mount.test.mjs` + `/runtime/input` 用例 |
+| **SPEC-C8** | **发布必须自证**：客户端产物带 build id，`lib/client-build.json` 的 `fileSha256` 必须等于 `lib/client.js`；旧 bundle 不得改变尺寸（`scale` 只来自服务端，姿态写入忽略 `scale`）。 | `build-client.mjs --check` + `run.ps1` 构建自证 |
+| **SPEC-C9** | **用户不是测试执行器**：任何需要用户"强刷/开无痕/回我好了"才能确认的交付，一律算未完成。验证由 headless Chromium 或 staging 宿主完成。 | 评审时人工核对（见 ROADMAP §5） |
 
 ## D. 明确不做的事（避免"顺手优化"）
 

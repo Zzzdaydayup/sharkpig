@@ -1,0 +1,100 @@
+# ROADMAP —— 桌宠新地基（2026-12-05 起）
+
+> 这份文件是**唯一的进度权威**。任何"做到哪了、下一步是什么"只看这里，不看聊天记录。
+> 状态图例：`待派` / `进行中` / `待验收` / `完成` / `阻塞`。
+> 规矩：一个任务只有在**验收命令跑过、证据落盘**后才能从 `待验收` 改成 `完成`。
+
+---
+
+## 0. 目标（用户原话，不可改写）
+
+> "我现在做的东西已经完全可以说是新产品了；还是作为 DSH 插件，但要摆脱 dsh-pet，
+> 做一个比它好 10 倍的桌宠插件；现在的目标就是换地基。"
+> "打造新的完美架构。"
+
+拆成两条：
+1. **换地基**：表现层不再依赖 dsh-pet 的 webm 视频槽位；单写者、一个时钟、可测、可扩展。
+2. **好 10 倍**：按 `docs/PET-RUNTIME-DESIGN.md` §1 的十项口径验收，不靠感觉。
+
+## 1. 不可协商的不变量
+
+| ID | 不变量 |
+|---|---|
+| SPEC-C1 | 全插件只有一个"当前实例"权威（`lib/lifecycle.js`），不许第二套实例门。 |
+| SPEC-C6 | **尺寸只有一个来源**：`display.scale`（由角色档案 + 图集源宽算出）。任何客户端、任何历史页面都不得改变尺寸。 |
+| SPEC-C7 | **客户端只报事实，不写决策**：客户端可以上报视口/拖拽/点击，但不能根据"屏幕上现在是什么"反推并写回状态。 |
+| SPEC-C8 | **发布必须自证**：产物带 build id；旧 bundle 不得写姿态。 |
+| SPEC-C9 | **用户不是测试执行器**：任何"需要用户强刷/开无痕/回我好了"的交付都算未完成。 |
+
+## 2. 里程碑
+
+| 里程碑 | 内容 | 验收 |
+|---|---|---|
+| **R1 地基收口**（本轮） | 姿态/尺寸宿主单一权威；build id 交付自证；可信验收基线；文档对齐 | 本文件 §3 全部 `完成` + §4 全绿 |
+| **R2 功能迁移** | 旧 director 退场；面板/日记/委托改调 L2 意图；P4b/P4c | 旧 director 不再写屏幕；功能用例全绿 |
+| **R3 拔掉 dsh-pet** | 安装不再需要 dsh-pet；缺失时自动降级 Canvas2D；文档/门禁更新 | 干净机器只装本插件即可运行 |
+| **R4 好 10 倍** | 分层/混合（边吃边困）、三档降级、多角色、空闲 CPU <1% | 十项口径逐条有数据 |
+
+R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补出来。
+
+---
+
+## 3. R1 任务板
+
+| ID | 任务 | 负责人 | 主要文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T1 | 角色档案加 `display`（源宽/宠物宽），`loadCharacter` 校验并合并 | 工程师 A | `config/character.json`、`lib/character.js` | 单测：缺字段回落默认、非法值被拒 | 完成 |
+| T2 | `createLife` 接受 `screen` 初值；`pose/set` 不再接受 `scale` | 工程师 A | `core/life.js`、`test/core/life.test.mjs` | 单测：默认 scale = 传入值；pose/set 带 scale 被忽略 | 完成 |
+| T3 | 运行时从图集源宽 + 宠物宽算 `display.scale`，快照新增 `build`/`display`/`pose.settled` | 工程师 A | `lib/runtime.js`、`lib/index.js` | 集成：快照字段与值；关闭时字段不变 | 完成 |
+| T4 | 姿态持久化：`settings.pose = {x,y,flip,v}`；启动时决定 `settled` | 工程师 A | `lib/index.js`、`adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：拖拽→落盘→重启保持；首次 settled=false | 完成 |
+| T5 | `/runtime/input` 姿态写入忽略 `scale`（build 只做诊断，不做门禁） | 工程师 A | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 无 build/错 build → 200 且 x/y 生效、尺寸不变；旧客户端不可改尺寸 | 完成 |
+| T6 | 客户端删除 legacy scale 检测/冷却，只按快照渲染；首次 settled=false 只摆一次 | 工程师 B | `lib/client/parts/86-runtime-mount.js`、`test/client/runtime-mount.test.mjs` | 客户端测试：不写 scale、不重复 POST、旧快照不顶回 | 完成 |
+| T7 | build id：构建时算 id 注入 bundle + 写 `lib/client-build.json`；客户端不匹配只 reload 一次 | 工程师 B | `scripts/build-client.mjs`、`lib/client-build.json`、`86-runtime-mount.js`、`lib/client.js` | 构建自洽；模拟 mismatch 只 reload 一次 | 完成 |
+| T8 | 像素探针：headless Chromium 打开真实页面，断言渲染比例 = `display.scale`、只有一只宠物、截图 | 工程师 C | `scripts/probe-pixels.mjs` | 连续 3 次冷启动同一结果 + 截图 | 完成 |
+| T9 | 图集构建期门禁：页数/文件/尺寸/帧矩形/总体积，接进 precommit | 工程师 C | `scripts/atlas-gate.mjs`、`scripts/precommit.ps1` | 故意删一页 → 门禁红；正常 → 绿 | 完成 |
+| T10 | 回归脚本支持 `-Api`，可在 staging 跑完整 169+114 | 工程师 C | `test/run.ps1` | `run.ps1 -Api http://127.0.0.1:3099/sharkpig-games` 全绿 | 完成 |
+| T11 | `deploy.ps1` 识别 junction：不假复制，自证改看 build id | 工程师 C | `scripts/deploy.ps1` | junction 下输出"无需复制"+ 自证通过 | 完成 |
+| T12 | 文档：ADR-002、STATUS 重写、CHANGELOG、AGENTS 更新 | PM | `docs/ADR-002-pose-authority.md`、`docs/STATUS.md`、`CHANGELOG-optimization.md`、`AGENTS.md` | doc-gate 通过 + 数字与代码一致 | 完成 |
+| T13 | 发布：版本 0.3.0、构建、staging 冷启动 3 次、真机一次重启 | PM | `package.json`、`lib/client.js` | 冷启动 3 次尺寸不变；`/state` hash = 仓库 | 完成 |
+| T14 | 修三条存量红：atlas.test 旧右键断言、doc-gate 的 `.json` 误报、director 的 `blocked=work` 诊断 | PM | `test/core/atlas.test.mjs`、`scripts/doc-gate.ps1`、`lib/director.js` | 对应门禁/断言转绿 | 完成 |
+
+## 4. 验收矩阵（全部由本机自证，不需要用户参与）
+
+| 层 | 命令 | 期望 |
+|---|---|---|
+| 单元 | `npm test` | 全绿，条数不低于上一次（553） |
+| 宿主 API | `test/run.ps1 -Api <staging>` | 前端 169 + 宿主 114，`===== 全部通过 =====` |
+| 客户端 | `node --test test/client/runtime-mount.test.mjs` | 全绿，含 build 不匹配/只摆一次用例 |
+| 构建 | `node scripts/build-client.mjs --check` | 产物与片段一致 |
+| 图集 | `node scripts/atlas-gate.mjs` | PASS（页数/尺寸/帧矩形/体积） |
+| 像素 | `node scripts/probe-pixels.mjs --url <staging token url>` | 渲染比例 = display.scale ±0.001；宠物数 = 1 |
+| 冷启动 | 重启 staging → 再跑像素探针 | 三次结果一致 |
+
+## 5. 协作纪律
+
+1. **不派用户**：任何验证由 PM 或工程师用 headless Chromium / staging host 完成。
+2. **一条写者**：子代理只改自己任务书里列出的文件；越界由 `task.ps1 -Check` 判红。
+3. **不重启用户的宿主**：所有冷启动实验在 staging（独立 `DSH_HOME` + 3099 端口）做；真机只在最后发布时重启一次。
+4. **先红后绿**：修 bug 必须先写出会失败的断言，再改代码。
+5. **提交纪律**：显式路径 `git add`，提交前 `precommit.ps1`，提交信息写清"为什么"。
+6. **文档不并行**：`docs/` 只由 PM 改；工程师把发现写进报告，不直接改文档。
+7. **并发**：同一文件同一时间只有一个负责人；旧会话不得再派工。
+
+## 6. 当前基线（2026-12-05，R1 收口后）
+
+- 分支 `main`；R1 提交包含本文件、`docs/STATUS.md`、`docs/ADR-002-pose-authority.md` 与全部代码改动。
+- `npm test` **558/558**；`test/run.ps1 -Api <staging>` 前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
+- 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**，连续 3 次冷启动一致。
+- 构建自证：`index=53647f62… client=26ec6044…`；`client-build.json` 的 `fileSha256` 一致。
+- 线上已发 0.3.0；staging = 独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
+- 三条存量红已在 T14 修掉（atlas.test 右键断言 / doc-gate 的 `.json` 误报 / director 的 `blocked=work`）。
+
+## 7. 风险登记
+
+| 风险 | 处置 |
+|---|---|
+| 旧会话仍可能被唤醒继续提交 | 用户不再回到旧会话；本文件 §6 记录基线，出现新 commit 先对齐再继续 |
+| junction 让 deploy 的"线上=仓库"退化为同义反复 | T11 改成 build id 自证 + 明确 junction 语义 |
+| 重启真机宿主会杀掉当前会话 | 冷启动只在 staging 做；真机重启放到发布最后一步，先出报告 |
+| `test/run.ps1` 会重置存档 | 只在 staging home 跑；真机存档不参与 |
+| 旧 director 的锁可能残留（TTL 60s），期间 `/anim` 返回 lock-required | 已在 `run.ps1` 的工作让路用例加前置强制释放；根因（旧 director 锁泄漏）随 R2 退场删除 |

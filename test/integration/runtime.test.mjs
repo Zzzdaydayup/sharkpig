@@ -9,11 +9,12 @@
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createRuntime } from '../../lib/runtime.js';
+import { loadCharacter } from '../../lib/character.js';
 // createRouteHandler 在最后一个用例里动态 import：它会把 lib/save.js 的 STATE_FILE 固定到
 // 当时的 DSH_HOME。宿主接线用例必须先建立临时 DSH_HOME，再加载路由/插件，否则会读到真实存档。
 
@@ -71,6 +72,82 @@ test('打开开关：env DSH_GAMES_RUNTIME=1 → 创建即启用（start 仍由�
     rt.dispose();
   } finally {
     delete process.env[ENV_KEY];
+  }
+});
+
+test('快照：enabled 时新增 build/display/pose 三字段；关闭时形状逐字节不变', () => {
+  const rt = createRuntime({
+    now: () => 1,
+    initialEnabled: true,
+    buildInfo: { id: 'build-test', ok: true },
+  });
+  const snap = rt.snapshot();
+  assert.deepEqual(snap.build, { id: 'build-test', ok: true });
+  assert.deepEqual(snap.display, {
+    sourceWidth: 640,
+    sourceHeight: 360,
+    petWidth: 420,
+    scale: 0.65625,
+  });
+  assert.deepEqual(snap.pose, {
+    x: 0.5, y: 0.92, scale: 0.65625, flip: false, settled: false,
+  });
+  assert.equal(snap.pose.scale, snap.display.scale, 'pose.scale 永远 = display.scale');
+  rt.setEnabled(false);
+  assert.deepEqual(rt.snapshot(), { ok: true, enabled: false, reason: 'disabled' });
+  assert.equal('build' in rt.snapshot(), false);
+  assert.equal('display' in rt.snapshot(), false);
+  assert.equal('pose' in rt.snapshot(), false);
+  rt.dispose();
+});
+
+test('启动姿态：settings.pose v===2 且合法 → settled=true 用存档值；否则默认位置 settled=false', () => {
+  const rt = createRuntime({
+    now: () => 1,
+    initialEnabled: true,
+    buildInfo: { id: 'b', ok: true },
+    pose: { x: 0.31, y: 0.44, flip: true, v: 2 },
+  });
+  assert.deepEqual(rt.snapshot().pose, {
+    x: 0.31, y: 0.44, scale: 0.65625, flip: true, settled: true,
+  });
+  rt.dispose();
+
+  // 旧版 v / 脏字段 / 缺 v 都不算"用户摆过"：回默认位置，客户端会重新摆一次
+  for (const pose of [
+    { x: 0.31, y: 0.44, flip: true, v: 1 },
+    { x: '0.31', y: 0.44, flip: true, v: 2 },
+    { x: 0.31, y: 0.44, flip: 'yes', v: 2 },
+    { x: 0.31, y: 0.44, v: 2 },
+  ]) {
+    const bad = createRuntime({ now: () => 1, initialEnabled: true, buildInfo: { id: 'b', ok: true }, pose });
+    assert.deepEqual(
+      bad.snapshot().pose,
+      { x: 0.5, y: 0.92, scale: 0.65625, flip: false, settled: false },
+      JSON.stringify(pose),
+    );
+    bad.dispose();
+  }
+});
+
+test('角色档案 display.petWidth：缺省/非法回落 420，合法值生效（SPEC-C6 的配置来源）', () => {
+  const base = loadCharacter({ dshHome: '', env: {} });
+  assert.equal(base.display.petWidth, 420, '包内默认 420');
+  const missing = join(tmpdir(), 'spg-char-missing-' + process.pid + '-' + Date.now());
+  assert.equal(loadCharacter({ dshHome: missing, env: {} }).display.petWidth, 420, '没有用户覆盖仍是 420');
+
+  const home = mkdtempSync(join(tmpdir(), 'spg-char-display-'));
+  try {
+    mkdirSync(join(home, 'dsh-pet-games'), { recursive: true });
+    const file = join(home, 'dsh-pet-games', 'character.json');
+    for (const bad of [-1, 0, '420px', null, Number.NaN]) {
+      writeFileSync(file, JSON.stringify({ display: { petWidth: bad } }));
+      assert.equal(loadCharacter({ dshHome: home, env: {} }).display.petWidth, 420, String(bad));
+    }
+    writeFileSync(file, JSON.stringify({ display: { petWidth: 512 } }));
+    assert.equal(loadCharacter({ dshHome: home, env: {} }).display.petWidth, 512, '合法值生效');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
@@ -161,19 +238,24 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   rt.dispose();
 });
 
-test('input pose：更新 LifeState.screen（x/y 夹 0..1、scale 夹 0.5..2），rev++ 但不动 intent 身份', () => {
+test('input pose：改 x/y/flip 并置 settled；scale 字段被忽略，快照 scale 永远 = display.scale', () => {
   const clock = makeClock(30_000);
-  const rt = createRuntime({ now: clock.now });
+  const rt = createRuntime({ now: clock.now, buildInfo: { id: 'b-pose', ok: true } });
   rt.setEnabled(true);
 
   rt.onSessionEvent(SID, { type: 'turn/start', seq: 1 });
   const intentBefore = rt.tick(clock.advance(100));
   const revBefore = rt.snapshot().rev;
-  assert.deepEqual(rt.snapshot().pose, { x: 0.5, y: 0.92, scale: 1, flip: false }, 'pose 前是默认值');
+  const scale = rt.snapshot().display.scale;
+  assert.deepEqual(
+    rt.snapshot().pose,
+    { x: 0.5, y: 0.92, scale, flip: false, settled: false },
+    'pose 前是默认值',
+  );
 
   rt.input({ type: 'pose', x: 1.4, y: -0.3, scale: 9, flip: true });
   const snap = rt.snapshot();
-  assert.deepEqual(snap.pose, { x: 1, y: 0, scale: 2, flip: true });
+  assert.deepEqual(snap.pose, { x: 1, y: 0, scale, flip: true, settled: true }, 'scale=9 不生效');
   assert.equal(snap.rev, revBefore + 1, 'pose/set 必须推进 rev');
   // intent 里的 rev 跟着状态走；playKey 只认 action|at|mood，所以动作身份不变。
   assert.equal(snap.intent.rev, intentBefore.rev + 1);
@@ -184,16 +266,24 @@ test('input pose：更新 LifeState.screen（x/y 夹 0..1、scale 夹 0.5..2）�
   );
 
   const low = rt.input({ type: 'pose', x: -1, y: 2, scale: 0.1, flip: -1 });
-  assert.deepEqual(low.pose, { x: 0, y: 1, scale: 0.5, flip: true });
+  assert.deepEqual(low.pose, { x: 0, y: 1, scale, flip: true, settled: true }, '旧客户端 scale=0.1 同样不生效');
 
-  // 只给 x/y/scale 时 flip 保持上一次；不传非法字段
+  // 只给 x/y 时 flip 保持上一次；不传非法字段
   const keepFlip = rt.input({ type: 'pose', x: 0.25, y: 0.5, scale: 1.25 });
-  assert.deepEqual(keepFlip.pose, { x: 0.25, y: 0.5, scale: 1.25, flip: true });
+  assert.deepEqual(keepFlip.pose, { x: 0.25, y: 0.5, scale, flip: true, settled: true });
+
+  // 最关键的回归：0.2.2 旧客户端发 scale=1，尺寸不许回到 1×
+  const legacy = rt.input({ type: 'pose', x: 0.2, y: 0.3, scale: 1, build: '0.2.2', flip: false });
+  assert.equal(legacy.pose.scale, scale, '旧客户端 scale=1 不改尺寸');
+  assert.deepEqual(
+    { x: legacy.pose.x, y: legacy.pose.y, flip: legacy.pose.flip, settled: legacy.pose.settled },
+    { x: 0.2, y: 0.3, flip: false, settled: true },
+  );
 
   const bad = rt.input({ type: 'pose', x: '0.2', y: 0.5, scale: 1 });
   assert.equal(bad.ok, false);
   assert.equal(bad.reason, 'bad-input');
-  assert.deepEqual(rt.snapshot().pose, { x: 0.25, y: 0.5, scale: 1.25, flip: true }, '坏 pose 不能改状态');
+  assert.deepEqual(rt.snapshot().pose, { x: 0.2, y: 0.3, scale, flip: false, settled: true }, '坏 pose 不能改状态');
   rt.dispose();
 });
 
@@ -306,7 +396,7 @@ test('dispose：清 timer，之后 start/setEnabled/事件都变成空操作', a
 test('确定性：同事件 + 同 now 序列，两次的 intent / snapshot 完全一致', () => {
   const simulate = () => {
     const clock = makeClock(90_000);
-    const rt = createRuntime({ now: clock.now });
+    const rt = createRuntime({ now: clock.now, buildInfo: { id: 'det', ok: true } });
     rt.setEnabled(true);
     const session = { header: { id: 'det-1' } };
     const beats = [];
@@ -581,6 +671,32 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal((await intent()).action, 'react', '/click → react（压过 eat）');
     await sleep(1450);
     assert.equal((await intent()).action, 'eat', '点击演完回到仍在时限内的 eat');
+
+    // ── R1 姿态契约：旧页面（无 build / 错 build）也能拖；scale 永远 = display.scale ──
+    const runtimeSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    const displayScale = runtimeSnap.display.scale;
+    assert.ok(Number.isFinite(displayScale) && displayScale > 0, 'display.scale 必须是正数');
+    assert.equal(runtimeSnap.pose.scale, displayScale);
+
+    const noBuild = await post('/runtime/input', { type: 'pose', x: 0.31, y: 0.47, flip: true, scale: 1 });
+    assert.equal(noBuild.ok, true);
+    assert.deepEqual(
+      { x: noBuild.pose.x, y: noBuild.pose.y, scale: noBuild.pose.scale, flip: noBuild.pose.flip, settled: noBuild.pose.settled },
+      { x: 0.31, y: 0.47, scale: displayScale, flip: true, settled: true },
+      '无 build 的旧页面也能写姿态，scale 不生效',
+    );
+
+    const wrongBuild = await post('/runtime/input', { type: 'pose', x: 0.22, y: 0.61, flip: false, build: '0.2.2', scale: 1 });
+    assert.equal(wrongBuild.ok, true);
+    assert.equal(wrongBuild.pose.scale, displayScale, '错 build 也不能改尺寸');
+    assert.equal(wrongBuild.pose.settled, true);
+
+    const savedFile = JSON.parse(readFileSync(join(dataHome, 'dsh-pet', 'sharkpig-games.json'), 'utf8'));
+    assert.deepEqual(
+      savedFile.pomodoro.settings.pose,
+      { x: 0.22, y: 0.61, flip: false, v: 2 },
+      '姿态写入后 settings.pose 已落盘',
+    );
   } finally {
     if (host) await host.close();
     if (originalHome === undefined) delete process.env.DSH_HOME;
@@ -591,17 +707,28 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
   }
 });
 
-test('routes：/runtime/input 只收数字 pose；/runtime/enable 写 settings.runtime 并走 persist()', async () => {
+test('routes：pose 不要求 build、忽略 scale、落盘 settings.pose；用同一份 settings 重建 → settled=true', async () => {
   const { createRouteHandler } = await import('../../adapters/dsh/routes.js');
   let currentBody = null;
   let settle = null;
   let persists = 0;
+  const calls = [];
   const state = { pomodoro: { settings: {} } };
   const runtime = {
     enabled: false,
     atlasDir: '',
     setEnabled(value) { this.enabled = value; return value; },
-    input(payload) { return { ok: true, got: payload }; },
+    input(payload) {
+      calls.push(payload);
+      if (payload.type !== 'pose') return { ok: true, enabled: this.enabled };
+      const x = Math.max(0, Math.min(1, payload.x));
+      const y = Math.max(0, Math.min(1, payload.y));
+      return {
+        ok: true,
+        enabled: true,
+        pose: { x, y, scale: 0.65625, flip: payload.flip === true, settled: true },
+      };
+    },
     snapshot() { return { ok: true, enabled: this.enabled }; },
   };
   const deps = {
@@ -653,26 +780,53 @@ test('routes：/runtime/input 只收数字 pose；/runtime/enable 写 settings.r
     });
   }
 
-  let res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 1.4, y: -0.2, scale: 9, flip: true });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.got, { type: 'pose', x: 1.4, y: -0.2, scale: 9, flip: true }, '夹取在 core/life，路由只做类型校验');
+  // 无 build（旧页面）：照收，x/y 生效，build/scale 都不进 runtime
+  let res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 0.4, y: 0.5, flip: true });
+  assert.equal(res.statusCode, 200, '没有 build 也要能拖（SPEC-C9）');
+  assert.deepEqual(calls[0], { type: 'pose', x: 0.4, y: 0.5, flip: true }, 'build/scale 均不转发');
+  assert.deepEqual(state.pomodoro.settings.pose, { x: 0.4, y: 0.5, flip: true, v: 2 });
+  assert.equal(persists, 1, '姿态写入后必须走现有 persist()');
 
+  // 错 build + 旧客户端 scale=1：照收，尺寸不变
+  res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 0.2, y: 0.3, flip: -1, build: '0.2.2', scale: 1 });
+  assert.equal(res.statusCode, 200, 'build 不匹配也不拒绝（build 只做诊断）');
+  assert.deepEqual(calls[1], { type: 'pose', x: 0.2, y: 0.3, flip: false }, 'scale 被忽略、-1 归一成 false');
+  assert.equal(res.body.pose.scale, 0.65625, '旧客户端 scale=1 不生效');
+  assert.deepEqual(state.pomodoro.settings.pose, { x: 0.2, y: 0.3, flip: false, v: 2 });
+  assert.equal(persists, 2);
+
+  // 类型校验不变
   res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: '0.2', y: 0.3, scale: 1 });
   assert.equal(res.statusCode, 400, '字符串 x 不能静默变成 0');
   res = await post('/sharkpig-games/runtime/input', { type: 'pose', x: 0.2, y: 0.3, scale: 1, flip: 'yes' });
   assert.equal(res.statusCode, 400, 'flip 只收 boolean / ±1');
+  assert.equal(calls.length, 2, '非法 pose 不进 runtime');
+  assert.equal(persists, 2, '非法 pose 不写盘');
+
+  // 用同一份 settings 重建 runtime：settled=true、x/y 保持、scale 仍 = display.scale
+  const savedSettings = JSON.parse(JSON.stringify(state.pomodoro.settings));
+  const revived = createRuntime({
+    now: () => 1,
+    initialEnabled: true,
+    buildInfo: { id: 'route-test', ok: true },
+    pose: savedSettings.pose,
+  });
+  const revivedSnap = revived.snapshot();
+  assert.deepEqual(revivedSnap.pose, { x: 0.2, y: 0.3, scale: 0.65625, flip: false, settled: true });
+  assert.equal(revivedSnap.pose.scale, revivedSnap.display.scale);
+  revived.dispose();
 
   res = await post('/sharkpig-games/runtime/enable', { enabled: true });
   assert.equal(res.statusCode, 200);
   assert.equal(state.pomodoro.settings.runtime, 'canvas');
-  assert.equal(persists, 1, '打开必须走现有持久化路径');
+  assert.equal(persists, 3, '打开必须走现有持久化路径');
   res = await post('/sharkpig-games/runtime/enable', { enabled: false });
   assert.equal(res.statusCode, 200);
   assert.equal(state.pomodoro.settings.runtime, 'off');
-  assert.equal(persists, 2);
+  assert.equal(persists, 4);
 
   res = await post('/sharkpig-games/runtime/enable', { enabled: true }, {});
   assert.equal(res.statusCode, 403, '没有 dev 头不能写开关');
   assert.equal(state.pomodoro.settings.runtime, 'off');
-  assert.equal(persists, 2, '403 不能写盘');
+  assert.equal(persists, 4, '403 不能写盘');
 });

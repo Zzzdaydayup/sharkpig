@@ -116,8 +116,14 @@ powershell -File test\run.ps1
 - **收尾还要做一次 neat-freak 自查**（agent skill：知识库洁癖）。三件事：注释还准不准、
   有没有和设计文档对不上的契约（函数名/参数/事件名/阈值）、有没有留下永远走不到的死代码。
   发现文档不一致**写进报告，不要自己改 `docs/`**——文档归一个人管，多人同时改必打架。
-- 提交前会自动跑 `scripts/precommit.ps1`（BOM / doc-gate / ESM 语法 / 任务范围）；
+- 提交前会自动跑 `scripts/precommit.ps1`（BOM / doc-gate / ESM 语法 / 任务范围 / 图集门禁）；
   `.git/hooks/pre-commit` 会拦下不达标的提交，别用 `--no-verify` 绕过。
+- **改了客户端片段就必须重新构建**：`node scripts/build-client.mjs` 会重写 `lib/client.js` 并生成
+  `lib/client-build.json`（build id + fileSha256）。`--check` 三样都要绿；build id 不一致时客户端只
+  `reload` 一次，不隐藏宠物。**尺寸只有一个来源**（`display.scale`），客户端不得上报/反推 `scale`。
+- **冷启动与像素验收在 staging 做**（独立 `DSH_HOME` + `--port 3099` + 插件 junction），
+  不要在用户正在用的 3080 上重启/重置：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
+  `node scripts/probe-pixels.mjs --url <token URL>`。
 
 
 ## 5. 故障处理
@@ -182,6 +188,10 @@ dsh plugin --profile web remove dsh-pet-games
 | `scripts/install-hooks.ps1` | 安装 `.git/hooks/pre-commit`（钩子不进版本库，clone 后必跑一次） |
 | `scripts/precommit.ps1` | 提交前门禁：BOM / doc-gate / ESM 语法 / 任务范围 |
 | `scripts/doc-gate.ps1` | neat-freak 机械子集：文档尺寸、相对时间词、路径真实性、反膨胀、脱敏 |
+| `scripts/atlas-gate.mjs` | 图集构建期门禁：页数/文件/尺寸/帧矩形/体积（precommit 第 ⑤ 步） |
+| `scripts/probe-pixels.mjs` | 像素门禁：真 Chromium 断言渲染比例 = `display.scale`、只有一只宠物 |
+| `docs/ROADMAP.md` | 进度权威：里程碑、任务板、验收矩阵、协作纪律 |
+| `docs/ADR-002-pose-authority.md` | 姿态/尺寸单一权威：客户端只报事实、build id、快照契约 |
 | `scripts/dsh-home-guard.ps1` | DSH_HOME 守卫：拒绝把用户主目录当 home；沙箱删除只认 `.spg-sandbox` 标记 |
 | `scripts/backup-dsh-home.ps1` | 备份 `~/.dsh` 的会话/存档/profile 清单（保留 10 份，在 `.dsh-backups/`） |
 | `docs/INCIDENT-2026-11-27.md` | 事故复盘：`~/.dsh` 被整目录删除的根因、时间线与三条铁律 |

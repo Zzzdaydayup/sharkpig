@@ -654,17 +654,27 @@ test('输入：click / drag / dragend / contextmenu，且长按与右键不误�
   canvas.fire('pointerup', { pointerId: 3, clientX: 200, clientY: 200 });
   assert.equal(s.inputs.length, beforeSlow, '>900ms 不算 click');
 
-  // 右键：pointerdown 忽略，contextmenu 上报并 preventDefault
+  // 右键：pointerdown 忽略；只有命中猪身的 contextmenu 才上报并 preventDefault。
+  // 2026-12-05 对齐 P4 真实右键行为：canvas 包围盒的透明边不吞宿主菜单。
   canvas.fire('pointerdown', { button: 2, pointerId: 4, clientX: 10, clientY: 10 });
   assert.equal(s.inputs.length, beforeSlow, '右键 pointerdown 不产生事件');
-  const contextEvent = {
+  const missEvent = {
     clientX: 50,
     clientY: 60,
     preventDefault() { this.prevented = (this.prevented || 0) + 1; },
   };
+  const beforeMiss = s.inputs.length;
+  canvas.fire('contextmenu', missEvent);
+  assert.equal(missEvent.prevented, undefined, '未命中不吞宿主右键');
+  assert.equal(s.inputs.length, beforeMiss, '未命中不上报 contextmenu');
+  const contextEvent = {
+    clientX: 5,
+    clientY: 5,
+    preventDefault() { this.prevented = (this.prevented || 0) + 1; },
+  };
   canvas.fire('contextmenu', contextEvent);
   assert.equal(contextEvent.prevented, 1);
-  assert.deepEqual({ ...s.inputs.at(-1) }, { type: 'contextmenu', x: 50, y: 60 });
+  assert.deepEqual({ ...s.inputs.at(-1) }, { type: 'contextmenu', x: 5, y: 5 });
 
   // 命中：canvas 10×10，当前帧矩形就是本地 0..10
   assert.equal(s.renderer.hitTest(5, 5), true);

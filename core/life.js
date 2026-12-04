@@ -99,6 +99,20 @@ function clampScale(value) {
   return Math.max(SCALE_MIN, Math.min(SCALE_MAX, value));
 }
 
+/** 初值 screen 的字段校验：坏字段/缺字段各自落回默认，不因为一个脏字段丢掉整份初值。 */
+function initialScreen(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  let flip = false;
+  if (typeof src.flip === 'boolean') flip = src.flip;
+  else if (src.flip === 1 || src.flip === -1) flip = src.flip === -1;   // -1 = 镜像（与 pose/set 同义）
+  return {
+    x: Number.isFinite(src.x) ? clampUnit(src.x) : 0.5,
+    y: Number.isFinite(src.y) ? clampUnit(src.y) : 0.92,
+    scale: Number.isFinite(src.scale) ? clampScale(src.scale) : 1,
+    flip,
+  };
+}
+
 function actionCooldown(kind) {
   const row = BEHAVIORS.find((item) => item.action === kind);
   return row ? Math.max(0, finite(row.cooldownMs, 0)) : 0;
@@ -267,7 +281,12 @@ function timeFor(now, event, state) {
   return finite(state && state.t, 0);
 }
 
-export function createLife({ now = 0, seed = 1 } = {}) {
+/**
+ * @param {{ now?: number, seed?: number, screen?: { x?: number, y?: number, scale?: number, flip?: boolean|number } }} [opts]
+ *   screen 只是**初始值**：scale 由宿主按角色档案 + 图集源宽算好后传入（ADR-002 §2.1），
+ *   之后只有 display 一个来源，`pose/set` 不再改它。
+ */
+export function createLife({ now = 0, seed = 1, screen = null } = {}) {
   const t = finite(now, 0);
   return {
     rev: 0,
@@ -280,7 +299,7 @@ export function createLife({ now = 0, seed = 1 } = {}) {
       source: 'idle',
       targetX: null,
     },
-    screen: { x: 0.5, y: 0.92, scale: 1, flip: false },
+    screen: initialScreen(screen),
     work: { state: null, task: null, sessionId: null, ts: 0 },
     features: {},
     userUntil: 0,
@@ -478,12 +497,13 @@ export function reduce(state, event, now) {
     }
 
     // 用户把宠物拖到新位置 / 挂载层按旧桌宠尺寸摆位。
-    // 只改 screen，不碰 action/work/userUntil：位置不是行为，不该打断当前演出。
+    // 只改 screen 的 x/y/flip，不碰 action/work/userUntil：位置不是行为，不该打断当前演出。
+    // scale 不再是输入：尺寸只有一个来源 display.scale（ADR-002 §2.1 / SPEC-C6），
+    // 客户端传了 scale 也在这里被忽略。
     case 'pose/set': {
       const raw = event.pose && typeof event.pose === 'object' ? event.pose : event;
       if (Number.isFinite(raw.x)) next.screen.x = clampUnit(raw.x);
       if (Number.isFinite(raw.y)) next.screen.y = clampUnit(raw.y);
-      if (Number.isFinite(raw.scale)) next.screen.scale = clampScale(raw.scale);
       if (typeof raw.flip === 'boolean') next.screen.flip = raw.flip;
       else if (raw.flip === 1 || raw.flip === -1) next.screen.flip = raw.flip === -1;
       break;

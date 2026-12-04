@@ -1,79 +1,72 @@
-# 当前状态（2026-12-03 · P1 新地基影子模式）
+# 当前状态（2026-12-05 · R1 地基收口）
 
-> 给"接手的人 / 未来的我"看的：现在是什么状态、哪些已验证、哪些还差一步。
+> 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
+> 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
 
-> **2026-12-03 P1 新地基（影子模式）**：单写者 core / 短循环图集 / Canvas2D 渲染器 / 宿主接线已落地；
-> `npm test` **531**、前端 harness **169**、宿主 `host.test.mjs` **78**、渲染器真 Chromium 空窗探针
-> **21 次切换 / 350 帧 / 0 空窗**。运行时**默认关闭**，旧宠物行为不变；启用方式见
-> [`ADR-001-runtime-stack.md`](ADR-001-runtime-stack.md) §11 与 `lib/runtime.js` 头注释。
+## 1. 一句话
 
-## 1. 一句话结论
-
-插件已拆成 **`core/`（纯业务，20+ 模块）+ `adapters/`（HTTP 薄壳）+ `lib/index.js`（约 1460 行装配）**，
-`npm test` 跑 **531 条**测试（core 408 + integration 123，约 208 秒；core 部分毫秒级）；仓库合并成 **一个 `sharkpig`**（插件 + 45 个角色素材 + 一键安装脚本）。
-部署后线上跑同一份代码（deploy 用构建 hash 自证），桌面表现与业务规则都能各自独立验证。
-
-> **2026-11-29 追加**：委托套件的四个纯函数模块（事件流 / 题库 / 聊天 / 委托引擎）已落地并各自带测试，
-> 但**尚未接线**——路由、存档字段、客户端页签都还没动。设计与实现顺序见
-> [`QUEST-IMPLEMENTATION.md`](QUEST-IMPLEMENTATION.md)，那里有五个工作包的分工与验收。
+新运行时的地基已经收口：**尺寸/姿态由宿主单一权威**（客户端只报事实、不写决策），客户端产物带
+build id 自证；`npm test` **558** 全绿、`test/run.ps1` **169 + 114** 全绿、像素门禁连续 **3 次冷启动**
+同一结果。旧 `dsh-pet` 仍是可选降级渲染（R3 才拔）。
 
 ## 2. 结构现状
 
-| 层 | 规模 | 说明 |
-|---|---|---|
-| `core/` | ~19 个模块 | 纯函数、零 IO；`test/core/*` 毫秒级。委托套件（`events` / `question-bank` / `chat` / `quests`）与日记（`diary`）均已接线 |
-| `adapters/dsh/` | `routes.js` ~690（42 个接口）、`snapshot.js` ~250、`scheduler.js` ~303 | HTTP 分发 / `/state` 投影 / tick 与长轮询 |
-| `lib/` | `index.js` ~800、`pose.js` ~590、`save.js` ~340、`pet.js` ~255、`character.js` ~105、`lifecycle.js` ~95 | 只剩装配与 IO |
-| 客户端 | `parts/` 10 个片段 → `client.js` ~3200 行 | 片段式拆分，产物由 `scripts/build-client.mjs` 生成 |
-| 角色素材 | `pet/` 45 个 webm + 配置 + memes | 由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
-| 角色档案 | `config/character.json` | 名字/路由前缀/素材版本/片段名；用户可在 `$DSH_HOME/dsh-pet-games/character.json` 覆盖 |
-
-## 3. 关键行为（照这个判定"是不是 bug"）
-
-| 场景 | 期望 |
+| 层 | 规模 |
 |---|---|
-| 昏迷 / 好饱，agent 空闲 | 一直躺着循环；循环在片尾前 300ms 重投，每次 cue 换 URL |
-| agent 在工作（`workStatus=working`） | **不进入强制姿态**，把画面让给宠物自己的工作动画 |
-| 点宠物身体 | 完整播完动作（11s 用户动作窗口），播完自动躺回 |
-| 菜单里开面板（番茄钟/食堂/勿扰） | 只开 2.2s 窗口（盖住点击回应），面板开着也照躺 |
-| 用户动作窗口之外冒出别的片段 | 最多让 700ms，然后抢回躺姿 |
-| 喂食（任何相位：空闲/专注/暂停/昏迷/好饱都一样） | 照常播接食动画 → 咀嚼 → 舔嘴 → 回到躺姿；不再有"95 以上不许吃"的限制，也不再有"只加数值不播动画"的快速投喂 |
+| `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
+| `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js` |
+| `lib/` | `index.js` 1499 行（棘轮 1500）、`runtime.js` 新运行时宿主、`director.js` 旧编排（R2 退场） |
+| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7005 行；构建产物带 `SPG_BUILD` |
+| 素材 | `assets/pet/atlas` 9 页 / 457 帧 / 4.95 MiB（q90 WebP） |
+| 角色档案 | `config/character.json`：`display.petWidth=420` + 图集 `sourceSize=640` → `scale=0.65625` |
 
-## 4. 已验证（有证据）
+## 3. 已验证（2026-12-05，全部本机自证）
 
-- **164 条** `npm test` 全绿（core 单测 + standalone 集成 + 素材清点）；
-- `pet/` 里 45 个片段与代码引用逐个对齐（`test/integration/assets.test.mjs`，缺一个就红）；
-- 素材：昏迷三段 474×266 / 4.04s（11-22 母片重做）、站岗 10.04s、回味-短 2.83s；表情包 12 张里 6 张曾有左脸灰污，2026-11-29 已修（`scripts/regen-meme.mjs --check` 现为 0 检出）；
-- 部署：`deploy.ps1` 语法门禁 + 快照（含 `adapters/`）+ 热重载 + 线上 hash 自证 + **路由契约探针**，任一门禁失败自动回滚；
-- `run.ps1` 的断言数下限已钉死为 169/114，`GAP` 必须与 `KNOWN-GAPS.md` 登记对账，少测或私自新增缺口都会判红；
-- 白闪补丁两条（去 opacity 过渡 / 首帧后切前台）对 dsh-pet 0.4.8 与 0.4.9 都验证过，`--list` 可逐条看命中。
-
-## 5. 收敛掉的历史缺口
-
-| 缺口 | 结论 |
+| 项 | 结果 |
 |---|---|
-| GAP-1 菜单点击服务端收不到 | 2026-11-27 关闭：旧模块孤儿 waiter 被 `life.isActive()` + 进程级熔断 + 重新注册治住，连点 8/8 到达 |
-| 昏迷素材画风不对 / 缺站岗与回味 | 2026-11-28 补齐（见 `docs/ART.md`） |
-| 投放提示变成整屏"巨大气泡" | 2026-11-28 修：`.spg-placehint` 被定义两次，`top` + `bottom` 同时生效 |
-| 95 以上不许吃喝 | 2026-11-28 按用户决定取消（服务端 + 前端三处） |
-| 换 dsh-pet 版本后白闪补丁大面积失效 | 2026-11-28 改成结构型补丁，不再依赖整段锚点 |
+| `npm test` | **558 / 558**（core 424 + integration 134），约 208 秒 |
+| `test/run.ps1`（staging 3099） | 前端 **169**、宿主 **114**，`===== 全部通过 =====` |
+| 构建自证 | `index=53647f62… client=26ec6044…`，`client-build.json` 的 `fileSha256` 一致 |
+| 像素门禁 | 画布 319×297 → 屏幕 **209.344 × 194.906 px**，比例 **0.65625**；3 次冷启动一致 |
+| 图集门禁 | 81 项 PASS（9 页 / 9 动作 / 457 帧 / < 10 MiB） |
+| doc-gate | 通过（含一次门禁误报修复） |
+| 单实例权威 | `active id=spg#1#…` 唯一 |
 
-## 6. 已知设计行为（别当 bug 修）
+## 4. R1 改了什么（为什么）
+
+1. **尺寸只有一个来源**：`display.scale = petWidth / sourceSize`，`createLife` 用它初始化，
+   `pose/set` 不再接受 `scale`。宿主重启、旧页面、任何历史 bundle 都改不了尺寸。
+2. **姿态落盘**：`settings.pose = {x, y, flip, v:2}`；启动时有合法存档 → `settled=true`，
+   否则 `settled=false` 让客户端**只摆一次**位置（位置是服务端状态，客户端只报事实）。
+3. **旧 bundle 不能改尺寸**：`/runtime/input` 的姿态写入忽略 `scale`，但**照常接受** x/y/flip——
+   旧页面仍可拖拽，用户不需要刷新页面来"恢复"任何操作。
+4. **build id 交付自证**：构建时注入 `SPG_BUILD` 并写 `lib/client-build.json`；客户端与服务端 id
+   不一致时只 `reload` 一次，不隐藏宠物（尺寸本来就不会错，隐藏反而更糟）。
+5. **门禁补齐**：图集构建期门禁接进 `precommit`；像素门禁（真 Chromium）断言渲染比例；`run.ps1 -Api`
+   可在 staging 跑完整 169+114；`deploy.ps1` 识别 junction（不再"自己拷自己"冒充部署自证）。
+6. **修掉三条存量红**：`atlas.test` 的 contextmenu 旧断言（P4 真机行为变更后一直没人跑全量）、
+   doc-gate 把 `*.json` 误判成 `*.js` 路径、旧 director 的 `blocked` 丢了 `by:'work'` 诊断。
+
+## 5. 已知行为（别当 bug 修）
 
 | 现象 | 原因 |
 |---|---|
-| 喂饱后最多 30 秒才退出"好饱" | `MOOD_HOLD_MS.full = 30_000`；昏迷 90 秒 |
-| 数值变了徽章等一拍 | mood 重算在 tick 里，受保持期约束 |
-| 专注期间不显示好饱/昏迷 | 站岗优先，姿态 `blocked={by:'lock'}` 让路 |
-| 姿态循环每轮重投 | 宠物端 `/anim` 是一次性播放（`playOnce`） |
-| 强制状态动画不持宠物锁 | 锁历史上造成三类事故 |
-| 工作状态下不躺 | 工作动画与躺姿会互相顶，用户明确要求工作优先 |
-| 转盘/碎碎念时宠物偶尔动一下 | 那是 dsh-pet 客户端的附带动作，700ms 内会被姿态抢回 |
+| 未刷新的旧页面能拖但不能改大小 | 姿态写入忽略 `scale`，这是 SPEC-C6 的要求 |
+| 首次启用 / 换存档时宠物会先摆一次位 | `settled=false` 的一次性摆位，之后位置进存档 |
+| build 不一致时页面可能刷新一次 | 尽力换新 bundle；刷新后仍不一致就继续渲染，不隐藏 |
+| 旧 director 的锁可能残留 60s | 已知；旧编排在 R2 整体退场，测试里已加显式前置释放 |
 
-## 7. 改动流程（踩坑后定下的规矩）
+## 6. 还差什么
 
-1. **一次只改一处** → 2. `scripts/deploy.ps1`（语法/快照/重载/hash 自证/路由契约，任一失败自动回滚）→ 3. 立刻量数字
-→ 4. 跑一次 `test/run.ps1`（前端 111 + 宿主 110，少一条即判红）→ 5. 提交
+| 里程碑 | 内容 |
+|---|---|
+| R2 | 旧 `director`/`mood-show` 退场；面板/日记/委托改调 L2 意图；锁与双写者的最后尾巴 |
+| R3 | 安装不再需要 `dsh-pet`；缺失时自动降级 Canvas2D；文档与门禁更新 |
+| R4 | 十项"好 10 倍"口径：分层/混合、三档降级、空闲 CPU、多角色 |
 
-**禁止**：边跑测试边部署、用 `/reset`（会清库存）、手改 `cordis.patch.yml`、
-在审计 agent 跑的同时做部署/测试。
+## 7. 环境
+
+- 线上：0.3.0（本次重启后生效）；存档已做一次 `settings.pose` 迁移（有 `.bak-r1-*` 备份）。
+- staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction，可随时复跑验收。
+- 复跑命令：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
+  `node scripts/probe-pixels.mjs --url <token URL>`、`node scripts/atlas-gate.mjs`。

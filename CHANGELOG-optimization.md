@@ -2128,3 +2128,49 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 - 客户端还没有自己的右键菜单；启用运行时旧菜单随 `.dsh-pet-root` 一起隐藏。
 - 角色显示尺寸与旧宠物（420 高）尚未对齐（`scale` 默认 1）。
 - 启用：`POST /sharkpig-games/runtime/enable`（dev 头）或 `DSH_GAMES_RUNTIME=1`；默认关闭。
+
+---
+
+## 附录 AF · 2026-12-05 R1 地基收口：尺寸/姿态单一权威 + build id 交付自证
+
+四次尺寸回退的根因不是某个数字算错，而是**默认尺寸与姿态分散在客户端**：`core/life.js` 默认
+`scale=1`、客户端默认 `420/640`、pose 不落盘。宿主重启回 1×，旧页面再把 1× 写回，谁最后写谁赢。
+2026-12-04 那版"客户端每 2 秒自愈"等于把 ADR-001 判死刑的第 2 条罪（屏幕既是输出又是输入）
+请了回来，已 revert，改由宿主单一权威。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 角色档案 | `config/character.json` 增加 `display.petWidth=420`；`lib/character.js` 校验/合并 |
+| L2 | `createLife({screen})` 用 `display.scale` 初始化；`pose/set` 不再接受 `scale` |
+| 宿主 | 图集 `sourceSize` + `petWidth` 算 `display`；快照新增 `build`/`display`/`pose.settled`；`settings.pose` 落盘与启动 `settled` 判定 |
+| 路由 | 姿态写入忽略 `scale`（旧页面仍可拖），build 只做诊断不做门禁 |
+| 客户端 | 只按快照渲染；`settled=false` 只摆一次；build 不一致只 reload 一次，不隐藏宠物 |
+| 构建 | 注入 `SPG_BUILD` + `lib/client-build.json`（id / fileSha256 / bytes / lines）；`--check` 三样都验 |
+| 门禁 | 新增 `scripts/atlas-gate.mjs`（precommit 第 ⑤ 步）、`scripts/probe-pixels.mjs`（真 Chromium 比例断言）；`run.ps1 -Api`；`deploy.ps1` 识别 junction |
+
+### 验证（全部本机自证，不需要用户参与）
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **558/558**（core 424 + integration 134） |
+| `test/run.ps1 -Api <staging>` | 前端 **169**、宿主 **114**，`===== 全部通过 =====` |
+| 构建自证 | `index=53647f62… client=26ec6044…`，`fileSha256` 一致 |
+| 像素门禁 | 319×297 画布 → 屏幕 **209.344 × 194.906 px**，比例 **0.65625**；3 次冷启动一致 |
+| 图集门禁 | 81 项 PASS（9 页 / 9 动作 / 457 帧 / 4.95 MiB） |
+| doc-gate | 通过 |
+
+### 顺手修掉的存量红
+
+- `test/core/atlas.test.mjs` 的 contextmenu 旧断言：P4 真机行为改成"只有命中猪身才吞右键"后，
+  这条一直红着没人跑全量；改成命中/未命中两条。
+- `scripts/doc-gate.ps1` 把 `*.json` 误判成 `*.js` 路径（`lib/client-build.js` 假路径）。
+- `lib/director.js` 工作让路时丢了 `blocked.by='work'` 诊断，导致 114 里那条无法区分
+  "被工作顶掉"与"自己结束"。
+
+### 未验证 / 待办
+
+- R2：旧 `director`/`mood-show` 退场（锁泄漏、双写者的最后尾巴）。
+- R3：安装不再依赖 `dsh-pet`；缺失时降级 Canvas2D。
+- R4：十项"好 10 倍"口径（分层/混合、三档降级、空闲 CPU、多角色）。

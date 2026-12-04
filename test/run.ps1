@@ -1,4 +1,7 @@
-﻿param([switch]$Reload)
+﻿param(
+  [switch]$Reload,
+  [string]$Api = 'http://127.0.0.1:3080/sharkpig-games'
+)
 
 # ── 自愈：如果上次重载被打断，cordis.patch.yml.bak 还在，先还原它（避免留下损坏/禁用的配置）
 function Repair-PatchLeftover {
@@ -39,7 +42,7 @@ function Invoke-PluginReload {
 }
 
 # 一键回归测试：前端面板（真机 harness） + 宿主 API 冒烟
-# 用法: pwsh -File D:\pet\dsh-pet-games\test\run.ps1
+# 用法: pwsh -File D:\pet\dsh-pet-games\test\run.ps1 [-Reload] [-Api http://127.0.0.1:3099/sharkpig-games]
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 # 2026-11-27 事故后加固：任何脚本都先过 DSH_HOME 校验，路径算错一级就在这里停下，
@@ -48,7 +51,10 @@ $root = Split-Path $PSScriptRoot -Parent
 [void](Assert-DshHomeSafe (Get-DshHomePath) 'test/run.ps1')
 $harness = Join-Path $PSScriptRoot 'harness'
 $harnessUrl = 'file:///' + ($harness -replace '\\', '/') + '/index.html'
-$api = "http://127.0.0.1:3080/sharkpig-games"
+$api = $Api.TrimEnd('/')
+# 宠物本体接口也跟随 -Api 的宿主：跑 staging 时绝不能把菜单点击/动画投到真实 3080。
+$apiOrigin = ([uri]$api).GetLeftPart([System.UriPartial]::Authority)
+$petApi = $apiOrigin + '/dsh-pet-7340'
 $enc = [Text.Encoding]::UTF8
 $fail = 0
 $script:okCount = 0
@@ -266,7 +272,7 @@ Write-Host ("  存档指纹：" + $saveFpBefore) -ForegroundColor DarkGray
 # 读宠物「真实」状态：片段名（兼容 url / name 两种写法）、anim.counter（这一拍真写了吗）、锁状态
 function Get-PetSnap {
   try {
-    $j = (Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/state" -UseBasicParsing -TimeoutSec 6).Content | ConvertFrom-Json
+    $j = (Invoke-WebRequest "$petApi/state" -UseBasicParsing -TimeoutSec 6).Content | ConvertFrom-Json
     $pet = $j.pets.sharkpig1
     if (-not $pet) { return $null }
     $d = $pet.anim.data
@@ -871,7 +877,7 @@ try {
   $eventsBefore = [int64]$beforeA3.debug.clicks.events
   $bodyA3 = @{ owner = '🐷 鲨猪'; label = '🍅 番茄钟'; pet = 'sharkpig1' } | ConvertTo-Json -Compress
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  $respA3 = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/menu/click?pet=sharkpig1&surface=web" -Method Post -Headers @{ 'content-type' = 'application/json' } -Body $enc.GetBytes($bodyA3) -UseBasicParsing -TimeoutSec 10
+  $respA3 = Invoke-WebRequest "$petApi/menu/click?pet=sharkpig1&surface=web" -Method Post -Headers @{ 'content-type' = 'application/json' } -Body $enc.GetBytes($bodyA3) -UseBasicParsing -TimeoutSec 10
   $clickedA3 = $respA3.Content | ConvertFrom-Json
   # 主判据用 debug.clicks.events（本实例真的收到了事件），openAt 只是面板侧的旁证：
   # openAt 是租约，会被快速回收，单看它会漏判。
@@ -906,14 +912,23 @@ try {
     Bad "工作让路前置失败：没进入 faint 姿态"
   } else {
     $petAnim = @{ name = '工作状态-忙碌' } | ConvertTo-Json -Compress
-    $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 8
+    # 前置：确保宠物没有被上一条用例残留的锁占着。
+    # 旧 director 的锁 TTL 是 60s，连续用例之间可能还没过期；被锁住时 /anim 会返回
+    # lock-required，工作片段根本播不出来，这条测的就不是"让路"而是"锁泄漏"了。
+    # （2026-12-05 定位：staging 上 26 次采样全是昏迷，根因就是这把孤儿锁。）
+    try {
+      $null = Invoke-WebRequest "$petApi/lock/release?pet=sharkpig1&surface=web" -Method Post `
+        -ContentType 'application/json' -Body $enc.GetBytes('{"force":true}') -UseBasicParsing -TimeoutSec 6
+    } catch { }
+    Start-Sleep -Milliseconds 300
+    $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 8
     $badWork = @()
     $sawWork = 0
     # 13 秒（> 让路预算 10.5s），并且每 3 秒重投一次工作片段 —— 模拟"宠物本体在持续干活"。
     # 8 秒版测不出问题：旧逻辑的预算就是 10.5s，8 秒内本来就不会强投（这种断言等于空跑）。
     for ($i = 0; $i -lt 26; $i++) {
       if ($i -gt 0 -and ($i % 6) -eq 0) {
-        try { $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 6 } catch { }
+        try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 6 } catch { }
       }
       $pp = Get-PetSnap
       if ($pp -and $pp.Clip) {
@@ -933,7 +948,7 @@ try {
     } else {
       # 工作结束：把宠物送回待机，昏迷应在几秒内自动恢复
       $idleBody = @{ name = '待机' } | ConvertTo-Json -Compress
-      try { $null = Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($idleBody) -UseBasicParsing -TimeoutSec 6 } catch { }
+      try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($idleBody) -UseBasicParsing -TimeoutSec 6 } catch { }
       $resumed = $false
       $s3 = $null
       for ($i = 0; $i -lt 12; $i++) {
@@ -958,7 +973,7 @@ try {
   $labelsA6 = @()
   $foundA6 = $false
   for ($i = 0; $i -lt 40; $i++) {
-    $j6 = (Invoke-WebRequest "http://127.0.0.1:3080/dsh-pet-7340/state" -UseBasicParsing -TimeoutSec 6).Content | ConvertFrom-Json
+    $j6 = (Invoke-WebRequest "$petApi/state" -UseBasicParsing -TimeoutSec 6).Content | ConvertFrom-Json
     $items6 = @($j6.sections.menu.data.items | Where-Object { $_.owner -eq '🐷 鲨猪' })
     $labelsA6 = @($items6 | ForEach-Object { [string]$_.label })
     if (($labelsA6 -join '|') -match [regex]::Escape('勿扰：开')) { $foundA6 = $true; break }

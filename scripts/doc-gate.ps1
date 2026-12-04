@@ -70,7 +70,9 @@ foreach ($item in $scan) {
 }
 
 # ── 3. 路径真实性 ────────────────────────────────────────────────────
-$pathRe = '(?:scripts|test|lib|docs)[\\/][A-Za-z0-9._-]+\.(?:ps1|js|md)'
+# 末尾的负向断言防误报：`lib/client-build.json` 里含有 `client-build.js` 子串，
+# 没有它会把 .json 引用当成 .js 路径去查存在性。只认完整扩展名，不放宽任何检查。
+$pathRe = '(?:scripts|test|lib|docs)[\\/][A-Za-z0-9._-]+\.(?:ps1|js|md)(?![A-Za-z0-9])'
 foreach ($item in $scan) {
   $lines = [IO.File]::ReadAllLines($item.Abs, [Text.Encoding]::UTF8)
   for ($i = 0; $i -lt $lines.Count; $i++) {

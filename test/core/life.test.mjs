@@ -66,6 +66,22 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
   assert.equal(Number.isInteger(later.rng), true);
 });
 
+test('createLife：可选 screen 初值通过校验后合并，scale 用传入值', () => {
+  const state = createLife({ now: 10, seed: 2, screen: { x: 1.4, y: -0.2, scale: 0.65625, flip: true } });
+  assert.deepEqual(state.screen, { x: 1, y: 0, scale: 0.65625, flip: true });
+  assert.equal(state.t, 10);
+
+  const partial = createLife({ screen: { x: 0.3 } });
+  assert.deepEqual(partial.screen, { x: 0.3, y: 0.92, scale: 1, flip: false }, '缺字段回落默认');
+  const bad = createLife({ screen: { x: '0.3', y: Number.NaN, scale: Number.NaN, flip: 'yes' } });
+  assert.deepEqual(bad.screen, { x: 0.5, y: 0.92, scale: 1, flip: false }, '非数字回落默认，不抛错');
+
+  // scale 夹 0.5..2：宿主算出的 display.scale 落在区间内时原样使用
+  assert.equal(createLife({ screen: { scale: 9 } }).screen.scale, 2);
+  assert.equal(createLife({ screen: { scale: 0.1 } }).screen.scale, 0.5);
+  assert.equal(createLife({ screen: { scale: -2 } }).screen.scale, 0.5, '越界数字夹取而不是回落');
+});
+
 test('user/click：1.2s react、user 优先级、8s 用户窗口', () => {
   const before = createLife({ now: 1000 });
   const after = reduce(before, { type: 'user/click', at: 2000 }, 2000);
@@ -88,29 +104,35 @@ test('user/feed：6s eat 与同一用户窗口', () => {
   assert.equal(after.userUntil, 8100);
 });
 
-test('pose/set：只改 screen，x/y 夹 0..1、scale 夹 0.5..2、flip 归一成 boolean', () => {
-  const before = createLife({ now: 1000 });
+test('pose/set：只改 x/y/flip，scale 不是输入（传了也忽略）', () => {
+  // 初值 scale 来自宿主传入的 display.scale（SPEC-C6），不是 1 也不是客户端上报值。
+  const before = createLife({ now: 1000, screen: { scale: 0.65625 } });
   const after = reduce(before, {
     type: 'pose/set',
     pose: { x: 1.4, y: -0.2, scale: 9, flip: true },
   }, 2000);
 
-  assert.deepEqual(after.screen, { x: 1, y: 0, scale: 2, flip: true });
+  assert.deepEqual(after.screen, { x: 1, y: 0, scale: 0.65625, flip: true }, 'scale=9 被忽略');
   assert.equal(after.rev, 1);
   assert.equal(after.t, 2000);
   assert.deepEqual(after.action, before.action, '位置不是行为，不能打断当前动作');
   assert.deepEqual(after.work, before.work);
-  assert.deepEqual(before.screen, { x: 0.5, y: 0.92, scale: 1, flip: false }, 'reduce 不改入参');
+  assert.deepEqual(
+    before.screen,
+    { x: 0.5, y: 0.92, scale: 0.65625, flip: false },
+    'reduce 不改入参',
+  );
 
   const low = reduce(before, {
     type: 'pose/set',
     pose: { x: 0.25, y: 0.6, scale: 0.1, flip: -1 },
   }, 3000);
-  assert.deepEqual(low.screen, { x: 0.25, y: 0.6, scale: 0.5, flip: true }, '-1 与 true 同义（镜像）');
+  assert.deepEqual(low.screen, { x: 0.25, y: 0.6, scale: 0.65625, flip: true }, 'scale=0.1 同样被忽略；-1 与 true 同义（镜像）');
 
   // 也可以直接把字段放在事件上（runtime.input 用 pose 包一层，测试两种入口都成立）
   const direct = reduce(before, { type: 'pose/set', x: 0.3, y: 0.4, scale: 1.5, flip: false }, 4000);
-  assert.deepEqual(direct.screen, { x: 0.3, y: 0.4, scale: 1.5, flip: false });
+  assert.deepEqual(direct.screen, { x: 0.3, y: 0.4, scale: 0.65625, flip: false });
+  assert.equal(low.screen.scale, before.screen.scale);
 });
 
 test('pose/set：非法/缺字段忽略，不把已有位置写坏；未知事件仍原样返回', () => {
@@ -125,7 +147,7 @@ test('pose/set：非法/缺字段忽略，不把已有位置写坏；未知事�
   assert.equal(bad.rev, before.rev + 1, '事件本身仍推进 rev');
 
   const partial = reduce(before, { type: 'pose/set', pose: { scale: 1.8 } }, 200);
-  assert.deepEqual(partial.screen, { x: 0.5, y: 0.92, scale: 1.8, flip: false });
+  assert.deepEqual(partial.screen, { x: 0.5, y: 0.92, scale: 1, flip: false }, 'scale 不再被接收');
   assert.equal(partial.action.kind, 'work', 'pose/set 不能把 work 动作顶掉');
 });
 
