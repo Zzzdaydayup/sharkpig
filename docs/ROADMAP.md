@@ -104,6 +104,15 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T57 | **过程加固**：受守卫的 `scripts/staging.ps1`（只接受 %TEMP% + `.spg-sandbox`、拒绝真实 home/3080）；纪律里写明禁止手写 staging 启动 | PM | `scripts/staging.ps1`、`AGENTS.md` | 用户 home / 真实 `.dsh` / 3080 三种输入被拒 | 完成 |
 | T54 | **R5 功能迁移**：面板/日记/委托改调 L2 意图；气泡迁到新渲染器 | 待定 | — | 下一阶段拆分 | 待派 |
 
+### R5 气泡迁移任务板（进行中）
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T60 | `runtime.say(text, ms)` + 快照 `speech`（过期自动清） | 工程师 K | `lib/runtime.js` | 单测：出现/过期/关闭无字段/文本夹取 | 完成 |
+| T61 | `lib/index.js` 用 `say()` 包装替换 7 处 `pet.say`：运行时开启走新气泡，关闭走旧回退 | 工程师 K | `lib/index.js` | 集成：enabled → `speech` 有且 `/broadcast`=0；off → 旧 `pet.say` | 完成 |
+| T62 | 客户端气泡：shadow root 里的 DOM 气泡，按 pose/bounds 定位、到时自动隐藏、不挡指针 | 工程师 K | `lib/client/parts/86-runtime-mount.js` | 客户端测试：文本/显隐/清理/不拦截 pointer | 完成 |
+| T63 | 构建 + 真页面气泡截图 + 文档/提交 + 发布 | PM | `lib/client.js`、`lib/client-build.json`、docs | 截图；npm test；169+114；像素 | 完成 |
+
 **批处理顺序**（同一文件同一时间只有一个负责人）：
 1. 批 1（并行）：T50（runtime+mount）与 T51（scripts，独立）。
 2. 批 2：T52（84-runtime，建立在 T50 之后）。

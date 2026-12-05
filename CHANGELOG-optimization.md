@@ -2343,3 +2343,36 @@ R2 之后运行时已经不需要 dsh-pet，但 `install.ps1` 仍默认装它、
 
 - `npm test` **587/587**；`test/run.ps1` 前端 **169** + 宿主 **114**；像素 PASS；
   构建 `f91b4d8f…`；版本 **0.5.0**（客户端变了，必须让 DSH client-module 失效）。
+
+---
+
+## 附录 AL · 2026-12-05 R5 气泡迁移：碎碎念搬进新渲染器
+
+R2 之后旧导演已经静音，但 `pet.say` 还在往隐藏的 dsh-pet 发 `/broadcast`——用户看不见，
+而且是一条隐藏的写。R5 把说话出口搬到新渲染器。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 宿主 | `runtime.say(text, ms)`：trim 1..120 字、ms 夹 500..15000；快照（enabled）新增 `speech:{text,at,until}`，过期即 null；关闭无字段 |
+| 接线 | `lib/index.js` 新增本地 `say()`：运行时开 → `runtime.say`（不碰 dsh-pet）；否则旧 `pet.say`；**勿扰时两条路径都不说话**（补回旧 `pet.say` 的 DND 兜底）；7 处调用点全换 |
+| 客户端 | shadow root 里一个 fixed 气泡 div（深底白字、`pointer-events:none`、max-width 220）；按 `bounds` + pose 定位到宠物上方，本地定时器到点隐藏，teardown 移除 |
+| 证据 | 运行时开启：`/start` 后 `/runtime.speech` 有值、假宠物 `/broadcast` 计数 **0**；关闭：回退旧 `pet.say`（broadcast >0） |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **589/589** |
+| 宿主集成 | 37/37（含 `/start` → speech 且 broadcast=0；off 回退） |
+| 客户端 | 45/45（文本/显隐/本地定时器/teardown/pointer-events/定位） |
+| 架构棘轮 | `lib/index.js` 1500（上限 1500） |
+| 真页面 | 气泡截图 `design/runtime-preview/speech-proof.png`（"晚上好，来一轮"） |
+
+### 边界 / 待办
+
+- 气泡与右键菜单同 z-index（2147483000）；菜单后插入会盖住气泡，但不抢点击。
+- 气泡定位依赖 `renderer.bounds()`：图集未就绪/渲染器失败时不显示（不会退回旧 `/broadcast`）。
+- 极端网络下延迟快照可能让同一句多显示一拍（本地定时器已兜底）。
+- `lib/index.js` 零余量，下一次改动必须先拆。

@@ -43,7 +43,7 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
-    'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems',
+    'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'speech', 'speechPlacement',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
@@ -89,6 +89,55 @@ test('playKey：只认 action|at|mood，rev/intensity 不参与；缺 action 返
   assert.equal(M.playKey({ action: '', at: 1000, mood: 'ok' }), '');
   assert.equal(M.playKey({ at: 1000, mood: 'ok' }), '');
   assert.equal(M.playKey(null), '');
+});
+
+test('R5 speech：只认 speech + serverNow < until；缺失/过期/坏值返回 null', () => {
+  assert.deepEqual(
+    { ...M.speech({ serverNow: 1000, speech: { text: '早', at: 900, until: 2000 } }) },
+    { text: '早', at: 900, until: 2000 },
+  );
+  assert.equal(M.speech({ serverNow: 2000, speech: { text: '早', at: 900, until: 2000 } }), null, '到 until 即过期');
+  assert.equal(M.speech({ serverNow: 1000, speech: { text: '早', at: 900, until: 999 } }), null, '已过期');
+  assert.equal(M.speech({ serverNow: 1000, speech: null }), null);
+  assert.equal(M.speech({ serverNow: 1000 }), null);
+  assert.equal(M.speech({ serverNow: 1000, speech: { text: '', until: 2000 } }), null);
+  assert.equal(M.speech({ serverNow: 1000, speech: { text: '早', until: '2000' } }), null);
+  assert.equal(M.speech({ serverNow: '1000', speech: { text: '早', until: 2000 } }), null);
+  // 旧服务端没有 serverNow：不做本地时钟猜测，宁可不显示。
+  assert.equal(M.speech({ speech: { text: '早', until: 2000 } }), null);
+  assert.equal(M.speech(null), null);
+});
+
+test('R5 speechPlacement：底边距宠物顶 6px、水平居中、夹在视口内；坏输入返回 null', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const vp = { w: 1000, h: 800 };
+  const pose = { x: 0.5, y: 0.5, scale: 1, flip: false };
+
+  // 宠物可见矩形：left=500-152.58=347.42, top=400-285=115, w=319 → 中心 506.92
+  const placed = M.speechPlacement(bounds, pose, vp, { w: 120, h: 40 });
+  closeTo(placed.left, 506.92 - 60, '水平居中');
+  closeTo(placed.top, 115 - 6 - 40, '底边距宠物顶 6px（top = 宠物顶 - 6 - 气泡高）');
+
+  // 贴左/贴右：气泡中心靠近视口边缘时夹到 8px 留白，不能出屏。
+  const leftEdge = M.speechPlacement(bounds, { ...pose, x: 0.01 }, vp, { w: 120, h: 40 });
+  assert.equal(leftEdge.left, 8);
+  const rightEdge = M.speechPlacement(bounds, { ...pose, x: 0.99 }, vp, { w: 120, h: 40 });
+  closeTo(rightEdge.left, 1000 - 120 - 8, '右侧留白');
+
+  // 宠物贴顶：气泡也被夹到 8px，不出视口。
+  const topEdge = M.speechPlacement(bounds, { ...pose, y: 0.01 }, vp, { w: 120, h: 40 });
+  assert.equal(topEdge.top, 8);
+
+  // 实测尺寸缺失（0）时仍给中心点，下一拍再校正。
+  const unmeasured = M.speechPlacement(bounds, pose, vp, null);
+  closeTo(unmeasured.left, 506.92);
+  closeTo(unmeasured.top, 115 - 6);
+
+  assert.equal(M.speechPlacement(null, pose, vp, { w: 1, h: 1 }), null);
+  assert.equal(M.speechPlacement(bounds, null, vp, { w: 1, h: 1 }), null);
+  assert.equal(M.speechPlacement(bounds, pose, null, { w: 1, h: 1 }), null);
+  assert.equal(M.speechPlacement({ w: 0, h: 297, anchorX: 1, anchorY: 1 }, pose, vp, { w: 1, h: 1 }), null);
+  assert.equal(M.speechPlacement(bounds, { ...pose, scale: 0 }, vp, { w: 1, h: 1 }), null);
 });
 
 test('atlasUrl：base/name 各自去重斜杠，空值退化', () => {
@@ -758,6 +807,7 @@ function builtSnapshot(options = {}) {
     display: { ...SPG_DISPLAY, ...(options.display || {}) },
     overlay: options.overlay === undefined ? null : options.overlay,
     effects: options.effects === undefined ? [] : options.effects,
+    speech: options.speech === undefined ? null : options.speech,
   };
 }
 
@@ -1419,4 +1469,64 @@ test('84-runtime 光标：pointermove 按 hitTest 切 pointer/default，pointerl
   assert.equal(inputs[0].x, 50);
 
   renderer.destroy();
+});
+
+// ── R5 气泡：快照 speech → shadow DOM 气泡（不进 canvas）────────────────────
+test('R5 气泡：文本/显隐/样式/定位/本地定时器/teardown 清理', async () => {
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const SN = 1_700_000_000_000;
+  const harness = makeMountHarness({ build: 'test-build-1' });
+  harness.setSnapshot(builtSnapshot({
+    pose,
+    speech: { text: '早上好，开工\n第二行', at: SN, until: SN + 3000 },
+  }));
+  await harness.step(16);
+  await harness.step(100);
+
+  const bubble = harness.shadow.querySelector('[data-spg-speech]');
+  assert.ok(bubble, 'speech 有效时必须在 shadow root 创建气泡');
+  assert.equal(bubble.textContent, '早上好，开工\n第二行', '气泡文本必须来自快照（保留换行）');
+  assert.equal(bubble.style.display, 'block', '有效 speech 必须显示');
+  assert.equal(bubble.style.position, 'fixed');
+  assert.equal(bubble.style.maxWidth, '220px');
+  assert.equal(bubble.style.pointerEvents, 'none', '气泡不得拦截 pointer');
+  assert.equal(bubble.style.whiteSpace, 'pre-wrap');
+  assert.equal(bubble.style.color, '#fff');
+  assert.match(String(bubble.style.background), /rgba\(36,28,22/);
+  assert.ok(Number(bubble.style.zIndex) >= 2147483000, '气泡 z-index 必须高于宿主浮层');
+  assert.match(String(bubble.style.left), /px$/);
+  assert.match(String(bubble.style.top), /px$/);
+  assert.equal(bubble.parentNode, harness.shadow, '气泡直挂 shadow root，不进 stage/canvas');
+  assert.equal(bubble.children.length, 0, '气泡只承载文本，不得包含 canvas');
+
+  // 快照 null → 清定时器并移除 DOM。
+  harness.setSnapshot(builtSnapshot({ pose, speech: null }));
+  await harness.step(100);
+  assert.equal(harness.shadow.querySelector('[data-spg-speech]'), null, 'speech 变 null 必须移除气泡 DOM');
+
+  // 再次出现 → 重新建；teardown 必须清掉。
+  harness.setSnapshot(builtSnapshot({ pose, speech: { text: '再见', at: SN, until: SN + 3000 } }));
+  await harness.step(100);
+  assert.ok(harness.shadow.querySelector('[data-spg-speech]'), '新 speech 必须能重新显示');
+  harness.cleanup();
+  assert.equal(harness.shadow.querySelector('[data-spg-speech]'), null, 'teardown 必须移除气泡');
+});
+
+test('R5 气泡：本地定时器按 until 到点隐藏（不等下一份快照）', async () => {
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const SN = 1_700_000_000_000;
+  const harness = makeMountHarness({ build: 'test-build-1' });
+  // 50ms 后到期：比下一次轮询（100ms）更早，能单独验证本地定时器。
+  harness.setSnapshot(builtSnapshot({ pose, speech: { text: '短句', at: SN, until: SN + 50 } }));
+  await harness.step(16);
+  await harness.step(100);
+
+  const bubble = harness.shadow.querySelector('[data-spg-speech]');
+  assert.ok(bubble, '气泡应已创建');
+  assert.equal(bubble.style.display, 'block');
+
+  // 只推进 50ms（下一拍轮询还没到）：本地定时器必须先把气泡藏起来。
+  await harness.step(50);
+  assert.equal(bubble.style.display, 'none', '到 until 本地定时器必须隐藏气泡');
+  harness.cleanup();
 });

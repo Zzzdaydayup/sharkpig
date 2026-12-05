@@ -405,6 +405,78 @@ test('R4.2 effects：关闭时快照仍只有 {ok,enabled:false,reason}，没有
   rt.dispose();
 });
 
+test('R5 speech：say 写入快照；文本 trim/120 字、ms 夹取 500..15000', () => {
+  const clock = makeClock(600_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'speech', ok: true } });
+  assert.equal(rt.snapshot().speech, null, '默认没有气泡');
+
+  // 缺省 ms=4000；text 先 trim。
+  let snap = rt.say('  早上好，开工  ');
+  assert.deepEqual(snap.speech, { text: '早上好，开工', at: 600_000, until: 604_000 });
+
+  // ms 下限 500：传 10 也按 500。
+  clock.advance(100);
+  snap = rt.say('x', 10);
+  assert.deepEqual(snap.speech, { text: 'x', at: 600_100, until: 600_600 }, 'ms 夹到 500');
+
+  // 空文本 / 非字符串 → bad-input，不能清掉上一句，也不能改气泡。
+  for (const bad of ['   ', '', 42, null, undefined]) {
+    const result = rt.say(bad, 3000);
+    assert.equal(result.ok, false, '非法文本应 bad-input：' + String(bad));
+    assert.equal(result.reason, 'bad-input');
+    assert.deepEqual(rt.snapshot().speech, { text: 'x', at: 600_100, until: 600_600 });
+  }
+
+  // ms 上限 15000；非数字回默认 4000。
+  snap = rt.say('上限', 999_999);
+  assert.equal(snap.speech.until - snap.speech.at, 15_000, 'ms 夹到 15000');
+  snap = rt.say('默认', 'abc');
+  assert.equal(snap.speech.until - snap.speech.at, 4_000, '非法 ms 回默认 4000');
+
+  // 超过 120 字按码点截断（中文场景 1 字 = 1 个码点）。
+  snap = rt.say('字'.repeat(200), 1000);
+  assert.equal(Array.from(snap.speech.text).length, 120, '最多 120 字');
+  assert.equal(snap.speech.text, '字'.repeat(120));
+
+  // 连续 say 覆盖上一句（同一时刻新的 at/until）。
+  snap = rt.say('第二句', 2000);
+  assert.equal(snap.speech.text, '第二句');
+  rt.dispose();
+});
+
+test('R5 speech：tick/snapshot 到 until 即清空；关闭/卸载清气泡；关闭时快照无 speech', () => {
+  const clock = makeClock(610_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'speech-ttl', ok: true } });
+
+  rt.say('到点消失', 1000);
+  clock.advance(999);
+  assert.equal(rt.snapshot().speech.text, '到点消失', '差 1ms 仍然有效');
+  clock.advance(1);
+  assert.equal(rt.snapshot().speech, null, '到 until 即过期（serverNow < until 才是有效）');
+
+  // tick 也负责清：跨过 until 后先 tick，再 snapshot 也不能复活。
+  rt.say('tick 清理', 1000);
+  clock.advance(1000);
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().speech, null, 'tick 过 until 后必须清空');
+
+  // 关闭时快照只有三个字段；重开不能补发上一句。
+  rt.say('关闭前', 5000);
+  rt.setEnabled(false);
+  const off = rt.snapshot();
+  assert.deepEqual(off, { ok: true, enabled: false, reason: 'disabled' });
+  assert.equal('speech' in off, false, '关闭时不得多出 speech 字段');
+  assert.deepEqual(rt.say('关闭时说话', 1000), { ok: true, enabled: false, reason: 'disabled' });
+  rt.setEnabled(true);
+  assert.equal(rt.snapshot().speech, null, '关闭必须清空气泡，重开不能复活');
+
+  // dispose 同样清；之后 say 是空操作。
+  rt.say('卸载前', 5000);
+  assert.equal(rt.dispose(), true);
+  assert.deepEqual(rt.snapshot(), { ok: true, enabled: false, reason: 'disabled' });
+  assert.deepEqual(rt.say('卸载后', 1000), { ok: true, enabled: false, reason: 'disabled' });
+});
+
 test('input pose：改 x/y/flip 并置 settled；scale 字段被忽略，快照 scale 永远 = display.scale', () => {
   const clock = makeClock(30_000);
   const rt = createRuntime({ now: clock.now, buildInfo: { id: 'b-pose', ok: true } });
@@ -846,13 +918,14 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     // R2/T24：唯一写者证据的探针。挂在宿主返回的假宠物上，统计旧路径真正打到宠物的次数。
     // /anim、/lock 是"抢画面/抢锁"；/playback 只可能在投片之后发生，同样算旧路径的尾巴。
-    const hits = { anim: 0, lock: 0, playback: 0 };
+    const hits = { anim: 0, lock: 0, playback: 0, broadcast: 0 };
     const realPetHandle = host.pet.handle.bind(host.pet);
     host.pet.handle = async (req, res) => {
       const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
       if (path === '/dsh-pet-7340/anim' && req.method === 'POST') hits.anim += 1;
       else if (path === '/dsh-pet-7340/lock' && req.method === 'POST') hits.lock += 1;
       else if (path.startsWith('/dsh-pet-7340/playback/')) hits.playback += 1;
+      else if (path === '/dsh-pet-7340/broadcast' && req.method === 'POST') hits.broadcast += 1;
       return realPetHandle(req, res);
     };
     const petNow = async () => (await fetch(host.url + '/dsh-pet-7340/_now')).json();
@@ -864,14 +937,24 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     assert.equal((await intent()).action, 'idle', '启动态应是 idle');
 
-    await post('/start', { focusSec: 60 });
+    const startSnap = await post('/start', { focusSec: 60 });
+    assert.equal(startSnap.ok !== false, true, '/start 前置失败：' + startSnap.reason);
     assert.equal((await intent()).action, 'work', '/start → 站岗 work');
+    // R5/T61：运行时开启时 startLine 走新气泡，旧 /broadcast 一次都不能有。
+    assert.equal(hits.broadcast, 0, '运行时开启时 /start 气泡不得走旧 /broadcast');
+    const speechSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.ok(speechSnap.speech, '运行时开启时 /start 必须写入快照 speech');
+    assert.equal(typeof speechSnap.speech.text, 'string');
+    assert.ok(speechSnap.speech.text.length > 0, 'speech.text 不能为空');
+    assert.equal(speechSnap.speech.until - speechSnap.speech.at, 5000, 'startLine 的 ms=5000 必须进快照');
+    assert.ok(speechSnap.speech.at <= speechSnap.serverNow, 'speech.at 用宿主时钟（不晚于本次快照）');
+    assert.ok(speechSnap.serverNow < speechSnap.speech.until, 'serverNow < until 才是有效气泡');
 
     // R2/T24：运行时开启时旧路径零写。等两拍 scheduler（1s/拍），旧路径若还在跑这里必然 > 0。
     await sleep(1600);
     assert.deepEqual(
       hits,
-      { anim: 0, lock: 0, playback: 0 },
+      { anim: 0, lock: 0, playback: 0, broadcast: 0 },
       '运行时开启时旧路径必须零写（实际：' + JSON.stringify(hits) + '）',
     );
     assert.equal((await directorDebug()).muted, true, '运行时开启时旧导演必须 muted');
@@ -1031,8 +1114,10 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal((await directorDebug()).muted, false, '关闭运行时后旧导演必须解除静音');
 
     // 关闭后旧引擎照常上岗：/start 会重新抢锁并投站岗片（证明回退还在）
+    const broadcastBeforeOffStart = hits.broadcast;
     await post('/start', { focusSec: 60 });
     await sleep(2200);
+    assert.ok(hits.broadcast > broadcastBeforeOffStart, '关闭运行时后 /start 必须回退旧 /broadcast');
     assert.ok(hits.lock > beforeOff.lock, '关闭运行时后旧路径应重新抢 /lock');
     assert.ok(hits.anim > beforeOff.anim, '关闭运行时后旧路径应重新投 /anim');
     assert.ok((await petNow()).lockId, '关闭运行时后旧导演应持有锁');

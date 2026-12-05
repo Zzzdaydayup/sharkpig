@@ -1,4 +1,4 @@
-# 当前状态（2026-12-05 · R4.5 角色图集注册表）
+# 当前状态（2026-12-05 · R5 气泡迁移）
 
 > 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
 > 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
@@ -9,7 +9,8 @@
 只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **561** 全绿、`test/run.ps1` **169 + 114** 全绿、
 像素门禁仍是 **209.344 × 194.906 px @0.65625**。**安装默认不再需要 dsh-pet**（R3）：
 全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
-和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），截图见 `design/runtime-preview/`。
+和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），R5 起**气泡**由新渲染器的 shadow DOM 渲染
+（运行时开启时旧 `/broadcast` 归零），截图见 `design/runtime-preview/`。
 
 ## 2. 结构现状
 
@@ -40,6 +41,7 @@
 | 空闲优化（R4.4b） | 真画 60→**24/s**、轮询 10→**4/s**；taskPct 中位 **2.647%**（−0.19pp） |
 | 降级链（R4.3） | `mode:'auto'` 无 2D → static：`rafCalls=0`、只画一帧、`degradedReason='no-2d'`；能力字段可观测 |
 | 图集注册表（R4.5） | `character.display.atlas`；env > 显式 > 角色 > 默认；非法/缺失回退 |
+| 气泡（R5） | 快照 `speech`；shadow DOM 气泡（不挡指针、按 pose 定位）；enabled 时 `/broadcast`=0、off 时回退旧 `pet.say`；截图 `speech-proof.png` |
 
 ## 4. R2 改了什么（为什么）
 
@@ -70,10 +72,9 @@
 
 | 里程碑 | 内容 |
 |---|---|
-| **R4.2** | 真正的两角色混合（需要分层素材）；三档降级（WebGL→Canvas→静态）；空闲 CPU <1%；多角色/换肤 |
-| **R4.3** | 面板/日记/委托改调 L2 意图；气泡（碎碎念）迁到新渲染器；叠层位置按动作细化 |
+| **R6** | WebGL 渲染档（或把口径明确改成两档）；真正的两角色混合（需要分层素材）；第二只角色素材 |
 
-R4.1（叠加层 + 播放速率）已完成；R2/R3 见 [`ROADMAP.md`](ROADMAP.md) 的任务板。
+R4.2–R4.5 与 R5（气泡迁移）已完成；R2/R3 见 [`ROADMAP.md`](ROADMAP.md) 的任务板。
 
 ## 7. 环境
 
