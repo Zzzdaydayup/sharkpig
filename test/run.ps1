@@ -663,7 +663,15 @@ try {
     Bad ("站岗未接管 → phase=" + $fa4.phase + " clip=" + $fa4.debug.moodAnim.lastClip + " moodAnim=" + ($fa4.debug.moodAnim | ConvertTo-Json -Compress))
   }
   PostJson 'abandon' '{}' | Out-Null
-  Start-Sleep -Milliseconds 500
+  # 等强制姿态真的回到屏幕再 reset：旧 guard 租约由 scheduler 每秒收尾，固定 500ms 等于赌 tick；
+  # 赌输时 reset 撞上还在场的站岗，测到的就不是"退出段"了（2026-12-05 R2 复现）。
+  $backToMood = $false
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 200
+    $mBack = (GetState).debug.moodAnim
+    if ($mBack.code -eq 'full' -and $mBack.phase -eq 'looping') { $backToMood = $true; break }
+  }
+  if (-not $backToMood) { Write-Host "  WARN 退出段前置：abandon 后 4s 内强制姿态没回到 looping" -ForegroundColor Yellow }
   # 状态变化：播退出段，4 秒后回 idle 并解锁
   PostJson 'reset' '{}' | Out-Null
   Start-Sleep -Milliseconds 1600
@@ -912,23 +920,30 @@ try {
     Bad "工作让路前置失败：没进入 faint 姿态"
   } else {
     $petAnim = @{ name = '工作状态-忙碌' } | ConvertTo-Json -Compress
-    # 前置：确保宠物没有被上一条用例残留的锁占着。
-    # 旧 director 的锁 TTL 是 60s，连续用例之间可能还没过期；被锁住时 /anim 会返回
-    # lock-required，工作片段根本播不出来，这条测的就不是"让路"而是"锁泄漏"了。
-    # （2026-12-05 定位：staging 上 26 次采样全是昏迷，根因就是这把孤儿锁。）
+    # 用"测试自己持一把锁"来模拟别的控制器在放工作片段，而不是祈祷锁恰好空着：
+    # 旧 director 的锁 TTL 60s，且会在 13 秒里反复重试；不带锁的 /anim 随时会被
+    # lock-required 拒掉，这条测的就不是"让路"而是"锁竞争"了（2026-12-05 两次踩中）。
     try {
       $null = Invoke-WebRequest "$petApi/lock/release?pet=sharkpig1&surface=web" -Method Post `
         -ContentType 'application/json' -Body $enc.GetBytes('{"force":true}') -UseBasicParsing -TimeoutSec 6
     } catch { }
-    Start-Sleep -Milliseconds 300
-    $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 8
+    $workLock = ''
+    try {
+      $lr = Invoke-WebRequest "$petApi/lock?pet=sharkpig1&surface=web" -Method Post `
+        -ContentType 'application/json' -Body $enc.GetBytes('{"lockId":"","ttl":60000}') -UseBasicParsing -TimeoutSec 6
+      $lj = $lr.Content | ConvertFrom-Json
+      if ($lj.ok -and $lj.lockId) { $workLock = [string]$lj.lockId }
+    } catch { }
+    $animLock = if ($workLock) { '&lock=' + $workLock } else { '' }
+    Start-Sleep -Milliseconds 200
+    $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web$animLock" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 8
     $badWork = @()
     $sawWork = 0
     # 13 秒（> 让路预算 10.5s），并且每 3 秒重投一次工作片段 —— 模拟"宠物本体在持续干活"。
     # 8 秒版测不出问题：旧逻辑的预算就是 10.5s，8 秒内本来就不会强投（这种断言等于空跑）。
     for ($i = 0; $i -lt 26; $i++) {
       if ($i -gt 0 -and ($i % 6) -eq 0) {
-        try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 6 } catch { }
+        try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web$animLock" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($petAnim) -UseBasicParsing -TimeoutSec 6 } catch { }
       }
       $pp = Get-PetSnap
       if ($pp -and $pp.Clip) {
@@ -948,7 +963,15 @@ try {
     } else {
       # 工作结束：把宠物送回待机，昏迷应在几秒内自动恢复
       $idleBody = @{ name = '待机' } | ConvertTo-Json -Compress
-      try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($idleBody) -UseBasicParsing -TimeoutSec 6 } catch { }
+      try { $null = Invoke-WebRequest "$petApi/anim?pet=sharkpig1&surface=web$animLock" -Method Post -ContentType 'application/json' -Body $enc.GetBytes($idleBody) -UseBasicParsing -TimeoutSec 6 } catch { }
+      # 放掉测试自己的锁：否则旧导演补不回昏迷，测到的会是"锁没放"而不是"恢复"。
+      if ($workLock) {
+        try {
+          $null = Invoke-WebRequest "$petApi/lock/release?pet=sharkpig1&surface=web" -Method Post `
+            -ContentType 'application/json' -Body $enc.GetBytes((@{ lockId = $workLock } | ConvertTo-Json -Compress)) -UseBasicParsing -TimeoutSec 6
+        } catch { }
+        $workLock = ''
+      }
       $resumed = $false
       $s3 = $null
       for ($i = 0; $i -lt 12; $i++) {
@@ -961,6 +984,14 @@ try {
       } else {
         Bad ("工作结束后昏迷没有恢复：" + ($s3.debug.moodAnim | ConvertTo-Json -Compress))
       }
+    }
+    # 失败分支也要把测试的锁放掉，别把孤儿锁留给下一条用例。
+    if ($workLock) {
+      try {
+        $null = Invoke-WebRequest "$petApi/lock/release?pet=sharkpig1&surface=web" -Method Post `
+          -ContentType 'application/json' -Body $enc.GetBytes((@{ lockId = $workLock } | ConvertTo-Json -Compress)) -UseBasicParsing -TimeoutSec 6
+      } catch { }
+      $workLock = ''
     }
     $null = PostJson 'grant' @{ key = 'snack.corn'; n = 1; satiety = 70; thirst = 70 }
     Start-Sleep -Milliseconds 600

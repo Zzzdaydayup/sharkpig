@@ -9,7 +9,8 @@ import { pickWordForDay } from '../../core/arcade-word.js';
 
 // 一个进程只能有一个宿主（DSH_HOME 是进程级变量），所以整个文件共用一个
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-it-'));
-const host = await createHost({ port: 0, dataHome });
+// 本套件验证旧回退路径（dsh-pet director）；新默认开启的行为由 runtime.test.mjs 覆盖。
+const host = await createHost({ port: 0, dataHome, runtime: 'off' });
 
 after(async () => {
   await host.close();

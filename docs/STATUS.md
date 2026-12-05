@@ -1,73 +1,74 @@
-# 当前状态（2026-12-05 · R1 地基收口）
+# 当前状态（2026-12-05 · R2 旧导演退场）
 
 > 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
 > 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
 
 ## 1. 一句话
 
-新运行时的地基已经收口：**尺寸/姿态由宿主单一权威**（客户端只报事实、不写决策），客户端产物带
-build id 自证；`npm test` **558** 全绿、`test/run.ps1` **169 + 114** 全绿、像素门禁连续 **3 次冷启动**
-同一结果。旧 `dsh-pet` 仍是可选降级渲染（R3 才拔）。
+新运行时已经是**唯一写者**：默认开启；开启时旧 `director` 零 `/anim`、零锁、零观察（集成用例有计数断言）；
+只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **561** 全绿、`test/run.ps1` **169 + 114** 全绿、
+像素门禁仍是 **209.344 × 194.906 px @0.65625**。`dsh-pet` 仍装着，但运行时开启时不再被驱动（R3 才拔）。
 
 ## 2. 结构现状
 
 | 层 | 规模 |
 |---|---|
 | `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
-| `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js` |
-| `lib/` | `index.js` 1499 行（棘轮 1500）、`runtime.js` 新运行时宿主、`director.js` 旧编排（R2 退场） |
-| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7005 行；构建产物带 `SPG_BUILD` |
-| 素材 | `assets/pet/atlas` 9 页 / 457 帧 / 4.95 MiB（q90 WebP） |
+| `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
+| `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
+| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7005 行；带 `SPG_BUILD` |
+| 素材 | `assets/pet/atlas` 9 页 / 457 帧 / 4.95 MiB |
 | 角色档案 | `config/character.json`：`display.petWidth=420` + 图集 `sourceSize=640` → `scale=0.65625` |
 
 ## 3. 已验证（2026-12-05，全部本机自证）
 
 | 项 | 结果 |
 |---|---|
-| `npm test` | **558 / 558**（core 424 + integration 134），约 208 秒 |
-| `test/run.ps1`（staging 3099） | 前端 **169**、宿主 **114**，`===== 全部通过 =====` |
-| 构建自证 | `index=53647f62… client=26ec6044…`，`client-build.json` 的 `fileSha256` 一致 |
-| 像素门禁 | 画布 319×297 → 屏幕 **209.344 × 194.906 px**，比例 **0.65625**；3 次冷启动一致 |
-| 图集门禁 | 81 项 PASS（9 页 / 9 动作 / 457 帧 / < 10 MiB） |
-| doc-gate | 通过（含一次门禁误报修复） |
-| 单实例权威 | `active id=spg#1#…` 唯一 |
+| `npm test` | **561 / 561**（core 424 + integration 137），约 208 秒 |
+| `test/run.ps1`（staging 3099，`runtime:'off'`） | 前端 **169**、宿主 **114**，`===== 全部通过 =====` |
+| 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
+| 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 78/78 |
+| 构建自证 | `index=7cb76005… client=26ec6044…` |
+| 像素门禁 | 319×297 → **209.344 × 194.906 px**，比例 **0.65625** |
+| 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 
-## 4. R1 改了什么（为什么）
+## 4. R2 改了什么（为什么）
 
-1. **尺寸只有一个来源**：`display.scale = petWidth / sourceSize`，`createLife` 用它初始化，
-   `pose/set` 不再接受 `scale`。宿主重启、旧页面、任何历史 bundle 都改不了尺寸。
-2. **姿态落盘**：`settings.pose = {x, y, flip, v:2}`；启动时有合法存档 → `settled=true`，
-   否则 `settled=false` 让客户端**只摆一次**位置（位置是服务端状态，客户端只报事实）。
-3. **旧 bundle 不能改尺寸**：`/runtime/input` 的姿态写入忽略 `scale`，但**照常接受** x/y/flip——
-   旧页面仍可拖拽，用户不需要刷新页面来"恢复"任何操作。
-4. **build id 交付自证**：构建时注入 `SPG_BUILD` 并写 `lib/client-build.json`；客户端与服务端 id
-   不一致时只 `reload` 一次，不隐藏宠物（尺寸本来就不会错，隐藏反而更糟）。
-5. **门禁补齐**：图集构建期门禁接进 `precommit`；像素门禁（真 Chromium）断言渲染比例；`run.ps1 -Api`
-   可在 staging 跑完整 169+114；`deploy.ps1` 识别 junction（不再"自己拷自己"冒充部署自证）。
-6. **修掉三条存量红**：`atlas.test` 的 contextmenu 旧断言（P4 真机行为变更后一直没人跑全量）、
-   doc-gate 把 `*.json` 误判成 `*.js` 路径、旧 director 的 `blocked` 丢了 `by:'work'` 诊断。
+1. **默认开启**：`initialEnabled = settings.runtime !== 'off'`。旧档没有字段、新装都直接进入新运行时；
+   只有显式 `'off'` 才回退。`/reset` 重置存档后同样按默认开启处理。
+2. **旧导演静音门**：`createDirector({ muted: () => runtime.enabled })`。静音时 `request` / `ensureLock` /
+   `postClip` / `/state` 观察 / `/playback` 回执 / `tick` / `setForced` / `start` 全部空转；
+   `runEffects` 只放行"收尾放锁"，投片一律丢弃。业务层即使漏了早退也到不了 dsh-pet。
+3. **开关联动**：`runtime.onEnabledChange`。开启 → `stop({ all: true })` 结束所有租约并释放自己那把锁；
+   关闭 → 旧导演重新 `start()`。`stop({all})` 幂等，不碰借来的锁。
+4. **业务许可与演出解耦**：`director-bridge.js` 的路由壳在运行时接管时只回 `accepted:true`，
+   让 `/feed`、`/click` 的库存/奖励逻辑照常走，但不产生旧动画（R4 再把这两条迁到新渲染器）。
+5. **回退套件显式声明**：`host.test`、`director-advance`、`director-timeline` 都写死 `runtime:'off'`；
+   断言/用例数一条没动。默认开启由 `runtime.test` 的计数断言证明。
+6. **棘轮拆分**：新逻辑拆到 `lib/director-bridge.js` 与 `lib/pet-screen.js`，没有抬任何阈值。
 
 ## 5. 已知行为（别当 bug 修）
 
 | 现象 | 原因 |
 |---|---|
-| 未刷新的旧页面能拖但不能改大小 | 姿态写入忽略 `scale`，这是 SPEC-C6 的要求 |
+| 新装/旧档没有 `settings.runtime` → 新宠物 | R2 默认开启；想回退旧引擎要显式 `'off'` |
+| 运行时开启时 dsh-pet 的碎碎念/气泡不再出现 | 旧气泡通道没有迁移；新渲染器还没有说话通道（R4） |
+| 未刷新的旧页面能拖但不能改大小 | 姿态写入忽略 `scale`（SPEC-C6） |
 | 首次启用 / 换存档时宠物会先摆一次位 | `settled=false` 的一次性摆位，之后位置进存档 |
-| build 不一致时页面可能刷新一次 | 尽力换新 bundle；刷新后仍不一致就继续渲染，不隐藏 |
-| 旧 director 的锁可能残留 60s | 已知；旧编排在 R2 整体退场，测试里已加显式前置释放 |
+| 旧引擎的锁在回退模式下可能残留 60s | 只在显式 `off` 的回退路径出现；测试用"自持锁"模拟外部控制器 |
 
 ## 6. 还差什么
 
 | 里程碑 | 内容 |
 |---|---|
-| R2 | 旧 `director`/`mood-show` 退场；面板/日记/委托改调 L2 意图；锁与双写者的最后尾巴 |
-| R3 | 安装不再需要 `dsh-pet`；缺失时自动降级 Canvas2D；文档与门禁更新 |
-| R4 | 十项"好 10 倍"口径：分层/混合、三档降级、空闲 CPU、多角色 |
+| R3 | 安装不再需要 `dsh-pet`；缺失时自动降级 Canvas2D；`install.ps1`/门禁/文档同步 |
+| R4 | 十项"好 10 倍"口径：分层/混合、三档降级、空闲 CPU、多角色；面板/日记/委托改调 L2；气泡迁移 |
 
 ## 7. 环境
 
-- 线上发布：0.3.0 由 `_diag/r1-deploy.ps1` 在 R1 报告后自动执行（停机约 10 秒；先迁移 `settings.pose` 再起机，
-  存档有 `.bak-r1-*` 备份），自检证据在 `_diag/r1-postdeploy.json`。
-- staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction，可随时复跑验收。
+- 版本 `0.4.0`；线上发布由 `_diag/r1-deploy.ps1` 执行（停机约 10 秒 + 迁移姿态 + 像素自检），
+  证据在 `_diag/r1-postdeploy.json`。
+- staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
+  跑 114 前必须把存档 `settings.runtime` 设为 `'off'`（回退套件），跑像素前设为 `'canvas'`。
 - 复跑命令：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
   `node scripts/probe-pixels.mjs --url <token URL>`、`node scripts/atlas-gate.mjs`。

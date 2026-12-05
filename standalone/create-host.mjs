@@ -9,7 +9,7 @@
  * 注意：DSH_HOME 是进程级环境变量，一个进程只能有一个宿主。测试请一进程一宿主。
  */
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,12 +19,25 @@ import { createPetStub } from './pet.mjs';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const ROUTE = '/sharkpig-games';
 
-export async function createHost({ port = 0, dataHome, packDir, quiet = true } = {}) {
+/**
+ * @param {object} [opts]
+ * @param {'off'|'canvas'|null} [opts.runtime] 建宿主前预置 settings.runtime（测试旧回退路径用）。
+ *   默认 null = 不写存档，保持各调用方的原有行为（缺省即开启新运行时）。
+ */
+export async function createHost({ port = 0, dataHome, packDir, quiet = true, runtime = null } = {}) {
   const log = quiet ? () => {} : (m) => console.log('[standalone] ' + m);
 
   const home = resolve(dataHome || join(ROOT, 'standalone', '.data'));
   process.env.DSH_HOME = home;
   mkdirSync(join(home, 'dsh-pet'), { recursive: true });
+  // 可选：预置运行时开关。放在 import 插件之前写，apply() 读档时就能看到。
+  // 只写 settings.runtime 一个字段，其余由 loadState 的默认值/合并补齐。
+  if (runtime === 'off' || runtime === 'canvas') {
+    const saveFile = join(home, 'dsh-pet', 'sharkpig-games.json');
+    if (!existsSync(saveFile)) {
+      writeFileSync(saveFile, JSON.stringify({ pomodoro: { settings: { runtime } } }, null, 2), 'utf8');
+    }
+  }
 
   const pack = resolve(packDir || resolvePackDir());
   const pet = createPetStub({ packDir: pack, log });

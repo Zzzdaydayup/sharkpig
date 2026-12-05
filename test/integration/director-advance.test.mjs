@@ -18,7 +18,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('放置喂食：三段演出内部推进不迟到（lateBy ≤ 250ms，且至少推进过一次）', async () => {
   const dataHome = mkdtempSync(join(tmpdir(), 'spg-advance-'));
-  const host = await createHost({ port: 0, dataHome });
+  // 本套件验证旧 dsh-pet director 的回退路径；新默认开启由 runtime.test.mjs 覆盖。
+const host = await createHost({ port: 0, dataHome, runtime: 'off' });
   const post = async (p, b) => (await fetch(host.url + p, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-games-dev': '1' },

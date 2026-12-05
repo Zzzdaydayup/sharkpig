@@ -15,6 +15,7 @@ export function createScheduler(deps) {
   const {
     alive, amActive, diag, life, P, ensureDay, syncMealTokens, finishFocus, persist, log, nowMs,
     pose, director, pet, maybeMutter, maybeAmbient, syncMenu, handleLabel, menuLabels, clickDiag,
+    runtime,
     BEG_BELOW, BEG_GAP_MS, MENU_REFRESH_MS, OWNER,
   } = deps;
 
@@ -25,6 +26,9 @@ export function createScheduler(deps) {
   async function tick() {
     if (!alive()) return;
     const s = P();
+    // R2/T21：运行时开启后旧引擎整拍闭嘴。番茄钟/食堂/委托这些业务照常推进，
+    // 但姿态、碎碎念、环境演出、站岗一律不碰宠物（新渲染器是唯一写者）。
+    const runtimeOn = !!(runtime && runtime.enabled);
     ensureDay(s);
     // —— 饭票：到点自动发（离线补当天已过的点，上限 2 张）——
     void syncMealTokens();
@@ -100,7 +104,7 @@ export function createScheduler(deps) {
       const moodNowT = Date.now();
       const moodNowRes = reconcileMood(deps.state.canteen, moodNowT);
       if (moodNowRes.changed) persist();
-      if (deps.port) {
+      if (deps.port && !runtimeOn) {
         await pose.sync(moodNowRes);
         maybeMutter(moodNowRes, moodNowT);
         maybeAmbient(moodNowRes, moodNowT);
@@ -109,16 +113,18 @@ export function createScheduler(deps) {
     // —— 番茄钟站岗：一段循环租约 ——
     // 编排器在片尾前 300ms 自动重播（片长来自素材实测 10042ms），
     // 不再有"每 9.8s 猜一次、最差露 0.76s 待机"的量化误差；锁的续租也归编排器。
-    if (s.phase === 'focus' && deps.port && !pet.isHoldLocked()) {
-      const lease = director.snapshot().lease;
-      if (!lease || lease.kind !== 'guard') {
-        const r = director.request({ kind: 'guard', token: 'guard:focus', clips: [{ name: GUARD_ANIM }], loop: true, interruptible: 'immediate' });
-        if (r.accepted) deps.lastGuardPost = Date.now();
-        else log('站岗被推迟：' + r.reason);
+    if (!runtimeOn) {
+      if (s.phase === 'focus' && deps.port && !pet.isHoldLocked()) {
+        const lease = director.snapshot().lease;
+        if (!lease || lease.kind !== 'guard') {
+          const r = director.request({ kind: 'guard', token: 'guard:focus', clips: [{ name: GUARD_ANIM }], loop: true, interruptible: 'immediate' });
+          if (r.accepted) deps.lastGuardPost = Date.now();
+          else log('站岗被推迟：' + r.reason);
+        }
+      } else if (s.phase !== 'focus') {
+        const lease = director.snapshot().lease;
+        if (lease && lease.kind === 'guard') director.stop({ kind: 'guard' });
       }
-    } else if (s.phase !== 'focus') {
-      const lease = director.snapshot().lease;
-      if (lease && lease.kind === 'guard') director.stop({ kind: 'guard' });
     }
     if (s.phase === 'idle' || s.phase === 'paused') return;
     if (nowMs() >= s.endsAt) {

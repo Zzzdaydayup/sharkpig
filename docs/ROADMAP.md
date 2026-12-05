@@ -31,7 +31,7 @@
 | 里程碑 | 内容 | 验收 |
 |---|---|---|
 | **R1 地基收口**（本轮） | 姿态/尺寸宿主单一权威；build id 交付自证；可信验收基线；文档对齐 | 本文件 §3 全部 `完成` + §4 全绿 |
-| **R2 功能迁移** | 旧 director 退场；面板/日记/委托改调 L2 意图；P4b/P4c | 旧 director 不再写屏幕；功能用例全绿 |
+| **R2 旧导演退场**（2026-12-05 完成） | 运行时开启时旧引擎零 /anim、零锁、零观察；默认开启；回退套件显式 `runtime:'off'`；面板/日记/委托改调 L2 仍属 R4 | 旧 director 零写（集成用例计数）+ 169/114 + 561 全绿 |
 | **R3 拔掉 dsh-pet** | 安装不再需要 dsh-pet；缺失时自动降级 Canvas2D；文档/门禁更新 | 干净机器只装本插件即可运行 |
 | **R4 好 10 倍** | 分层/混合（边吃边困）、三档降级、多角色、空闲 CPU <1% | 十项口径逐条有数据 |
 
@@ -58,6 +58,19 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T13 | 发布：版本 0.3.0、构建、staging 冷启动 3 次、真机一次重启 | PM | `package.json`、`lib/client.js` | 冷启动 3 次尺寸不变；`/state` hash = 仓库 | 完成 |
 | T14 | 修三条存量红：atlas.test 旧右键断言、doc-gate 的 `.json` 误报、director 的 `blocked=work` 诊断 | PM | `test/core/atlas.test.mjs`、`scripts/doc-gate.ps1`、`lib/director.js` | 对应门禁/断言转绿 | 完成 |
 
+### R2 任务板（旧导演退场 · 进行中）
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T20 | 旧 director 增加 `muted` 门：muted 时 `request` / `ensureLock` / `postClip` 全部空转 | 工程师 D | `lib/director.js` | 单测：muted 时 0 次 `/anim`、0 次 `/lock` | 完成 |
+| T21 | 接线：运行时开启时不启动旧 director；开关切换时 start/stop 并释放已持锁 | 工程师 D | `lib/index.js`、`adapters/dsh/scheduler.js` | 集成：开→关→开，旧路径计数符合预期 | 完成 |
+| T22 | `runtime.onEnabledChange` 回调（启停旧引擎用） | 工程师 D | `lib/runtime.js` | 单测：`setEnabled` 恰好触发一次 | 完成 |
+| T23 | 默认开启：`settings.runtime` 缺省视为 `canvas`；显式 `off` 才回退 | 工程师 D | `lib/index.js` | 集成：无 `runtime` 字段 → `enabled=true` | 完成 |
+| T24 | 唯一写者证据：运行时开启时旧路径零写；关闭时旧路径照常 | 工程师 D | `test/integration/runtime.test.mjs`、`test/integration/director-lock.test.mjs` | 计数断言 + 开关往返 | 完成 |
+| T25 | 回归 + 文档 + 提交（114 在 runtime=off 下跑；像素在 runtime=on 下跑） | PM | `docs/STATUS.md`、`CHANGELOG-optimization.md` | `npm test`、169+114、像素 PASS | 完成 |
+| T26 | 架构棘轮：新桥接层拆出 `lib/director-bridge.js`、`readPetScreen` 拆出 `lib/pet-screen.js` | PM | `lib/director.js`、`lib/index.js` | 棘轮 2/2：director ≤450、index ≤1500 | 完成 |
+| T27 | 回退套件显式声明 `runtime:'off'`；工作让路用例改为"测试自持锁"模拟外部控制器 | PM | `test/integration/host.test.mjs`、`test/integration/director-advance.test.mjs`、`scripts/director-timeline.mjs`、`test/run.ps1` | host 78/78、director-advance 1/1、114 全绿 | 完成 |
+
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
@@ -80,15 +93,15 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 6. **文档不并行**：`docs/` 只由 PM 改；工程师把发现写进报告，不直接改文档。
 7. **并发**：同一文件同一时间只有一个负责人；旧会话不得再派工。
 
-## 6. 当前基线（2026-12-05，R1 收口后）
+## 6. 当前基线（2026-12-05，R2 退场后）
 
-- 分支 `main`；R1 提交包含本文件、`docs/STATUS.md`、`docs/ADR-002-pose-authority.md` 与全部代码改动。
-- `npm test` **558/558**；`test/run.ps1 -Api <staging>` 前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
-- 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**，连续 3 次冷启动一致。
-- 构建自证：`index=53647f62… client=26ec6044…`；`client-build.json` 的 `fileSha256` 一致。
-- 线上发布：0.3.0 由 `D:\pet\_diag\r1-deploy.ps1` 在 R1 报告后自动执行（停机约 10 秒，迁移姿态、起机、像素自检），
-  唯一证据是 `D:\pet\_diag\r1-postdeploy.json`；staging = 独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
-- 三条存量红已在 T14 修掉（atlas.test 右键断言 / doc-gate 的 `.json` 误报 / director 的 `blocked=work`）。
+- 分支 `main`；R2 提交包含本文件、`docs/STATUS.md`、`CHANGELOG-optimization.md` 与全部代码改动。
+- `npm test` **561/561**；`test/run.ps1 -Api <staging>`（存档 `runtime:'off'`）前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
+- 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
+- 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
+- 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。
+- 版本 `0.4.0`；线上发布仍由 `D:\pet\_diag\r1-deploy.ps1` 执行（停机约 10 秒 + 像素自检）。
+- 架构棘轮：`lib/index.js` 1500、`lib/director.js` 443（新桥接拆到 `lib/director-bridge.js`、`readPetScreen` 拆到 `lib/pet-screen.js`）。
 
 ## 7. 风险登记
 

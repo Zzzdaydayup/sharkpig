@@ -23,7 +23,8 @@ const T = (ms) => Math.round(ms * (QUICK ? 0.6 : 1));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-timeline-'));
-const host = await createHost({ port: 0, dataHome });
+// 时间线采样必须显式走旧回退路径（新默认开启后旧导演会静音，采样会是空的）。
+const host = await createHost({ port: 0, dataHome, runtime: 'off' });
 const post = async (p, body) => (await fetch(host.url + p, {
   method: 'POST',
   headers: { 'content-type': 'application/json', 'x-dsh-games-dev': '1' },

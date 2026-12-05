@@ -168,3 +168,62 @@ test('锁续租：持有租约超过 10 秒会重新申请一次（TTL 60s 的�
   for (let i = 0; i < 4; i += 1) await flush();
   assert.equal(count(pet, '/lock'), before + 1, '超过 10 秒应当续租一次');
 });
+
+// ── R2/T20：静音门 ──────────────────────────────────────────────────────────
+test('muted：request / 观察 / tick 全部空转，0 次 HTTP，snapshot.muted 可断言', async () => {
+  const pet = makePet();
+  const d = createDirector({ ...makeOpts(pet), muted: () => true });
+
+  assert.equal(d.start(), false, '静音时 start() 不能起长轮询');
+  assert.deepEqual(
+    d.request({ kind: 'ambient', clips: [{ name: CLICK }], token: 'm' }),
+    { accepted: false, reason: 'muted' },
+    '静音时 request 必须明确拒绝',
+  );
+  assert.equal(await d.observeNow(), null, '静音时 refreshScreen 不读 /state');
+  assert.equal(await d.pumpObserve(), false, '静音时观察一拍直接空转');
+  d.tick();
+  for (let i = 0; i < 4; i += 1) await flush();
+
+  assert.equal(pet.calls.length, 0, '静音时不允许任何 HTTP（实际：' + JSON.stringify(pet.calls.map((c) => c.path)) + '）');
+  assert.equal(d.snapshot().muted, true);
+  assert.equal(d.snapshot().lease, null);
+  d.dispose();
+});
+
+test('muted 下 stop({ all:true }) 仍会释放自己持有的锁；解除静音后旧引擎能重新上岗', async () => {
+  const pet = makePet();
+  let mute = false;
+  const d = createDirector({ ...makeOpts(pet), muted: () => mute });
+
+  d.request({ kind: 'guard', clips: [{ name: GUARD }], token: 'g', loop: true });
+  await flush();
+  assert.equal(count(pet, '/lock'), 1);
+  assert.equal(pet.getLockHandle(), 'lk-1');
+
+  // 切到运行时：muted 立刻为真，然后 stop({all:true}) 必须把锁放掉（开关切换不留孤儿锁）
+  mute = true;
+  d.stop({ all: true });
+  for (let i = 0; i < 4; i += 1) await flush();
+  assert.equal(count(pet, '/lock/release'), 1, '静音下的 stop(all) 必须释放自己那把锁');
+  assert.equal(pet.getLockHandle(), null, '锁不能留着');
+  assert.equal(d.snapshot().lease, null);
+  assert.equal(d.snapshot().muted, true);
+
+  // 静音期间再请求：仍然拒绝，且不新增 /anim
+  const animBefore = count(pet, '/anim');
+  assert.deepEqual(
+    d.request({ kind: 'ambient', clips: [{ name: CLICK }], token: 'x' }),
+    { accepted: false, reason: 'muted' },
+  );
+  for (let i = 0; i < 4; i += 1) await flush();
+  assert.equal(count(pet, '/anim'), animBefore, '静音时不许投片');
+
+  // 解除静音后 start() 能重新拉起（同一个实例，不需要重建）
+  mute = false;
+  assert.equal(d.start(), true);
+  for (let i = 0; i < 4; i += 1) await flush();
+  assert.ok(pet.calls.some((c) => c.path.startsWith('/state')), '解除静音后应恢复观察');
+  d.dispose();
+  for (let i = 0; i < 2; i += 1) await flush();
+});

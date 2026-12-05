@@ -681,7 +681,7 @@ export function createRouteHandler(deps) {
             return json(res, 200, deps.runtime.input({ type }));
           }
           // 开发开关：改内存开关，并把选择写进存档（只走现有 persist 唯一写盘路径，SPEC-B1）。
-          // 旧档没有 settings.runtime 就是 off；只有 'canvas' 会在下次启动时初始打开。
+          // R2/T23：settings.runtime 缺省（旧档没有字段）= 开启；只有显式 'off' 才回退旧引擎。
           if (rest === '/runtime/enable' && req.method === 'POST') {
             const body = await readJsonBody(req);
             if (!body || typeof body.enabled !== 'boolean') return json(res, 400, { ok: false, reason: 'bad-request' });

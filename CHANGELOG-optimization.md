@@ -2174,3 +2174,45 @@ lease=forced-mood|状态-昏迷-循环   workFlag=True   workGhost=True   mood=f
 - R2：旧 `director`/`mood-show` 退场（锁泄漏、双写者的最后尾巴）。
 - R3：安装不再依赖 `dsh-pet`；缺失时降级 Canvas2D。
 - R4：十项"好 10 倍"口径（分层/混合、三档降级、空闲 CPU、多角色）。
+
+---
+
+## 附录 AG · 2026-12-05 R2 旧导演退场：新运行时成为唯一写者
+
+R1 之后仍有一条尾巴：旧 `director` 是无条件 `start()` 的，scheduler 每秒还在 `pose.sync`、
+`maybeMutter`、`maybeAmbient`、站岗。运行时（Canvas2D）开启后，旧导演继续向 dsh-pet 发 `/anim`、
+抢 `/lock`、投 `/playback`——双写者，也是锁泄漏的来源。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 导演 | `createDirector({ muted })`：静音时 `request/ensureLock/postClip/观察/回执/tick/setForced/start` 全部空转；`runEffects` 只放行收尾放锁；`stop({all:true})` 结束所有租约并释放自己那把锁 |
+| 接线 | 运行时开启不启动旧导演；`onEnabledChange` 开启→`stop({all:true})`、关闭→`start()`；scheduler 的旧演出整拍早退 |
+| 默认 | `settings.runtime !== 'off'` 即开启；缺省/旧档无字段也开启，显式 `'off'` 才回退 |
+| 业务 | `lib/director-bridge.js` 的路由壳：运行时接管时只回 `accepted:true`，`/feed`、`/click` 的数值/奖励照常，但不产生旧动画 |
+| 拆分 | `readPetScreen` → `lib/pet-screen.js`；桥接 → `lib/director-bridge.js`（棘轮不抬阈值） |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **561/561** |
+| 唯一写者（开） | `/anim`=0、`/lock`=0、`/playback`=0、`muted=true` |
+| 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1、`host.test` 78/78 |
+| `test/run.ps1`（staging，off） | 前端 **169** + 宿主 **114**，全部通过 |
+| 像素 | 209.344 × 194.906 px @0.65625（未改渲染，数值不变） |
+
+### 顺手修掉的测试脆弱点
+
+- 回退套件（`host.test` / `director-advance` / `director-timeline`）显式 `runtime:'off'`：
+  默认开启后旧路径静音，它们必须声明自己在测回退，而不是被默认值误伤。
+- 工作让路用例原来用"不带锁的 `/anim`"模拟外部控制器，13 秒里旧导演会重新抢锁；
+  改成测试自持一把锁（`lock` → `anim&lock=…` → 释放），把"锁竞争"从断言里排掉。
+- 退出段用例的固定 500ms 改成"等强制姿态真的回到 looping 再 reset"，不再赌 scheduler 的 1s tick。
+
+### 未验证 / 待办
+
+- 气泡（`pet.say`）仍走隐藏的 dsh-pet，运行时开启时看不见；新渲染器还没有说话通道（R4）。
+- `/feed` 的 `place` 模式仍直接发 `/position`；菜单注册也在旧层（R4 迁）。
+- R3：安装不再依赖 `dsh-pet`；缺失时降级 Canvas2D。

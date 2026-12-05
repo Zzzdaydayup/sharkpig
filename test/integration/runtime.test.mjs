@@ -306,6 +306,30 @@ test('initialEnabled：settings.runtime === "canvas" 等效于启动即开（env
   off.dispose();
 });
 
+test('onEnabledChange：真正变化才回调一次；同值不回调；回调异常不影响开关', () => {
+  const seen = [];
+  const rt = createRuntime({
+    now: () => 1,
+    onEnabledChange: (on) => { seen.push(on); throw new Error('callback-boom'); },
+  });
+  const unsub = rt.onEnabledChange((on) => seen.push('sub:' + on));
+
+  assert.equal(rt.enabled, false);
+  assert.equal(rt.setEnabled(true), true);
+  assert.deepEqual(seen, [true, 'sub:true'], '打开应恰好各回调一次');
+  rt.setEnabled(true);
+  assert.deepEqual(seen, [true, 'sub:true'], '同值不能重复回调');
+
+  assert.equal(rt.setEnabled(false), false);
+  assert.deepEqual(seen, [true, 'sub:true', false, 'sub:false']);
+  assert.equal(rt.enabled, false, '回调抛异常不能把开关带坏');
+
+  unsub();
+  rt.setEnabled(true);
+  assert.deepEqual(seen.slice(-1), [true], '退订后不再收到');
+  rt.dispose();
+});
+
 test('setEnabled(false)：回到 disabled，timer 停（rev 不再前进）', async () => {
   const clock = makeClock(40_000);
   const rt = createRuntime({ now: clock.now });
@@ -559,10 +583,38 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     const { createHost } = await import('../../standalone/create-host.mjs');
     host = await createHost({ port: 0, dataHome });
 
+    // R2/T24：唯一写者证据的探针。挂在宿主返回的假宠物上，统计旧路径真正打到宠物的次数。
+    // /anim、/lock 是"抢画面/抢锁"；/playback 只可能在投片之后发生，同样算旧路径的尾巴。
+    const hits = { anim: 0, lock: 0, playback: 0 };
+    const realPetHandle = host.pet.handle.bind(host.pet);
+    host.pet.handle = async (req, res) => {
+      const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+      if (path === '/dsh-pet-7340/anim' && req.method === 'POST') hits.anim += 1;
+      else if (path === '/dsh-pet-7340/lock' && req.method === 'POST') hits.lock += 1;
+      else if (path.startsWith('/dsh-pet-7340/playback/')) hits.playback += 1;
+      return realPetHandle(req, res);
+    };
+    const petNow = async () => (await fetch(host.url + '/dsh-pet-7340/_now')).json();
+    const directorDebug = async () => (await (await fetch(host.url + '/sharkpig-games/state')).json()).debug.director;
+
+    // R2/T23：存档里没有 settings.runtime 字段 → 缺省视为开启（不是只有 'canvas' 才开）
+    const bootRuntime = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.equal(bootRuntime.enabled, true, '没有 settings.runtime 的旧档必须默认开启运行时');
+
     assert.equal((await intent()).action, 'idle', '启动态应是 idle');
 
     await post('/start', { focusSec: 60 });
     assert.equal((await intent()).action, 'work', '/start → 站岗 work');
+
+    // R2/T24：运行时开启时旧路径零写。等两拍 scheduler（1s/拍），旧路径若还在跑这里必然 > 0。
+    await sleep(1600);
+    assert.deepEqual(
+      hits,
+      { anim: 0, lock: 0, playback: 0 },
+      '运行时开启时旧路径必须零写（实际：' + JSON.stringify(hits) + '）',
+    );
+    assert.equal((await directorDebug()).muted, true, '运行时开启时旧导演必须 muted');
+    assert.equal((await petNow()).lockId, null, '运行时开启时旧导演不能持有宠物锁');
 
     await post('/pause');
     assert.equal((await intent()).action, 'wait', '/pause → wait');
@@ -697,6 +749,51 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
       { x: 0.22, y: 0.61, flip: false, v: 2 },
       '姿态写入后 settings.pose 已落盘',
     );
+
+    // ── R2/T24：开关往返（on→off→on→off）。旧引擎要能停能起，锁最终不能漏。 ──
+    const beforeOff = { ...hits };
+    const toggleOff = await post('/runtime/enable', { enabled: false });
+    assert.equal(toggleOff.enabled, false);
+    await sleep(200);
+    assert.equal((await directorDebug()).muted, false, '关闭运行时后旧导演必须解除静音');
+
+    // 关闭后旧引擎照常上岗：/start 会重新抢锁并投站岗片（证明回退还在）
+    await post('/start', { focusSec: 60 });
+    await sleep(2200);
+    assert.ok(hits.lock > beforeOff.lock, '关闭运行时后旧路径应重新抢 /lock');
+    assert.ok(hits.anim > beforeOff.anim, '关闭运行时后旧路径应重新投 /anim');
+    assert.ok((await petNow()).lockId, '关闭运行时后旧导演应持有锁');
+
+    // 切回运行时：旧导演必须立刻停演并放锁，之后不再有任何旧写
+    const beforeOn = { ...hits };
+    const toggleOn = await post('/runtime/enable', { enabled: true });
+    assert.equal(toggleOn.enabled, true);
+    await sleep(500);
+    assert.equal((await directorDebug()).muted, true, '切回运行时后旧导演必须 muted');
+    assert.equal((await petNow()).lockId, null, '切回运行时后不能留孤儿锁（stop({all:true})）');
+    await sleep(1800);
+    assert.deepEqual(
+      { anim: hits.anim, lock: hits.lock },
+      { anim: beforeOn.anim, lock: beforeOn.lock },
+      '切回运行时后旧路径必须停写',
+    );
+    // 专注还在：新运行时继续站岗（intent=work），旧导演不再发片
+    assert.equal((await intent()).action, 'work', '切回运行时后新运行时接管站岗');
+
+    // 再关一次：旧引擎能重新起来（完整往返 on→off→on→off）
+    await post('/runtime/enable', { enabled: false });
+    await sleep(200);
+    await post('/start', { focusSec: 60 });   // 已在 focus：重置本轮，让旧导演重新抢锁
+    await sleep(2200);
+    assert.ok(hits.anim > beforeOn.anim, '再次关闭后旧引擎应能重新上岗');
+
+    // 收尾：放弃专注（旧引擎可能会补一段碎碎念），最后切回运行时把锁清干净
+    await post('/abandon');
+    await sleep(900);
+    await post('/runtime/enable', { enabled: true });
+    await sleep(600);
+    assert.equal((await petNow()).lockId, null, '开关往返后锁最终必须为空');
+    assert.equal((await directorDebug()).muted, true);
   } finally {
     if (host) await host.close();
     if (originalHome === undefined) delete process.env.DSH_HOME;
