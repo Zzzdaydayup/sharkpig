@@ -50,6 +50,9 @@
 | 自主动作（R6-A） | 行为表 2→7 条（scratch/shake/pat/lookup/hop + stretch/wander）；staging 真机采样到 `scratch`，截图 `design/runtime-preview/r6a-ambient-scratch.png` |
 | 点击轮换（R6-A） | 同一页面连点三次：挥手 → 害羞 → 歪头；`design/runtime-preview/r6a-click-wave/shy/tilt.png`；`intent.action` 仍是 `react` |
 | 回味（R6-A） | meal 6s 到期 → `aftertaste` 2.8s → idle；core 与 integration 都有断言 |
+| 喂食锚点（R6-B） | `eat` 的食物改落 `anchorY-h*0.10`（嘴/脚边）；真机对比 `design/runtime-preview/r63-food-before/after.png`；client 47/47 |
+| 放桌上（R6-B） | 运行时开启时姿态落到食物处（x=0.3/y=0.8 实测）、`eat` + 食物叠层都出现；截图 `design/runtime-preview/r63-place-eat.png`；平滑走过去仍待做 |
+| 功能反应（R6-B） | 委托领取、猜词猜中 → `celebrate`（runtime 集成断言；番茄钟完成原有） |
 
 ## 4. R2 改了什么（为什么）
 
@@ -83,8 +86,8 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击在挥手/害羞/歪头之间轮换；吃完接回味 | 完成（2026-12-05） |
-| **R6-B 手感** | 喂食食物叠层对准嘴（不再顶在头上）；`place` 模式接新运行时；气泡/菜单层级 | 待派 |
-| **R6-C 有反应** | 日记、委托、游乐园的完成/开奖给新引擎一个可见回应 | 待派 |
+| **R6-B 手感** | 喂食锚点已对准嘴/脚边；「放桌上」接新运行时（先瞬移到位）；气泡降到菜单之下；平滑走过去待做 | 进行中 |
+| **R6-C 有反应** | 委托领取、猜词猜中已接 `celebrate`；日记等其余入口待接 | 进行中 |
 | **冻结** | 第二只角色、WebGL 档、双角色分层混合、AI 旅行/季节/护照 | 不派工 |
 
 

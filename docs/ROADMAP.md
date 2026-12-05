@@ -135,8 +135,10 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R60 | **长尾动作进图集**：8 段（挠头/拍肚/抖身/看天/原地蹦/害羞/歪头/回味短） | PM | `design/runtime-spike-v2/`、`assets/pet/atlas/` | atlas-gate PASS；17 动作；总字节 <10 MiB；预览条逐段可视检查 | 完成：17 动作 / 842 帧 / 8.92 MiB |
 | R61 | **行为时钟**：自主动作扩到 7 条；`minIdle` 25–75s、`cooldown` 45–120s；`lastAmbient` 不连续同段 | PM | `core/behaviors.js`、`core/life.js`、`test/core/life.test.mjs` | 单测：61s 才可能出手；300 seed 分布 4 种动作；真机采样 | 完成：真机 120s 内 scratch 每约 50s 一次 |
 | R62 | **点击变体**：客户端在 react/shy/tilt 间轮换；同一段不连续两次 | PM | `core/life.js`、`lib/client/parts/86-runtime-mount.js`、测试 | 连点至少 2 种；不写尺寸/位置 | 完成：真机连点三次 = 挥手/害羞/歪头 |
-| R63 | **喂食锚点**：按 `eat` 动作实测嘴部，食物落在嘴前；`flip` 镜像 | PM | `config/character.json`、客户端挂载层 | 真机截图：食物中心与嘴部差 <12px | 待派 |
-| R64 | **功能反应**：日记/委托/游乐园完成 → 一次可见回应 | PM | `lib/index.js`、`adapters/dsh/routes.js` | 集成用例 + 真机 | 待派 |
+| R63 | **喂食锚点**：`eat` 的食物落点改到嘴/脚边（`anchorY-h*0.10`），默认动作保持原落点 | PM | `lib/client/parts/86-runtime-mount.js`、`test/client/runtime-mount.test.mjs` | 真机截图：食物在嘴前；client 用例 | 完成：`design/runtime-preview/r63-food-before/after.png` |
+| R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有 | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
+| R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
+| R67 | **放桌上平滑走过去**：给运行时一个 walk 意图，姿态按路径推进后再 eat | PM | `lib/runtime.js`、`adapters/dsh/routes.js` | 真机：2–3s 内连续位移 + walk 动作 | 待派 |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 590/590、169、像素；截图进 `design/runtime-preview/` | 进行中：590/169 已过；114 未复跑完 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：

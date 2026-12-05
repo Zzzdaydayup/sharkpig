@@ -1154,6 +1154,13 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await sleep(600);
     assert.equal((await petNow()).lockId, null, '开关往返后锁最终必须为空');
     assert.equal((await directorDebug()).muted, true);
+
+    // ── R6-B：委托领取 → 可见回应（celebrate）。不是只有番茄钟完成才庆祝。 ──
+    await post('/reset');
+    for (let i = 0; i < 5; i += 1) await post('/click');
+    const claim = await post('/quests/claim', { id: 'q_touch' });
+    assert.equal(claim.ok, true, 'q_touch 应可领取（实际：' + claim.reason + '）');
+    assert.equal((await intent()).action, 'celebrate', '领委托 → celebrate');
   } finally {
     if (host) await host.close();
     if (originalHome === undefined) delete process.env.DSH_HOME;

@@ -260,6 +260,16 @@ test('R4.1 foodOverlay：中心 x=anchorX、y=anchorY-h*0.55，长边=w*0.30 且
   assert.equal(M.foodOverlay(bounds, null), null);
 });
 
+test('R6-B foodOverlay(eat)：落点贴脚（anchorY-h*0.10），不再顶在背上', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const img = { width: 100, height: 50 };
+  const side = 319 * 0.30;
+  const item = M.foodOverlay(bounds, img, 'snack.noodle', 'eat');
+  closeTo(item.x, 152.58 - side / 2, 'x 仍以 anchorX 居中');
+  closeTo(item.y, (285 - 297 * 0.10) - (side * 0.5) / 2, 'y 落到脚边（嘴的位置）');
+  assert.ok(item.y > M.foodOverlay(bounds, img).y, 'eat 的落点必须比默认落点低');
+});
+
 test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {
   assert.equal(M.foodUrl('snack.corn', '/sharkpig-games'), '/sharkpig-games/pic/snack.corn.png');
   assert.equal(M.foodUrl('a b', '/sharkpig-games'), '/sharkpig-games/pic/a%20b.png');
@@ -1494,7 +1504,8 @@ test('R5 气泡：文本/显隐/样式/定位/本地定时器/teardown 清理', 
   assert.equal(bubble.style.whiteSpace, 'pre-wrap');
   assert.equal(bubble.style.color, '#fff');
   assert.match(String(bubble.style.background), /rgba\(36,28,22/);
-  assert.ok(Number(bubble.style.zIndex) >= 2147483000, '气泡 z-index 必须高于宿主浮层');
+  assert.ok(Number(bubble.style.zIndex) >= 1100, '气泡 z-index 必须高于宿主浮层');
+  assert.ok(Number(bubble.style.zIndex) < 2147483000, '气泡必须低于自建菜单，菜单不能被气泡盖住');
   assert.match(String(bubble.style.left), /px$/);
   assert.match(String(bubble.style.top), /px$/);
   assert.equal(bubble.parentNode, harness.shadow, '气泡直挂 shadow root，不进 stage/canvas');

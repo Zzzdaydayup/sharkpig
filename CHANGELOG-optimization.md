@@ -2410,3 +2410,34 @@ R2 之后旧导演已经静音，但 `pet.say` 还在往隐藏的 dsh-pet 发 `/
 - 点击换段只在客户端（L1）；老图集缺 shy/tilt 时自动退回同一个 react。
 - aftertaste 只在"正点吃完"接；被更高优先级打断不补演（符合克制原则）。
 - 真正的嘴部喂食锚点（R63）、气泡/菜单层级仍在 R6 任务板，未在本轮动。
+
+---
+
+## 附录 AN · 2026-12-05 R6-B 手感与反应
+
+R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新运行时下没有画面、气泡会盖住菜单。
+本附录只做这三件和"完成要有回应"。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 喂食锚点 | `foodOverlay(bounds, img, key, action)`：`eat` 落 `anchorY - h*0.10`（嘴/脚边），其他动作保持 0.55；真机 before/after 截图 |
+| 放桌上 | 运行时开启时不再走旧 dsh-pet `/position`；姿态落到食物处 + `input feed` + `feature meal` + 叠层；等待改 3.6s |
+| 层级 | 气泡 z-index 2147482990（低于自建菜单 2147483000，高于宿主浮层） |
+| 反应 | `/quests/claim` 成功、猜词 `solved` → `runtime.feature('finish')`（celebrate） |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| client | **47/47**（新增 eat 落点用例；气泡 z-index 断言改为"必须低于菜单"） |
+| runtime 集成 | **37/37**（新增：领委托 → intent=celebrate） |
+| 真机 | 食物从背上移到嘴前（`r63-food-before/after.png`）；放桌上 pose=0.3/0.8、action=eat、overlay=food（`r63-place-eat.png`） |
+| 门禁 | atlas-gate 145、build `9572d8b0…`、precommit 通过 |
+
+### 边界 / 待办
+
+- 放桌上目前是"瞬移到位"：运行时还没有 walk 意图，平滑走过去排在 R67。
+- 气泡在菜单之下是有意的（菜单可点、气泡不可点）；极端重叠时气泡会被菜单压住，符合产品预期。
+- 日记等其余完成入口还没接反应，归 R6-C。

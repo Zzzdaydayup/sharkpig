@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 // 导致 restore 一调用就 ReferenceError（被兜底 catch 压成 500），而备份路径恰恰是数据安全的兜底。
 import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { walkPetAlong } from './place-walk.js';
 import {
   CATALOG, FEED_VALUE, RARITY_LABEL, RARITY_ORDER, WHEEL, MEAL_TOKEN_MAX,
   pick, maySay, dayKey, activeStreak, ensureDay, hhmmOf, normalizeIssueAt, minutesOf, planMealIssue,
@@ -937,6 +938,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const placeMode = PLACE_MODE_ENABLED && body.mode === 'place' && Number.isFinite(Number(body.x)) && Number.isFinite(Number(body.y));
             // 直接喂有自己的片段（正面、猪自己张吃豆人的嘴）；「放桌上」继续用背身猛吃那段
             const eatClip = placeMode ? GOBBLE_ANIM : DIRECT_EAT_ANIM;
+            const runtimeOn = !!(deps.runtime && deps.runtime.enabled);
 
             if (port) {
               // ① 只在小猪空闲时允许（站岗中不差遣它）
@@ -979,39 +981,30 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
               }
               // R4.1：direct 喂食在「演出已获准、进入进食 await 之前」注入食物叠层（6s 覆盖整段进食）；
-              // place 模式（放桌上）不叠。同时立刻起 meal：否则前 3.6s 是"食物悬空、猪还没吃"，
-              // 叠层也会在 +3.6s 的 questEvent 重启前就过期（2026-12-05 实测）。
-              if (!placeMode && deps.runtime && deps.runtime.enabled) {
+              // R6-B：运行时开启时 place 模式也要叠 + 起 meal，否则「放桌上」只剩数值、屏幕没反应。
+              if (runtimeOn) {
                 deps.runtime.input({ type: 'feed', key });
                 deps.runtime.feature('meal');
               }
 
               if (placeMode) {
-                // ③ ease-out 采样（先快后慢，到位自然减速）
-                const steps = Math.max(10, Math.min(70, Math.round(walkDur / 40)));
-                let aborted = false;
-                for (let i = 1; i <= steps; i++) {
-                  const u = i / steps;
-                  const p = u * u * (3 - 2 * u); // smoothstep：先慢起步→加速→到位减速（ease-out 起步会像弹射）
-                  const r = await pet.fetch(port, '/position', {
-                    body: { x: sx + (tx - sx) * p, y: sy + (ty - sy) * p, mode: 'line', duration: 50 },
-                    lock: true,
-                  });
-                  if (r && r.ok === false) {
+                if (runtimeOn) {
+                  // 新运行时没有可移动的旧 dsh-pet 图层：先把姿态落到食物处，再演进食 + 叠层。
+                  // 平滑走过去需要运行时侧的 walk 意图（已记进 R6-B 后续），这里先保证「看得见吃」。
+                  deps.runtime.input({ type: 'pose', x: tx, y: ty, flip: tx < sx });
+                } else {
+                  // ③ 旧回退：ease-out 采样（已拆到 place-walk.js，routes 保持薄）
+                  const aborted = await walkPetAlong(pet, port, { sx, sy, tx, ty, walkDur });
+                  if (aborted) {
                     // 锁被用户交互抢走：中止这次差遣，不硬拉
-                    aborted = true;
-                    break;
+                    director.stop({ kind: 'feed' });
+                    state.inventory[key] = (state.inventory[key] ?? 0) + 1;
+                    return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                   }
-                  await new Promise((r2) => setTimeout(r2, 40));
-                }
-                if (aborted) {
-                  director.stop({ kind: 'feed' });
-                  state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                  return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                 }
               }
               // 等它真的咬下去再让数值上涨：新片段 3.5s 才合嘴（旧片段 2.2s）
-              await new Promise((r) => setTimeout(r, placeMode ? 2200 : 3600));
+              await new Promise((r) => setTimeout(r, runtimeOn ? 3600 : placeMode ? 2200 : 3600));
             }
             state.feedCounts = state.feedCounts || {};
             state.feedCounts[key] = (state.feedCounts[key] || 0) + 1;
@@ -1224,6 +1217,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             questEvent('quest.claim', { id, reward: result.quest && result.quest.reward });
             const bonus = questAllDone(now);
             persist();
+            // R6-B：领到奖要看得见——复用 celebrate（3s），运行时开启时才发，回退模式仍走旧导演。
+            if (deps.runtime && deps.runtime.enabled) deps.runtime.feature('finish', { restart: true });
             return json(res, 200, { ...snapshot(), ok: true, got, ...(bonus ? { bonus } : {}) });
           }
 
@@ -1500,6 +1495,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
               const rarity = w.asks.length <= 8 ? 'rare' : 'common';
               w.reward = grantArcadeFood(rarity, now);
               persist();
+              // R6-B：猜中也要有可见回应（celebrate），运行时开启时走新引擎。
+              if (deps.runtime && deps.runtime.enabled) deps.runtime.feature('finish', { restart: true });
               return json(res, 200, { ok: true, a: '是', solved: true, arcade: snapshot().arcade });
             }
 
