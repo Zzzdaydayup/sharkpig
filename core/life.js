@@ -8,7 +8,11 @@
  */
 import { BEHAVIORS } from './behaviors.js';
 
-export const ACTIONS = ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate'];
+export const ACTIONS = [
+  'idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
+  // R6-A 长尾动作：自主动作（ambient）与吃后回味。动作名即图集键，新增动作必须同时进图集。
+  'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
+];
 export const PRIORITY = { forced: 100, user: 80, work: 60, ambient: 40, idle: 0 };
 
 /**
@@ -26,9 +30,10 @@ export const FEATURE_PRIORITY = Object.freeze({
   forcedMood: 50,
 });
 
-const REACT_MS = 1200;
+const REACT_MS = 2000;
 const EAT_MS = 6000;
 const CELEBRATE_MS = 3000;
+const AFTER_MS = 2800;
 const USER_WINDOW_MS = 8000;
 const STRETCH_MS = 3000;
 const WALK_SPEED = 0.12;
@@ -304,6 +309,8 @@ export function createLife({ now = 0, seed = 1, screen = null } = {}) {
     features: {},
     userUntil: 0,
     ambientReadyAt: 0,
+    // R6-A：上一次自主动作。只用于「不连续演同一段」，不参与优先级/功能层判定。
+    lastAmbient: '',
     rng: seedValue(seed),
   };
 }
@@ -351,6 +358,7 @@ export function cloneLife(state) {
     })(),
     userUntil: finite(src.userUntil, 0),
     ambientReadyAt: finite(src.ambientReadyAt, 0),
+    lastAmbient: typeof src.lastAmbient === 'string' ? src.lastAmbient : '',
     rng: seedValue(src.rng),
   };
 }
@@ -415,10 +423,16 @@ export function reduce(state, event, now) {
       if (t < next.ambientReadyAt) break;
 
       const idleFor = Math.max(0, t - next.action.startedAt);
-      const eligible = BEHAVIORS.filter((item) => (
+      let eligible = BEHAVIORS.filter((item) => (
         item && item.weight > 0 && idleFor >= finite(item.minIdleMs, 0)
       ));
       if (eligible.length === 0) break;
+
+      // R6-A：不连续演同一段。只有一种可选时仍然允许（总比不动好）。
+      if (eligible.length > 1 && next.lastAmbient) {
+        const fresh = eligible.filter((item) => item.action !== next.lastAmbient);
+        if (fresh.length > 0) eligible = fresh;
+      }
 
       const draw = drawRandom(next.rng);
       next.rng = draw.rng;
@@ -445,6 +459,7 @@ export function reduce(state, event, now) {
         ms = Math.max(1, Math.round((distance / WALK_SPEED) * 1000));
       }
       putAction(next, chosen.action, t, t + ms, PRIORITY.ambient, 'ambient', target);
+      next.lastAmbient = chosen.action;
       break;
     }
 
@@ -530,7 +545,15 @@ export function tick(state, now) {
 
   const action = prev.action;
   if (action && action.source === 'feature') {
+    // 功能动作到期：先让功能层结算（可能落到 work/另一个功能），再决定要不要接回味。
+    // R6-A：一顿饭正点吃完（不是被点击/勿扰打断）才接 2.8s「舔嘴回味」。
+    const afterMeal = action.kind === 'eat'
+      && finite(action.until, 0) > 0
+      && t >= finite(action.until, 0);
     resolveFeature(next, t);
+    if (afterMeal && next.action.kind === 'idle') {
+      startTimed(next, 'aftertaste', t, AFTER_MS, PRIORITY.ambient, 'followup');
+    }
     return next;
   }
   if (!action || action.kind === 'idle') return next;
@@ -611,6 +634,7 @@ export function lifeDigest(state) {
     ]),
     q(s.userUntil),
     q(s.ambientReadyAt),
+    typeof s.lastAmbient === 'string' ? s.lastAmbient : '',
     seedValue(s.rng),
   ]);
 }

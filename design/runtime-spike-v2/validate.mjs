@@ -19,7 +19,10 @@ const ATLAS_FILE = path.resolve(arg('--atlas', path.join(OUT, 'atlas.json')));
 
 const atlas = JSON.parse(fs.readFileSync(ATLAS_FILE, 'utf8'));
 const errors = [], warnings = [];
-const EXPECTED = ['idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+const EXPECTED = [
+  'idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate',
+  'scratch', 'pat', 'shake', 'lookup', 'hop', 'shy', 'tilt', 'aftertaste',
+];
 
 function check(cond, msg) { if (!cond) errors.push(msg); }
 

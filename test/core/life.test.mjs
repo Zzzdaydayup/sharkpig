@@ -20,10 +20,10 @@ function ambientAt(now, seed = 1) {
   return reduce(createLife({ now: 0, seed }), { type: 'ambient/request' }, now);
 }
 
-function findAmbient(now, wanted, from = 1, limit = 1000) {
+function findAmbient(now, wanted, from = 1, limit = 1000, accept = () => true) {
   for (let seed = from; seed <= limit; seed += 1) {
     const state = ambientAt(now, seed);
-    if (state.action.kind === wanted) return { seed, state };
+    if (state.action.kind === wanted && accept(state)) return { seed, state };
   }
   throw new Error(`no ambient seed for ${wanted}`);
 }
@@ -53,6 +53,7 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
     features: {},
     userUntil: 0,
     ambientReadyAt: 0,
+    lastAmbient: '',
     rng: 1,
   });
 
@@ -82,12 +83,12 @@ test('createLife：可选 screen 初值通过校验后合并，scale 用传入�
   assert.equal(createLife({ screen: { scale: -2 } }).screen.scale, 0.5, '越界数字夹取而不是回落');
 });
 
-test('user/click：1.2s react、user 优先级、8s 用户窗口', () => {
+test('user/click：2s react、user 优先级、8s 用户窗口', () => {
   const before = createLife({ now: 1000 });
   const after = reduce(before, { type: 'user/click', at: 2000 }, 2000);
   assert.equal(after.action.kind, 'react');
   assert.equal(after.action.startedAt, 2000);
-  assert.equal(after.action.until, 3200);
+  assert.equal(after.action.until, 4000);
   assert.equal(after.action.priority, PRIORITY.user);
   assert.equal(after.action.source, 'user');
   assert.equal(after.userUntil, 10_000);
@@ -193,7 +194,7 @@ test('canReplace 不把 until=0 的状态驱动动作当成已到期', () => {
   assert.equal(canReplace(work, PRIORITY.user, 1e12), true);
 
   const clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
-  assert.equal(clicked.action.until, 2200);
+  assert.equal(clicked.action.until, 3000);
   assert.equal(canReplace(clicked, PRIORITY.idle, 5000), true, '真正到期的限时动作可以替换');
 });
 
@@ -221,7 +222,7 @@ test('terminal work（success/error）不再永久挡 ambient', () => {
   assert.equal(state.work.state, 'success');
 
   state = reduce(state, { type: 'ambient/request' }, 10 * MIN);
-  assert.equal(state.action.kind, 'walk', 'success 后 idle 满 10 分钟应允许 ambient');
+  assert.notEqual(state.action.kind, 'idle', 'success 后 idle 满 10 分钟应允许 ambient');
   assert.equal(state.action.source, 'ambient');
 
   let errored = reduce(createLife({ now: 0 }), {
@@ -229,7 +230,7 @@ test('terminal work（success/error）不再永久挡 ambient', () => {
   }, 0);
   errored = reduce(errored, { type: 'work/snapshot', state: 'error' }, 0);
   errored = reduce(errored, { type: 'ambient/request' }, 10 * MIN);
-  assert.equal(errored.action.kind, 'walk');
+  assert.notEqual(errored.action.kind, 'idle');
 });
 
 test('用户动作演完要回到 work；窗口内只更新 work 数据，不抢用户动作', () => {
@@ -243,21 +244,21 @@ test('用户动作演完要回到 work；窗口内只更新 work 数据，不抢
   assert.equal(state.action.kind, 'react', '用户动作还没演完，work 不能压');
   assert.equal(state.work.state, 'waiting', '但 work 数据要更新');
 
-  state = tick(state, 2200);
+  state = tick(state, 3000);
   assert.equal(state.action.kind, 'wait', 'react 到期 → 按最新 work 状态回到 wait');
   assert.equal(state.action.until, 0);
   assert.equal(state.userUntil, 9000);
 
-  state = reduce(state, { type: 'work/snapshot', state: 'working' }, 2400);
+  state = reduce(state, { type: 'work/snapshot', state: 'working' }, 3400);
   assert.equal(state.action.kind, 'work', '用户窗口只挡正在演的用户动作，不挡 work');
 });
 
-test('click 1.2s / feed 6s 到期后分别回到 work，而不是 idle', () => {
+test('click 2s / feed 6s 到期后分别回到 work，而不是 idle', () => {
   let clicked = reduce(createLife({ now: 0 }), {
     type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
   }, 0);
   clicked = reduce(clicked, { type: 'user/click' }, 1000);
-  clicked = tick(clicked, 2200);
+  clicked = tick(clicked, 3000);
   assert.equal(clicked.action.kind, 'work');
   assert.equal(clicked.action.priority, PRIORITY.work);
 
@@ -348,12 +349,16 @@ test('限时动作到期回 idle；work/wait 不设硬到期，只能由 termina
 });
 
 test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却结束时出手', () => {
-  const early = reduce(createLife({ now: 0 }), { type: 'ambient/request' }, 9 * MIN);
+  // 最短行为门槛 30s：10s 时空闲不够，一次也不该出手。
+  const early = reduce(createLife({ now: 0 }), { type: 'ambient/request' }, 10 * 1000);
   assert.equal(early.action.kind, 'idle');
   assert.equal(early.rev, 1, '不满足条件也推进 rev，但不改动作');
 
-  const walk = reduce(createLife({ now: 0, seed: 1 }), { type: 'ambient/request' }, 10 * MIN);
-  assert.equal(walk.action.kind, 'walk', '10 分钟只满足 wander，必然选中走路');
+  // 61s：scratch(25s)/shake(35s)/pat(45s)/lookup(55s) 已可选；wander/stretch 仍不够。
+  const first = reduce(createLife({ now: 0, seed: 1 }), { type: 'ambient/request' }, 61 * 1000);
+  assert.notEqual(first.action.kind, 'idle', '61s 应能自主找事');
+  assert.equal(first.action.source, 'ambient');
+  assert.ok(['scratch', 'shake', 'pat', 'lookup'].includes(first.action.kind), '61s 只能选短间隔小动作');
 
   const busy = reduce(createLife({ now: 0 }), {
     type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
@@ -367,7 +372,7 @@ test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却�
 });
 
 test('wander：目标在 0.08..0.92，0.12/s 移动，到达回 idle，flip 表示方向', () => {
-  const found = findAmbient(10 * MIN, 'walk');
+  const found = findAmbient(10 * MIN, 'walk', 1, 1000, (s) => s.action.until - 10 * MIN > 2000);
   let state = found.state;
   assert.equal(state.action.source, 'ambient');
   assert.equal(state.action.priority, PRIORITY.ambient);
@@ -436,7 +441,8 @@ test('stretch 冷却写在 ambientReadyAt，冷却后只有满足 minIdle 的行
   assert.equal(blocked.action.kind, 'idle');
 
   const next = reduce(state, { type: 'ambient/request' }, coolUntil);
-  assert.equal(next.action.kind, 'walk', '此时 stretch 的 30 分钟 minIdle 还不够，只有 wander 可选');
+  assert.notEqual(next.action.kind, 'idle', '冷却结束后应能再挑一个行为');
+  assert.notEqual(next.action.kind, 'stretch', 'stretch 的 30 分钟 minIdle 还不够');
 });
 
 test('ambient 到期晚 tick：冷却从实际 tick 时刻起算，不提前结束', () => {
@@ -450,7 +456,7 @@ test('ambient 到期晚 tick：冷却从实际 tick 时刻起算，不提前结�
   const blocked = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt - 1);
   assert.equal(blocked.action.kind, 'idle');
   const allowed = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt);
-  assert.equal(allowed.action.kind, 'walk');
+  assert.notEqual(allowed.action.kind, 'idle');
 });
 
 test('ambient 按 weight 选：样本里 stretch 明显多于 wander，且两者都出现', () => {
@@ -463,6 +469,24 @@ test('ambient 按 weight 选：样本里 stretch 明显多于 wander，且两者
   }
   assert.ok(stretch > 0 && walk > 0);
   assert.ok(stretch > walk, `stretch=${stretch} wander=${walk}`);
+});
+
+test('ambient 不连续演同一段：上一段还在可选池里时也必须换一段', () => {
+  // 61s 时 scratch/shake/pat/lookup 都满足 minIdle；把 lastAmbient 设成 scratch，
+  // 抽签必须把它排除（否则用户会看到同一段小动作连播）。
+  const seeded = { ...createLife({ now: 0, seed: 1 }), lastAmbient: 'scratch' };
+  const next = reduce(seeded, { type: 'ambient/request' }, 61 * 1000);
+  assert.notEqual(next.action.kind, 'scratch');
+  assert.equal(next.lastAmbient, next.action.kind, '选中后要记住这一段');
+
+  // 真实序列：一段演完 + 冷却结束 → 下一次不可能还是同一段。
+  let state = reduce(createLife({ now: 0, seed: 3 }), { type: 'ambient/request' }, 61 * 1000);
+  const first = state.action.kind;
+  state = tick(state, state.action.until);
+  assert.equal(state.action.kind, 'idle');
+  state = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt);
+  assert.notEqual(state.action.kind, 'idle');
+  assert.notEqual(state.action.kind, first, '连续两段自主动作不能同名');
 });
 
 test('action/end 走 settle：无 work 回 idle，有 work 回 work；ambient 冷却照样记', () => {
@@ -567,7 +591,10 @@ test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
   assert.equal(idleTick.rev, 1);
   assert.deepEqual(idleTick.action, state.action);
 
-  assert.deepEqual(ACTIONS, ['idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate']);
+  assert.deepEqual(ACTIONS, [
+    'idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
+    'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
+  ]);
 });
 
 // ───────────────────────── P4a：功能覆盖层 ─────────────────────────
@@ -598,7 +625,7 @@ test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=ea
     ['meal', 'eat', FEATURE_PRIORITY.userTouch, 6000],
     ['dnd', 'sleep', FEATURE_PRIORITY.userTouch, 0],
     ['mood', 'sleep', FEATURE_PRIORITY.forcedMood, 0],
-    ['click', 'react', FEATURE_PRIORITY.userTouch, 1200],
+    ['click', 'react', FEATURE_PRIORITY.userTouch, 2000],
   ];
   for (const [kind, action, priority, ms] of cases) {
     const state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind }, 1000);
@@ -648,16 +675,18 @@ test('限时功能动作：meal 6s，到期自动回 idle；restart 才换新 at
   assert.equal(deriveIntent(state).durationMs, 6000);
 
   state = tick(state, 7000);
-  assert.equal(state.action.kind, 'idle', 'eat 到期回 idle');
+  assert.equal(state.action.kind, 'aftertaste', 'eat 到期先接 2.8s 回味');
   assert.deepEqual(state.features, {});
   assert.equal(state.action.startedAt, 7000);
+  state = tick(state, 9800);
+  assert.equal(state.action.kind, 'idle', '回味结束回 idle');
 
   let clicked = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'click' }, 1000);
   clicked = reduce(clicked, { type: 'feature/set', kind: 'click' }, 1500);
   assert.equal(clicked.features.click.at, 1000, '默认幂等：不 restart 不换 at');
   clicked = reduce(clicked, { type: 'feature/set', kind: 'click', restart: true }, 2000);
   assert.equal(clicked.features.click.at, 2000, 'restart 才重新起一段');
-  assert.equal(clicked.action.until, 3200);
+  assert.equal(clicked.action.until, 4000);
 });
 
 test('功能压 ambient：mood 的 sleep 顶掉 walk；clear 后回 idle（不补演 walk）', () => {
@@ -679,8 +708,8 @@ test('低优先级功能不抢用户动作；用户动作演完再落到功能�
   assert.equal(state.action.priority, PRIORITY.user);
   assert.equal(state.features.mood.at, 1100, '被压住的功能仍要记下来');
 
-  state = tick(state, 2200);
-  assert.equal(state.action.kind, 'sleep', 'react 1.2s 结束后落到 mood');
+  state = tick(state, 3000);
+  assert.equal(state.action.kind, 'sleep', 'react 2s 结束后落到 mood');
   assert.equal(state.action.source, 'feature');
   assert.equal(state.action.startedAt, 1100);
 });

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-03T12:22:52.544Z",
+ "generatedAt": "2026-12-05T12:31:25.328Z",
  "note": "人可编辑的窗口清单。改 start/len 后重跑 run-all.mjs；loop=cycle 正放循环，pingpong 正放再倒放。seamMse = 首帧 vs 末帧之后一帧的 MSE；avgFrameDiff = 窗口内相邻帧 MSE 均值；ratio = seam/avg。",
  "fps": 24,
  "anchor": [
@@ -44,7 +44,7 @@
    "ratio": 0.076,
    "clipMedianPairMse": 1126.567,
    "windowMotionVsMedian": 1.16,
-   "selection": "manual override: 移动-赶路 start 40 len 48（腿/手臂摆动比 摇摆走 更可读；ratio 0.076 vs 0.067）"
+   "selection": "PM override: 移动-赶路（机械 min-ratio 会选 移动-摇摆走 0.067；PM 判定横穿像滑行）"
   },
   {
    "action": "eat",
@@ -142,6 +142,118 @@
    "ratio": 0.158,
    "clipMedianPairMse": 100.932,
    "windowMotionVsMedian": 5.07,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "scratch",
+   "source": "小动作-挠头",
+   "start": 71,
+   "len": 44,
+   "end": 114,
+   "loop": "pingpong",
+   "seamMse": 56.606,
+   "avgFrameDiff": 27.558,
+   "ratio": 2.054,
+   "clipMedianPairMse": 35.343,
+   "windowMotionVsMedian": 0.78,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "pat",
+   "source": "小动作-拍拍肚子",
+   "start": 76,
+   "len": 42,
+   "end": 117,
+   "loop": "cycle",
+   "seamMse": 50.558,
+   "avgFrameDiff": 117.113,
+   "ratio": 0.432,
+   "clipMedianPairMse": 13.631,
+   "windowMotionVsMedian": 8.59,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "shake",
+   "source": "小动作-抖抖身体",
+   "start": 149,
+   "len": 59,
+   "end": 207,
+   "loop": "cycle",
+   "seamMse": 77.337,
+   "avgFrameDiff": 442.608,
+   "ratio": 0.175,
+   "clipMedianPairMse": 223.336,
+   "windowMotionVsMedian": 1.98,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "lookup",
+   "source": "小动作-抬头看天",
+   "start": 0,
+   "len": 46,
+   "end": 45,
+   "loop": "cycle",
+   "seamMse": 99.26,
+   "avgFrameDiff": 131.628,
+   "ratio": 0.754,
+   "clipMedianPairMse": 48.583,
+   "windowMotionVsMedian": 2.71,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "hop",
+   "source": "玩耍-原地蹦两下",
+   "start": 56,
+   "len": 48,
+   "end": 103,
+   "loop": "cycle",
+   "seamMse": 80.203,
+   "avgFrameDiff": 1594.258,
+   "ratio": 0.05,
+   "clipMedianPairMse": 225.423,
+   "windowMotionVsMedian": 7.07,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "shy",
+   "source": "点击回应-害羞",
+   "start": 74,
+   "len": 58,
+   "end": 131,
+   "loop": "cycle",
+   "seamMse": 202.064,
+   "avgFrameDiff": 516.453,
+   "ratio": 0.391,
+   "clipMedianPairMse": 47.39,
+   "windowMotionVsMedian": 10.9,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "tilt",
+   "source": "点击回应-歪头卖萌",
+   "start": 146,
+   "len": 42,
+   "end": 187,
+   "loop": "cycle",
+   "seamMse": 52.304,
+   "avgFrameDiff": 145.853,
+   "ratio": 0.359,
+   "clipMedianPairMse": 156.693,
+   "windowMotionVsMedian": 0.93,
+   "selection": "min-seam (motion floor met)"
+  },
+  {
+   "action": "aftertaste",
+   "source": "吃什么-舔嘴回味-短",
+   "start": 0,
+   "len": 46,
+   "end": 45,
+   "loop": "pingpong",
+   "seamMse": 584.981,
+   "avgFrameDiff": 162.294,
+   "ratio": 3.604,
+   "clipMedianPairMse": 0.956,
+   "windowMotionVsMedian": 169.76,
    "selection": "min-seam (motion floor met)"
   }
  ],
@@ -369,5 +481,6 @@
    "chosen": false
   }
  ],
+ "walkChosen": "移动-赶路",
  "primaryVariant": "q90"
 }

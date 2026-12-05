@@ -39,11 +39,12 @@ function closeTo(actual, expected, label, epsilon = 1e-9) {
 
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'r1-1');
+  assert.equal(M.version, 'r6a-1');
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
     'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'speech', 'speechPlacement',
+    'reactClip',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
@@ -1530,3 +1531,23 @@ test('R5 气泡：本地定时器按 until 到点隐藏（不等下一份快照�
   assert.equal(bubble.style.display, 'none', '到 until 本地定时器必须隐藏气泡');
   harness.cleanup();
 });
+
+test('R6-A 点击回应选段：确定性轮转、不连续重复、缺素材时保持原动作', () => {
+  const pick = (available, turn, last) => {
+    const got = M.reactClip(available, turn, last);
+    return { clip: got.clip, turn: got.turn };
+  };
+  assert.deepEqual(pick(['react', 'shy', 'tilt'], 0, ''), { clip: 'react', turn: 1 });
+  assert.deepEqual(pick(['react', 'shy', 'tilt'], 1, 'react'), { clip: 'shy', turn: 2 });
+  assert.deepEqual(pick(['react', 'shy', 'tilt'], 2, 'shy'), { clip: 'tilt', turn: 3 });
+  assert.deepEqual(pick(['react', 'shy', 'tilt'], 3, 'tilt'), { clip: 'react', turn: 4 });
+
+  // 上一段与新选相同 → 跳过，绝不让同一条回应连播两次。
+  assert.deepEqual(pick(['react', 'shy', 'tilt'], 3, 'react'), { clip: 'shy', turn: 5 });
+
+  // 旧图集只有 react：保持原动作；空图集也不抛。
+  assert.deepEqual(pick(['react'], 0, ''), { clip: 'react', turn: 0 });
+  assert.deepEqual(pick([], 0, ''), { clip: '', turn: 0 });
+});
+
+

@@ -46,6 +46,16 @@ export const SOURCE_CLIPS = [
   { action: 'sleep', clip: '状态-昏迷-循环' },
   { action: 'stretch', clip: '小动作-伸懒腰' },
   { action: 'celebrate', clip: '玩耍-鼓掌' },
+  // R6-A 长尾动作（2026-12-05）：让"活着的室友"有更多可演的东西。
+  // 全部来自旧 45 段 webm；窗口由 window-search 自动选 42–60 帧短循环。
+  { action: 'scratch', clip: '小动作-挠头' },
+  { action: 'pat', clip: '小动作-拍拍肚子' },
+  { action: 'shake', clip: '小动作-抖抖身体' },
+  { action: 'lookup', clip: '小动作-抬头看天' },
+  { action: 'hop', clip: '玩耍-原地蹦两下' },
+  { action: 'shy', clip: '点击回应-害羞' },
+  { action: 'tilt', clip: '点击回应-歪头卖萌' },
+  { action: 'aftertaste', clip: '吃什么-舔嘴回味-短' },
 ];
 
 /** 从 ffmpeg 输出的单帧 PNG 头里读宽高（不解码、不依赖图像库）。 */

@@ -1,4 +1,4 @@
-# 当前状态（2026-12-05 · R5 气泡迁移）
+# 当前状态（2026-12-05 · R6「把鲨猪做好」接管）
 
 > 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
 > 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
@@ -6,11 +6,15 @@
 ## 1. 一句话
 
 新运行时已经是**唯一写者**：默认开启；开启时旧 `director` 零 `/anim`、零锁、零观察（集成用例有计数断言）；
-只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **561** 全绿、`test/run.ps1` **169 + 114** 全绿、
-像素门禁仍是 **209.344 × 194.906 px @0.65625**。**安装默认不再需要 dsh-pet**（R3）：
+只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **590** 全绿、`test/run.ps1` 前端 **169** 全绿
+（宿主 **114** 段本轮未复跑完，见 §3）、像素门禁仍是 **209.344 × 194.906 px @0.65625**。
+**安装默认不再需要 dsh-pet**（R3）：
 全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
 和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），R5 起**气泡**由新渲染器的 shadow DOM 渲染
 （运行时开启时旧 `/broadcast` 归零），截图见 `design/runtime-preview/`。
+
+**R6 的命题已按用户 2026-12-05 的纠正重写：不再扩第二条产品线，先把唯一的鲨猪做好。**
+第二只角色、WebGL 档、真正的双角色混合、AI 旅行/季节/护照等扩张项全部**冻结**（见 ROADMAP §3「停派」）。
 
 ## 2. 结构现状
 
@@ -19,19 +23,19 @@
 | `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
 | `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
 | `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
-| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7005 行；带 `SPG_BUILD` |
-| 素材 | `assets/pet/atlas` 9 页 / 457 帧 / 4.95 MiB |
+| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7900 行；带 `SPG_BUILD` |
+| 素材 | `assets/pet/atlas` 17 页 / 842 帧 / 8.92 MiB（含 `atlas.json` 9.04 MiB） |
 | 角色档案 | `config/character.json`：`display.petWidth=420` + 图集 `sourceSize=640` → `scale=0.65625` |
 
 ## 3. 已验证（2026-12-05，全部本机自证）
 
 | 项 | 结果 |
 |---|---|
-| `npm test` | **561 / 561**（core 424 + integration 137），约 208 秒 |
-| `test/run.ps1`（staging 3099，`runtime:'off'`） | 前端 **169**、宿主 **114**，`===== 全部通过 =====` |
+| `npm test` | **590 / 590**（core 440 + integration 150），逐文件隔离跑约 5 分钟 |
+| `test/run.ps1`（staging 3099） | 前端 **169** 全绿（2026-12-05 复跑）；宿主 **114** 段本轮卡在 staging 旧导演 faint 用例，未完成 |
 | 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
 | 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 78/78 |
-| 构建自证 | `index=7cb76005… client=26ec6044…` |
+| 构建自证 | client build `9a0a4b4b…`；`build.ok=true`、`index` hash 与仓库一致 |
 | 像素门禁 | 319×297 → **209.344 × 194.906 px**，比例 **0.65625** |
 | 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 | 无 dsh-pet（R3） | 全新 `DSH_HOME` 只装本插件 → 宿主 2s 起、`/runtime` enabled、像素 PASS |
@@ -42,6 +46,10 @@
 | 降级链（R4.3） | `mode:'auto'` 无 2D → static：`rafCalls=0`、只画一帧、`degradedReason='no-2d'`；能力字段可观测 |
 | 图集注册表（R4.5） | `character.display.atlas`；env > 显式 > 角色 > 默认；非法/缺失回退 |
 | 气泡（R5） | 快照 `speech`；shadow DOM 气泡（不挡指针、按 pose 定位）；enabled 时 `/broadcast`=0、off 时回退旧 `pet.say`；截图 `speech-proof.png` |
+| 长尾动作（R6-A） | 图集 17 动作 / 842 帧 / 17 页；页图 8.92 MiB；`atlas-gate` 145 条 PASS；预览 `design/runtime-preview/atlas-17-preview.png` |
+| 自主动作（R6-A） | 行为表 2→7 条（scratch/shake/pat/lookup/hop + stretch/wander）；staging 真机采样到 `scratch`，截图 `design/runtime-preview/r6a-ambient-scratch.png` |
+| 点击轮换（R6-A） | 同一页面连点三次：挥手 → 害羞 → 歪头；`design/runtime-preview/r6a-click-wave/shy/tilt.png`；`intent.action` 仍是 `react` |
+| 回味（R6-A） | meal 6s 到期 → `aftertaste` 2.8s → idle；core 与 integration 都有断言 |
 
 ## 4. R2 改了什么（为什么）
 
@@ -70,11 +78,15 @@
 
 ## 6. 还差什么
 
-| 里程碑 | 内容 |
-|---|---|
-| **R6** | WebGL 渲染档（或把口径明确改成两档）；真正的两角色混合（需要分层素材）；第二只角色素材 |
+R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日"的真实体验，不按功能清单。
 
-R4.2–R4.5 与 R5（气泡迁移）已完成；R2/R3 见 [`ROADMAP.md`](ROADMAP.md) 的任务板。
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击在挥手/害羞/歪头之间轮换；吃完接回味 | 完成（2026-12-05） |
+| **R6-B 手感** | 喂食食物叠层对准嘴（不再顶在头上）；`place` 模式接新运行时；气泡/菜单层级 | 待派 |
+| **R6-C 有反应** | 日记、委托、游乐园的完成/开奖给新引擎一个可见回应 | 待派 |
+| **冻结** | 第二只角色、WebGL 档、双角色分层混合、AI 旅行/季节/护照 | 不派工 |
+
 
 ## 7. 环境
 

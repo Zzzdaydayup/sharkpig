@@ -2376,3 +2376,37 @@ R2 之后旧导演已经静音，但 `pet.say` 还在往隐藏的 dsh-pet 发 `/
 - 气泡定位依赖 `renderer.bounds()`：图集未就绪/渲染器失败时不显示（不会退回旧 `/broadcast`）。
 - 极端网络下延迟快照可能让同一句多显示一拍（本地定时器已兜底）。
 - `lib/index.js` 零余量，下一次改动必须先拆。
+
+---
+
+## 附录 AM · 2026-12-05 R6-A「把鲨猪做好」第一刀：长尾动作 + 行为时钟 + 点击变体
+
+用户 2026-12-05 的纠正：**"你连鲨猪都还没做好呢。不考虑第二只。"**
+本轮不扩产品线，只解决"它只有 9 段动作、自主行为 10–30 分钟才一次、点它永远挥手"这三件最直观的事。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 素材 | 图集 9→**17 段动作**（新增 scratch/pat/shake/lookup/hop/shy/tilt/aftertaste）；842 帧 / 17 页；页图 8.92 MiB（含 atlas.json 9.04 MiB，`atlas-gate` 上限 10 MiB） |
+| 行为 | `core/behaviors.js` 2→7 行：scratch(25s)/shake(35s)/pat(45s)/lookup(55s)/hop(75s) + 原 stretch(30min)/wander(10min)；冷却 45–120s；`lastAmbient` 保证同一段不连续播 |
+| 点击 | `core/life.js` 点击动作 1.2s→**2s**；客户端在 `react/shy/tilt` 之间确定性轮换（`intent.action` 仍是 `react`，换段不写状态） |
+| 回味 | meal 6s 正点结束 → `aftertaste` 2.8s → idle；被点击/勿扰打断则不接 |
+| 工具 | `scripts/install-atlas.mjs` 页数不再写死 9；`scripts/inspect.mjs --attach` 支持 `--match`（staging 标签页） |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | core **440/440** + integration **150/150** = **590/590**（逐文件隔离跑；`npm test` 的并发子进程在本机沙箱下会卡住） |
+| 客户端 | 46/46（新增 reactClip 纯函数：轮转/不连续重复/缺素材保持原动作） |
+| 图集 | `atlas-gate` 145 条 PASS；17 动作 / 842 帧 / 17 页 / 8.92 MiB |
+| 真页面 | `_diag/r6a-ambient.png`（scratch 正在演）；`_diag/r6a-click1/2/3.png`（挥手 → 害羞 → 歪头） |
+| 行为采样 | staging 120s 采样：scratch 每约 50s 一次；61s 时可选池含 4 种动作（300 seed 分布 66–83 次/种） |
+
+### 边界 / 待办
+
+- 页图 8.92 MiB 已接近 10 MiB 上限：下一批动作必须先做素材预算，不能直接再塞。
+- 点击换段只在客户端（L1）；老图集缺 shy/tilt 时自动退回同一个 react。
+- aftertaste 只在"正点吃完"接；被更高优先级打断不补演（符合克制原则）。
+- 真正的嘴部喂食锚点（R63）、气泡/菜单层级仍在 R6 任务板，未在本轮动。

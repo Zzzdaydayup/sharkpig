@@ -194,8 +194,8 @@ const result = {
   walk: null,
 };
 
-// --- idle / eat / react / work / wait / sleep / stretch / celebrate ---
-const fixed = ['idle', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+// --- 除 walk 外的全部动作（新增动作只改 extract.mjs 的 SOURCE_CLIPS） ---
+const fixed = Object.keys(ACTIONS).filter((action) => action !== 'walk');
 for (const action of fixed) {
   const entry = ACTIONS[action];
   if (!entry) throw new Error('缺少动作映射：' + action);

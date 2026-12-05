@@ -5,9 +5,10 @@
  * 用法（在普通终端里跑——沙箱里的子进程可能写不了仓库）：
  *   node scripts/install-atlas.mjs --from D:\pet\runtime-spike-v2-work\out --to assets/pet/atlas
  *
- * 装什么：atlas.json + atlas-0.webp … atlas-8.webp（9 页）。
+ * 装什么：atlas.json + atlas-0.webp … atlas-(N-1).webp（页数以 atlas.json 的 pages 为准；
+ * 2026-12-05 的 R6-A 图集是 17 页，旧版是 9 页）。
  * 纪律：
- *   · 先校验、后写盘：9 个文件缺一个、atlas.json 的 pages 与文件名对不上、页图是空文件，
+ *   · 先校验、后写盘：页图缺一个、atlas.json 的 pages 与文件名对不上、页图是空文件，
  *     一律 exit 1，目标目录一个字节都不动；
  *   · 写盘走「临时文件 → rename」，复制/改名中途失败会回滚，不留下半套；
  *   · 不联网、不跑 npm、不删任何目录。
@@ -19,8 +20,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-/** S1b 的固定页数（ADR-001 §11.3：457 帧 / 9 页） */
-const PAGE_COUNT = 9;
+/** 页数不再写死：以 atlas.json 的 pages 为准（R6-A 起 17 页；旧版是 9 页）。 */
 const pageName = (index) => `atlas-${index}.webp`;
 /** 临时/备份文件名带 pid，避免并发安装互相踩 */
 const suffix = () => `${process.pid}-${Date.now().toString(36)}`;
@@ -88,15 +88,13 @@ function readAtlas(fromDir) {
 }
 
 /**
- * 校验 9 页 + atlas.json 一一对应，返回待复制清单。
- * 顺序固定：先 atlas.json，再 atlas-0..8；任何一项不合格都不会碰目标目录。
+ * 校验页图与 atlas.json 一一对应，返回待复制清单。
+ * 顺序固定：先 atlas.json，再 atlas-0..N-1；任何一项不合格都不会碰目标目录。
  */
 function validate(fromDir, atlas) {
   const pages = atlas.pages;
   if (!Array.isArray(pages)) fail('atlas.json 缺少 pages 数组');
-  if (pages.length !== PAGE_COUNT) {
-    fail(`atlas.json 的 pages 应是 ${PAGE_COUNT} 页，实际是 ${pages.length} 页`);
-  }
+  if (pages.length < 1) fail('atlas.json 的 pages 不能为空');
 
   const files = [];
   const atlasFile = join(fromDir, 'atlas.json');
@@ -119,7 +117,7 @@ function validate(fromDir, atlas) {
     files.push({ name, from: file, size });
   });
 
-  for (let index = 0; index < PAGE_COUNT; index += 1) {
+  for (let index = 0; index < pages.length; index += 1) {
     if (!seen.has(pageName(index))) fail('atlas.json 没有引用 ' + pageName(index));
   }
   return files;
@@ -193,7 +191,7 @@ function main() {
   const count = install(files, toDir);
   const total = files.reduce((sum, file) => sum + file.size, 0);
   process.stdout.write(`✓ 安装完成：${count} 个文件 → ${toDir}\n`);
-  process.stdout.write(`  atlas.json + ${PAGE_COUNT} 页图，共 ${total} 字节（${(total / 1024 / 1024).toFixed(2)} MiB）\n`);
+  process.stdout.write(`  atlas.json + ${atlas.pages.length} 页图，共 ${total} 字节（${(total / 1024 / 1024).toFixed(2)} MiB）\n`);
 }
 
 main();

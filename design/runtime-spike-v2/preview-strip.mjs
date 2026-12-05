@@ -24,11 +24,17 @@ const { createCanvas, checkerboard, blitRGBA, drawText, encodePng } = PNG;
 
 const extract = JSON.parse(fs.readFileSync(path.join(OUT, 'extract.json'), 'utf8'));
 const windows = JSON.parse(fs.readFileSync(path.join(OUT, 'windows.json'), 'utf8'));
+const atlas = JSON.parse(fs.readFileSync(path.join(OUT, 'atlas.json'), 'utf8'));
 const ACTIONS = windows.actions;
-const ACTION_ORDER = ['idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+const ACTION_ORDER = [
+  'idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate',
+  'scratch', 'pat', 'shake', 'lookup', 'hop', 'shy', 'tilt', 'aftertaste',
+];
 const ACTION_LABEL = {
   idle: 'IDLE', walk: 'WALK', eat: 'EAT', react: 'REACT', work: 'WORK',
   wait: 'WAIT', sleep: 'SLEEP', stretch: 'STRETCH', celebrate: 'CELEBRATE',
+  scratch: 'SCRATCH', pat: 'PAT BELLY', shake: 'SHAKE', lookup: 'LOOK UP',
+  hop: 'HOP', shy: 'SHY', tilt: 'TILT', aftertaste: 'AFTERTASTE',
 };
 
 function picksFor(action, a) {
@@ -75,14 +81,14 @@ const A_W = A_COLS * CELL_W + (A_COLS - 1) * GAP;
 const B_W = B_GROUPS_PER_ROW * GROUP_W + (B_GROUPS_PER_ROW - 1) * GAP;
 const W = Math.max(A_W, B_W) + 2 * MARGIN;
 const A_H = A_ROWS * CELL_H + (A_ROWS - 1) * GAP;
-const B_GROUP_H = CELL_H + 22, B_ROWS = 3;
+const B_GROUP_H = CELL_H + 22, B_ROWS = Math.ceil(ACTION_ORDER.length / B_GROUPS_PER_ROW);
 const B_H = B_ROWS * B_GROUP_H + (B_ROWS - 1) * GAP;
 const A_Y = HEADER;
 const B_Y = A_Y + A_H + 22;
 const H = B_Y + B_H + MARGIN;
 
 const canvas = createCanvas(W, H, [248, 249, 252, 255]);
-drawText(canvas, 'S1B SHORT LOOPS  -  IDLE / WALK / EAT X3  +  9 ACTION SEAMS', MARGIN, 14, { scale: 2, color: [20, 20, 24, 255] });
+drawText(canvas, 'S1B SHORT LOOPS  -  IDLE / WALK / EAT X3  +  17 ACTION SEAMS', MARGIN, 14, { scale: 2, color: [20, 20, 24, 255] });
 drawText(canvas, 'OFFLINE COMPOSITE (NOT A BROWSER SCREENSHOT)  -  CHECKERBOARD = ALPHA  -  SPRITES 1:1', MARGIN, 34, { scale: 1, color: [90, 90, 100, 255] });
 
 function card(x, y, w, h, fill = [238, 239, 243, 255]) {
@@ -134,14 +140,15 @@ if (metrics?.variants?.q90) {
   const firstKB = (q.firstPageBytes / 1024).toFixed(0);
   const worst = Math.min(...Object.values(q.psnr).map((p) => p.psnrAlignedMean ?? 99));
   const nCycle = ACTION_ORDER.filter((a) => ACTIONS[a].loop === 'cycle').length;
+  const totalFrames = ACTION_ORDER.reduce((sum, a) => sum + ACTIONS[a].len, 0);
   const lines = [
     'S1B BUDGET - DELIVERED Q90',
     '',
-    `TOTAL   ${totalMiB} MIB / 5 MIB      ${q.totalBytes <= 5 * 1048576 ? 'PASS' : 'FAIL'}`,
+    `TOTAL   ${totalMiB} MIB / 10 MIB     ${q.totalBytes < 10 * 1048576 ? 'PASS' : 'FAIL'}`,
     `PAGE 0  ${firstKB} KB / 0.8 MIB      ${q.firstPageBytes <= 0.8 * 1048576 ? 'PASS' : 'FAIL'}`,
     `PSNR    ${worst} DB / 32 DB        ${worst >= 32 ? 'PASS' : 'FAIL'}  (WORST ACTION MEAN)`,
-    `LOOPS   ${nCycle}/9 CYCLE, ${9 - nCycle}/9 PING-PONG`,
-    '        457 FRAMES / 9 PAGES / 2048 PX',
+    `LOOPS   ${nCycle}/${ACTION_ORDER.length} CYCLE, ${ACTION_ORDER.length - nCycle}/${ACTION_ORDER.length} PING-PONG`,
+    `        ${totalFrames} FRAMES / ${atlas.pages.length} PAGES / 2048 PX`,
     '',
     'Q90 = WEBP Q90 YUVA420P (4:2:0 FALLBACK)',
     'FULL TABLES IN ACTIONS.JSON + REPORT.MD',

@@ -256,7 +256,7 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   assert.equal(bad.reason, 'bad-input');
 
   // 渲染器点击也走功能层：DND 开着时新的点击仍能 react
-  rt.tick(clock.advance(1200));   // 让上一段 click 到期
+  rt.tick(clock.advance(2200));   // 让上一段 click（2s）到期
   rt.feature('dnd');
   assert.equal(rt.snapshot().intent.action, 'sleep');
   const wake = rt.input({ type: 'click' });
@@ -866,8 +866,8 @@ test('runtime.feature：优先级（work > mood、userTouch 同层后发生的�
   assert.equal(snap.intent.action, 'react');
   assert.equal(snap.intent.intensity, 1);
 
-  // click 1.2s 到期 → 回到 dnd sleep
-  rt.tick(clock.advance(1200));
+  // click 2s 到期 → 回到 dnd sleep
+  rt.tick(clock.advance(2200));
   assert.equal(rt.snapshot().intent.action, 'sleep');
 
   // 关 dnd → idle；单独测限时 meal 6s
@@ -877,7 +877,9 @@ test('runtime.feature：优先级（work > mood、userTouch 同层后发生的�
   assert.equal(snap.intent.action, 'eat');
   assert.equal(snap.intent.durationMs, 6000);
   rt.tick(clock.advance(6000));
-  assert.equal(rt.snapshot().intent.action, 'idle', 'eat 到期回 idle');
+  assert.equal(rt.snapshot().intent.action, 'aftertaste', 'eat 到期先接 2.8s 回味');
+  rt.tick(clock.advance(2800));
+  assert.equal(rt.snapshot().intent.action, 'idle', '回味结束回 idle');
 
   // 同层后发生的赢：DND 中 meal 可以演 eat；再开 DND 立即 sleep；清 DND 后 meal 回来
   snap = rt.feature('meal');
@@ -978,7 +980,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔔 勿扰：开' });
     await post('/click');
     assert.equal((await intent()).action, 'react', '/click → react（打断 dnd）');
-    await sleep(1450);
+    await sleep(2150);
     assert.equal((await intent()).action, 'sleep', '点击演完回 dnd sleep');
     await post('/menu/action', { label: '🔕 勿扰：关' });
     assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
@@ -988,7 +990,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 click');
     await post('/menu/action', { label: '🔕 勿扰：关' });
-    await sleep(1300);   // click 时限 1.2s，等它过期
+    await sleep(2200);   // click 时限 2s，等它过期
     assert.equal((await intent()).action, 'idle', 'DND 关后 click 已过期 → idle');
 
     // finishFocus 真实路径：把 now 拨过 endsAt，再 /pause → routes.js 走 finishFocus(true)。
@@ -1077,7 +1079,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal((await intent()).action, 'eat', '普通 /meal → eat');
     await post('/click');
     assert.equal((await intent()).action, 'react', '/click → react（压过 eat）');
-    await sleep(1450);
+    await sleep(2150);
     assert.equal((await intent()).action, 'eat', '点击演完回到仍在时限内的 eat');
 
     // ── R1 姿态契约：旧页面（无 build / 错 build）也能拖；scale 永远 = display.scale ──

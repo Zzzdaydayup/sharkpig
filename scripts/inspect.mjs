@@ -34,6 +34,7 @@ const has = (name) => args.includes('--' + name);
 const URL_ = argv('url', 'http://127.0.0.1:3080/?spgdebug=1');
 const ATTACH = has('attach');            // 连已开调试端口的 Chrome（带登录态，最省事）
 const DEBUG_PORT = Number(argv('port', '9222')) || 9222;
+const MATCH = argv('match', '127.0.0.1:3080');   // attach 时认哪个标签页（staging 用 --match 127.0.0.1:3099）
 const SHOT = argv('shot', '');
 const PROBE = argv('probe', '');
 const EVAL = argv('eval', '');
@@ -131,10 +132,11 @@ const wsUrl = ATTACH
   ? await (async () => {
       // 连用户已经登录的那个 Chrome：/json/list 会列出所有 tab
       const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
-      const tab = list.find((t) => t.type === 'page' && /127\.0\.0\.1:3080/.test(t.url || ''));
+      const tab = list.find((t) => t.type === 'page' && (t.url || '').includes(MATCH));
       if (!tab) {
-        throw new Error('端口 ' + DEBUG_PORT + ' 上没有 3080 的标签页。' +
-          '请用调试端口启动 Chrome：chrome.exe --remote-debugging-port=9222 然后再打开 DSH。');
+        throw new Error('端口 ' + DEBUG_PORT + ' 上没有匹配「' + MATCH + '」的标签页。' +
+          '请用调试端口启动 Chrome：chrome.exe --remote-debugging-port=9222 然后再打开 DSH；' +
+          'staging 用 --match 127.0.0.1:3099。');
       }
       return tab.webSocketDebuggerUrl;
     })()

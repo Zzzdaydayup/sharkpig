@@ -41,12 +41,18 @@ const PRIMARY = arg('--primary', 'q90');
 const DILATE = Number(arg('--dilate', '2'));   // 透明区 RGB 外扩半径（只影响 lossy 候选）
 const PAGE = 2048, PAD = 2;
 const ANCHOR = [318.58, 337];                   // S1 实测共享源锚点（本次也复测，见 REPORT）
-const ACTION_ORDER = ['idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate'];
+const ACTION_ORDER = [
+  'idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate',
+  // R6-A 长尾动作
+  'scratch', 'pat', 'shake', 'lookup', 'hop', 'shy', 'tilt', 'aftertaste',
+];
 const VARIANTS = {
-  lossless: { lossless: 1, quality: 100, pix: 'bgra' },
+  // R6-A：18 个动作只跑交付档 q90；lossless/q82 是选型期的三候选，已验收过，
+  // 扩动作时再编码三份只会把时间乘三，不产生新信息。
+  // lossless: { lossless: 1, quality: 100, pix: 'bgra' },
   // q90 用 libwebp 最高压缩档（method 6）：仍是 quality=90，只多花编码时间换体积。
   q90: { lossless: 0, quality: 90, pix: 'yuva420p', compressionLevel: 6 },
-  q82: { lossless: 0, quality: 82, pix: 'yuva420p' },
+  // q82: { lossless: 0, quality: 82, pix: 'yuva420p' },
 };
 
 const PNG = await import(pathToFileURL(path.join(HERE, '..', 'runtime-spike', 'png.mjs')).href);
