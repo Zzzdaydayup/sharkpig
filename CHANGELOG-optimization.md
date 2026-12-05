@@ -2423,7 +2423,7 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 | 层 | 改动 |
 |---|---|
 | 喂食锚点 | `foodOverlay(bounds, img, key, action)`：`eat` 落 `anchorY - h*0.10`（嘴/脚边），其他动作保持 0.55；真机 before/after 截图 |
-| 放桌上 | 运行时开启时不再走旧 dsh-pet `/position`；姿态落到食物处 + `input feed` + `feature meal` + 叠层；等待改 3.6s |
+| 放桌上 | 运行时开启时不再走旧 dsh-pet `/position`：先 `walkTo` 平滑走到食物处，再 `input feed` + `feature meal` + 叠层；到点补一次 pose 写实 |
 | 层级 | 气泡 z-index 2147482990（低于自建菜单 2147483000，高于宿主浮层） |
 | 反应 | `/quests/claim` 成功、猜词 `solved` → `runtime.feature('finish')`（celebrate） |
 
@@ -2438,6 +2438,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 
 ### 边界 / 待办
 
-- 放桌上目前是"瞬移到位"：运行时还没有 walk 意图，平滑走过去排在 R67。
+- 放桌上已由 R67 补成平滑走过去（见下）；本节最初版本是瞬移到位。
 - 气泡在菜单之下是有意的（菜单可点、气泡不可点）；极端重叠时气泡会被菜单压住，符合产品预期。
 - 日记等其余完成入口还没接反应，归 R6-C。
+
+### R67 补记（同日）：平滑走过去
+
+- core 新增 `walk/to`：action 带 `fromX/fromY/targetX/targetY`，`tick` 按 `ms` 做 smoothstep 二维插值；终点精确，`feature('meal')` 可中途接管。
+- `lib/runtime.js` 新增 `walkTo({x,y,ms})`；routes 的 place 模式先走再吃；到点补一次 pose 写实，避免最后一拍没被 tick 收尾。
+- 验证：core **441/441**、runtime **38/38**；staging 实测 x/y 连续（0.25/0.75 → 0.70/0.50），终点 0.25/0.75 精确，随后 `eat` + `overlay=food`；截图 `design/runtime-preview/r67-walk.png`。

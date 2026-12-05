@@ -980,27 +980,24 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 persist();
                 return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
               }
-              // R4.1：direct 喂食在「演出已获准、进入进食 await 之前」注入食物叠层（6s 覆盖整段进食）；
-              // R6-B：运行时开启时 place 模式也要叠 + 起 meal，否则「放桌上」只剩数值、屏幕没反应。
+              // R6-B/R67：运行时接管时，place 先走「walk/to」再吃；direct 立刻吃。
+              // 旧回退（runtime 关）仍用 dsh-pet 的 /position 采样。
               if (runtimeOn) {
+                if (placeMode) {
+                  deps.runtime.walkTo({ x: tx, y: ty, ms: walkDur });
+                  await new Promise((r) => setTimeout(r, walkDur));
+                  // 最后一拍可能还没被 tick 收尾：把终点写实，保证「到食物处再吃」不是差一点停下。
+                  deps.runtime.input({ type: 'pose', x: tx, y: ty, flip: tx < sx });
+                }
                 deps.runtime.input({ type: 'feed', key });
                 deps.runtime.feature('meal');
-              }
-
-              if (placeMode) {
-                if (runtimeOn) {
-                  // 新运行时没有可移动的旧 dsh-pet 图层：先把姿态落到食物处，再演进食 + 叠层。
-                  // 平滑走过去需要运行时侧的 walk 意图（已记进 R6-B 后续），这里先保证「看得见吃」。
-                  deps.runtime.input({ type: 'pose', x: tx, y: ty, flip: tx < sx });
-                } else {
-                  // ③ 旧回退：ease-out 采样（已拆到 place-walk.js，routes 保持薄）
-                  const aborted = await walkPetAlong(pet, port, { sx, sy, tx, ty, walkDur });
-                  if (aborted) {
-                    // 锁被用户交互抢走：中止这次差遣，不硬拉
-                    director.stop({ kind: 'feed' });
-                    state.inventory[key] = (state.inventory[key] ?? 0) + 1;
-                    return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
-                  }
+              } else if (placeMode) {
+                const aborted = await walkPetAlong(pet, port, { sx, sy, tx, ty, walkDur });
+                if (aborted) {
+                  // 锁被用户交互抢走：中止这次差遣，不硬拉
+                  director.stop({ kind: 'feed' });
+                  state.inventory[key] = (state.inventory[key] ?? 0) + 1;
+                  return json(res, 200, { ...snapshot(), ok: false, reason: 'preempted' });
                 }
               }
               // 等它真的咬下去再让数值上涨：新片段 3.5s 才合嘴（旧片段 2.2s）

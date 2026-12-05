@@ -235,6 +235,29 @@ test('tool/call（非提问）→ working → intent.action=work', () => {
   rt.dispose();
 });
 
+test('runtime.walkTo：二维走位 → walk → 终点精确；非法输入拒绝', () => {
+  const clock = makeClock(50_000);
+  const rt = createRuntime({ now: clock.now });
+  rt.setEnabled(true);
+
+  const start = rt.walkTo({ x: 0.2, y: 0.3, ms: 1000 });
+  assert.equal(start.intent.action, 'walk');
+  assert.equal(start.pose.x, 0.5, '起点不变');
+  rt.tick(clock.advance(500));
+  const mid = rt.snapshot();
+  assert.ok(mid.pose.x < 0.5 && mid.pose.x > 0.2, '中途 x 连续');
+  rt.tick(clock.advance(600));
+  const done = rt.snapshot();
+  assert.equal(done.intent.action, 'idle');
+  assert.ok(Math.abs(done.pose.x - 0.2) < 1e-9, '终点 x 精确');
+  assert.ok(Math.abs(done.pose.y - 0.3) < 1e-9, '终点 y 精确');
+
+  const bad = rt.walkTo({ x: 'a', y: 0.3 });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reason, 'bad-input');
+  rt.dispose();
+});
+
 test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   const clock = makeClock(30_000);
   const rt = createRuntime({ now: clock.now });
@@ -1161,6 +1184,16 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     const claim = await post('/quests/claim', { id: 'q_touch' });
     assert.equal(claim.ok, true, 'q_touch 应可领取（实际：' + claim.reason + '）');
     assert.equal((await intent()).action, 'celebrate', '领委托 → celebrate');
+
+    // ── R67：放桌上 → 走到 (0.3,0.8) 再吃；动作/姿态/叠层三样都要对。 ──
+    await post('/reset');
+    await post('/grant', { key: 'snack.noodle', n: 2, satiety: 80, thirst: 80 });
+    const place = await post('/feed', { key: 'snack.noodle', mode: 'place', x: 0.3, y: 0.8 });
+    assert.equal(place.ok, true, 'place 喂食失败：' + place.reason);
+    const afterPlace = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.equal(afterPlace.intent.action, 'eat', '走到后应开始吃');
+    assert.ok(Math.abs(afterPlace.pose.x - 0.3) < 0.02, '终点 x 应为 0.3，实际 ' + afterPlace.pose.x);
+    assert.equal(afterPlace.overlay && afterPlace.overlay.kind, 'food', 'place 也要有食物叠层');
   } finally {
     if (host) await host.close();
     if (originalHome === undefined) delete process.env.DSH_HOME;

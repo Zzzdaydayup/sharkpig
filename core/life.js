@@ -67,6 +67,7 @@ const EVENT_TYPES = new Set([
   'ambient/request',
   'action/end',
   'force/action',
+  'walk/to',
   'pose/set',
   'feature/set',
   'feature/clear',
@@ -123,16 +124,24 @@ function actionCooldown(kind) {
   return row ? Math.max(0, finite(row.cooldownMs, 0)) : 0;
 }
 
-function putAction(state, kind, startedAt, until, priority, source, targetX = null) {
+function putAction(state, kind, startedAt, until, priority, source, targetX = null, targetY = null, fromX = null, fromY = null) {
+  const tx = targetX !== null && targetX !== undefined && Number.isFinite(Number(targetX))
+    ? Number(targetX)
+    : null;
+  const ty = targetY !== null && targetY !== undefined && Number.isFinite(Number(targetY))
+    ? Number(targetY)
+    : null;
   state.action = {
     kind,
     startedAt,
     until,
     priority,
     source,
-    targetX: targetX !== null && targetX !== undefined && Number.isFinite(Number(targetX))
-      ? Number(targetX)
-      : null,
+    targetX: tx,
+    targetY: ty,
+    // host 走路（R6-B/R67）的起点：有 from/to 才走「按 ms 插值」的路径，否则保持旧行为。
+    fromX: fromX !== null && fromX !== undefined && Number.isFinite(Number(fromX)) ? Number(fromX) : null,
+    fromY: fromY !== null && fromY !== undefined && Number.isFinite(Number(fromY)) ? Number(fromY) : null,
   };
 }
 
@@ -303,6 +312,9 @@ export function createLife({ now = 0, seed = 1, screen = null } = {}) {
       priority: PRIORITY.idle,
       source: 'idle',
       targetX: null,
+      targetY: null,
+      fromX: null,
+      fromY: null,
     },
     screen: initialScreen(screen),
     work: { state: null, task: null, sessionId: null, ts: 0 },
@@ -329,6 +341,18 @@ export function cloneLife(state) {
       targetX: src.action && src.action.targetX !== null && src.action.targetX !== undefined
         && Number.isFinite(Number(src.action.targetX))
         ? Number(src.action.targetX)
+        : null,
+      targetY: src.action && src.action.targetY !== null && src.action.targetY !== undefined
+        && Number.isFinite(Number(src.action.targetY))
+        ? Number(src.action.targetY)
+        : null,
+      fromX: src.action && src.action.fromX !== null && src.action.fromX !== undefined
+        && Number.isFinite(Number(src.action.fromX))
+        ? Number(src.action.fromX)
+        : null,
+      fromY: src.action && src.action.fromY !== null && src.action.fromY !== undefined
+        && Number.isFinite(Number(src.action.fromY))
+        ? Number(src.action.fromY)
         : null,
     },
     screen: {
@@ -485,6 +509,22 @@ export function reduce(state, event, now) {
       break;
     }
 
+    // R67：宿主发起的「走到某点」——按 ms 插值，走完/被顶掉都由通用收尾处理。
+    // 只给 place 模式用；ambient 的走路仍走 targetX/WALK_SPEED 的旧路径。
+    case 'walk/to': {
+      const x = Number(event.x);
+      const y = Number(event.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) break;
+      const ms = Math.max(200, Math.min(10000, finite(event.ms, 1500)));
+      closeAmbient(next, t);
+      next.screen.flip = clampUnit(x) < next.screen.x;
+      putAction(
+        next, 'walk', t, t + ms, PRIORITY.user, 'host-walk',
+        clampUnit(x), clampUnit(y), next.screen.x, next.screen.y,
+      );
+      break;
+    }
+
     // 功能层：番茄钟/食堂/勿扰/点击/情绪。调用方只给语义 kind，动作映射固定在本文件。
     // 同一 kind 重复 set（比如每秒同步相位）不重启：只有显式 restart 或记录已过期才换 at。
     case 'feature/set': {
@@ -560,6 +600,22 @@ export function tick(state, now) {
 
   const until = finite(action.until, 0);
   if (action.kind === 'walk') {
+    // R67：host 走路（from/to + ms）按 smoothstep 插值，路径可以是二维的。
+    if (until > 0 && Number.isFinite(action.fromX) && Number.isFinite(action.fromY)
+      && Number.isFinite(action.targetX) && Number.isFinite(action.targetY)) {
+      const total = Math.max(1, until - action.startedAt);
+      const u = Math.max(0, Math.min(1, (t - action.startedAt) / total));
+      const p = u * u * (3 - 2 * u);
+      next.screen.x = clampUnit(action.fromX + (action.targetX - action.fromX) * p);
+      next.screen.y = clampUnit(action.fromY + (action.targetY - action.fromY) * p);
+      if (t >= until) {
+        next.screen.x = clampUnit(action.targetX);
+        next.screen.y = clampUnit(action.targetY);
+        settle(next, t);
+      }
+      return next;
+    }
+
     const dt = Math.max(0, t - finite(prev.t, t));
     const target = action.targetX;
     if (target !== null) {
@@ -618,6 +674,15 @@ export function lifeDigest(state) {
     s.action && s.action.source,
     s.action && s.action.targetX !== null && s.action.targetX !== undefined
       ? q(s.action.targetX)
+      : null,
+    s.action && s.action.targetY !== null && s.action.targetY !== undefined
+      ? q(s.action.targetY)
+      : null,
+    s.action && s.action.fromX !== null && s.action.fromX !== undefined
+      ? q(s.action.fromX)
+      : null,
+    s.action && s.action.fromY !== null && s.action.fromY !== undefined
+      ? q(s.action.fromY)
       : null,
     q(s.screen && s.screen.x),
     q(s.screen && s.screen.y),

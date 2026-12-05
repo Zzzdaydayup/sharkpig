@@ -138,8 +138,8 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R63 | **喂食锚点**：`eat` 的食物落点改到嘴/脚边（`anchorY-h*0.10`），默认动作保持原落点 | PM | `lib/client/parts/86-runtime-mount.js`、`test/client/runtime-mount.test.mjs` | 真机截图：食物在嘴前；client 用例 | 完成：`design/runtime-preview/r63-food-before/after.png` |
 | R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有 | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
 | R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
-| R67 | **放桌上平滑走过去**：给运行时一个 walk 意图，姿态按路径推进后再 eat | PM | `lib/runtime.js`、`adapters/dsh/routes.js` | 真机：2–3s 内连续位移 + walk 动作 | 待派 |
-| R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 590/590、169、像素；截图进 `design/runtime-preview/` | 进行中：590/169 已过；114 未复跑完 |
+| R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
+| R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169、像素；截图进 `design/runtime-preview/` | 进行中：592/169 已过；114 未复跑完 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
 
@@ -152,7 +152,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 
 | 层 | 命令 | 期望 |
 |---|---|---|
-| 单元 | `npm test` | 全绿，条数不低于上一次（589） |
+| 单元 | `npm test` | 全绿，条数不低于上一次（592） |
 | 宿主 API | `test/run.ps1 -Api <staging>` | 前端 169 + 宿主 114，`===== 全部通过 =====` |
 | 客户端 | `node --test test/client/runtime-mount.test.mjs` | 全绿，含 build 不匹配/只摆一次用例 |
 | 构建 | `node scripts/build-client.mjs --check` | 产物与片段一致 |
@@ -184,7 +184,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   探针：`scripts/perf-probe.mjs`。
 - R4.4b 优化后：真画 60→**24/s**、轮询 10→**4/s**（空闲）、`taskPct` 中位 **2.647%**（3 次 2.589–2.716）。
 - R4.5：`character.display.atlas` 注册表（env > 显式 > 角色档案 > 默认），非法路径拒绝/回退。
-- `npm test` **590/590**；169+114 全绿；像素 PASS；构建 `9a0a4b4b…`。
+- `npm test` **592/592**；169+114 全绿；像素 PASS；构建 `9572d8b0…`。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。

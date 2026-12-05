@@ -47,6 +47,9 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
       priority: PRIORITY.idle,
       source: 'idle',
       targetX: null,
+      targetY: null,
+      fromX: null,
+      fromY: null,
     },
     screen: { x: 0.5, y: 0.92, scale: 1, flip: false },
     work: { state: null, task: null, sessionId: null, ts: 0 },
@@ -487,6 +490,31 @@ test('ambient 不连续演同一段：上一段还在可选池里时也必须换
   state = reduce(state, { type: 'ambient/request' }, state.ambientReadyAt);
   assert.notEqual(state.action.kind, 'idle');
   assert.notEqual(state.action.kind, first, '连续两段自主动作不能同名');
+});
+
+test('walk/to：按 ms smoothstep 走到二维目标，终点精确，meal 能中途接管', () => {
+  const start = createLife({ now: 0, screen: { x: 0.5, y: 0.8 } });
+  let state = reduce(start, { type: 'walk/to', x: 0.3, y: 0.2, ms: 2000 }, 1000);
+  assert.equal(state.action.kind, 'walk');
+  assert.equal(state.action.source, 'host-walk');
+  assert.equal(state.action.priority, PRIORITY.user);
+  assert.equal(state.action.fromX, 0.5);
+  assert.equal(state.action.fromY, 0.8);
+  assert.equal(state.action.targetX, 0.3);
+  assert.equal(state.action.targetY, 0.2);
+
+  // u=0.25 → smoothstep p=0.15625
+  const mid = tick(state, 1500);
+  assert.ok(Math.abs(mid.screen.x - (0.5 + (0.3 - 0.5) * 0.15625)) < 1e-9, 'x 按 smoothstep 走');
+  assert.ok(Math.abs(mid.screen.y - (0.8 + (0.2 - 0.8) * 0.15625)) < 1e-9, 'y 按 smoothstep 走');
+
+  const fed = reduce(mid, { type: 'feature/set', kind: 'meal' }, 1600);
+  assert.equal(fed.action.kind, 'eat', '到点后的喂食要能接管走路');
+
+  const done = tick(state, 3000);
+  assert.equal(done.action.kind, 'idle');
+  assert.ok(Math.abs(done.screen.x - 0.3) < 1e-9, '终点 x 精确');
+  assert.ok(Math.abs(done.screen.y - 0.2) < 1e-9, '终点 y 精确');
 });
 
 test('action/end 走 settle：无 work 回 idle，有 work 回 work；ambient 冷却照样记', () => {
