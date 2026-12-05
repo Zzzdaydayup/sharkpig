@@ -2238,3 +2238,36 @@ R2 之后运行时已经不需要 dsh-pet，但 `install.ps1` 仍默认装它、
 - `test/run.ps1` 的 114 条是**旧回退路径**的回归，仍然需要 dsh-pet（开发机上有）；
   无 dsh-pet 的机器跑它没有意义，文档已写清。
 - 存档路径仍是 `$DSH_HOME/dsh-pet/sharkpig-games.json`（目录名沿革，未迁移）；无 dsh-pet 时自动创建。
+
+---
+
+## 附录 AI · 2026-12-05 R4.1 分层落地：叠加层 + 播放速率（喂食食物图）
+
+"好 10 倍"的第一条是表现力（分层/混合/变速）。旧 dsh-pet 在进食时会叠食物图（SPEC-A7），
+新 Canvas2D 渲染器只有单层帧，这个效果丢了。R4.1 把"叠加层"做成渲染器能力，先用喂养证明。
+
+### 交付
+
+| 层 | 改动 |
+|---|---|
+| 宿主 | 快照新增 `overlay:{kind:'food',key,at,until}`（仅 enabled）；`runtime.overlay()`；`/feed` 在**第一口**注入（3.6s await 之前）；过期不出快照 |
+| 渲染器 | `setOverlay(items)`：底帧之后、每帧画，坐标与 `frame.off` 同系；`play` 支持 `rate`（0.1..4）；`stats().overlayCount`；`destroy` 清空 |
+| 挂载 | 快照 `food` → 加载 `/pic/<key>.png`（内存缓存、失败 5s 退避）→ 按 `bounds` 计算位置 → `setOverlay`；`null`/teardown 清空 |
+| 时序 | `/feed` 在第一口同时起 `meal`；`questEvent('feed')` 改为不 restart，避免 +3.6s 打断吃动画、叠层提前失效 |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `npm test` | **568/568**（+7 条 R4.1 用例） |
+| 渲染器 vm | 24/24：先底帧后叠加、每帧画、rate 夹取、destroy 清空 |
+| 宿主集成 | 27/27：`/feed` 返回时 `action=eat` + `overlay.key` 正确；过期后快照为 null |
+| 挂载 | 35/35：位置/缓存/清空/失败退避 |
+| 构建 | `3f543e0e…`，7235 行，`fileSha256` 一致 |
+| 真页面 | 喂食截图 `design/runtime-preview/overlay-proof.png`（玉米叠层可见）；像素门禁 PASS |
+
+### 边界 / 待办
+
+- 叠层位置目前用 `bounds` 的固定比例（偏上，像"顶在头上"）；按动作细化锚点属 R4.2。
+- `rate` 已是渲染器能力，但还没有驱动源（R4.2 用 mood/距离驱动）。
+- 真正的"边吃边困"（两个动作同时演）需要**分层素材**（身体/道具分开），是素材管线的活，不是纯代码。

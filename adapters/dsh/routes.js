@@ -978,6 +978,13 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 persist();
                 return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
               }
+              // R4.1：direct 喂食在「演出已获准、进入进食 await 之前」注入食物叠层（6s 覆盖整段进食）；
+              // place 模式（放桌上）不叠。同时立刻起 meal：否则前 3.6s 是"食物悬空、猪还没吃"，
+              // 叠层也会在 +3.6s 的 questEvent 重启前就过期（2026-12-05 实测）。
+              if (!placeMode && deps.runtime && deps.runtime.enabled) {
+                deps.runtime.input({ type: 'feed', key });
+                deps.runtime.feature('meal');
+              }
 
               if (placeMode) {
                 // ③ ease-out 采样（先快后慢，到位自然减速）

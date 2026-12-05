@@ -25,6 +25,7 @@ class FakeContext {
     this.ops = [];
     this.imageSmoothingEnabled = true;
     this.transform = null;
+    this.globalAlpha = 1;
   }
 
   setTransform(a, b, c, d, e, f) {
@@ -36,7 +37,7 @@ class FakeContext {
   }
 
   drawImage(bitmap, sx, sy, sw, sh, dx, dy, dw, dh) {
-    this.ops.push({ op: 'drawImage', bitmap, sx, sy, sw, sh, dx, dy, dw, dh });
+    this.ops.push({ op: 'drawImage', bitmap, sx, sy, sw, sh, dx, dy, dw, dh, alpha: this.globalAlpha });
   }
 
   lastDraw() {
@@ -723,4 +724,127 @@ test('DPR / 包围盒：canvas buffer 按 devicePixelRatio=2 放大，CSS 尺寸
   assert.equal(s.canvas.style.height, '10px');
   assert.deepEqual(s.canvas.ctx.transform, [2, 0, 0, 2, 0, 0]);
   assert.equal(s.canvas.ctx.imageSmoothingEnabled, true);
+});
+
+// ── R4.1：叠加层 / 播放速率 ──────────────────────────────────────────────
+test('R4.1 setOverlay：每帧先画底帧再按数组顺序画叠加层；alpha 缺省 1，非法元素跳过', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  const bitmap0 = s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+  const pagesBefore = s.renderer.stats().pages.length;
+  const overlayA = { name: 'food-a' };
+  const overlayB = { name: 'food-b' };
+
+  s.renderer.setOverlay([
+    { image: overlayA, x: 1, y: 2, w: 20, h: 10 },
+    { image: null, x: 0, y: 0, w: 10, h: 10 },
+    { image: overlayB, x: Number.NaN, y: 0, w: 10, h: 10 },
+    { image: overlayB, x: 0, y: 0, w: 0, h: 10 },
+    { image: overlayB, x: 3, y: 4, w: 6, h: 6, alpha: 0.5 },
+  ]);
+  assert.equal(s.renderer.stats().overlayCount, 2, '非法元素必须跳过');
+  assert.equal(s.renderer.stats().pages.length, pagesBefore, '叠加层不占页缓存');
+  assert.equal(s.canvas.width, 20, '叠加层不改变 canvas buffer');
+  assert.equal(s.canvas.style.width, '10px', '叠加层不改变 canvas 尺寸');
+
+  s.clock.step(16);   // idle 第 0 帧
+  const draws = s.canvas.ctx.ops.filter((op) => op.op === 'drawImage');
+  const tail = draws.slice(-3);
+  assert.equal(tail.length, 3, '底帧 + 两张叠加');
+  assert.equal(tail[0].bitmap, bitmap0, '先画底帧');
+  assert.equal(tail[1].bitmap, overlayA, '再画第一张叠加（数组顺序）');
+  assert.equal(tail[1].alpha, 1, 'alpha 缺省 1');
+  assert.deepEqual(
+    [tail[1].sx, tail[1].sy, tail[1].sw, tail[1].sh],
+    [1, 2, 20, 10],
+    '叠加层用源逻辑坐标/尺寸（5 参数 drawImage）',
+  );
+  assert.equal(tail[2].bitmap, overlayB, '再画第二张叠加');
+  assert.equal(tail[2].alpha, 0.5, 'alpha 显式生效');
+  assert.equal(s.canvas.ctx.globalAlpha, 1, '画完必须复位 globalAlpha');
+
+  // 叠加层不参与命中测试：命中仍按底帧矩形算，bound 不变。
+  assert.equal(s.renderer.stats().bounds.w, 10);
+  assert.equal(s.renderer.hitTest(5, 5), true);
+  assert.equal(s.renderer.hitTest(15, 5), false);
+
+  // 动画每帧都重画叠加层（不是只在 setOverlay 那一拍画一次）。
+  const overlayADraws = () => s.canvas.ctx.ops.filter((op) => op.op === 'drawImage' && op.bitmap === overlayA).length;
+  const before = overlayADraws();
+  s.clock.step(42);   // idle 第 1 帧
+  assert.equal(overlayADraws(), before + 1, '每帧都要画叠加层');
+});
+
+test('R4.1 setOverlay：overlayCount 正确；空数组清空后底帧重画且不再画叠加', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+
+  const overlayA = { name: 'food-a' };
+  const overlayB = { name: 'food-b' };
+  s.renderer.setOverlay([
+    { image: overlayA, x: 0, y: 0, w: 5, h: 5 },
+    { image: overlayB, x: 0, y: 0, w: 5, h: 5 },
+  ]);
+  assert.equal(s.renderer.stats().overlayCount, 2);
+
+  s.clock.step(16);
+  const countA = () => s.canvas.ctx.ops.filter((op) => op.op === 'drawImage' && op.bitmap === overlayA).length;
+  const countBase = () => s.canvas.ctx.ops.filter((op) => op.op === 'drawImage' && op.dx !== undefined).length;
+  assert.equal(countA(), 1);
+
+  s.renderer.setOverlay([]);
+  assert.equal(s.renderer.stats().overlayCount, 0, '空数组必须清空');
+  const baseBefore = countBase();
+  s.clock.step(16);
+  assert.equal(countA(), 1, '清空后不再画叠加层');
+  assert.equal(countBase(), baseBefore + 1, '清空那一拍要重画底帧，把旧叠加擦掉');
+});
+
+test('R4.1 play rate：帧号 = elapsed * rate；默认 1；夹 0.1..4', async () => {
+  async function frameAtWith(rateArg, elapsedMs, intentExtra) {
+    const s = setup();
+    const intent = { action: 'idle', at: 0, ...(intentExtra || {}) };
+    if (rateArg === undefined) s.renderer.play(intent);
+    else s.renderer.play(intent, null, rateArg);
+    s.loader.resolve('atlas-0.webp');
+    await flush();
+    s.clock.step(0);
+    s.clock.step(elapsedMs);
+    const index = s.renderer.stats().frameIndex;
+    s.renderer.destroy();
+    return index;
+  }
+
+  assert.equal(await frameAtWith(2, 210), 10, '210ms * 2 = 420ms → 第 10 帧');
+  assert.equal(await frameAtWith(undefined, 210), 5, '默认 rate=1 → 第 5 帧');
+  assert.equal(await frameAtWith(0.01, 1000), 2, '低于 0.1 夹到 0.1 → 100ms → 第 2 帧');
+  assert.equal(await frameAtWith(99, 1000), 36, '高于 4 夹到 4 → 96 帧 % 60 = 36');
+
+  // 兼容写法：play(intent, rate)（第二参是数字时当 rate，而不是回调）。
+  const s2 = setup();
+  s2.renderer.play({ action: 'idle', at: 0 }, 2);
+  s2.loader.resolve('atlas-0.webp');
+  await flush();
+  s2.clock.step(0);
+  s2.clock.step(210);
+  assert.equal(s2.renderer.stats().frameIndex, 10, 'play(intent, 2) 也按 rate=2');
+  s2.renderer.destroy();
+
+  // 兼容写法：intent.rate。
+  assert.equal(await frameAtWith(undefined, 210, { rate: 2 }), 10, 'intent.rate 同样生效');
+});
+
+test('R4.1 destroy：清空叠加层（overlayCount=0）', () => {
+  const s = setup();
+  s.renderer.setOverlay([{ image: {}, x: 0, y: 0, w: 1, h: 1 }]);
+  assert.equal(s.renderer.stats().overlayCount, 1);
+  s.renderer.destroy();
+  assert.equal(s.renderer.stats().overlayCount, 0);
+  assert.doesNotThrow(() => s.renderer.setOverlay([{ image: {}, x: 0, y: 0, w: 1, h: 1 }]));
+  assert.equal(s.renderer.stats().overlayCount, 0, 'destroy 后 setOverlay 是空操作');
 });

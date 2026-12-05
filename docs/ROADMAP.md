@@ -33,7 +33,7 @@
 | **R1 地基收口**（本轮） | 姿态/尺寸宿主单一权威；build id 交付自证；可信验收基线；文档对齐 | 本文件 §3 全部 `完成` + §4 全绿 |
 | **R2 旧导演退场**（2026-12-05 完成） | 运行时开启时旧引擎零 /anim、零锁、零观察；默认开启；回退套件显式 `runtime:'off'`；面板/日记/委托改调 L2 仍属 R4 | 旧 director 零写（集成用例计数）+ 169/114 + 561 全绿 |
 | **R3 拔掉 dsh-pet**（2026-12-05 完成） | 安装默认只装本插件；dsh-pet 改为 `-WithDshPet` 可选回退；无 dsh-pet 时 Canvas2D 正常渲染 | 全新 `DSH_HOME` 只装本插件 → 宿主起、像素门禁 PASS |
-| **R4 好 10 倍** | 分层/混合（边吃边困）、三档降级、多角色、空闲 CPU <1% | 十项口径逐条有数据 |
+| **R4 好 10 倍** | R4.1 分层/叠加层已完成（食物叠层 + 播放速率）；三档降级、多角色、空闲 CPU、真正的两角色混合待做 | 十项口径逐条有数据 |
 
 R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补出来。
 
@@ -80,6 +80,17 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T32 | 无 dsh-pet 的端到端实证：全新 `DSH_HOME` 只装本插件 → 起机 → 像素 | PM | —（staging 证据） | 宿主 2s 起、`/runtime` enabled、像素 PASS | 完成 |
 | T33 | 文档：AGENTS 安装手册 / STATUS / ROADMAP 同步 | PM | `AGENTS.md`、`docs/STATUS.md`、`docs/ROADMAP.md` | doc-gate 通过、安装说明与脚本一致 | 完成 |
 
+### R4.1 任务板（分层/混合 · 进行中）
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T40 | 渲染器支持叠加层 + 播放速率 | 工程师 E | `lib/client/parts/84-runtime.js` | vm 单测：先底图后叠加、`rate` 生效、destroy 清空 | 完成 |
+| T41 | 快照新增 `overlay`；喂养在宿主侧注入食物叠层并自动过期 | 工程师 E | `lib/runtime.js`、`adapters/dsh/routes.js` | 集成：feed→overlay 出现/过期；关闭时无字段 | 完成 |
+| T42 | 挂载层加载 `/pic/<key>.png`，按 bounds 定位并 `setOverlay` | 工程师 E | `lib/client/parts/86-runtime-mount.js` | 客户端测试：位置/尺寸/清空/缓存 | 完成 |
+| T43 | 重新构建客户端 + 视觉证据（真页面截图有食物叠层） | 工程师 E | `lib/client.js`、`lib/client-build.json` | 截图 + 像素探针不回归 | 完成 |
+| T44 | 回归 + 文档 + 提交 | PM | `docs/STATUS.md`、`CHANGELOG-optimization.md` | 561+、169+114、像素 PASS | 完成 |
+| T45 | 对齐喂食时序：meal 在第一口启动，`questEvent('feed')` 不再 restart（否则 +3.6s 打断吃动画、叠层提前失效） | PM | `adapters/dsh/routes.js`、`lib/index.js` | `/feed` 返回时 action=eat 且叠层可见；ratchet 1500/1550 | 完成 |
+
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
@@ -105,7 +116,9 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 ## 6. 当前基线（2026-12-05，R2 退场后）
 
 - 分支 `main`；R2 提交包含本文件、`docs/STATUS.md`、`CHANGELOG-optimization.md` 与全部代码改动。
-- `npm test` **561/561**；`test/run.ps1 -Api <staging>`（存档 `runtime:'off'`）前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
+- `npm test` **568/568**；`test/run.ps1 -Api <staging>`（存档 `runtime:'off'`）前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
+- R4.1：快照新增 `overlay`（food，6s 自动过期）；渲染器支持叠加层 + `rate`（0.1..4）；真页面喂食截图
+  `design/runtime-preview/overlay-proof.png`（玉米叠层可见）。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。

@@ -238,6 +238,78 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   rt.dispose();
 });
 
+test('R4.1 overlay：input feed → snapshot.overlay=食物；click 不清空；tick/snapshot 过 until 后为 null', () => {
+  const clock = makeClock(400_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'ov', ok: true } });
+  assert.equal(rt.snapshot().overlay, null, '默认没有叠加层');
+
+  const fed = rt.input({ type: 'feed', key: 'snack.corn' });
+  assert.deepEqual(fed.overlay, { kind: 'food', key: 'snack.corn', at: 400_000, until: 406_000 });
+  assert.equal(fed.intent.action, 'eat', 'feed 仍走原有 eat 语义');
+
+  // click 只改动作，不能把食物叠层清掉（契约：不改 click/pose 的语义）。
+  const clicked = rt.input({ type: 'click' });
+  assert.deepEqual(clicked.overlay, fed.overlay);
+
+  // 刚到 until 就算过期：snapshot 不惰性发出过期值。
+  clock.advance(6000);
+  assert.equal(rt.snapshot().overlay, null, '到 until 后 overlay 必须为 null');
+
+  // tick 同样负责清：设置后跨过 until，即使先 tick 再 snapshot 也不会有值。
+  rt.input({ type: 'feed', key: 'drink.water' });
+  clock.advance(6001);
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().overlay, null, 'tick 过 until 后 overlay 必须为 null');
+  rt.dispose();
+});
+
+test('R4.1 overlay：runtime.overlay 显式设置/清除；非法 kind 与空 key 不产生叠加层', () => {
+  const clock = makeClock(500_000);
+  const rt = createRuntime({ now: clock.now });
+
+  // 关闭时：仍然只有三个字段，overlay() 不能偷偷打开状态。
+  assert.deepEqual(rt.overlay({ kind: 'food', key: 'snack.corn' }), { ok: true, enabled: false, reason: 'disabled' });
+  assert.deepEqual(rt.snapshot(), { ok: true, enabled: false, reason: 'disabled' });
+
+  rt.setEnabled(true);
+  let snap = rt.overlay({ kind: 'food', key: 'drink.water', ms: 2500 });
+  assert.deepEqual(snap.overlay, { kind: 'food', key: 'drink.water', at: 500_000, until: 502_500 });
+  assert.deepEqual(rt.snapshot().overlay, snap.overlay, '快照里能看到显式设置的叠加层');
+
+  rt.overlay(null);
+  assert.equal(rt.snapshot().overlay, null, 'null 必须清除');
+
+  for (const bad of [
+    { kind: 'star', key: 'snack.corn' },
+    { kind: 'food', key: '' },
+    { kind: 'food' },
+    { kind: 'food', key: 42 },
+    'nope',
+  ]) {
+    const result = rt.overlay(bad);
+    assert.equal(result.ok, false, '非法记录应返回 bad-input：' + JSON.stringify(bad));
+    assert.equal(result.reason, 'bad-input');
+    assert.equal(rt.snapshot().overlay, null, '非法记录不能产生叠加层：' + JSON.stringify(bad));
+  }
+
+  // feed 的空 key / 缺失 key 同样不产生叠加层（但 feed 动作本身照常）。
+  rt.input({ type: 'feed', key: '' });
+  assert.equal(rt.snapshot().overlay, null, '空 key 不产生叠加层');
+  rt.input({ type: 'feed' });
+  assert.equal(rt.snapshot().overlay, null, '缺 key 不产生叠加层');
+  rt.dispose();
+});
+
+test('R4.1 overlay：disabled 时快照没有 overlay 字段', () => {
+  const rt = createRuntime({ now: () => 1 });
+  const snap = rt.snapshot();
+  assert.deepEqual(snap, { ok: true, enabled: false, reason: 'disabled' });
+  assert.equal('overlay' in snap, false, '关闭时不得多出 overlay 字段');
+  rt.overlay({ kind: 'food', key: 'snack.corn' });
+  assert.equal('overlay' in rt.snapshot(), false);
+  rt.dispose();
+});
+
 test('input pose：改 x/y/flip 并置 settled；scale 字段被忽略，快照 scale 永远 = display.scale', () => {
   const clock = makeClock(30_000);
   const rt = createRuntime({ now: clock.now, buildInfo: { id: 'b-pose', ok: true } });
@@ -686,6 +758,10 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     const feed1 = await post('/feed', { key: 'snack.corn' });
     assert.notEqual(feed1.ok, false, '/feed 前置失败：' + feed1.reason);
     assert.equal((await intent()).action, 'eat', '/feed 真实投喂 → eat');
+    // R4.1：direct 喂食在进食开始时（await 之前）注入食物叠层，6s 内快照可见。
+    const feedSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.equal(feedSnap.overlay && feedSnap.overlay.kind, 'food', '/feed 必须在进食开始注入食物叠层');
+    assert.equal(feedSnap.overlay.key, 'snack.corn');
 
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 feed');

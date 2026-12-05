@@ -43,6 +43,7 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
+    'foodUrl', 'foodOverlay',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
@@ -153,6 +154,45 @@ test('placement：420/640 源宽缩放，右上角 margin 24/100，按源帧锚�
   closeTo(widened.scale, 0.5, 'display scale');
   closeTo(widened.x, (1920 - 24 - (640 - 318.58) * 0.5) / 1920, 'display scale x');
   closeTo(widened.y, (100 + 337 * 0.5) / 1080, 'display scale y');
+});
+
+test('R4.1 foodOverlay：中心 x=anchorX、y=anchorY-h*0.55，长边=w*0.30 且保持宽高比', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const side = 319 * 0.30;
+  const centerY = 285 - 297 * 0.55;
+
+  const landscape = { width: 100, height: 50 };
+  const item = M.foodOverlay(bounds, landscape, 'snack.corn');
+  closeTo(item.w, side, '横图长边');
+  closeTo(item.h, side * 0.5, '短边按比例');
+  closeTo(item.x, 152.58 - side / 2, '以 anchorX 为中心');
+  closeTo(item.y, centerY - (side * 0.5) / 2, '以 anchorY-h*0.55 为中心');
+  assert.equal(item.image, landscape);
+  assert.equal(item.alpha, 1);
+
+  const portrait = { width: 50, height: 100 };
+  const p = M.foodOverlay(bounds, portrait, 'snack.corn');
+  closeTo(p.h, side, '竖图长边取高');
+  closeTo(p.w, side * 0.5, '竖图短边按比例');
+  closeTo(p.x, 152.58 - (side * 0.5) / 2);
+  closeTo(p.y, centerY - side / 2);
+
+  // 未解码的 <img> 只有 naturalWidth/naturalHeight 时也能算。
+  const imageEl = { naturalWidth: 64, naturalHeight: 32 };
+  assert.ok(M.foodOverlay(bounds, imageEl));
+
+  assert.equal(M.foodOverlay(null, landscape), null);
+  assert.equal(M.foodOverlay({ w: 0, h: 297, anchorX: 1, anchorY: 2 }, landscape), null);
+  assert.equal(M.foodOverlay(bounds, { width: 0, height: 0 }), null);
+  assert.equal(M.foodOverlay(bounds, null), null);
+});
+
+test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {
+  assert.equal(M.foodUrl('snack.corn', '/sharkpig-games'), '/sharkpig-games/pic/snack.corn.png');
+  assert.equal(M.foodUrl('a b', '/sharkpig-games'), '/sharkpig-games/pic/a%20b.png');
+  assert.equal(M.foodUrl('snack.corn'), '/pic/snack.corn.png', 'base 缺省时退化为相对路径');
+  assert.equal(M.foodUrl('', '/sharkpig-games'), '');
+  assert.equal(M.foodUrl(null, '/sharkpig-games'), '');
 });
 
 test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1', () => {
@@ -353,12 +393,15 @@ function makeMountHarness(options = {}) {
   const poses = [];
   const posts = [];
   const menuPosts = [];
+  const overlays = [];
+  const fetches = [];
   const warnings = [];
   const storage = new Map();
   let reloads = 0;
   let inputHandler = null;
   let snapshot = { ok: true, enabled: false, reason: 'disabled' };
   let dnd = false;
+  const failPic = options.failPic === true;
   const atlas = { version: 1, pages: [], actions: {} };
 
   const head = makeElement('head');
@@ -432,12 +475,14 @@ function makeMountHarness(options = {}) {
     },
     play(intent) { plays.push(intent); },
     setPose(pose) { poses.push({ ...pose }); },
+    setOverlay(items) { overlays.push(items === null ? null : Array.from(items)); },
     bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 }; },
     hitTest(x, y) { hitCalls.push([x, y]); return hitTarget; },
     destroy() {},
   };
 
   const resp = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
+  const blobResp = (blob) => Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob) });
   const sandboxConsole = {
     log: console.log,
     error: console.error,
@@ -474,9 +519,16 @@ function makeMountHarness(options = {}) {
       return renderer;
     },
   };
+  sandbox.createImageBitmap = (blob) => Promise.resolve({ width: 64, height: 32, blob });
   sandbox.fetch = (url, opts) => {
     const u = String(url);
+    fetches.push(u);
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    if (u.includes('/pic/')) {
+      return failPic
+        ? Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) })
+        : blobResp({ url: u });
+    }
     if (u.endsWith('/atlas.json')) return resp(atlas);
     if (u.endsWith('/runtime/input')) {
       posts.push(body);
@@ -520,6 +572,8 @@ function makeMountHarness(options = {}) {
     poses,
     posts,
     menuPosts,
+    overlays,
+    fetches,
     warnings,
     storage,
     shadow,
@@ -574,6 +628,7 @@ function builtSnapshot(options = {}) {
     atlas: { base: '/sharkpig-games/runtime/atlas', version: 1 },
     build: { id: options.buildId || 'test-build-1', ok: true },
     display: { ...SPG_DISPLAY, ...(options.display || {}) },
+    overlay: options.overlay === undefined ? null : options.overlay,
   };
 }
 
@@ -769,6 +824,68 @@ test('T6 宿主回显后不再 POST：多份快照序列计数，重复 settled:
   await harness.step(100);
   await harness.step(100);
   assert.equal(collectPosePosts(harness).length, 1, '客户端不得因为快照反复重摆');
+  harness.cleanup();
+});
+
+test('R4.1 食物叠层：快照 overlay → setOverlay；null 清空；同图重复快照不重复加载', async () => {
+  const harness = makeMountHarness({ build: 'test-build-1' });
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const overlay = { kind: 'food', key: 'snack.corn', at: 1, until: 9_999_999_999_999 };
+  const picFetches = () => harness.fetches.filter((url) => url.includes('/pic/'));
+  harness.setSnapshot(builtSnapshot({ overlay, pose }));
+  await harness.step(16);
+  await harness.step(100);
+  await harness.step(100);
+
+  assert.equal(picFetches().length, 1, '出现食物叠层时只加载一次 /pic/<key>.png');
+  assert.equal(picFetches()[0], '/sharkpig-games/pic/snack.corn.png', 'URL 必须是 /pic/ + encodeURIComponent(key) + .png');
+  const applied = harness.overlays.at(-1);
+  assert.ok(Array.isArray(applied) && applied.length === 1, '必须 setOverlay([item])');
+  assert.equal(applied[0].image.width, 64, '用的是 /pic 加载出来的图片');
+  closeTo(applied[0].w, 319 * 0.30, '图片 64×32（横图）长边 = bounds.w*0.30');
+  closeTo(applied[0].h, 319 * 0.30 * 0.5, '短边保持宽高比');
+  closeTo(applied[0].x, 152.58 - (319 * 0.30) / 2, '以 anchorX 为中心');
+  assert.equal(applied[0].alpha, 1);
+
+  const setsAfterApply = harness.overlays.length;
+  for (let i = 0; i < 4; i += 1) await harness.step(100);
+  assert.equal(picFetches().length, 1, '同一 key 的重复快照不能重复下载');
+  assert.equal(harness.overlays.length, setsAfterApply, '同一 key 的重复快照不能重复 setOverlay');
+
+  // 快照 overlay 变 null：立刻清空，不等任何图片。
+  harness.setSnapshot(builtSnapshot({ overlay: null, pose }));
+  await harness.step(100);
+  assert.equal(harness.overlays.at(-1), null, 'overlay 变 null 必须 setOverlay(null)');
+
+  // 再变回同一 key：命中缓存，直接复用，不再下载。
+  harness.setSnapshot(builtSnapshot({ overlay, pose }));
+  await harness.step(100);
+  assert.equal(picFetches().length, 1, '缓存命中不得再次下载');
+  assert.ok(Array.isArray(harness.overlays.at(-1)), '缓存命中必须重新画上');
+
+  harness.cleanup();
+  assert.equal(harness.overlays.at(-1), null, 'teardown 必须清空叠加层');
+});
+
+test('R4.1 食物叠层：图片加载失败静默，同一 key 在 5s 内不重试', async () => {
+  const harness = makeMountHarness({ failPic: true });
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const overlay = { kind: 'food', key: 'missing.food', at: 1, until: 9_999_999_999_999 };
+  const picFetches = () => harness.fetches.filter((url) => url.includes('/pic/'));
+  harness.setSnapshot(builtSnapshot({ overlay, pose }));
+  await harness.step(16);
+  await harness.step(100);
+  await harness.step(100);
+
+  assert.equal(picFetches().length, 1, '首次出现叠层尝试加载一次');
+  assert.equal(harness.warnings.length, 0, '图片加载失败必须静默（不 warn）');
+  assert.equal(harness.overlays.length, 0, '加载失败不能画叠加层');
+
+  for (let i = 0; i < 10; i += 1) await harness.step(100);   // 1s 内约 10 次快照
+  assert.equal(picFetches().length, 1, '5s 退避内不得每 100ms 重试');
+
+  for (let i = 0; i < 60; i += 1) await harness.step(100);   // 越过 5s
+  assert.equal(picFetches().length, 2, '5s 后允许重试一次（仍失败则继续退避）');
   harness.cleanup();
 });
 
