@@ -136,7 +136,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R61 | **行为时钟**：自主动作扩到 7 条；`minIdle` 25–75s、`cooldown` 45–120s；`lastAmbient` 不连续同段 | PM | `core/behaviors.js`、`core/life.js`、`test/core/life.test.mjs` | 单测：61s 才可能出手；300 seed 分布 4 种动作；真机采样 | 完成：真机 120s 内 scratch 每约 50s 一次 |
 | R62 | **点击变体**：客户端在 react/shy/tilt 间轮换；同一段不连续两次 | PM | `core/life.js`、`lib/client/parts/86-runtime-mount.js`、测试 | 连点至少 2 种；不写尺寸/位置 | 完成：真机连点三次 = 挥手/害羞/歪头 |
 | R63 | **喂食锚点**：`eat` 的食物落点改到嘴/脚边（`anchorY-h*0.10`），默认动作保持原落点 | PM | `lib/client/parts/86-runtime-mount.js`、`test/client/runtime-mount.test.mjs` | 真机截图：食物在嘴前；client 用例 | 完成：`design/runtime-preview/r63-food-before/after.png` |
-| R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有 | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
+| R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有。**日记刻意不演**：写好了本身就是反馈，再演一段反而打扰（克制原则） | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
 | R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
 | R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
