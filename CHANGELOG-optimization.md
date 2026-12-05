@@ -2447,3 +2447,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - core 新增 `walk/to`：action 带 `fromX/fromY/targetX/targetY`，`tick` 按 `ms` 做 smoothstep 二维插值；终点精确，`feature('meal')` 可中途接管。
 - `lib/runtime.js` 新增 `walkTo({x,y,ms})`；routes 的 place 模式先走再吃；到点补一次 pose 写实，避免最后一拍没被 tick 收尾。
 - 验证：core **441/441**、runtime **38/38**；staging 实测 x/y 连续（0.25/0.75 → 0.70/0.50），终点 0.25/0.75 精确，随后 `eat` + `overlay=food`；截图 `design/runtime-preview/r67-walk.png`。
+
+### 114 闭环（同日）
+
+- 复跑 `test/run.ps1 -Api <staging>` 得到 **169 + 114 = 全部通过**。
+- 关键坑：只传 `-Api` 不够，必须同时把 `$env:DSH_HOME` 指到同一个 staging home——
+  run.ps1 的「存档 mood 一致性」断言直接读 `$DSH_HOME` 下的存档，不设会读真实用户存档，
+  误报 113/114。已写进 AGENTS.md §4 的 staging 纪律。

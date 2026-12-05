@@ -6,8 +6,8 @@
 ## 1. 一句话
 
 新运行时已经是**唯一写者**：默认开启；开启时旧 `director` 零 `/anim`、零锁、零观察（集成用例有计数断言）；
-只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **592** 全绿、`test/run.ps1` 前端 **169** 全绿
-（宿主 **114** 段本轮未复跑完，见 §3）、像素门禁仍是 **209.344 × 194.906 px @0.65625**。
+只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **592** 全绿、`test/run.ps1` **169 + 114** 全绿、
+像素门禁仍是 **209.344 × 194.906 px @0.65625**。
 **安装默认不再需要 dsh-pet**（R3）：
 全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
 和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），R5 起**气泡**由新渲染器的 shadow DOM 渲染
@@ -32,7 +32,7 @@
 | 项 | 结果 |
 |---|---|
 | `npm test` | **592 / 592**（core 441 + integration 151），逐文件隔离跑约 6 分钟 |
-| `test/run.ps1`（staging 3099） | 前端 **169** 全绿（2026-12-05 复跑）；宿主 **114** 段本轮卡在 staging 旧导演 faint 用例，未完成 |
+| `test/run.ps1`（staging 3099，`$env:DSH_HOME` 指向 staging） | 前端 **169**、宿主 **114**，`===== 全部通过 =====`（2026-12-05 复跑） |
 | 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
 | 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 78/78 |
 | 构建自证 | client build `9a0a4b4b…`；`build.ok=true`、`index` hash 与仓库一致 |

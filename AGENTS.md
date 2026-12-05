@@ -126,6 +126,8 @@ powershell -File test\run.ps1
 - **冷启动与像素验收在 staging 做**（独立 `DSH_HOME` + `--port 3099` + 插件 junction），
   不要在用户正在用的 3080 上重启/重置：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
   `node scripts/probe-pixels.mjs --url <token URL>`。
+  跑 114 时还必须把 `$env:DSH_HOME` 指到同一个 staging home：脚本的存档一致性断言直接读
+  `$DSH_HOME` 下的存档，不设会读真实用户存档并误报 113/114（2026-12-05 实测）。
 - **起停 staging 只用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099`**：它只接受
   `%TEMP%` 下带 `.spg-sandbox` 标记的目录，拒绝真实 home 和 3080。**禁止手写 `$home`/`Join-Path`**
   （PowerShell 的 `$Home` 是只读自动变量，赋值失败会静默落到 `%USERPROFILE%`，2026-12-05 踩过两次）。

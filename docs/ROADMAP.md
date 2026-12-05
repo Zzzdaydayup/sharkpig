@@ -40,7 +40,7 @@
 | **R2 旧导演退场**（2026-12-05 完成） | 运行时开启时旧引擎零 /anim、零锁、零观察；默认开启；回退套件显式 `runtime:'off'`；面板/日记/委托改调 L2 仍属 R4 | 旧 director 零写（集成用例计数）+ 169/114 + 561 全绿 |
 | **R3 拔掉 dsh-pet**（2026-12-05 完成） | 安装默认只装本插件；dsh-pet 改为 `-WithDshPet` 可选回退；无 dsh-pet 时 Canvas2D 正常渲染 | 全新 `DSH_HOME` 只装本插件 → 宿主起、像素门禁 PASS |
 | **R4 好 10 倍** | R4.1 分层/叠加层已完成（食物叠层 + 播放速率）；三档降级、多角色、空闲 CPU、真正的两角色混合待做 | 十项口径逐条有数据 |
-| **R6 把鲨猪做好**（2026-12-05 接管） | 不再加新地基/新角色；把唯一的鲨猪的"活、准、应"做出来 | 17 段动作 + 1–3 分钟行为 + 3 种点击回应 + 喂食锚点 + 功能反应；589/169+114/像素全绿 |
+| **R6 把鲨猪做好**（2026-12-05 接管） | 不再加新地基/新角色；把唯一的鲨猪的"活、准、应"做出来 | 17 段动作 + 25–75s 行为 + 3 种点击回应 + 喂食锚点 + 功能反应；592/169+114/像素全绿 |
 
 R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补出来。
 
@@ -139,7 +139,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有 | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
 | R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
 | R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
-| R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169、像素；截图进 `design/runtime-preview/` | 进行中：592/169 已过；114 未复跑完 |
+| R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
 
