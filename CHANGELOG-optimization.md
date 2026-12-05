@@ -2216,3 +2216,25 @@ R1 之后仍有一条尾巴：旧 `director` 是无条件 `start()` 的，schedu
 - 气泡（`pet.say`）仍走隐藏的 dsh-pet，运行时开启时看不见；新渲染器还没有说话通道（R4）。
 - `/feed` 的 `place` 模式仍直接发 `/position`；菜单注册也在旧层（R4 迁）。
 - R3：安装不再依赖 `dsh-pet`；缺失时降级 Canvas2D。
+
+---
+
+## 附录 AH · 2026-12-05 R3 拔掉 dsh-pet：安装默认只装本插件
+
+R2 之后运行时已经不需要 dsh-pet，但 `install.ps1` 仍默认装它、拷 webm 素材、打补丁——
+安装路径比产品本身更"依赖"。R3 把安装解耦，并用一个**全新 `DSH_HOME`** 做了实证。
+
+### 交付
+
+| 项 | 改动 |
+|---|---|
+| `install.ps1` | 默认只 `dsh plugin add file:<repo>`；不装 dsh-pet、不拷 `pet/`、不打补丁。`-WithDshPet` 才走旧回退全套 |
+| 判断 bug | `id: dsh-pet\b` 会命中 `id: dsh-pet-games`，误判"已装 dsh-pet"；改成整行精确匹配 |
+| 文档 | `AGENTS.md` 安装手册、`STATUS.md`、`ROADMAP.md` 同步；`pet/` 标注为"仅回退渲染" |
+| 验收 | 全新 `DSH_HOME` + 只装本插件：宿主 2 秒起、`/runtime` 默认开启、像素门禁 PASS（209.344 × 194.906 @0.65625） |
+
+### 边界
+
+- `test/run.ps1` 的 114 条是**旧回退路径**的回归，仍然需要 dsh-pet（开发机上有）；
+  无 dsh-pet 的机器跑它没有意义，文档已写清。
+- 存档路径仍是 `$DSH_HOME/dsh-pet/sharkpig-games.json`（目录名沿革，未迁移）；无 dsh-pet 时自动创建。

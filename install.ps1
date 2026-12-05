@@ -1,16 +1,18 @@
 ﻿# 鲨猪 · 一键安装
 #
-# 三件事：装桌宠本体(dsh-pet) -> 把角色素材拷进 DSH -> 把本插件装进 profile。
+# R3 之后：**默认只装本插件**，不需要 dsh-pet（新运行时自带 Canvas2D 渲染 + 图集）。
+# 想要旧回退路径（dsh-pet 的 webm 演出）再显式 -WithDshPet。
 #
 # 用法（在仓库根目录）：
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile web
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPet      # 已经装过 dsh-pet
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -WithDshPet   # 额外装旧回退渲染
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipAssets   # 只装插件，不动素材
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPatch    # 不打 dsh-pet 的两个补丁
 param(
   [string]$Profile = 'web',
   [string]$DshHome = $(if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }),
+  [switch]$WithDshPet,
   [switch]$SkipPet,
   [switch]$SkipAssets,
   [switch]$SkipPatch,
@@ -42,19 +44,22 @@ if ($nodeMajor -lt 22) {
 Ok ("node " + (node -v) + " / " + ((dsh --version 2>&1) | Select-Object -First 1))
 Ok ("DSH_HOME = " + $DshHome)
 
-if (-not $SkipPet) {
-  Step '安装桌宠本体 dsh-pet'
-  $dump = ''
-  try { $dump = (dsh --profile $Profile --dump-config 2>&1 | Out-String) } catch { }
-  if ($dump -match 'id: dsh-pet\b') { Ok 'dsh-pet 已安装' }
-  else {
-    dsh plugin --profile $Profile add dsh-pet
-    if ($LASTEXITCODE -ne 0) { Write-Host '  dsh-pet 安装失败' -ForegroundColor Red; exit 1 }
-    Ok 'dsh-pet 安装完成'
-  }
+$dump = ''
+try { $dump = (dsh --profile $Profile --dump-config 2>&1 | Out-String) } catch { }
+# 整行精确匹配：`id: dsh-pet` 不能误命中 `id: dsh-pet-games`（\b 在连字符前是边界）。
+$petInstalled = [bool]($dump -match '(?m)^\s*-?\s*id:\s*dsh-pet\s*$')
+
+if ($WithDshPet -and -not $petInstalled -and -not $SkipPet) {
+  Step '安装旧回退渲染 dsh-pet（-WithDshPet）'
+  dsh plugin --profile $Profile add dsh-pet
+  if ($LASTEXITCODE -ne 0) { Write-Host '  dsh-pet 安装失败' -ForegroundColor Red; exit 1 }
+  Ok 'dsh-pet 安装完成'
+  $petInstalled = $true
+} elseif (-not $petInstalled) {
+  Ok '不需要 dsh-pet（R3：新运行时自带 Canvas2D；要旧回退再加 -WithDshPet）'
 }
 
-if (-not $SkipAssets) {
+if ($petInstalled -and -not $SkipAssets) {
   Step '安装角色素材'
   $srcPet = Join-Path $root 'pet'
   if (-not (Test-Path $srcPet)) {
@@ -78,7 +83,7 @@ if (-not $SkipAssets) {
   }
 }
 
-if (-not $SkipPatch) {
+if ($petInstalled -and -not $SkipPatch) {
   Step '修 dsh-pet 的两个已知问题（白闪 / 工作状态卡死）'
   $patcher = Join-Path $root 'tools\patch-client.mjs'
   if (-not (Test-Path $patcher)) {
@@ -101,7 +106,7 @@ Step '完成'
 Write-Host '接下来：'
 Write-Host '  1. 重启 dsh web（Cordis 只在启动时加载插件）'
 Write-Host '  2. 刷新页面，右键宠物应出现「🍅 番茄钟 / 🐷 猪猪食堂 / 🔔 勿扰：关」'
-Write-Host '  3. 设置 -> 桌宠配置 -> 鲨猪：把「显示位置」设为 web 或 both'
+if ($petInstalled) { Write-Host '  3. 设置 -> 桌宠配置 -> 鲨猪：把「显示位置」设为 web 或 both（仅旧回退渲染需要）' }
 Write-Host '  4. 验证接口：' -NoNewline
 Write-Host '   curl.exe -s http://127.0.0.1:3080/sharkpig-games/state' -ForegroundColor DarkGray
 Write-Host '  5. 换角色包 / 改名字：见 docs/CHARACTER.md' -ForegroundColor DarkGray

@@ -32,7 +32,7 @@
 |---|---|---|
 | **R1 地基收口**（本轮） | 姿态/尺寸宿主单一权威；build id 交付自证；可信验收基线；文档对齐 | 本文件 §3 全部 `完成` + §4 全绿 |
 | **R2 旧导演退场**（2026-12-05 完成） | 运行时开启时旧引擎零 /anim、零锁、零观察；默认开启；回退套件显式 `runtime:'off'`；面板/日记/委托改调 L2 仍属 R4 | 旧 director 零写（集成用例计数）+ 169/114 + 561 全绿 |
-| **R3 拔掉 dsh-pet** | 安装不再需要 dsh-pet；缺失时自动降级 Canvas2D；文档/门禁更新 | 干净机器只装本插件即可运行 |
+| **R3 拔掉 dsh-pet**（2026-12-05 完成） | 安装默认只装本插件；dsh-pet 改为 `-WithDshPet` 可选回退；无 dsh-pet 时 Canvas2D 正常渲染 | 全新 `DSH_HOME` 只装本插件 → 宿主起、像素门禁 PASS |
 | **R4 好 10 倍** | 分层/混合（边吃边困）、三档降级、多角色、空闲 CPU <1% | 十项口径逐条有数据 |
 
 R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补出来。
@@ -71,6 +71,15 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T26 | 架构棘轮：新桥接层拆出 `lib/director-bridge.js`、`readPetScreen` 拆出 `lib/pet-screen.js` | PM | `lib/director.js`、`lib/index.js` | 棘轮 2/2：director ≤450、index ≤1500 | 完成 |
 | T27 | 回退套件显式声明 `runtime:'off'`；工作让路用例改为"测试自持锁"模拟外部控制器 | PM | `test/integration/host.test.mjs`、`test/integration/director-advance.test.mjs`、`scripts/director-timeline.mjs`、`test/run.ps1` | host 78/78、director-advance 1/1、114 全绿 | 完成 |
 
+### R3 任务板（拔掉 dsh-pet · 完成）
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T30 | `install.ps1` 默认只装插件；dsh-pet 改 `-WithDshPet` 可选 | PM | `install.ps1` | 干净 home 安装：无误装 dsh-pet、无素材/补丁步骤 | 完成 |
+| T31 | 修 `id: dsh-pet` 正则误命中 `dsh-pet-games` 的安装判断 bug | PM | `install.ps1` | dump 输出下 `$petInstalled=false` | 完成 |
+| T32 | 无 dsh-pet 的端到端实证：全新 `DSH_HOME` 只装本插件 → 起机 → 像素 | PM | —（staging 证据） | 宿主 2s 起、`/runtime` enabled、像素 PASS | 完成 |
+| T33 | 文档：AGENTS 安装手册 / STATUS / ROADMAP 同步 | PM | `AGENTS.md`、`docs/STATUS.md`、`docs/ROADMAP.md` | doc-gate 通过、安装说明与脚本一致 | 完成 |
+
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
@@ -102,6 +111,8 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。
 - 版本 `0.4.0`；线上发布仍由 `D:\pet\_diag\r1-deploy.ps1` 执行（停机约 10 秒 + 像素自检）。
 - 架构棘轮：`lib/index.js` 1500、`lib/director.js` 443（新桥接拆到 `lib/director-bridge.js`、`readPetScreen` 拆到 `lib/pet-screen.js`）。
+- **R3 无 dsh-pet 实证**：全新 `DSH_HOME`（`%TEMP%\spg-clean-*`）只 `dsh plugin add file:<repo>`，
+  不装 dsh-pet → 宿主 2 秒起来、`/runtime` 默认开启、像素门禁 PASS（209.344 × 194.906 @0.65625）。
 
 ## 7. 风险登记
 
@@ -122,4 +133,4 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | **P2 换壳** | P2a 已完成（`d3dc9c0`）；R1 修掉尺寸回退与真实右键 | 位置/尺寸/拖拽/自建菜单可用；任何重启/旧页面下 `scale` 恒为 `display.scale` |
 | **P3 素材** | 已完成 9 页 / 457 帧 / 4.95 MiB；45 段长尾仍留源归档 | 构建期门禁（R1 已接 `precommit` 第 ⑤ 步）；总量 < 10 MiB |
 | **P4 功能迁移** | P4a 已完成（番茄钟/食堂/勿扰/点击/情绪）；P4b 旧 director 退场未做 | **R2**：旧 `director` 不再写屏幕，功能只走 L2 意图 |
-| **P5 收尾** | 未做 | **R3**：干净机器只装本插件即可运行；缺失 `dsh-pet` 时降级 Canvas2D |
+| **P5 收尾** | 已完成（R3，2026-12-05）：默认只装本插件 | 干净机器只装本插件即可运行；缺失 `dsh-pet` 时降级 Canvas2D |

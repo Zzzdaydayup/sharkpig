@@ -36,7 +36,7 @@ dsh --profile web --dump-config | Select-String "dsh-pet"   # 看已装了什么
 
 判定：
 - 没有 `dsh` → 先装 DSH（询问用户），不要继续。
-- `dsh-pet` 没装 → 第 2 步要先装它（它是桌宠本体，本插件只驱动它）。
+- `dsh-pet` **不需要装**（R3 起默认走自带的 Canvas2D 渲染）；只有想用旧回退渲染才加 `-WithDshPet`。
 
 ## 2. 安装
 
@@ -49,25 +49,27 @@ cd sharkpig
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-根目录 `install.ps1` 依次做：检查 `node>=22`/`dsh` → 没装 `dsh-pet` 就装 → 把 `pet/` 拷进
-`%USERPROFILE%\.dsh\dsh-pet\pet\`（旧版本备份成 `*.bak-时间戳`）→ 跑 `tools/patch-client.mjs`
-修 dsh-pet 的白闪/工作状态问题 → `dsh plugin --profile web add file:<本仓库>`。
+根目录 `install.ps1` 默认做：检查 `node>=22`/`dsh` → `dsh plugin --profile web add file:<本仓库>`。
+**不装 `dsh-pet`、不拷 `pet/`、不打补丁**。只有显式 `-WithDshPet` 才会：装 dsh-pet → 把
+`pet/` 拷进 `%USERPROFILE%\.dsh\dsh-pet\pet\`（旧版本备份成 `*.bak-时间戳`）→ 跑
+`tools/patch-client.mjs` 修白闪/工作状态问题。
 
 | 参数 | 用途 |
 |---|---|
-| `-SkipPet` | 已经装过桌宠本体 |
+| `-WithDshPet` | 额外装旧回退渲染（dsh-pet + 素材 + 补丁）；默认不装 |
+| `-SkipPet` | 兼容旧习惯：强制不装 dsh-pet（等价于默认） |
 | `-SkipAssets` | 只装插件，不动 `~/.dsh/dsh-pet/pet/` 里的素材 |
 | `-SkipPatch` | 不打 dsh-pet 的两个补丁 |
 | `-SkipPlugin` | 只装素材/补丁，不装插件 |
 
-> **不要用 `dsh plugin add github:<owner>/sharkpig` 代替这一步**：那样只会拉插件代码
-> （`package.json.files` 不含 `pet/`），素材和补丁都不会装。
+> 默认安装**不需要** `pet/` 里的 webm 素材，也不需要 dsh-pet：新运行时用仓库内
+> `assets/pet/atlas`（图集）。`pet/` 只在 `-WithDshPet` 的回退路径使用。
 >
-> 只装插件（已经手工拷过素材）时，也可以直接：
+> 只装插件也可以直接：
 > `dsh plugin --profile web add file:<clone 的绝对路径>`，例 `file:D:/pet/dsh-pet-games`。
 
-macOS / Linux：`bash scripts/install.sh` 装插件；**素材要手动拷**
-（`cp -r pet/* ~/.dsh/dsh-pet/pet/`），再 `node tools/patch-client.mjs`。
+macOS / Linux：`bash scripts/install.sh` 装插件；需要旧回退时才手动拷素材
+（`cp -r pet/* ~/.dsh/dsh-pet/pet/`）并跑 `node tools/patch-client.mjs`。
 
 ## 3. 重启并验证（三条硬指标）
 
@@ -161,13 +163,13 @@ dsh plugin --profile web remove dsh-pet-games
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
 | `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 `parts/` 生成，别手改 |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
-| `pet/` | **角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` |
+| `pet/` | **旧回退渲染的角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；只有 `-WithDshPet` 时才拷进 `~/.dsh/dsh-pet/pet/` |
 | `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，`--check` 验“先加后撤”的顺序不变式，dsh-pet 升级后重跑 |
 | `scripts/flash-probe.mjs` | 白闪门禁：CDP 驱动真 Chromium 逐帧采样两个 `<video>` 的 opacity，报“空窗/叠影”（`--switches N`） |
 | `scripts/build-clip-catalog.mjs` | 从 `pet/` 的 webm 实测生成 `core/clip-catalog.js`（时长/帧数）；`--check` 给门禁用 |
 | `scripts/pet-gate.ps1` | 发布门禁：客户端补丁顺序不变式 + 时基一致 + 白闪像素（真 Chromium）+ 时间线不变量 + 全量回归；`-SkipChrome` 可离线跑 |
 | `scripts/director-timeline.mjs` | 时间线采样：独立宿主跑一段剧本，每 200ms 采一次租约，校验「片段都在目录里 / 无重复投递 / 四类租约都出现 / 收尾无锁」 |
-| `install.ps1` | **一键安装**：dsh-pet → 角色素材 → 补丁 → 插件（新机器上就是这一条命令） |
+| `install.ps1` | **一键安装**：默认只装本插件（R3 起不需要 dsh-pet）；`-WithDshPet` 才装旧回退 |
 | `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
 | `test/run.ps1` | 回归：前端真机 harness + 宿主 API + 构建自证 |
