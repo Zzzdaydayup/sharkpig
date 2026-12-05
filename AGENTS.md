@@ -126,6 +126,9 @@ powershell -File test\run.ps1
 - **冷启动与像素验收在 staging 做**（独立 `DSH_HOME` + `--port 3099` + 插件 junction），
   不要在用户正在用的 3080 上重启/重置：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
   `node scripts/probe-pixels.mjs --url <token URL>`。
+- **起停 staging 只用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099`**：它只接受
+  `%TEMP%` 下带 `.spg-sandbox` 标记的目录，拒绝真实 home 和 3080。**禁止手写 `$home`/`Join-Path`**
+  （PowerShell 的 `$Home` 是只读自动变量，赋值失败会静默落到 `%USERPROFILE%`，2026-12-05 踩过两次）。
 
 
 ## 5. 故障处理
@@ -192,6 +195,8 @@ dsh plugin --profile web remove dsh-pet-games
 | `scripts/doc-gate.ps1` | neat-freak 机械子集：文档尺寸、相对时间词、路径真实性、反膨胀、脱敏 |
 | `scripts/atlas-gate.mjs` | 图集构建期门禁：页数/文件/尺寸/帧矩形/体积（precommit 第 ⑤ 步） |
 | `scripts/probe-pixels.mjs` | 像素门禁：真 Chromium 断言渲染比例 = `display.scale`、只有一只宠物 |
+| `scripts/perf-probe.mjs` | 空闲成本探针：10s 的 TaskDuration 占比、rAF 帧数、堆 |
+| `scripts/staging.ps1` | 受守卫的 staging 起停：只认 `%TEMP%` + `.spg-sandbox`，拒绝真实 home/3080 |
 | `docs/ROADMAP.md` | 进度权威：里程碑、任务板、验收矩阵、协作纪律 |
 | `docs/ADR-002-pose-authority.md` | 姿态/尺寸单一权威：客户端只报事实、build id、快照契约 |
 | `scripts/dsh-home-guard.ps1` | DSH_HOME 守卫：拒绝把用户主目录当 home；沙箱删除只认 `.spg-sandbox` 标记 |

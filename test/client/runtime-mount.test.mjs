@@ -41,9 +41,9 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   assert.equal(typeof M, 'object');
   assert.equal(M.version, 'r1-1');
   for (const name of [
-    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'buildId', 'displayScale',
+    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
-    'foodUrl', 'foodOverlay',
+    'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
@@ -113,11 +113,34 @@ test('imageUrl：相对 page.image 补 atlas 前缀；绝对路径/完整 URL �
   assert.equal(M.imageUrl(base, ''), '');
 });
 
-test('interval：关闭 1s；打开 10Hz；页面隐藏一律 1s', () => {
-  assert.equal(M.interval(false, false), 1000);
-  assert.equal(M.interval(false, true), 1000);
-  assert.equal(M.interval(true, false), 100);
-  assert.equal(M.interval(true, true), 1000);
+test('interval：关闭/隐藏 1s；空闲 4Hz；活跃 10Hz（hidden 优先于 idle）', () => {
+  assert.equal(M.interval(false, false, false), 1000);
+  assert.equal(M.interval(false, false, true), 1000, '关闭时 idle 不生效');
+  assert.equal(M.interval(false, true, true), 1000);
+  assert.equal(M.interval(true, true, false), 1000);
+  assert.equal(M.interval(true, true, true), 1000, 'hidden 一律 1s，不能被 idle 加快');
+  assert.equal(M.interval(true, false, true), 250);
+  assert.equal(M.interval(true, false, false), 100);
+  assert.equal(M.interval(true, false), 100, '第三参缺省 = 非空闲（兼容旧调用）');
+});
+
+test('R4.4b idle：连续 3s 无新 play key 才退避；key 一变立刻回 100ms（假时钟/纯函数）', () => {
+  const T0 = 1_000_000;
+  assert.equal(M.idleAfterMs, 3000);
+  assert.equal(M.idle(false, false, T0, T0 + 10_000), false, '关闭时不算空闲');
+  assert.equal(M.idle(true, true, T0, T0 + 10_000), false, '页面隐藏不算空闲');
+  assert.equal(M.idle(true, false, T0, T0 + 2999), false, '差 1ms 不满 3s');
+  assert.equal(M.idle(true, false, T0, T0 + 3000), true, '满 3s 才空闲');
+  assert.equal(M.idle(true, false, 0, T0), false, '没有计时基线（首个快照前）不算空闲');
+  assert.equal(M.idle(true, false, NaN, T0), false);
+
+  // 活跃：play key 刚变化（lastChangeAt = now）→ idle=false → 100ms。
+  assert.equal(M.interval(true, false, M.idle(true, false, T0, T0 + 100)), 100);
+  // 空闲：3s 无变化 → idle=true → 250ms。
+  assert.equal(M.interval(true, false, M.idle(true, false, T0, T0 + 3000)), 250);
+  // 变化后基线刷新：同一时刻从空闲立刻回到 100ms。
+  const afterChange = T0 + 3200;
+  assert.equal(M.interval(true, false, M.idle(true, false, afterChange, afterChange)), 100);
 });
 
 test('isDefaultPose：只认 0.5 / 0.92 / 1（容差 1e-3），flip 不参与；缺字段一律非默认', () => {
@@ -193,6 +216,93 @@ test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串',
   assert.equal(M.foodUrl('snack.corn'), '/pic/snack.corn.png', 'base 缺省时退化为相对路径');
   assert.equal(M.foodUrl('', '/sharkpig-games'), '');
   assert.equal(M.foodUrl(null, '/sharkpig-games'), '');
+});
+
+test('R4.2 zzzOverlay：x=anchorX+w*0.18、y=anchorY-h*0.92、边长=max(12,w*0.28)', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const item = M.zzzOverlay(bounds);
+  const side = 319 * 0.28;
+  closeTo(item.w, side, '边长取 w*0.28');
+  closeTo(item.h, side, '正方形');
+  closeTo(item.x, 152.58 + 319 * 0.18, 'x');
+  closeTo(item.y, 285 - 297 * 0.92, 'y');
+  assert.equal(item.alpha, 1);
+
+  // 小尺寸宠物：边长有 12 的下限，但位置公式用的是原始 w/h（不能用夹过的边长反推）。
+  const tiny = M.zzzOverlay({ w: 20, h: 30, anchorX: 10, anchorY: 40 });
+  closeTo(tiny.w, 12, '下限 12');
+  closeTo(tiny.h, 12, '下限 12');
+  closeTo(tiny.x, 10 + 20 * 0.18, '小尺寸 x');
+  closeTo(tiny.y, 40 - 30 * 0.92, '小尺寸 y');
+
+  assert.equal(M.zzzOverlay(null), null);
+  assert.equal(M.zzzOverlay(undefined), null);
+  assert.equal(M.zzzOverlay({ w: 0, h: 297, anchorX: 1, anchorY: 2 }), null);
+  assert.equal(M.zzzOverlay({ w: 319, h: 0, anchorX: 1, anchorY: 2 }), null);
+  assert.equal(M.zzzOverlay({ w: 319, h: 297, anchorY: 2 }), null);
+  assert.equal(M.zzzOverlay({ w: 319, h: 297, anchorX: NaN, anchorY: 2 }), null);
+});
+
+test('R4.2 zzzSprite：懒创建一次 96×96，画 3 个 Z；没有 document 返回 null', () => {
+  assert.equal(M.zzzSprite(), null, '纯片段沙箱没有 document → null（调用方降级成只画食物）');
+
+  const draws = [];
+  const ctx = {
+    font: '',
+    lineWidth: 0,
+    textAlign: '',
+    textBaseline: '',
+    lineJoin: '',
+    strokeStyle: '',
+    fillStyle: '',
+    strokeText(text, x, y) {
+      const size = parseInt(this.font.replace(/[^\d]/g, ''), 10);
+      draws.push({ type: 'stroke', text, x, y, size });
+    },
+    fillText(text, x, y) { draws.push({ type: 'fill', text, x, y }); },
+  };
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  const sandbox = loadPart({ document: { createElement: () => canvas } });
+  const sprite = sandbox.SPG_RUNTIME_MOUNT.zzzSprite();
+  assert.equal(sprite, canvas);
+  assert.equal(sprite.width, 96);
+  assert.equal(sprite.height, 96);
+  assert.equal(draws.filter((d) => d.type === 'fill').length, 3, '必须有 3 个 Z');
+  for (const d of draws.filter((d) => d.type === 'fill')) assert.equal(d.text, 'Z');
+  assert.deepEqual(draws.filter((d) => d.type === 'stroke').map((d) => d.text), ['Z', 'Z', 'Z'], '白字必须描边');
+  const sizes = draws.filter((d) => d.type === 'stroke').map((d) => d.size);
+  assert.ok(sizes.some((n) => Math.abs(n - 32) <= 6), '字号应约 32：' + sizes.join(','));
+  assert.equal(sandbox.SPG_RUNTIME_MOUNT.zzzSprite(), canvas, '懒创建：第二次仍是同一个 canvas');
+});
+
+test('R4.2 overlayItems：只食物 / 只 zzz / 两者 [食物, zzz] / 都无 []', () => {
+  const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
+  const food = { width: 64, height: 32 };
+  const zzz = { width: 96, height: 96 };
+
+  const onlyFood = M.overlayItems(bounds, food, null);
+  assert.equal(onlyFood.length, 1);
+  assert.equal(onlyFood[0].image, food);
+  assert.deepEqual(onlyFood[0], M.foodOverlay(bounds, food), '食物项结构与 84 的 setOverlay 一致');
+
+  const onlyZzz = M.overlayItems(bounds, null, zzz);
+  assert.equal(onlyZzz.length, 1);
+  assert.equal(onlyZzz[0].image, zzz);
+  const geo = M.zzzOverlay(bounds);
+  closeTo(onlyZzz[0].x, geo.x, 'zzz x');
+  closeTo(onlyZzz[0].y, geo.y, 'zzz y');
+  closeTo(onlyZzz[0].w, geo.w, 'zzz w');
+  closeTo(onlyZzz[0].h, geo.h, 'zzz h');
+  assert.equal(onlyZzz[0].alpha, 1);
+
+  const both = M.overlayItems(bounds, food, zzz);
+  assert.equal(both.length, 2);
+  assert.equal(both[0].image, food, '食物在前');
+  assert.equal(both[1].image, zzz, 'zzz 在后（压在最上层）');
+
+  assert.deepEqual([...M.overlayItems(bounds, null, null)], []);
+  assert.deepEqual([...M.overlayItems(null, food, zzz)], [], 'bounds 不可用 → 不画');
+  assert.deepEqual([...M.overlayItems({ w: 0, h: 0 }, food, zzz)], []);
 });
 
 test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1', () => {
@@ -363,6 +473,24 @@ function makeElement(tag) {
     },
     get firstChild() { return this.children[0] || null; },
   };
+  // R4.2：zzz 精灵用离屏 canvas 画字；桩只需要能设尺寸 + 2d context。
+  if (tag === 'canvas') {
+    el.width = 0;
+    el.height = 0;
+    el.drawLog = [];
+    const ctx = {
+      font: '',
+      lineWidth: 0,
+      textAlign: '',
+      textBaseline: '',
+      lineJoin: '',
+      strokeStyle: '',
+      fillStyle: '',
+      strokeText(text, x, y) { el.drawLog.push({ type: 'stroke', text, x, y }); },
+      fillText(text, x, y) { el.drawLog.push({ type: 'fill', text, x, y }); },
+    };
+    el.getContext = () => ctx;
+  }
   return el;
 }
 
@@ -629,6 +757,7 @@ function builtSnapshot(options = {}) {
     build: { id: options.buildId || 'test-build-1', ok: true },
     display: { ...SPG_DISPLAY, ...(options.display || {}) },
     overlay: options.overlay === undefined ? null : options.overlay,
+    effects: options.effects === undefined ? [] : options.effects,
   };
 }
 
@@ -867,6 +996,62 @@ test('R4.1 食物叠层：快照 overlay → setOverlay；null 清空；同图�
   assert.equal(harness.overlays.at(-1), null, 'teardown 必须清空叠加层');
 });
 
+test('R4.2 快照 effects：食物 + zzz 合成 [food, zzz]；缺失项逐个移除，teardown 清空', async () => {
+  const harness = makeMountHarness({ build: 'test-build-1' });
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const overlay = { kind: 'food', key: 'snack.corn', at: 1, until: 9_999_999_999_999 };
+  const zzz = { kind: 'zzz', at: 1 };
+
+  // 吃 + 困：两项同屏，顺序固定（食物在前、zzz 在后）。
+  harness.setSnapshot(builtSnapshot({ overlay, pose, effects: [zzz] }));
+  await harness.step(16);
+  await harness.step(100);
+  await harness.step(100);
+
+  let list = harness.overlays.at(-1);
+  assert.ok(Array.isArray(list), '必须 setOverlay(数组)');
+  assert.equal(list.length, 2, '吃 + 困必须两项同屏');
+  assert.equal(list[0].image.width, 64, '第一项是 /pic 加载的食物图');
+  assert.equal(list[1].image.width, 96, '第二项是 96×96 的 zzz 精灵');
+  closeTo(list[1].w, 319 * 0.28, 'zzz 边长 = bounds.w*0.28');
+  closeTo(list[1].x, 152.58 + 319 * 0.18, 'zzz x');
+  closeTo(list[1].y, 285 - 297 * 0.92, 'zzz y');
+  assert.equal(list[1].alpha, 1);
+
+  // 同一个食物 key 的重复快照：签名没变，不能反复 setOverlay。
+  const setsAfterBoth = harness.overlays.length;
+  for (let i = 0; i < 4; i += 1) await harness.step(100);
+  assert.equal(harness.overlays.length, setsAfterBoth, '同一份列表的 10Hz 快照不能重复 setOverlay');
+
+  // 不困了（仍在吃）：zzz 移除，只剩食物。
+  harness.setSnapshot(builtSnapshot({ overlay, pose, effects: [] }));
+  await harness.step(100);
+  list = harness.overlays.at(-1);
+  assert.ok(Array.isArray(list));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].image.width, 64, '只剩食物');
+
+  // 食物叠层过期、只剩 zzz：只画 zzz。
+  harness.setSnapshot(builtSnapshot({ overlay: null, pose, effects: [zzz] }));
+  await harness.step(100);
+  list = harness.overlays.at(-1);
+  assert.ok(Array.isArray(list));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].image.width, 96, '只剩 zzz');
+
+  // 两者都没有：清空。
+  harness.setSnapshot(builtSnapshot({ overlay: null, pose, effects: [] }));
+  await harness.step(100);
+  assert.equal(harness.overlays.at(-1), null, '没有任何一项必须 setOverlay(null)');
+
+  // teardown 清空（重新画上之后卸载）。
+  harness.setSnapshot(builtSnapshot({ overlay, pose, effects: [zzz] }));
+  await harness.step(100);
+  assert.ok(Array.isArray(harness.overlays.at(-1)));
+  harness.cleanup();
+  assert.equal(harness.overlays.at(-1), null, 'teardown 必须清空食物 + zzz');
+});
+
 test('R4.1 食物叠层：图片加载失败静默，同一 key 在 5s 内不重试', async () => {
   const harness = makeMountHarness({ failPic: true });
   const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
@@ -1103,6 +1288,31 @@ test('P4 window capture 菜单关闭路径：再次右键 / 点外部 / Esc 都�
   harness.window.dispatch('contextmenu', outside);
   harness.document.dispatch('contextmenu', outside);
   assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '猪身外右键应关闭菜单且不重开');
+  harness.cleanup();
+});
+
+test('R4.4b 轮询退避：3s 无新 play key → 4Hz；key 变化 → 恢复 10Hz（假时钟）', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  const runtimeFetches = () => harness.fetches.filter((url) => url.endsWith('/runtime')).length;
+
+  // 30×100ms 跨过 3s 空闲阈值（计时基线 = 首个 enabled 快照）。
+  for (let i = 0; i < 30; i += 1) await harness.step(100);
+
+  const idleStart = runtimeFetches();
+  for (let i = 0; i < 10; i += 1) await harness.step(100);
+  const idlePolls = runtimeFetches() - idleStart;
+
+  // key 变化（at 变 = 新动作）：下一拍被看到后立刻回 10Hz。
+  harness.setSnapshot(enabledSnapshot({ rev: 2, action: 'idle', at: 6000, mood: 'ok' }));
+  const activeStart = runtimeFetches();
+  for (let i = 0; i < 10; i += 1) await harness.step(100);
+  const activePolls = runtimeFetches() - activeStart;
+
+  assert.ok(idlePolls <= 5, '空闲 1s 内应约 4 次轮询（4Hz），实际 ' + idlePolls);
+  assert.ok(
+    activePolls >= idlePolls + 3,
+    'key 变化后应恢复 10Hz：实际 ' + activePolls + ' 次 vs 空闲 ' + idlePolls + ' 次',
+  );
   harness.cleanup();
 });
 

@@ -49,7 +49,7 @@ class FakeContext {
 }
 
 class FakeCanvas {
-  constructor() {
+  constructor(options = {}) {
     this.width = 0;
     this.height = 0;
     this.style = Object.create(null);
@@ -57,11 +57,23 @@ class FakeCanvas {
     this.listeners = Object.create(null);
     this.ctx = new FakeContext(this);
     this.captured = [];
+    this.contexts = [];          // 记录被要过哪些上下文（R4.3：主 canvas 只该被要 2d）
+    this.no2d = options.no2d === true;
+    this.throw2d = options.throw2d === true;
+    this.webgl = options.webgl === true;
   }
 
   getContext(type) {
-    assert.equal(type, '2d');
-    return this.ctx;
+    this.contexts.push(type);
+    if (type === '2d') {
+      if (this.throw2d) throw new Error('2d disabled');
+      return this.no2d ? null : this.ctx;
+    }
+    if (type === 'webgl2' || type === 'webgl') {
+      if (!this.webgl) return null;
+      return { getExtension: () => ({ loseContext() { /* 探测完释放 */ } }) };
+    }
+    return null;
   }
 
   addEventListener(type, handler, options) {
@@ -114,13 +126,18 @@ function makeContainer(width = 800, height = 600) {
   return container;
 }
 
-function makeDocument() {
+function makeDocument(options = {}) {
   const listeners = Object.create(null);
   return {
     visibilityState: 'visible',
     createElement(tag) {
       assert.equal(tag, 'canvas');
-      return new FakeCanvas();
+      // 每次新建一个：WebGL 能力探测用临时 canvas，不能复用主渲染 canvas。
+      return new FakeCanvas({
+        no2d: options.context2d === false,
+        throw2d: options.throw2d === true,
+        webgl: options.webgl === true,
+      });
     },
     addEventListener(type, handler) {
       (listeners[type] || (listeners[type] = [])).push(handler);
@@ -151,8 +168,8 @@ function makeWindow() {
 }
 
 /** vm 沙箱里加载 part；返回 SPG_RUNTIME 与 document/window 桩。 */
-function makeRuntime() {
-  const doc = makeDocument();
+function makeRuntime(options = {}) {
+  const doc = makeDocument(options);
   const win = makeWindow();
   const sandbox = {
     console,
@@ -171,10 +188,12 @@ function makeRuntime() {
 function makeClock() {
   let time = 0;
   let nextId = 1;
+  let rafCalls = 0;
   const queue = new Map();
   return {
     now: () => time,
     raf(callback) {
+      rafCalls += 1;
       const id = nextId;
       nextId += 1;
       queue.set(id, callback);
@@ -191,6 +210,8 @@ function makeClock() {
       return callbacks.length;
     },
     pending: () => queue.size,
+    // R4.3：static 档的硬断言是「一次 rAF 都不许排」，所以单独数调用次数（不只是队列长度）。
+    get rafCalls() { return rafCalls; },
     setNow(value) {
       time = value;
     },
@@ -273,7 +294,7 @@ function makeAtlas() {
 }
 
 function setup(options = {}) {
-  const { RT, doc, win } = makeRuntime();
+  const { RT, doc, win } = makeRuntime(options);
   const clock = makeClock();
   const loader = makeLoader();
   const container = makeContainer();
@@ -281,6 +302,7 @@ function setup(options = {}) {
   const renderer = RT.createRenderer({
     container,
     atlas: options.atlas || makeAtlas(),
+    mode: options.mode,
     loadImage: options.loadImage || loader.loadImage,
     now: clock.now,
     raf: clock.raf,
@@ -847,4 +869,244 @@ test('R4.1 destroy：清空叠加层（overlayCount=0）', () => {
   assert.equal(s.renderer.stats().overlayCount, 0);
   assert.doesNotThrow(() => s.renderer.setOverlay([{ image: {}, x: 0, y: 0, w: 1, h: 1 }]));
   assert.equal(s.renderer.stats().overlayCount, 0, 'destroy 后 setOverlay 是空操作');
+});
+
+// ── R4.3：降级链 Canvas2D → 静态帧 ──────────────────────────────────────
+test('R4.3 auto：2D 上下文不可用 → static（degradedReason=no-2d），一次 rAF 都不排', async () => {
+  const s = setup({ mode: 'auto', context2d: false });
+  const stats = s.renderer.stats();
+
+  assert.equal(stats.mode, 'static');
+  assert.equal(stats.degraded, true);
+  assert.equal(stats.degradedReason, 'no-2d');
+  assert.equal(stats.capabilities.canvas2d, false, '2D 不可用必须如实上报');
+  assert.equal(typeof stats.capabilities.webgl, 'boolean');
+
+  // mount 已按契约兜底 idle 第 0 帧；无 2D 时像素落不了屏，但帧号/几何必须立即可用。
+  assert.equal(stats.action, 'idle');
+  assert.equal(stats.frameIndex, 0);
+  assert.ok(stats.framesDrawn >= 1, '静态降级也必须锁定并呈现一帧');
+  assert.equal(s.clock.rafCalls, 0, 'static 下 mount 不得调用 rAF');
+  assert.deepEqual(s.loader.calls, [], '无 2D 时不加载注定画不出来的页位图');
+
+  // play 也只定一帧：不随时间推进、不排 rAF。
+  s.renderer.play({ action: 'walk', at: 0 });
+  await flush();
+  assert.equal(s.renderer.stats().action, 'walk');
+  assert.equal(s.renderer.stats().frameIndex, 0);
+  s.clock.step(500);
+  assert.equal(s.clock.rafCalls, 0, 'play 后仍不得调用 rAF');
+  assert.equal(s.renderer.stats().frameIndex, 0, '静态档不推进帧号');
+  const drawn = s.renderer.stats().framesDrawn;
+
+  // 页面可见性切换在 static 下直接跳过（没有循环可停/可恢复）。
+  s.doc.visibilityState = 'hidden';
+  s.doc.emit('visibilitychange');
+  s.doc.visibilityState = 'visible';
+  s.doc.emit('visibilitychange');
+  assert.equal(s.clock.rafCalls, 0);
+  assert.equal(s.renderer.stats().framesDrawn, drawn);
+
+  // 几何能力仍保留：bounds / setPose / hitTest 不依赖 2D 上下文。
+  assert.equal(s.renderer.bounds().w, 10);
+  assert.equal(s.renderer.hitTest(5, 5), true);
+  assert.equal(s.renderer.hitTest(11, 5), false);
+  s.renderer.setPose({ x: 0.5, y: 0.5, flip: true });
+  assert.equal(s.canvas.style.transform, 'translate(400px,300px) scale(-1,1)');
+
+  s.renderer.destroy();
+  assert.equal(s.container.children.length, 0);
+});
+
+test('R4.3 auto：getContext(2d) 抛错也降级 static，不把异常抛给挂载层', () => {
+  const s = setup({ mode: 'auto', throw2d: true });
+  const stats = s.renderer.stats();
+  assert.equal(stats.mode, 'static');
+  assert.equal(stats.degraded, true);
+  assert.equal(stats.degradedReason, 'no-2d');
+  assert.equal(stats.capabilities.canvas2d, false);
+  assert.equal(s.clock.rafCalls, 0);
+  s.renderer.destroy();
+});
+
+test('R4.3 mode=static：2D 可用也只画一帧、不排 rAF；setPose/hitTest 保留', async () => {
+  const s = setup({ mode: 'static' });
+  let stats = s.renderer.stats();
+  assert.equal(stats.mode, 'static');
+  assert.equal(stats.degraded, true);
+  assert.equal(stats.degradedReason, null, '不是「缺 2D」被迫降级：强制静态档');
+  assert.equal(stats.capabilities.canvas2d, true);
+
+  // mount 没 intent：只在 idle 页就绪后画 idle 第 0 帧。
+  assert.deepEqual(s.loader.calls, ['atlas-0.webp'], 'static 也应预取 idle 页');
+  assert.equal(s.renderer.stats().framesDrawn, 0, '页未就绪前不画');
+  const idleBitmap = s.loader.resolve('atlas-0.webp');
+  await flush();
+  stats = s.renderer.stats();
+  assert.equal(stats.action, 'idle');
+  assert.equal(stats.frameIndex, 0);
+  assert.equal(stats.framesDrawn, 1, 'mount 只画一帧');
+  assert.equal(s.canvas.ctx.lastDraw().bitmap, idleBitmap);
+  assert.equal(s.clock.rafCalls, 0, 'static 下 mount 不得调用 rAF');
+
+  s.clock.step(1000);
+  assert.equal(s.renderer.stats().framesDrawn, 1, '不排 rAF：时钟走也不重画');
+  assert.equal(s.renderer.stats().frameIndex, 0, '静态帧不推进帧号');
+
+  // 换动作：等目标页就绪后只画这一帧，仍然没有 rAF。
+  s.renderer.play({ action: 'walk', at: s.clock.now() });
+  assert.equal(s.renderer.stats().action, 'idle', '页未就绪时保留当前静态帧');
+  assert.equal(s.clock.rafCalls, 0);
+  const walkBitmap = s.loader.resolve('atlas-1.webp');
+  await flush();
+  stats = s.renderer.stats();
+  assert.equal(stats.action, 'walk');
+  assert.equal(stats.frameIndex, 0);
+  assert.equal(stats.framesDrawn, 2, '每个 intent 只呈现一帧（mount 的 idle + 这次 walk）');
+  assert.equal(s.canvas.ctx.lastDraw().bitmap, walkBitmap);
+  assert.equal(s.clock.rafCalls, 0, 'play 也不得调用 rAF');
+
+  s.clock.step(2000);
+  assert.equal(s.renderer.stats().framesDrawn, 2, '静态档不会自己往前走');
+  assert.equal(s.renderer.stats().frameIndex, 0);
+
+  // 可见性切换不能把循环叫回来。
+  s.doc.visibilityState = 'hidden';
+  s.doc.emit('visibilitychange');
+  s.doc.visibilityState = 'visible';
+  s.doc.emit('visibilitychange');
+  assert.equal(s.clock.rafCalls, 0);
+  assert.equal(s.renderer.stats().framesDrawn, 2);
+
+  // hitTest 基于图集几何（当前帧 10×10）。
+  assert.equal(s.renderer.hitTest(5, 5), true);
+  assert.equal(s.renderer.hitTest(11, 5), false);
+
+  s.renderer.destroy();
+  assert.equal(idleBitmap.closed, true, 'destroy 照常回收位图');
+  assert.equal(walkBitmap.closed, true);
+  assert.equal(s.container.children.length, 0);
+});
+
+test('R4.3 mode=canvas：显式 Canvas2D 档与既有行为一致（仍排 rAF）', async () => {
+  const s = setup({ mode: 'canvas' });
+  const stats = s.renderer.stats();
+  assert.equal(stats.mode, 'canvas');
+  assert.equal(stats.degraded, false);
+  assert.equal(stats.degradedReason, null);
+  assert.equal(stats.capabilities.canvas2d, true);
+  assert.equal(typeof stats.capabilities.webgl, 'boolean');
+
+  s.renderer.play({ action: 'idle', at: 0 });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+  assert.equal(s.renderer.stats().frameIndex, 0);
+  assert.ok(s.clock.rafCalls >= 1, 'canvas 档必须继续用 rAF 播放');
+  s.clock.step(210);
+  assert.equal(s.renderer.stats().frameIndex, 5, 'canvas 档照常推进帧号');
+  s.renderer.destroy();
+});
+
+test('R4.3 mode=canvas：2D 不可用仍是配置错误（不静默降级）', () => {
+  assert.throws(
+    () => setup({ mode: 'canvas', context2d: false }),
+    /canvas 2d context 不可用/,
+  );
+});
+
+test('R4.3 capabilities：webgl 只用临时 canvas 探测，主 canvas 只拿 2d', () => {
+  const s = setup({ webgl: true });
+  const stats = s.renderer.stats();
+  assert.equal(stats.capabilities.webgl, true);
+  assert.equal(stats.capabilities.canvas2d, true);
+  assert.deepEqual(s.canvas.contexts, ['2d'], '主渲染 canvas 不得被要 webgl 上下文');
+  s.renderer.destroy();
+
+  const noGl = setup({ webgl: false });
+  assert.equal(noGl.renderer.stats().capabilities.webgl, false);
+  noGl.renderer.destroy();
+});
+
+// ── R4.4b：空闲不重绘 ─────────────────────────────────────────────────────
+test('R4.4b 24fps 在 60Hz rAF 下跑 1000ms：约画 24 次、跳 36 次', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);   // 首帧
+
+  for (let i = 0; i < 60; i += 1) s.clock.step(1000 / 60);
+
+  const stats = s.renderer.stats();
+  assert.ok(
+    Math.abs(stats.framesDrawn - 24) <= 3,
+    '1000ms 24fps 应约 24 次真实绘制，实际 ' + stats.framesDrawn,
+  );
+  assert.ok(
+    Math.abs(stats.skippedDraws - 36) <= 3,
+    '其余拍应跳过（约 36），实际 ' + stats.skippedDraws,
+  );
+  assert.equal(
+    stats.framesDrawn + stats.skippedDraws,
+    61,
+    '每个 rAF 拍要么真画一次、要么记一次跳过（1 首帧 + 60 拍）',
+  );
+});
+
+test('R4.4b setPose 变化补画一次、同值不补；setOverlay 变化补画一次', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+  let stats = s.renderer.stats();
+  const drawn0 = stats.framesDrawn;
+
+  // 时间不变 → 帧号不变，只有 pose 变化这一个触发条件。
+  s.renderer.setPose({ x: 0.2, y: 0.4 });
+  s.clock.step(0);
+  stats = s.renderer.stats();
+  assert.equal(stats.framesDrawn, drawn0 + 1, 'pose 变化必须补画一次');
+  const drawn1 = stats.framesDrawn;
+
+  // 挂载层 10Hz 快照会反复推同一个 pose：值没变不能触发重绘。
+  s.renderer.setPose({ x: 0.2, y: 0.4 });
+  s.clock.step(0);
+  stats = s.renderer.stats();
+  assert.equal(stats.framesDrawn, drawn1, 'pose 同值不得重画');
+  const skipped1 = stats.skippedDraws;
+
+  s.renderer.setOverlay([{ image: { width: 2, height: 2 }, x: 1, y: 1, w: 2, h: 2 }]);
+  s.clock.step(0);
+  stats = s.renderer.stats();
+  assert.equal(stats.framesDrawn, drawn1 + 1, '叠加层变化必须补画一次');
+  assert.equal(stats.skippedDraws, skipped1, '真实绘制那一拍不记跳过');
+});
+
+test('R4.4b 无变化时连续 step：不重画，只累计 skippedDraws', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+
+  const before = s.renderer.stats();
+  for (let i = 0; i < 10; i += 1) s.clock.step(1); // 10ms 内帧号不变
+  const stats = s.renderer.stats();
+  assert.equal(stats.framesDrawn, before.framesDrawn, '帧号/pose/叠加/尺寸都没变，不能重画');
+  assert.equal(stats.skippedDraws, before.skippedDraws + 10, '每拍都要记一次跳过');
+});
+
+test('R4.4b static 仍只画一帧：时钟推进不重画、skippedDraws 恒 0', async () => {
+  const s = setup({ mode: 'static' });
+  s.loader.resolve('atlas-0.webp');
+  await flush();
+  assert.equal(s.renderer.stats().framesDrawn, 1, 'mount 只呈现一帧');
+
+  for (let i = 0; i < 30; i += 1) s.clock.step(16);
+  const stats = s.renderer.stats();
+  assert.equal(stats.framesDrawn, 1, 'static 不随时间推进重画');
+  assert.equal(stats.skippedDraws, 0, 'static 不排 rAF，没有「跳过」可记');
+  assert.equal(s.clock.rafCalls, 0, 'static 一次 rAF 都不排');
 });

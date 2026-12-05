@@ -2271,3 +2271,75 @@ R2 之后运行时已经不需要 dsh-pet，但 `install.ps1` 仍默认装它、
 - 叠层位置目前用 `bounds` 的固定比例（偏上，像"顶在头上"）；按动作细化锚点属 R4.2。
 - `rate` 已是渲染器能力，但还没有驱动源（R4.2 用 mood/距离驱动）。
 - 真正的"边吃边困"（两个动作同时演）需要**分层素材**（身体/道具分开），是素材管线的活，不是纯代码。
+
+---
+
+## 附录 AJ · 2026-12-05 R4.2 多层合成 + R4.4 空闲 CPU 实测
+
+### R4.2 多层合成（吃 + 困同屏）
+
+- 快照（enabled）新增 `effects: [{kind:'zzz', at}]`：当 `intent.action==='eat'` 且功能层里仍有
+  `mood`（昏迷/好饱）或 `dnd` 时出现；其余为空数组；关闭时没有该字段。
+- 客户端：离屏 canvas 画 3 个白字深描边的 Z（96×96，懒创建一次），按 `bounds` 锚到右上；
+  `overlay`（食物）+ `effects`（zzz）合成一个列表交给渲染器，签名去重避免 10Hz 重复 `setOverlay`。
+- 证据：真页面"先饿到昏迷再喂食"截图 `design/runtime-preview/multilayer-proof.png`（玉米 + zzz 同屏）；
+  集成 32/32、客户端 39/39。
+
+### R4.4 空闲 CPU 实测（先量）
+
+新增 `scripts/perf-probe.mjs`：headless Chromium + CDP `Performance.getMetrics`，注入 rAF 计数器，
+先 `/runtime/enable` 再等 canvas，静置 10s 取 TaskDuration 差、帧数、堆。
+
+| 指标 | 实测 |
+|---|---|
+| taskPct | **2.86% / 2.82%**（3% 阈值临界；旧实例出现过 3.214%） |
+| fps | 60.01 / 59.95 |
+| heap | 32.7 MB（预算 60MB 内） |
+
+结论：按 3% 门禁勉强 PASS，按设计文档 `<1%` **不达标**；但这是**整个渲染进程主线程**的上界
+（含 DSH 宿主 UI、10Hz `/runtime` 轮询、GC），不是桌宠自身。下一步 T55：帧号没变不重绘 +
+空闲轮询退避，再用同一探针复测。
+
+### 未验证 / 待办
+
+- T55 优化后的复测数字。
+- 叠层/zzz 位置用图集并集包围盒，翻转时文字会镜像（需改渲染器变换，未做）。
+- 真正的两角色混合仍需分层素材（身体/道具分开）。
+
+---
+
+## 附录 AK · 2026-12-05 R4.3 降级链 + R4.4b 空闲优化 + R4.5 图集注册表
+
+### R4.3 降级链（Canvas2D → 静态帧）
+
+- `createRenderer` 新增 `mode: auto|canvas|static`。auto 下 `getContext('2d')` 返回 null/抛错 →
+  static：不排 rAF、只画一帧、`degradedReason='no-2d'`；`bounds/setPose/hitTest` 保留。
+- `stats()` 增加 `mode/degraded/degradedReason/capabilities`；WebGL 只做能力探测（用临时 canvas，
+  不碰主 canvas），本版不实现 WebGL 渲染。
+- 验证：atlas 30/30，其中两条硬断言 `rafCalls===0`。
+
+### R4.4b 空闲成本优化
+
+- 渲染器"需要才画"：`action#index@page`、pose、叠加层、尺寸都没变时整拍跳过（只排 rAF）；
+  24fps 动作在 60Hz 下由 60 次绘制降到约 **24 次/秒**。
+- 轮询空闲退避：3 秒没有新 play key → 100ms 变 **250ms**，key 一变立刻回 100ms。
+- 探针复测（3 次）：`taskPct` **2.647% / 2.589% / 2.716%**，中位 **2.647%**（T51 基线中位 2.84）。
+  诚实结论：绘制/轮询机制生效明显，但 taskPct 是整进程上界，降幅有限（−0.19pp）。
+
+### R4.5 角色→图集注册表
+
+- `config/character.json` 的 `display.atlas`（默认 `assets/pet/atlas`）；优先级
+  env > 显式参数 > 角色档案 > 默认；非法路径（`..`/绝对/空）拒绝并回退；目录缺 `atlas.json` 回退。
+- 结论：tint 换色否掉（像素猪会整体串色）；多角色走"每角色一套图集"，本项只做配置注册表。
+
+### 过程事故与加固
+
+- 两次把 staging 起在了真实 user home（误用只读自动变量 `$home`）。已清理 `profiles/` 等 5 个条目，
+  `.dsh` 与用户存档未被写入（指纹核对：0/0 faint 与 `.lastgood` 一致）。
+- 新增 `scripts/staging.ps1`：只接受 `%TEMP%` 下带 `.spg-sandbox` 的目录，拒绝真实 home / 3080；
+  参数名用 `-StagingHome`（`$Home` 是只读自动变量）。AGENTS/ROADMAP 写明"禁止手写 `$home`"。
+
+### 验证
+
+- `npm test` **587/587**；`test/run.ps1` 前端 **169** + 宿主 **114**；像素 PASS；
+  构建 `f91b4d8f…`；版本 **0.5.0**（客户端变了，必须让 DSH client-module 失效）。

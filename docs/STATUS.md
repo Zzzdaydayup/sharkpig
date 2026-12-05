@@ -1,4 +1,4 @@
-# 当前状态（2026-12-05 · R4.1 分层落地）
+# 当前状态（2026-12-05 · R4.5 角色图集注册表）
 
 > 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
 > 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
@@ -9,7 +9,7 @@
 只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **561** 全绿、`test/run.ps1` **169 + 114** 全绿、
 像素门禁仍是 **209.344 × 194.906 px @0.65625**。**安装默认不再需要 dsh-pet**（R3）：
 全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
-和播放速率，真页面截图见 `design/runtime-preview/overlay-proof.png`。
+和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），截图见 `design/runtime-preview/`。
 
 ## 2. 结构现状
 
@@ -35,6 +35,11 @@
 | 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 | 无 dsh-pet（R3） | 全新 `DSH_HOME` 只装本插件 → 宿主 2s 起、`/runtime` enabled、像素 PASS |
 | 叠加层（R4.1） | 快照 `overlay.kind='food'`；渲染器先底帧后叠加、每帧画；`rate` 0.1..4；真页面喂食截图有玉米 |
+| 多层合成（R4.2） | 吃 + 困时快照 `effects=[{kind:'zzz'}]`；食物与 zzz 同屏；截图 `multilayer-proof.png` |
+| 空闲 CPU（R4.4） | staging 10s 基线 `taskPct=2.86% / 2.82%`、60fps、堆 32.7MB；设计目标 <1% 未达标（整进程上界） |
+| 空闲优化（R4.4b） | 真画 60→**24/s**、轮询 10→**4/s**；taskPct 中位 **2.647%**（−0.19pp） |
+| 降级链（R4.3） | `mode:'auto'` 无 2D → static：`rafCalls=0`、只画一帧、`degradedReason='no-2d'`；能力字段可观测 |
+| 图集注册表（R4.5） | `character.display.atlas`；env > 显式 > 角色 > 默认；非法/缺失回退 |
 
 ## 4. R2 改了什么（为什么）
 
@@ -75,6 +80,8 @@ R4.1（叠加层 + 播放速率）已完成；R2/R3 见 [`ROADMAP.md`](ROADMAP.m
 - 版本 `0.4.0`；线上发布由 `_diag/r1-deploy.ps1` 执行（停机约 10 秒 + 迁移姿态 + 像素自检），
   证据在 `_diag/r1-postdeploy.json`。
 - staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
+  起停只用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099`（只认 `%TEMP%`+`.spg-sandbox`，
+  拒绝真实 home/3080；**禁止手写 `$home`**）。
   跑 114 前必须把存档 `settings.runtime` 设为 `'off'`（回退套件），跑像素前设为 `'canvas'`。
 - 复跑命令：`test\run.ps1 -Api http://127.0.0.1:3099/sharkpig-games`、
   `node scripts/probe-pixels.mjs --url <token URL>`、`node scripts/atlas-gate.mjs`。

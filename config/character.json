@@ -4,7 +4,7 @@
   "route": "/dsh-pet-7340",
   "assetVersion": 14,
   "menuOwner": "🐷 鲨猪",
-  "display": { "petWidth": 420 },
+  "display": { "petWidth": 420, "atlas": "assets/pet/atlas" },
   "ambient": {
     "minMs": 180000,
     "maxMs": 420000,

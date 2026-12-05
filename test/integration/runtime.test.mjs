@@ -9,12 +9,13 @@
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { createRuntime } from '../../lib/runtime.js';
-import { loadCharacter } from '../../lib/character.js';
+import { DEFAULT_ATLAS_DIR, createRuntime } from '../../lib/runtime.js';
+import { loadCharacter, resetCharacterCache } from '../../lib/character.js';
 // createRouteHandler 在最后一个用例里动态 import：它会把 lib/save.js 的 STATE_FILE 固定到
 // 当时的 DSH_HOME。宿主接线用例必须先建立临时 DSH_HOME，再加载路由/插件，否则会读到真实存档。
 
@@ -42,6 +43,32 @@ function makeClock(start = 1000) {
 }
 
 const SID = { header: { id: 's1' } };
+
+/** 包根与真实图集（只读；测试绝不改动仓库素材） */
+const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const REPO_ATLAS_DIR = join(PACKAGE_ROOT, 'assets', 'pet', 'atlas');
+const DEFAULT_ATLAS_VERSION = JSON.parse(readFileSync(join(REPO_ATLAS_DIR, 'atlas.json'), 'utf8')).version;
+/** 临时目录/文件名后缀：同一进程内多次用例也不撞名 */
+const tag = (name) => name + '-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+
+/**
+ * 在临时 DSH_HOME 写一份角色档案，并让 character() 读到它（清进程内缓存）。
+ * 返回 restore()：恢复 env 与缓存、删临时 home；用例必须放在 finally 里调用。
+ */
+function withTempCharacter(profile) {
+  const home = mkdtempSync(join(tmpdir(), 'spg-r45-char-'));
+  mkdirSync(join(home, 'dsh-pet-games'), { recursive: true });
+  writeFileSync(join(home, 'dsh-pet-games', 'character.json'), JSON.stringify(profile), 'utf8');
+  const originalHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  resetCharacterCache();
+  return () => {
+    if (originalHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = originalHome;
+    resetCharacterCache();
+    rmSync(home, { recursive: true, force: true });
+  };
+}
 
 test('默认关闭：snapshot 只有 ok/enabled/reason，且不排 timer', async () => {
   let reads = 0;
@@ -310,6 +337,74 @@ test('R4.1 overlay：disabled 时快照没有 overlay 字段', () => {
   rt.dispose();
 });
 
+test('R4.2 effects：吃 + mood（faint）→ 快照含 zzz；不困了立刻变空', () => {
+  const clock = makeClock(450_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'fx', ok: true } });
+
+  // 宿主侧 faint 由 /mood/resync 落成 feature('mood')（与 syncFeatures 同一层），这里直写功能层同语义。
+  rt.feature('mood');
+  const fed = rt.input({ type: 'feed', key: 'snack.corn' });
+  assert.equal(fed.intent.action, 'eat', '吃的时候还困着：当前动作必须是 eat');
+  assert.equal(fed.features.some((f) => f.kind === 'mood'), true, 'mood 功能层仍在场');
+  assert.deepEqual(fed.effects, [{ kind: 'zzz', at: 450_000 }], '吃 + 困必须叠 zzz（at 用宿主时钟）');
+
+  // 每个快照实时算：mood 清掉后仍在吃，下一个快照就不能再有 zzz。
+  const cleared = rt.featureClear('mood');
+  assert.equal(cleared.intent.action, 'eat', '清 mood 不影响吃');
+  assert.deepEqual(cleared.effects, [], '不困了不能再叠 zzz');
+
+  // 吃结束回 idle：effects 仍存在但为空。
+  rt.tick(clock.advance(6000));
+  assert.equal(rt.snapshot().intent.action, 'idle');
+  assert.deepEqual(rt.snapshot().effects, []);
+  rt.dispose();
+});
+
+test('R4.2 effects：吃 + dnd 同样叠 zzz（勿扰中进食）', () => {
+  const clock = makeClock(460_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'fx-dnd', ok: true } });
+
+  rt.feature('dnd');
+  const meal = rt.feature('meal');   // 与 /feed 的 runtime.feature('meal') 同层：新 user-touch 可以演 eat
+  assert.equal(meal.intent.action, 'eat', '勿扰中进食：当前动作是 eat');
+  assert.equal(meal.features.some((f) => f.kind === 'dnd'), true, 'dnd 功能层仍在场');
+  assert.deepEqual(meal.effects, [{ kind: 'zzz', at: 460_000 }]);
+
+  // dnd 清掉后（仍在吃）zzz 立刻消失。
+  assert.deepEqual(rt.featureClear('dnd').effects, []);
+  rt.dispose();
+});
+
+test('R4.2 effects：吃但既没有 mood 也没有 dnd → 空数组', () => {
+  const clock = makeClock(470_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'fx-plain', ok: true } });
+
+  const fed = rt.input({ type: 'feed', key: 'snack.corn' });
+  assert.equal(fed.intent.action, 'eat');
+  assert.deepEqual(fed.effects, [], '普通进食不叠 zzz');
+  assert.equal(Array.isArray(rt.snapshot().effects), true, 'enabled 时 effects 字段始终存在');
+  rt.dispose();
+});
+
+test('R4.2 effects：非吃（idle）→ 空数组；即使 mood 在场也不叠', () => {
+  const clock = makeClock(480_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'fx-idle', ok: true } });
+
+  assert.deepEqual(rt.snapshot().effects, [], 'idle 没有 zzz');
+  const mood = rt.feature('mood');
+  assert.equal(mood.intent.action, 'sleep', '只有 mood 时是 sleep，不是吃');
+  assert.deepEqual(mood.effects, [], '没在吃就不能叠 zzz');
+  rt.dispose();
+});
+
+test('R4.2 effects：关闭时快照仍只有 {ok,enabled:false,reason}，没有 effects 字段', () => {
+  const rt = createRuntime({ now: () => 1 });
+  const snap = rt.snapshot();
+  assert.deepEqual(snap, { ok: true, enabled: false, reason: 'disabled' });
+  assert.equal('effects' in snap, false, '关闭时不得多出 effects 字段');
+  rt.dispose();
+});
+
 test('input pose：改 x/y/flip 并置 settled；scale 字段被忽略，快照 scale 永远 = display.scale', () => {
   const clock = makeClock(30_000);
   const rt = createRuntime({ now: clock.now, buildInfo: { id: 'b-pose', ok: true } });
@@ -452,12 +547,12 @@ test('无 session id 的事件被忽略；session.id 可以兜底', () => {
   rt.dispose();
 });
 
-test('atlasDir 覆盖：version 从 atlas.json 读，缺失时回落 1', () => {
+test('atlasDir 覆盖：version 从 atlas.json 读；显式目录不存在时回退默认并记日志', () => {
   const dir = mkdtempSync(join(tmpdir(), 'spg-runtime-atlas-'));
   try {
     writeFileSync(join(dir, 'atlas.json'), JSON.stringify({ version: 7, pages: [] }), 'utf8');
     const rt = createRuntime({ now: () => 1, atlasDir: dir });
-    assert.equal(rt.atlasDir, dir);
+    assert.equal(rt.atlasDir, dir, '显式 atlasDir 优先');
     rt.setEnabled(true);
     assert.equal(rt.snapshot().atlas.version, 7);
     rt.dispose();
@@ -465,10 +560,104 @@ test('atlasDir 覆盖：version 从 atlas.json 读，缺失时回落 1', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  const missing = createRuntime({ now: () => 1, atlasDir: join(tmpdir(), 'spg-runtime-atlas-definitely-missing') });
-  missing.setEnabled(true);
-  assert.equal(missing.snapshot().atlas.version, 1);
+  const missingDir = join(tmpdir(), tag('spg-runtime-atlas-missing'));
+  const logs = [];
+  const missing = createRuntime({
+    now: () => 1,
+    initialEnabled: true,
+    atlasDir: missingDir,
+    log: (message) => logs.push(message),
+  });
+  assert.equal(missing.atlasDir, DEFAULT_ATLAS_DIR, '显式目录不可用必须回退默认图集');
+  assert.equal(missing.snapshot().atlas.version, DEFAULT_ATLAS_VERSION);
+  assert.equal(logs.length, 1, '回退只记一条日志');
+  assert.match(logs[0], /回退默认/);
   missing.dispose();
+});
+
+test('R4.5 display.atlas：合法相对路径 → 运行时从该目录读 version', () => {
+  // 包根下的临时图集目录（test/out/ 已被 .gitignore 忽略）；只复制 atlas.json，改 version 后证明来源。
+  const rel = 'test/out/' + tag('spg-r45-atlas');
+  const atlasDir = join(PACKAGE_ROOT, rel);
+  mkdirSync(atlasDir, { recursive: true });
+  try {
+    copyFileSync(join(REPO_ATLAS_DIR, 'atlas.json'), join(atlasDir, 'atlas.json'));
+    const meta = JSON.parse(readFileSync(join(atlasDir, 'atlas.json'), 'utf8'));
+    meta.version = 42;
+    writeFileSync(join(atlasDir, 'atlas.json'), JSON.stringify(meta), 'utf8');
+
+    const restore = withTempCharacter({ display: { atlas: rel } });
+    try {
+      const logs = [];
+      const rt = createRuntime({
+        now: () => 1,
+        initialEnabled: true,
+        buildInfo: { id: 'r45-atlas', ok: true },
+        log: (message) => logs.push(message),
+      });
+      assert.equal(rt.atlasDir, atlasDir, '运行时必须用 character.display.atlas 解析出的目录');
+      assert.equal(rt.snapshot().atlas.version, 42, 'version 来自配置目录的 atlas.json');
+      assert.equal(rt.snapshot().display.sourceWidth, 640, '尺寸仍来自该目录的 sourceSize');
+      assert.deepEqual(logs, [], '可用目录不应触发回退日志');
+      rt.dispose();
+    } finally {
+      restore();
+    }
+  } finally {
+    rmSync(atlasDir, { recursive: true, force: true });
+  }
+});
+
+test('R4.5 display.atlas：非法值（.. / 绝对路径 / 非字符串）→ 回退默认图集', () => {
+  const variants = [
+    '../outside', 'assets/pet/../atlas', 'assets\\..\\outside',   // 穿越
+    'C:\\pet\\atlas', 'D:/pet/atlas', '/tmp/atlas', '\\\\server\\share\\atlas',   // 绝对路径
+    '', '   ', 42, null, true, ['assets/pet/atlas'], {},   // 空/非字符串
+  ];
+  for (const atlas of variants) {
+    const restore = withTempCharacter({ display: { atlas } });
+    try {
+      const logs = [];
+      const rt = createRuntime({
+        now: () => 1,
+        initialEnabled: true,
+        buildInfo: { id: 'r45-bad', ok: true },
+        log: (message) => logs.push(message),
+      });
+      assert.equal(rt.atlasDir, DEFAULT_ATLAS_DIR, '非法值回退默认：' + JSON.stringify(atlas));
+      assert.equal(rt.snapshot().atlas.version, DEFAULT_ATLAS_VERSION, JSON.stringify(atlas));
+      // character.js 已在归一化时回退默认，运行时看到的是合法默认路径，不应再记回退日志。
+      assert.deepEqual(logs, [], '非法值由档案层归一，不应在运行时重复报错：' + JSON.stringify(atlas));
+      rt.dispose();
+    } finally {
+      restore();
+    }
+  }
+});
+
+test('R4.5 display.atlas：指向不存在目录 → 回退默认、记日志、不抛', () => {
+  const rel = 'assets/pet/' + tag('atlas-missing');
+  const restore = withTempCharacter({ display: { atlas: rel } });
+  try {
+    const logs = [];
+    let rt = null;
+    assert.doesNotThrow(() => {
+      rt = createRuntime({
+        now: () => 1,
+        initialEnabled: true,
+        buildInfo: { id: 'r45-missing', ok: true },
+        log: (message) => logs.push(message),
+      });
+    }, '图集目录不存在不能让宿主创建失败');
+    assert.equal(rt.atlasDir, DEFAULT_ATLAS_DIR, '目录不存在必须回退默认图集');
+    assert.equal(rt.snapshot().atlas.version, DEFAULT_ATLAS_VERSION);
+    assert.equal(logs.length, 1, '回退只记一条日志');
+    assert.match(logs[0], /character\.display\.atlas/);
+    assert.match(logs[0], /回退默认/);
+    rt.dispose();
+  } finally {
+    restore();
+  }
 });
 
 test('dispose：清 timer，之后 start/setEnabled/事件都变成空操作', async () => {
@@ -773,6 +962,14 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     const feed2 = await post('/feed', { key: 'snack.corn' });
     assert.notEqual(feed2.ok, false, 'DND 中 /feed 前置失败：' + feed2.reason);
     assert.equal((await intent()).action, 'eat', 'DND 开 + /feed → eat（feed 是新动作）');
+    // R4.2：真实路由（/feed → runtime.input + feature('meal')）下，"吃 + 勿扰"也要带睡意 zzz。
+    const eatDndSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.deepEqual(
+      (eatDndSnap.effects || []).map((effect) => effect.kind),
+      ['zzz'],
+      '勿扰中进食：/runtime 快照必须带 zzz',
+    );
+    assert.equal(typeof eatDndSnap.effects[0].at, 'number', 'zzz.at 用宿主时钟（数字）');
     await sleep(6100);
     assert.equal((await intent()).action, 'sleep', 'feed 6s 后回 DND sleep');
     await post('/menu/action', { label: '🔕 勿扰：关' });

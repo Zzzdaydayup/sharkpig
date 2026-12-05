@@ -42,3 +42,35 @@ test('角色档案：坏文件不影响启动（回退默认值）', () => {
   assert.equal(c.name, '鲨猪');
   rmSync(home, { recursive: true, force: true });
 });
+
+test('角色档案 display.atlas：合法相对路径保留，空/穿越/绝对/非字符串回落默认', () => {
+  assert.equal(loadCharacter({ dshHome: '', env: {} }).display.atlas, 'assets/pet/atlas', '包内默认');
+
+  const home = mkdtempSync(join(tmpdir(), 'spg-char-atlas-'));
+  const file = join(home, 'dsh-pet-games', 'character.json');
+  try {
+    mkdirSync(join(home, 'dsh-pet-games'), { recursive: true });
+
+    // 非法：`..` 穿越、盘符/POSIX/UNC 绝对路径、空串、非字符串。全部回退默认目录。
+    for (const bad of [
+      '..', '../outside', 'assets/pet/../atlas', 'assets\\..\\outside',
+      'C:\\pet\\atlas', 'D:/pet/atlas', '/tmp/atlas', '\\\\server\\share\\atlas',
+      '', '   ', 42, null, true, [], {},
+    ]) {
+      writeFileSync(file, JSON.stringify({ display: { atlas: bad } }));
+      assert.equal(
+        loadCharacter({ dshHome: home, env: {} }).display.atlas,
+        'assets/pet/atlas',
+        '非法值必须回落默认：' + JSON.stringify(bad),
+      );
+    }
+
+    // 合法：只覆盖 atlas，petWidth 保留默认；值原样保留。
+    writeFileSync(file, JSON.stringify({ display: { atlas: 'assets/pet/atlas-v2' } }));
+    const legal = loadCharacter({ dshHome: home, env: {} });
+    assert.equal(legal.display.atlas, 'assets/pet/atlas-v2', '合法值保留');
+    assert.equal(legal.display.petWidth, 420, '只给 atlas 时 petWidth 仍走默认');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

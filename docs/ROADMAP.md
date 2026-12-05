@@ -91,6 +91,24 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T44 | 回归 + 文档 + 提交 | PM | `docs/STATUS.md`、`CHANGELOG-optimization.md` | 561+、169+114、像素 PASS | 完成 |
 | T45 | 对齐喂食时序：meal 在第一口启动，`questEvent('feed')` 不再 restart（否则 +3.6s 打断吃动画、叠层提前失效） | PM | `adapters/dsh/routes.js`、`lib/index.js` | `/feed` 返回时 action=eat 且叠层可见；ratchet 1500/1550 | 完成 |
 
+### R4.2–R4.5 任务板（好 10 倍 · 进行中）
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T50 | **R4.2 多层合成**：快照新增 `effects`（睡意 zzz，吃与困同时在场时出现）；客户端把"食物 + zzz"合成一个叠加列表 | 工程师 F | `lib/runtime.js`、`lib/client/parts/86-runtime-mount.js`、`lib/client.js`、`lib/client-build.json`、对应测试 | 吃+困时两项同屏；截图；关时无字段 | 完成 |
+| T51 | **R4.4 CPU/绘制探针**：headless Chromium 量 10s 空闲的 TaskDuration 占比、帧数、堆；阈值可配 | 工程师 G | `scripts/perf-probe.mjs` | staging 实测数据 + PASS/FAIL；数字进文档 | 完成 |
+| T55 | **R4.4b 空闲成本优化**：帧号/姿态/叠加都没变时**不重绘**（24fps 动作不再按 60fps 画）；`/runtime` 轮询空闲退避（10Hz→4Hz，动作变化立刻回 10Hz）；用 T51 探针复测 | 工程师 I | `lib/client/parts/84-runtime.js`、`lib/client/parts/86-runtime-mount.js`、测试 | 复测 taskPct 明显下降；169+114/像素不回归 | 完成：真画 24/s（原 60）、轮询 4/s；taskPct 中位 **2.647%**（−0.19pp） |
+| T52 | **R4.3 降级链**：Canvas2D → 静态帧（无 rAF，只画一帧）；能力字段与降级原因可观测。WebGL 单独立项，不假装实现 | 工程师 H | `lib/client/parts/84-runtime.js`、`test/core/atlas.test.mjs` | 强制静态档：不排 rAF、仍有画面、stats 标降级原因 | 完成 |
+| T53 | **R4.5 换肤/多角色**：评估"同一图集 tint/变体"与"每角色一套图集"两条路，给出成本与结论 | PM | 评估记录 | 结论：tint 否掉（像素猪会整体串色、食物也变色）；做 T56 的"角色→图集"配置注册表 | 完成 |
+| T56 | **R4.5 多角色地基**：`character.display.atlas`（相对路径，默认 `assets/pet/atlas`）+ 运行时默认用它；非法路径回退 | 工程师 J | `config/character.json`、`lib/character.js`、`lib/runtime.js`、测试 | 改 character.json 的 atlas 指向即换图集；`..`/绝对路径被拒 | 完成 |
+| T57 | **过程加固**：受守卫的 `scripts/staging.ps1`（只接受 %TEMP% + `.spg-sandbox`、拒绝真实 home/3080）；纪律里写明禁止手写 staging 启动 | PM | `scripts/staging.ps1`、`AGENTS.md` | 用户 home / 真实 `.dsh` / 3080 三种输入被拒 | 完成 |
+| T54 | **R5 功能迁移**：面板/日记/委托改调 L2 意图；气泡迁到新渲染器 | 待定 | — | 下一阶段拆分 | 待派 |
+
+**批处理顺序**（同一文件同一时间只有一个负责人）：
+1. 批 1（并行）：T50（runtime+mount）与 T51（scripts，独立）。
+2. 批 2：T52（84-runtime，建立在 T50 之后）。
+3. 批 3：T53 评估 → 决定 T56；T54 拆任务书。
+
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
@@ -108,6 +126,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 1. **不派用户**：任何验证由 PM 或工程师用 headless Chromium / staging host 完成。
 2. **一条写者**：子代理只改自己任务书里列出的文件；越界由 `task.ps1 -Check` 判红。
 3. **不重启用户的宿主**：所有冷启动实验在 staging（独立 `DSH_HOME` + 3099 端口）做；真机只在最后发布时重启一次。
+   **staging 只能用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099` 起停**；禁止手写 `$home`/`Join-Path` 拼路径（2026-12-05 踩过两次）。
 4. **先红后绿**：修 bug 必须先写出会失败的断言，再改代码。
 5. **提交纪律**：显式路径 `git add`，提交前 `precommit.ps1`，提交信息写清"为什么"。
 6. **文档不并行**：`docs/` 只由 PM 改；工程师把发现写进报告，不直接改文档。
@@ -119,6 +138,14 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 - `npm test` **568/568**；`test/run.ps1 -Api <staging>`（存档 `runtime:'off'`）前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
 - R4.1：快照新增 `overlay`（food，6s 自动过期）；渲染器支持叠加层 + `rate`（0.1..4）；真页面喂食截图
   `design/runtime-preview/overlay-proof.png`（玉米叠层可见）。
+- R4.2：快照新增 `effects`（zzz）；吃 + 困同时在场时食物与 zzz 两层同屏，
+  截图 `design/runtime-preview/multilayer-proof.png`。
+- R4.4 基线：staging 10s 空闲 `taskPct=2.86% / 2.82%`（3% 阈值临界）、60fps、堆 32.7MB；
+  设计目标 `<1%` **未达标**，且这是整个渲染进程主线程的上界（含宿主 UI 与轮询）。
+  探针：`scripts/perf-probe.mjs`。
+- R4.4b 优化后：真画 60→**24/s**、轮询 10→**4/s**（空闲）、`taskPct` 中位 **2.647%**（3 次 2.589–2.716）。
+- R4.5：`character.display.atlas` 注册表（env > 显式 > 角色档案 > 默认），非法路径拒绝/回退。
+- `npm test` **587/587**；169+114 全绿；像素 PASS；构建 `f91b4d8f…`。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。
