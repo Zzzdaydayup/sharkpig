@@ -40,9 +40,15 @@ powershell -File D:\pet\dsh-pet-games\scripts\deploy.ps1
 
 | 症状 | 动作 |
 |---|---|
-| 连续 3 次探活失败（5s 一次）/ 近 2 分钟有 tick 异常 | 回滚到最新 good 版本 → 重载插件 → 再探活（最多 3 次，15/30/60 秒退避） |
-| 端口 3080 不监听（dsh web 挂了） | 恢复 good 文件 → `node bin.js web --no-open` 拉起（输出落 `dsh-web.log` / `dsh-web.err.log`）→ 等 90 秒 |
+| 连续 3 次探活失败（5s 一次）/ 近 2 分钟有 tick 异常 | profile 是实体副本才回滚到最新 good 版本 → 重载插件 → 再探活（最多 3 次，15/30/60 秒退避）；**profile 是 junction/link 时跳过回滚**（仓库即线上），只重载 |
+| 端口 3080 不监听（dsh web 挂了） | 实体副本才恢复 good 文件；junction/link 跳过；然后 `node bin.js web --no-open` 拉起（输出落 `dsh-web.log` / `dsh-web.err.log`）→ 等 90 秒 |
 | 已有 dsh 进程在启动中 | 只等端口，不重复拉起 |
+
+> **2026-12-06 事故**：profile 的 `node_modules/dsh-pet-games` 是指向仓库的 junction。看门狗在 3080 未起时
+> 执行 `restored lib from plugin-good\20261204-224245`，**穿过 junction 把 12-04 的 `index.js`/`client.js`
+> 覆盖回仓库**，R6 代码被换掉；宿主用旧 index + 旧 client 起来后，猪还能看见但悬浮不换光标、右键菜单打不开。
+> 修复：`scripts/watchdog.ps1` 增加 `Test-PluginIsLink`，link 时只记日志、绝不复制。**将来任何“回滚/恢复”脚本
+> 在写 profile 前都必须先判断这一点。**
 
 **手动重启 DSH（脱离进程树，DSH 作业对象杀不到它）**
 
@@ -134,7 +140,7 @@ node D:\pet\dsh-pet-games\scripts\measure-cadence.cjs full 18
 | 小猪不动 / 姿态没切 | `GET /sharkpig-games/state` → `debug.moodAnim.phase / deferred / waitIdle / lastTickError` |
 | 面板打不开 | 浏览器强刷 `Ctrl+Shift+R`（客户端脚本有缓存） |
 | 插件整个没反应 | `watchdog.log` 最后几行；`Get-NetTCPConnection -LocalPort 3080` |
-| 怀疑代码坏了 | `plugin-good\<最新>` 里是上一版可用代码，可直接拷回 profile |
+| 怀疑代码坏了 | `plugin-good\<最新>` 里是上一版可用代码；**先确认 profile 是不是 junction**——是 link 就改仓库、不要往 profile 拷，否则会覆盖仓库（2026-12-06 事故） |
 
 ## 6. 发布（已上线）
 

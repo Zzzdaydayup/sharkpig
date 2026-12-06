@@ -16,9 +16,17 @@ $patch = Join-Path $dshHome 'profiles\web\cordis.patch.yml'
 $goodRoot = Join-Path $dshHome 'dsh-pet\plugin-good'
 $logFile = Join-Path $dshHome 'dsh-pet\watchdog.log'
 $leaderFile = Join-Path $dshHome 'dsh-pet\watchdog.pid'
+$pauseFile = Join-Path $dshHome 'dsh-pet\watchdog.pause'
 # 硬单实例锁：重复实例在启动瞬间退出（leader 文件只能"接管"，挡不住短暂并存）
 $script:mutex = New-Object System.Threading.Mutex($false, 'Global\dsh-pet-games-watchdog')
-if (-not $script:mutex.WaitOne(0)) {
+# A previous watchdog killed with Stop-Process leaves the mutex abandoned. WaitOne(0)
+# then throws AbandonedMutexException on the caller, and an uncaught throw makes the
+# new watchdog exit without a log line (seen 2026-12-06). Treat it as "acquired":
+# .NET hands ownership to this thread when it throws.
+$gotMutex = $false
+try { $gotMutex = $script:mutex.WaitOne(0) }
+catch [System.Threading.AbandonedMutexException] { $gotMutex = $true }
+if (-not $gotMutex) {
   Write-Host 'another watchdog owns the mutex; exit'
   exit 0
 }
@@ -58,9 +66,26 @@ function Get-NewestGood {
   return $d[0].FullName
 }
 
+# 2026-12-06 incident: the profile install is a junction to the repo
+# (node_modules/dsh-pet-games -> D:\pet\dsh-pet-games). Copying a stale
+# plugin-good snapshot into that path writes THROUGH the link into the repo,
+# silently replacing the current lib code (12-04 index/client over R6).
+# A link means "repo is authoritative": never restore through it.
+function Test-PluginIsLink {
+  $pluginDir = Split-Path $profileLib -Parent
+  try {
+    $item = Get-Item -LiteralPath $pluginDir -Force -ErrorAction Stop
+    return [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+  } catch { return $false }
+}
+
 function Restore-GoodFiles {
   $good = Get-NewestGood
   if (-not $good) { Log 'no good snapshot'; return $false }
+  if (Test-PluginIsLink) {
+    Log ('plugin is a junction/link; skip restore from ' + $good + ' (repo is authoritative)')
+    return $true
+  }
   if ($DryRun) { Log ('[dry-run] restore from ' + $good); return $true }
   foreach ($f in @('index.js', 'client.js')) {
     $src = Join-Path $good $f
@@ -134,7 +159,6 @@ Log ('watchdog started pid=' + $PID + ' interval=' + $IntervalSec + ' threshold=
 $fails = 0
 while ($true) {
   # 部署/测试期间允许外部暂停，避免把正在写的新版本回滚掉（已实际坑过多次）
-  $pauseFile = Join-Path (Split-Path $logFile) 'watchdog.pause'
   if (Test-Path $pauseFile) {
     try { $age = ((Get-Date) - (Get-Item $pauseFile).LastWriteTime).TotalMinutes } catch { $age = 0 }
     if ($age -lt 10) { Start-Sleep -Seconds 3; continue }
