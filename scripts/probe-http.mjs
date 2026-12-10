@@ -308,6 +308,18 @@ const entries = [
         : good(keys.length + ' 张全 200 image/*');
     },
   },
+  // R69 点击音效：旧 dsh-pet 的 click-duck.wav 必须真的能下载（否则点击静音且无报错）。
+  {
+    route: '/sound/', label: 'GET /sound/click-duck.wav', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/sound/click-duck.wav');
+      if (r.error) return bad(r.error);
+      if (r.status !== 200 || !/audio\/wav/.test(r.ct) || r.buf.length < 1000) {
+        return bad('点击音效异常：' + r.status + ' ' + r.ct + ' ' + r.buf.length + 'B');
+      }
+      return good('200 audio/wav ' + r.buf.length + 'B');
+    },
+  },
 
   // ───────────────────────── 仅守卫：有副作用，只验 403 ─────────────────────────
   ...['/reload', '/backup/save', '/meal/token', '/clear', '/grant', '/reset', '/mood/stop', '/runtime/enable'].map((route) => ({
@@ -349,6 +361,7 @@ try {
   const src = readFileSync(new URL('../adapters/dsh/routes.js', import.meta.url), 'utf8');
   declared = [...src.matchAll(/rest\s*===\s*'([^']+)'/g)].map((m) => m[1]);
   if (/rest\.startsWith\('\/pic\/'\)/.test(src)) declared.push('/pic/');
+  if (/rest\.startsWith\('\/sound\/'\)/.test(src)) declared.push('/sound/');
 } catch { declared = null; }
 
 const covered = new Set(entries.map((e) => e.route));

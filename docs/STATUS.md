@@ -21,7 +21,7 @@
 | 层 | 规模 |
 |---|---|
 | `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
-| `adapters/dsh/` | `routes.js` 44 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
+| `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
 | `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
 | 客户端 | `parts/` 15 个片段 → `lib/client.js` 7900 行；带 `SPG_BUILD` |
 | 素材 | `assets/pet/atlas` 17 页 / 842 帧 / 8.92 MiB（含 `atlas.json` 9.04 MiB） |
@@ -35,7 +35,7 @@
 | `test/run.ps1`（staging 3099，`$env:DSH_HOME` 指向 staging） | 前端 **162**、宿主 **114**，`===== 全部通过 =====`（2026-12-10 复跑） |
 | 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
 | 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 71/71 |
-| 构建自证 | client build `7c1a80f5…`；`build.ok=true`、`index` hash 与仓库一致 |
+| 构建自证 | client build `38cf5141…`；`build.ok=true`、`index` hash 与仓库一致 |
 | 像素门禁 | 319×297 → **209.344 × 194.906 px**，比例 **0.65625** |
 | 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 | 无 dsh-pet（R3） | 全新 `DSH_HOME` 只装本插件 → 宿主 2s 起、`/runtime` enabled、像素 PASS |
@@ -86,7 +86,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击在挥手/害羞/歪头之间轮换；吃完接回味 | 完成（2026-12-05） |
+| **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击 7 段随机洗牌（R69，不再固定 3 段），带 click-duck 音效与 squash；吃完接回味 | 完成（2026-12-10） |
 | **R6-B 手感** | 喂食锚点已对准嘴/脚边；「放桌上」走 `walk/to` 平滑过去再吃；气泡降到菜单之下 | 完成（2026-12-05） |
 | **R6-C 有反应** | 委托领取已接 `celebrate`；日记刻意保持安静（写好了本身就是反馈，演一段反而打扰）；猜词已删除 | 完成（2026-12-05） |
 | **冻结** | 第二只角色、WebGL 档、双角色分层混合、AI 旅行/季节/护照 | 不派工 |

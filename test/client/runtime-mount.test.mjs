@@ -39,7 +39,7 @@ function closeTo(actual, expected, label, epsilon = 1e-9) {
 
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'r6a-1');
+  assert.equal(M.version, 'r69-1');
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
@@ -48,6 +48,9 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
+  // R69：点击候选从 3 段扩到 7 段，且都必须是图集里真实存在的动作名。
+  assert.ok(Array.isArray(M.reactClips), 'reactClips 应是数组');
+  assert.equal(M.reactClips.join(','), 'react,tilt,pat,hop,lookup,scratch,shy');
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
 });
@@ -455,6 +458,9 @@ test('84-runtime.bounds()：返回 319×297 与锚点；scale≠1 时 transform 
     },
   };
   const renderer = RT.createRenderer({ container, atlas, now: () => 0, raf: () => 0, cancelRaf: () => {} });
+  // R69：点击 squash 是渲染器能力；挂载层在点击命中时调用（静态档返回 false）。
+  assert.equal(typeof renderer.squash, 'function');
+  assert.equal(renderer.squash(), true);
 
   const bounds = renderer.bounds();
   assert.deepEqual({ ...bounds }, { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 });

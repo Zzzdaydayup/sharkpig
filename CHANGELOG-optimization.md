@@ -2461,3 +2461,19 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 旧档 `arcade` 字段在 `sanitizeFields` 直接 `delete`（不迁移、不保留）。
 - 测试基线：core **432**、integration **144**（host 71）、npm **576**；前端 **162** + 宿主 **114**；`run.ps1` 下限同步 169/114 → 162/114，并在同一次提交里注明这是删减决定，不是放宽。
 - 构建 `7c1a80f5…`；路由少一条。
+
+### 2026-12-10 R69 点击手感：音效 + squash + 7 段回应
+
+- 用户反馈：dsh-pet 原本的点击特效与音效没了，而且只有固定三个动作。
+- 恢复 click-duck.wav：新增 `assets/sound/click-duck.wav` 与 `GET /sound/<name>.wav`；
+  客户端音量 0.5、100ms 连点节流，独立于 `settings.sound`（点击音默认开，可用 localStorage
+  `sharkpig-games:click-sound=0` 关）。
+- 渲染器新增 `squash()`：点击后 180ms 围绕锚点 1.06x / 0.90y，画在 canvas 内，不覆盖
+  CSS translate/scale；静态降级档返回 false。
+- 点击候选从 3 段扩到 7 段（react / tilt / pat / hop / lookup / scratch / shy），
+  每次挂载洗一次牌，同一段不连播；宿主仍只收到 click→react，不改状态。
+- 验证（staging 3099，runtime=canvas）：8 连点 trace =
+  `react,scratch,pat,shy,hop,lookup,tilt,react`（7 段全出现）；Audio.play 8/8 命中
+  `/sharkpig-games/sound/click-duck.wav`；squash 期间 bbox 高 164→153（−6.7%）、
+  宽 303→313；`/sound/click-duck.wav` 200 / 30514B。
+- 客户端单测 47/47（新增 squash API 与 7 段池断言）；probe-http 增加点击音效契约。

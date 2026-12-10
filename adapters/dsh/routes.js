@@ -485,6 +485,20 @@ export function createRouteHandler(deps) {
               return json(res, 404, { ok: false, error: 'not found' });
             }
           }
+          // 点击音效（R69）：从 assets/sound/ 读，只放 wav；客户端按 path 直接 <audio> 播。
+          if (rest.startsWith('/sound/') && req.method === 'GET') {
+            const name = decodeURIComponent(rest.slice(7)).replace(/[^A-Za-z0-9._-]/g, '');
+            if (!/\.wav$/i.test(name)) return json(res, 404, { ok: false, error: 'not found' });
+            try {
+              const buf = await readFile(new URL('../../assets/sound/' + name, import.meta.url));
+              res.statusCode = 200;
+              res.setHeader('content-type', 'audio/wav');
+              res.setHeader('cache-control', 'public, max-age=86400');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
           // 调试接口守卫：需要自定义头。浏览器跨站 POST 无法带自定义头（会触发预检且服务端不放行），
           // 所以这既挡 CSRF，也不影响本地 curl / 测试脚本。
           const DEV_PATHS = ['/grant', '/reset', '/clear', '/selftest', '/selftest/run', '/reload', '/mood/eval', '/mood/stop', '/mutter/eval', '/meal/token', '/meal/eval', '/backup/save', '/backup/restore', '/runtime/enable'];

@@ -140,6 +140,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
 | R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
 | R68 | **删除游乐园·猜词**（用户判定没人用）：core / 适配层 / `POST /arcade/word` / `/state.arcade` / 存档字段 / 食堂第四页签 / harness 全链路移除 | PM | `core/`、`adapters/dsh/`、`lib/`、`test/` | 432/162/114 全绿；旧档 arcade 字段丢弃 | 完成（2026-12-10） |
+| R69 | **点击手感回归**：恢复 dsh-pet 的 `click-duck` 音效（音量 0.5 / 100ms 节流）+ squash 特效；回应从固定 3 段扩到 7 段（洗牌、不连重） | PM | `86-runtime-mount.js`、`84-runtime.js`、`routes.js`、`assets/sound/` | staging 8 连点出现 7 段不同回应；Audio.play 命中；squash 期间 bbox 变矮 ~6.7%；`/sound/` 200 | 完成（2026-12-10） |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
@@ -185,7 +186,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   探针：`scripts/perf-probe.mjs`。
 - R4.4b 优化后：真画 60→**24/s**、轮询 10→**4/s**（空闲）、`taskPct` 中位 **2.647%**（3 次 2.589–2.716）。
 - R4.5：`character.display.atlas` 注册表（env > 显式 > 角色档案 > 默认），非法路径拒绝/回退。
-- `npm test` **576/576**（core 432 + integration 144）；162+114 全绿；像素 PASS；构建 `7c1a80f5…`（猜词删除后）。
+- `npm test` **576/576**（core 432 + integration 144）；162+114 全绿；像素 PASS；构建 `38cf5141…`（R69 点击手感）。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。

@@ -160,7 +160,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
 | `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
-| `adapters/dsh/routes.js` | HTTP 分发（44 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `adapters/dsh/routes.js` | HTTP 分发（45 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
 | `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
 | `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
 | `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（~800 行） |
