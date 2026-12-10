@@ -32,7 +32,7 @@ const NOW = 1_800_000_000_000;
  * 与 `lib/index.js` 的 `AVAILABLE_EVENT_KINDS` 逐字同步；改那边要改这里。
  * core/ 不能依赖 lib/，所以这里手写一份（两边是否一致由集成测试/probe 负责）。
  * 不含 pet.poke / pet.drag / panel.pin（M2 客户端才有上报点），
- * 也不含 panel.close / box.open / mood.change / night.work / arcade.play（这一版没有上报点）。
+ * 也不含 panel.close / box.open / mood.change / night.work（这一版没有上报点）。
  */
 const M1_KINDS = [
   'app.open', 'app.hide', 'panel.open',

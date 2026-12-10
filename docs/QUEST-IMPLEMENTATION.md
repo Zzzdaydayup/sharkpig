@@ -63,7 +63,7 @@ export const EVENT_KINDS = [
   'app.open','app.hide','panel.open','panel.close',
   'focus.start','focus.pause','focus.resume','focus.complete','focus.abandon',
   'feed','wheel','exchange','box.open','quest.claim',
-  'pet.click','pet.poke','pet.drag','panel.pin','mood.change','dnd.toggle','night.work','arcade.play',
+  'pet.click','pet.poke','pet.drag','panel.pin','mood.change','dnd.toggle','night.work',
 ];
 ```
 

@@ -40,7 +40,7 @@
 | **R2 旧导演退场**（2026-12-05 完成） | 运行时开启时旧引擎零 /anim、零锁、零观察；默认开启；回退套件显式 `runtime:'off'`；面板/日记/委托改调 L2 仍属 R4 | 旧 director 零写（集成用例计数）+ 169/114 + 561 全绿 |
 | **R3 拔掉 dsh-pet**（2026-12-05 完成） | 安装默认只装本插件；dsh-pet 改为 `-WithDshPet` 可选回退；无 dsh-pet 时 Canvas2D 正常渲染 | 全新 `DSH_HOME` 只装本插件 → 宿主起、像素门禁 PASS |
 | **R4 好 10 倍** | R4.1 分层/叠加层已完成（食物叠层 + 播放速率）；三档降级、多角色、空闲 CPU、真正的两角色混合待做 | 十项口径逐条有数据 |
-| **R6 把鲨猪做好**（2026-12-05 接管） | 不再加新地基/新角色；把唯一的鲨猪的"活、准、应"做出来 | 17 段动作 + 25–75s 行为 + 3 种点击回应 + 喂食锚点 + 功能反应；592/169+114/像素全绿 |
+| **R6 把鲨猪做好**（2026-12-05 接管） | 不再加新地基/新角色；把唯一的鲨猪的"活、准、应"做出来 | 17 段动作 + 25–75s 行为 + 3 种点击回应 + 喂食锚点 + 功能反应；576/162+114/像素全绿 |
 
 R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补出来。
 
@@ -136,9 +136,10 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R61 | **行为时钟**：自主动作扩到 7 条；`minIdle` 25–75s、`cooldown` 45–120s；`lastAmbient` 不连续同段 | PM | `core/behaviors.js`、`core/life.js`、`test/core/life.test.mjs` | 单测：61s 才可能出手；300 seed 分布 4 种动作；真机采样 | 完成：真机 120s 内 scratch 每约 50s 一次 |
 | R62 | **点击变体**：客户端在 react/shy/tilt 间轮换；同一段不连续两次 | PM | `core/life.js`、`lib/client/parts/86-runtime-mount.js`、测试 | 连点至少 2 种；不写尺寸/位置 | 完成：真机连点三次 = 挥手/害羞/歪头 |
 | R63 | **喂食锚点**：`eat` 的食物落点改到嘴/脚边（`anchorY-h*0.10`），默认动作保持原落点 | PM | `lib/client/parts/86-runtime-mount.js`、`test/client/runtime-mount.test.mjs` | 真机截图：食物在嘴前；client 用例 | 完成：`design/runtime-preview/r63-food-before/after.png` |
-| R64 | **功能反应**：委托领取、游乐园猜中 → 一次 `celebrate`；番茄钟完成原有。**日记刻意不演**：写好了本身就是反馈，再演一段反而打扰（克制原则） | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
+| R64 | **功能反应**：委托领取 → 一次 `celebrate`；番茄钟完成原有。**日记刻意不演**：写好了本身就是反馈，再演一段反而打扰（克制原则） | PM | `adapters/dsh/routes.js`、`test/integration/runtime.test.mjs` | 集成：claim → intent=celebrate | 完成 |
 | R66 | **放桌上接新运行时**：运行时开启时不再依赖旧 dsh-pet `/position`；姿态落到食物处 + eat + 叠层 | PM | `adapters/dsh/routes.js` | 真机：pose=0.3/0.8、action=eat、overlay=food | 完成（瞬移版；平滑走路见 R67） |
 | R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
+| R68 | **删除游乐园·猜词**（用户判定没人用）：core / 适配层 / `POST /arcade/word` / `/state.arcade` / 存档字段 / 食堂第四页签 / harness 全链路移除 | PM | `core/`、`adapters/dsh/`、`lib/`、`test/` | 432/162/114 全绿；旧档 arcade 字段丢弃 | 完成（2026-12-10） |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
@@ -152,8 +153,8 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 
 | 层 | 命令 | 期望 |
 |---|---|---|
-| 单元 | `npm test` | 全绿，条数不低于上一次（592） |
-| 宿主 API | `test/run.ps1 -Api <staging>` | 前端 169 + 宿主 114，`===== 全部通过 =====` |
+| 单元 | `npm test` | 全绿，条数不低于上一次（576） |
+| 宿主 API | `test/run.ps1 -Api <staging>` | 前端 162 + 宿主 114，`===== 全部通过 =====` |
 | 客户端 | `node --test test/client/runtime-mount.test.mjs` | 全绿，含 build 不匹配/只摆一次用例 |
 | 构建 | `node scripts/build-client.mjs --check` | 产物与片段一致 |
 | 图集 | `node scripts/atlas-gate.mjs` | PASS（页数/尺寸/帧矩形/体积） |
@@ -171,7 +172,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 6. **文档不并行**：`docs/` 只由 PM 改；工程师把发现写进报告，不直接改文档。
 7. **并发**：同一文件同一时间只有一个负责人；旧会话不得再派工。
 
-## 6. 当前基线（2026-12-05，R2 退场后）
+## 6. 当前基线（2026-12-10，猜词删除后）
 
 - 分支 `main`；R2 提交包含本文件、`docs/STATUS.md`、`CHANGELOG-optimization.md` 与全部代码改动。
 - `npm test` **568/568**；`test/run.ps1 -Api <staging>`（存档 `runtime:'off'`）前端 **169** + 宿主 **114**，`===== 全部通过 =====`。
@@ -184,7 +185,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   探针：`scripts/perf-probe.mjs`。
 - R4.4b 优化后：真画 60→**24/s**、轮询 10→**4/s**（空闲）、`taskPct` 中位 **2.647%**（3 次 2.589–2.716）。
 - R4.5：`character.display.atlas` 注册表（env > 显式 > 角色档案 > 默认），非法路径拒绝/回退。
-- `npm test` **592/592**；169+114 全绿；像素 PASS；构建 `9572d8b0…`。
+- `npm test` **576/576**（core 432 + integration 144）；162+114 全绿；像素 PASS；构建 `7c1a80f5…`（猜词删除后）。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。

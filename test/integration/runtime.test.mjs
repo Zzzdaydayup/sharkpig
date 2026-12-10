@@ -1180,6 +1180,25 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     // ── R6-B：委托领取 → 可见回应（celebrate）。不是只有番茄钟完成才庆祝。 ──
     await post('/reset');
+    // 不能依赖当天随机抽到的三张（2026-12-10 当天恰好没有 q_touch，测试挂了）：
+    // 固定写一份含 q_touch 的当日委托再 reload，测的才是"点满 → 领取 → celebrate"。
+    {
+      const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+      const saved = JSON.parse(readFileSync(savePath, 'utf8'));
+      const d = new Date();
+      const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-'
+        + String(d.getDate()).padStart(2, '0');
+      saved.quests = {
+        day: today,
+        list: [{
+          id: 'q_touch', dim: 'body', text: '点我五下', reward: 'common', need: 5, prog: 0,
+          doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'pet.click', need: 5 },
+        }],
+        allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
+      };
+      writeFileSync(savePath, JSON.stringify(saved, null, 2), 'utf8');
+      await post('/reload');
+    }
     for (let i = 0; i < 5; i += 1) await post('/click');
     const claim = await post('/quests/claim', { id: 'q_touch' });
     assert.equal(claim.ok, true, 'q_touch 应可领取（实际：' + claim.reason + '）');

@@ -112,7 +112,7 @@ merged.events = Array.isArray(parsed.events) ? parsed.events : [];
 | `pet.poke` / `pet.drag` | 客户端（M2 的戳猪/拖拽） | 暂缺则事件不产生，委托自然不抽到 |
 | `dnd.toggle` | `handleLabel()` | |
 | `box.open` | 宝箱选中 | 与宝箱同期上线 |
-| `arcade.play` | 游乐园 | 与游乐园同期上线 |
+| ~~`arcade.play`~~ | ~~游乐园~~ | 2026-12-10 随猜词功能删除 |
 
 > 关键：**所有事件在业务状态落定之后、任何 await 之前写入**。
 > 反过来（先 await 再写）在长任务被打断时会丢事件，委托进度就会"少一格"。

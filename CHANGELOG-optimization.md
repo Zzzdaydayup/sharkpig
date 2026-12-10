@@ -2454,3 +2454,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 关键坑：只传 `-Api` 不够，必须同时把 `$env:DSH_HOME` 指到同一个 staging home——
   run.ps1 的「存档 mood 一致性」断言直接读 `$DSH_HOME` 下的存档，不设会读真实用户存档，
   误报 113/114。已写进 AGENTS.md §4 的 staging 纪律。
+
+### 2026-12-10 删除游乐园·猜词
+
+- 用户判定没人用；整条链路删除：`core/arcade-word.js`、`adapters/dsh/arcade-llm.js`、`POST /arcade/word`、`/state.arcade`、存档 `arcade` 字段、食堂第四页签、harness 7 条、host 7 条、core 9 条。
+- 旧档 `arcade` 字段在 `sanitizeFields` 直接 `delete`（不迁移、不保留）。
+- 测试基线：core **432**、integration **144**（host 71）、npm **576**；前端 **162** + 宿主 **114**；`run.ps1` 下限同步 169/114 → 162/114，并在同一次提交里注明这是删减决定，不是放宽。
+- 构建 `7c1a80f5…`；路由少一条。

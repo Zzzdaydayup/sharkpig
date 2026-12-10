@@ -6,7 +6,7 @@
 ## 1. 一句话
 
 新运行时已经是**唯一写者**：默认开启；开启时旧 `director` 零 `/anim`、零锁、零观察（集成用例有计数断言）；
-只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **592** 全绿、`test/run.ps1` **169 + 114** 全绿、
+只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **576** 全绿、`test/run.ps1` **162 + 114** 全绿、
 像素门禁仍是 **209.344 × 194.906 px @0.65625**。
 **安装默认不再需要 dsh-pet**（R3）：
 全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
@@ -21,7 +21,7 @@
 | 层 | 规模 |
 |---|---|
 | `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
-| `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
+| `adapters/dsh/` | `routes.js` 44 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
 | `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
 | 客户端 | `parts/` 15 个片段 → `lib/client.js` 7900 行；带 `SPG_BUILD` |
 | 素材 | `assets/pet/atlas` 17 页 / 842 帧 / 8.92 MiB（含 `atlas.json` 9.04 MiB） |
@@ -31,11 +31,11 @@
 
 | 项 | 结果 |
 |---|---|
-| `npm test` | **592 / 592**（core 441 + integration 151），逐文件隔离跑约 6 分钟 |
-| `test/run.ps1`（staging 3099，`$env:DSH_HOME` 指向 staging） | 前端 **169**、宿主 **114**，`===== 全部通过 =====`（2026-12-05 复跑） |
+| `npm test` | **576 / 576**（core 432 + integration 144），逐文件隔离跑约 6 分钟 |
+| `test/run.ps1`（staging 3099，`$env:DSH_HOME` 指向 staging） | 前端 **162**、宿主 **114**，`===== 全部通过 =====`（2026-12-10 复跑） |
 | 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
-| 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 78/78 |
-| 构建自证 | client build `9a0a4b4b…`；`build.ok=true`、`index` hash 与仓库一致 |
+| 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 71/71 |
+| 构建自证 | client build `7c1a80f5…`；`build.ok=true`、`index` hash 与仓库一致 |
 | 像素门禁 | 319×297 → **209.344 × 194.906 px**，比例 **0.65625** |
 | 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 | 无 dsh-pet（R3） | 全新 `DSH_HOME` 只装本插件 → 宿主 2s 起、`/runtime` enabled、像素 PASS |
@@ -53,7 +53,7 @@
 | 喂食锚点（R6-B） | `eat` 的食物改落 `anchorY-h*0.10`（嘴/脚边）；真机对比 `design/runtime-preview/r63-food-before/after.png`；client 47/47 |
 | 放桌上（R6-B） | 运行时开启时姿态落到食物处（x=0.3/y=0.8 实测）、`eat` + 食物叠层都出现；截图 `design/runtime-preview/r63-place-eat.png`；平滑走过去仍待做 |
 | 平滑走过去（R67） | 新增 core `walk/to`（from/to + ms smoothstep，二维）与 `runtime.walkTo`；实测 x/y 连续、终点 0.25/0.75 精确、随后 eat + overlay；截图 `design/runtime-preview/r67-walk.png` |
-| 功能反应（R6-B） | 委托领取、猜词猜中 → `celebrate`（runtime 集成断言；番茄钟完成原有） |
+| 功能反应（R6-B） | 委托领取 → `celebrate`（runtime 集成断言；番茄钟完成原有）；游乐园猜词已于 2026-12-10 整体删除 |
 
 ## 4. R2 改了什么（为什么）
 
@@ -88,7 +88,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 |---|---|---|
 | **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击在挥手/害羞/歪头之间轮换；吃完接回味 | 完成（2026-12-05） |
 | **R6-B 手感** | 喂食锚点已对准嘴/脚边；「放桌上」走 `walk/to` 平滑过去再吃；气泡降到菜单之下 | 完成（2026-12-05） |
-| **R6-C 有反应** | 委托领取、猜词猜中已接 `celebrate`；日记刻意保持安静（写好了本身就是反馈，演一段反而打扰） | 完成（2026-12-05） |
+| **R6-C 有反应** | 委托领取已接 `celebrate`；日记刻意保持安静（写好了本身就是反馈，演一段反而打扰）；猜词已删除 | 完成（2026-12-05） |
 | **冻结** | 第二只角色、WebGL 档、双角色分层混合、AI 旅行/季节/护照 | 不派工 |
 
 

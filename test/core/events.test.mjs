@@ -22,8 +22,8 @@ const NEXT_DAY = '2026-11-30';
 
 // ---------------------------------------------------------------- 契约常量
 
-test('EVENT_KINDS：22 种、都是字符串、不重复', () => {
-  assert.equal(EVENT_KINDS.length, 22);
+test('EVENT_KINDS：21 种、都是字符串、不重复', () => {
+  assert.equal(EVENT_KINDS.length, 21);
   assert.equal(new Set(EVENT_KINDS).size, EVENT_KINDS.length);
   for (const k of EVENT_KINDS) assert.equal(typeof k, 'string');
   // WP3 的委托池依赖这两个名字：必须先在名单里，客户端将来上报时才合法

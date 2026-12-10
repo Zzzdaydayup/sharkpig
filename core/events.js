@@ -31,7 +31,7 @@ export const EVENT_KINDS = [
   'app.open', 'app.hide', 'panel.open', 'panel.close',
   'focus.start', 'focus.pause', 'focus.resume', 'focus.complete', 'focus.abandon',
   'feed', 'wheel', 'exchange', 'box.open', 'quest.claim',
-  'pet.click', 'pet.poke', 'pet.drag', 'panel.pin', 'mood.change', 'dnd.toggle', 'night.work', 'arcade.play',
+  'pet.click', 'pet.poke', 'pet.drag', 'panel.pin', 'mood.change', 'dnd.toggle', 'night.work',
 ];
 
 /** 会计入日记录的字段映射：只有这里列出的种类才动计数器，其余种类原样躺在事件流里 */
