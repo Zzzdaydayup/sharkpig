@@ -122,7 +122,7 @@ test('番茄钟：/start → focus，时长被夹到 ≥60s', async () => {
   assert.ok(r.body.remainMs > 57_000 && r.body.remainMs <= 60_000, '倒计时不对：' + r.body.remainMs);
 });
 
-test('专注态：宠物拿到锁、被要求播站岗、菜单三项已注册', async () => {
+test('专注态：宠物拿到锁、被要求播站岗、菜单四项已注册', async () => {
   // 站岗不是立刻发的：姿态引擎要先等宠物让路，实测 1~2 秒，别假设精确时刻
   let pet = await get('/dsh-pet-7340/_now');
   for (let i = 0; i < 16 && pet.anim?.name !== '番茄钟-站岗'; i += 1) {
@@ -131,8 +131,9 @@ test('专注态：宠物拿到锁、被要求播站岗、菜单三项已注册',
   }
   assert.equal(pet.anim?.name, '番茄钟-站岗');
   assert.ok(pet.lockId, '专注态没拿到宠物锁');
-  assert.equal(pet.items.length, 3, '菜单项数量不对：' + JSON.stringify(pet.items));
+  assert.equal(pet.items.length, 4, '菜单项数量不对：' + JSON.stringify(pet.items));
   assert.ok(pet.items.some((i) => i.label.includes('番茄钟')), '菜单里没有番茄钟项');
+  assert.ok(pet.items.some((i) => i.label.includes('旅行')), '菜单里没有旅行项');
   assert.ok(pet.items.every((i) => i.owner === '🐷 鲨猪'), '菜单 owner 不对');
 });
 

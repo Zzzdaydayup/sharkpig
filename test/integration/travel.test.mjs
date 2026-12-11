@@ -50,6 +50,15 @@ test('/travel/brief 给 AI/规则简报，两个固定选项', async () => {
   assert.deepEqual(r.body.brief.choices.map((c) => c.id), ['follow', 'detour']);
 });
 
+test('菜单「✈️ 旅行」单独开面板，不经过食堂页签', async () => {
+  const r = await post('/sharkpig-games/menu/action', { label: '✈️ 旅行' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  const s = await get('/sharkpig-games/state');
+  assert.equal(s.openPanel, 'travel');
+  assert.ok(s.openAt > 0);
+});
+
 test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2 });
   assert.equal(g.status, 200);

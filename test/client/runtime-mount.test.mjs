@@ -403,9 +403,9 @@ test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1',
   assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
 });
 
-test('menuItems：固定七项；对话/设置/碎碎念/勿扰/动作都在', () => {
-  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
-  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
+test('menuItems：固定八项；旅行/对话/设置/碎碎念/勿扰/动作都在', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '✈️ 旅行', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '✈️ 旅行', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -1184,7 +1184,7 @@ test('T7 build 不匹配：恰好 reload 一次；第二次只 warn 一次且仍
   harness.cleanup();
 });
 
-test('P2a 右键菜单：三项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
+test('P2a 右键菜单：八项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
   harness.setDnd(true);
 
@@ -1193,11 +1193,11 @@ test('P2a 右键菜单：三项 / 从 /state 读 dnd / 点击 POST /menu/action 
 
   const menuEl = harness.shadow.querySelector('[data-spg-menu]');
   assert.ok(menuEl, '右键应弹出 shadow 内菜单');
-  assert.equal(menuEl.children.length, 7);
+  assert.equal(menuEl.children.length, 8);
   assert.deepEqual(
     Array.from(menuEl.children, (item) => item.textContent),
-    ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
-    '勿扰文案跟 /state.settings.dnd；对话/设置/碎碎念/动作都在',
+    ['🍅 番茄钟', '🐷 猪猪食堂', '✈️ 旅行', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
+    '勿扰文案跟 /state.settings.dnd；旅行/对话/设置/碎碎念/动作都在',
   );
   const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
   assert.ok(styleEl && styleEl.textContent.includes('2147483000'), '菜单 z-index 必须足够高');
@@ -1289,8 +1289,8 @@ test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePro
 
   const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
   assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
-  assert.equal(menus[0].children.length, 7);
-  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.equal(menus[0].children.length, 8);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '✈️ 旅行', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
   harness.cleanup();
 });
 

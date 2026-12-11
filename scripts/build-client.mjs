@@ -150,6 +150,12 @@ if (checkOnly) {
 }
 
 writeFileSync(outFile, bundle);
+// 无头 harness 读的是 test/harness/client.js 这份副本；不跟着更新就会出现“源码绿、harness 还是旧面板”。
+try {
+  writeFileSync(join(root, 'test', 'harness', 'client.js'), bundle);
+} catch (err) {
+  console.warn('[build-client] harness client 同步失败：' + String(err && err.message || err));
+}
 const meta = {
   id,
   fileSha256: sha256(bundle),
