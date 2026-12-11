@@ -2562,4 +2562,5 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 构建：`build-client.mjs` 同步写 `test/harness/client.js`，避免 harness 读到旧面板（本次真实踩到）。
 - 验证：`npm test` 614/614（新增菜单入口集成 1 条）；harness **162/162**；staging 实际 460×580
   独立面板截图 `design/travel-ui-standalone.png`。
+- 部署：2026-12-11 `deploy.ps1` 已推到 3080；build `83183a57…`，54/54 入口、38 项探针全过；强刷后生效。
 
