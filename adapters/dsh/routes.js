@@ -616,7 +616,7 @@ export function createRouteHandler(deps) {
           if (rest === '/menu/action' && req.method === 'POST') {
             const body = await readJsonBody(req);
             const label = body && typeof body.label === 'string' ? body.label : '';
-            const okLabel = ['🍅 番茄钟', '🐷 猪猪食堂', '✈️ 旅行', '🔔 勿扰：关', '🔕 勿扰：开', '🍖 猪猪食堂', '💬 对话', '⚙ 设置'].includes(label)
+            const okLabel = ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🔔 勿扰：关', '🔕 勿扰：开', '🍖 猪猪食堂', '💬 对话', '⚙ 设置'].includes(label)
               || label.includes('番茄钟') || label.includes('食堂') || label.includes('旅行') || label.includes('勿扰')
               || label.includes('对话') || label.includes('设置');
             if (!okLabel) return json(res, 400, { ok: false, reason: 'bad-label' });

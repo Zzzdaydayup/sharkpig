@@ -23,11 +23,64 @@
     try { nativeBridge && nativeBridge.setLock(value === true); } catch { /* ignore */ }
   }
 
+  let shapeTimer = 0;
+  function pushShape() {
+    if (!nativeBridge || typeof nativeBridge.setShape !== 'function') return;
+    const rects = [];
+    const add = (el, pad) => {
+      if (!el) return;
+      try {
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 1) || !(r.height > 1)) return;
+        const p = pad || 0;
+        rects.push({
+          x: Math.max(0, Math.floor(r.left - p)),
+          y: Math.max(0, Math.floor(r.top - p)),
+          width: Math.ceil(r.width + p * 2),
+          height: Math.ceil(r.height + p * 2),
+        });
+      } catch { /* ignore */ }
+    };
+    try {
+      if (renderer && typeof renderer.bounds === 'function') {
+        const b = renderer.bounds();
+        if (b && b.w > 0 && b.h > 0) {
+          const s = lastPose.scale || 1;
+          const x = lastPose.x * window.innerWidth - b.anchorX * s;
+          const y = lastPose.y * window.innerHeight - b.anchorY * s;
+          rects.push({
+            x: Math.max(0, Math.floor(x - 8)),
+            y: Math.max(0, Math.floor(y - 8)),
+            width: Math.ceil(b.w * s + 16),
+            height: Math.ceil(b.h * s + 16),
+          });
+        }
+      }
+    } catch { /* ignore */ }
+    if (bubble && bubble.style.display !== 'none') add(bubble, 6);
+    if (menuEl) add(menuEl, 6);
+    if (rects.length) {
+      try { nativeBridge.setShape(rects); } catch { /* ignore */ }
+    }
+  }
+
+  function syncShape() {
+    if (shapeTimer) return;
+    shapeTimer = window.setTimeout(() => {
+      shapeTimer = 0;
+      pushShape();
+    }, 45);
+  }
+  // 调试/自检：原生壳的 shape 同步不依赖鼠标，便于外部探针直接验证。
+  window.__spgSyncShape = syncShape;
+  window.__spgPushShape = pushShape;
+
   function closeDesktopMenu() {
     if (!menuEl) return;
     try { menuEl.remove(); } catch { /* ignore */ }
     menuEl = null;
     setLock(false);
+    syncShape();
   }
 
   function menuContains(x, y) {
@@ -66,6 +119,7 @@
     document.body.appendChild(el);
     menuEl = el;
     setLock(true);
+    syncShape();
   }
 
   // 原生壳的主进程会按屏幕坐标轮询这个函数；返回 true 时窗口才接收鼠标。
@@ -79,6 +133,17 @@
   document.addEventListener('mousedown', (e) => {
     if (menuEl && !menuContains(e.clientX, e.clientY)) closeDesktopMenu();
   }, true);
+  // 原生 shape 模式下 shape 会被临时放大到整屏；指针丢失时必须在 window 级兜底收尾。
+  const endDrag = () => {
+    if (!drag) return;
+    try { nativeBridge && nativeBridge.setDrag(false); } catch { /* ignore */ }
+    setLock(false);
+    drag = null;
+    syncShape();
+  };
+  window.addEventListener('pointerup', endDrag, true);
+  window.addEventListener('pointercancel', endDrag, true);
+  window.addEventListener('blur', endDrag, true);
 
   const bubble = document.createElement('div');
   bubble.id = 'spg-desktop-speech';
@@ -97,6 +162,7 @@
         lastSpeechKey = '';
         bubble.style.display = 'none';
         bubble.textContent = '';
+        syncShape();
       }
       return;
     }
@@ -119,6 +185,7 @@
     span.textContent = rec.text;
     bubble.appendChild(span);
     bubble.style.display = 'block';
+    syncShape();
   }
 
   function input(evt) {
@@ -143,6 +210,7 @@
       if (evt.type === 'drag') {
         if (!drag) {
           drag = { x: lastPose.x, y: lastPose.y, flip: lastPose.flip };
+          try { nativeBridge && nativeBridge.setDrag(true); } catch { /* ignore */ }
           setLock(true);
         }
         drag.x = Math.max(0.02, Math.min(0.98, drag.x + (Number(evt.dx) || 0) / window.innerWidth));
@@ -151,6 +219,7 @@
         if (renderer) {
           try { renderer.setPose(lastPose); } catch { /* ignore */ }
         }
+        syncShape();
         return;
       }
       if (evt.type === 'dragend' && drag) {
@@ -159,7 +228,9 @@
           body: JSON.stringify({ type: 'pose', x: drag.x, y: drag.y, flip: drag.flip, build: 'desktop' }),
         }).catch(() => {});
         drag = null;
+        try { nativeBridge && nativeBridge.setDrag(false); } catch { /* ignore */ }
         setLock(false);
+        syncShape();
       }
     } catch { /* 输入失败不影响画面 */ }
   }
@@ -180,6 +251,8 @@
     window.setInterval(async () => {
       try { apply(await (await fetch(API + '/runtime', { cache: 'no-store' })).json()); } catch { /* ignore */ }
     }, 100);
+    // 兜底节拍：姿态/气泡/菜单变化都重算窗口 shape，避免某次同步被节流或早退后一直卡在全屏输入区。
+    window.setInterval(syncShape, 500);
   }
 
   function apply(snap) {
@@ -189,6 +262,7 @@
       if (pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 && pose.scale > 0) {
         lastPose = pose;
         try { renderer.setPose(pose); } catch { /* ignore */ }
+        syncShape();
         if (drag) { drag.x = pose.x; drag.y = pose.y; drag.flip = pose.flip; }
       }
     }

@@ -8,7 +8,7 @@
  * 渲染仍复用 /sharkpig-games/desktop 的 Canvas2D 运行时；本进程只负责窗口。
  */
 'use strict';
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -26,6 +26,11 @@ let ignoring = true;
 let hover = false;
 let locked = false;
 let pollBusy = false;
+let hitStreak = 0;
+let tray = null;
+let shapeMode = false;
+let shapeLocked = false;
+let lastShapeRects = [];
 
 function trace(line) {
   if (!TRACE) return;
@@ -33,19 +38,71 @@ function trace(line) {
 }
 
 function setInteractive(next) {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed() || shapeMode) return;
   const wantIgnore = !next;
   if (wantIgnore === ignoring) return;
-  ignoring = wantIgnore;
-  try { win.setIgnoreMouseEvents(wantIgnore, { forward: true }); } catch { /* ignore */ }
-  trace('interactive=' + next + ' ignore=' + wantIgnore);
+  try {
+    win.setIgnoreMouseEvents(wantIgnore, { forward: true });
+    ignoring = wantIgnore;
+    trace('interactive=' + next + ' ignore=' + wantIgnore);
+  } catch (e) {
+    // 失败时不要把 ignoring 记成成功：下一拍/看门狗还要继续重试。
+    trace('set-ignore-failed=' + String(e && e.message || e));
+  }
+}
+
+function enforceIgnore() {
+  if (!win || win.isDestroyed() || hover || locked || shapeMode) return;
+  try {
+    win.setIgnoreMouseEvents(true, { forward: true });
+    ignoring = true;
+  } catch (e) {
+    trace('enforce-ignore-failed=' + String(e && e.message || e));
+  }
 }
 
 app.setName('sharkpig-desktop');
 if (process.platform === 'win32') app.setAppUserModelId('com.sharkpig.desktop');
 
+// 只允许一个透明桌面窗；DSH reload 后再拉起应该复用已有实例，而不是叠出第二张全屏窗。
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', () => {
+  try { if (win && !win.isDestroyed()) win.showInactive(); } catch { /* ignore */ }
+});
+
+function quitDesktop() {
+  trace('quit requested');
+  try {
+    fetch(API_BASE + '/settings', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ desktop: false }),
+    }).finally(() => app.quit()).catch(() => app.quit());
+  } catch { app.quit(); }
+  setTimeout(() => app.quit(), 800);
+}
+
+function installTray() {
+  try {
+    const iconPath = path.join(__dirname, '..', '..', 'pet', '鲨猪-memes', '生气.png');
+    let img = nativeImage.createFromPath(iconPath);
+    if (!img.isEmpty()) img = img.resize({ width: 16, height: 16 });
+    tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img);
+    tray.setToolTip('鲨猪桌面（Ctrl+Alt+Q 关闭）');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '关闭桌面', click: () => quitDesktop() },
+    ]));
+    tray.on('double-click', () => { try { win && win.showInactive(); } catch { /* ignore */ } });
+  } catch (e) {
+    trace('tray-error=' + String(e && e.message || e));
+  }
+}
+
 app.whenReady().then(async () => {
+  if (!gotLock) return;
   trace('ready url=' + URL_);
+  globalShortcut.register('CommandOrControl+Alt+Q', () => quitDesktop());
+  installTray();
   const displays = screen.getAllDisplays();
   // 主屏优先；跨屏时用所有屏幕的并集，宠物可以跨屏活动。
   const primary = screen.getPrimaryDisplay();
@@ -74,10 +131,12 @@ app.whenReady().then(async () => {
     },
   });
   win.setMenuBarVisibility(false);
+  trace('setShape=' + typeof win.setShape);
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   ignoring = true;
+  setInterval(enforceIgnore, 1000);
 
   ipcMain.on('spg-desktop-hover', (_event, over) => {
     hover = over === true;
@@ -87,16 +146,49 @@ app.whenReady().then(async () => {
     locked = value === true;
     setInteractive(hover || locked);
   });
-  ipcMain.on('spg-desktop-close', () => {
-    trace('close requested');
-    // 先把设置关掉，再退出；否则下次打开设置还显示“桌面模式：开”。
+  ipcMain.on('spg-desktop-shape', (_event, rects) => {
+    if (!win || win.isDestroyed() || !Array.isArray(rects) || !rects.length) return;
+    const clean = rects
+      .map((r) => r && ({
+        x: Math.round(Number(r.x)),
+        y: Math.round(Number(r.y)),
+        width: Math.round(Number(r.width)),
+        height: Math.round(Number(r.height)),
+      }))
+      .filter((r) => Number.isFinite(r.x) && Number.isFinite(r.y) && r.width > 1 && r.height > 1);
+    if (!clean.length) return;
+    lastShapeRects = clean;
+    if (shapeLocked) return;
     try {
-      fetch(API_BASE + '/settings', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ desktop: false }),
-      }).finally(() => app.quit()).catch(() => app.quit());
-    } catch { app.quit(); }
-    setTimeout(() => app.quit(), 800);
+      win.setShape(clean);
+      if (!shapeMode) {
+        shapeMode = true;
+        win.setIgnoreMouseEvents(false);
+        ignoring = false;
+        trace('shape-mode rects=' + JSON.stringify(clean));
+      }
+    } catch (e) {
+      // 某些 Windows/显卡组合的 setShape 不可用 → 继续走 90ms 命中轮询。
+      trace('set-shape-failed=' + String(e && e.message || e));
+    }
+  });
+  ipcMain.on('spg-desktop-drag', (_event, active) => {
+    if (!win || win.isDestroyed() || !shapeMode) return;
+    shapeLocked = active === true;
+    if (!shapeLocked) {
+      if (lastShapeRects.length) {
+        try { win.setShape(lastShapeRects); } catch { /* ignore */ }
+      }
+      return;
+    }
+    // 拖拽期间必须让整屏都可接收指针，否则指针一离开宠物矩形就丢失 pointerup/拖拽。
+    try {
+      const b = win.getContentBounds();
+      win.setShape([{ x: 0, y: 0, width: b.width, height: b.height }]);
+    } catch { /* ignore */ }
+  });
+  ipcMain.on('spg-desktop-close', () => {
+    quitDesktop();
   });
   ipcMain.handle('spg-desktop-info', () => ({
     native: true,
@@ -128,6 +220,7 @@ app.whenReady().then(async () => {
 
   // 兜底命中轮询：不依赖 setIgnoreMouseEvents(forward) 在每台 Windows 上都能收到 mousemove。
   setInterval(async () => {
+    if (shapeMode) return;
     if (!win || win.isDestroyed() || pollBusy) return;
     pollBusy = true;
     try {
@@ -139,7 +232,9 @@ app.whenReady().then(async () => {
         '!!(window.__spgDesktopHitAt && window.__spgDesktopHitAt(' + x + ',' + y + '))',
         true,
       ).catch(() => false);
-      hover = hit === true;
+      // 两次连续命中才切换，避免动画边缘/坐标抖动让窗口在穿透和可交互之间闪。
+      hitStreak = hit === true ? Math.min(3, hitStreak + 1) : Math.max(-3, hitStreak - 1);
+      hover = hitStreak >= 2;
       setInteractive(hover || locked);
     } finally {
       pollBusy = false;
@@ -152,3 +247,8 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => {
+  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+  try { if (tray) tray.destroy(); } catch { /* ignore */ }
+  tray = null;
+});

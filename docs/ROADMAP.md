@@ -158,7 +158,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T84 | 路由：pack/settle/read/collect/ps；独立 HTTP 壳 | 工程师 | `adapters/dsh/travel-routes.js`、`routes.js` | 集成：成功/拒绝/自动结算/PS 兜底 | 完成 |
 | T85 | 存档：attrs/travel/postcards/destinations/souvenirs/cardPs | 工程师 | `lib/save.js` | 旧档默认、脏值收敛、卡缓存上限 | 完成 |
 | T86 | 宿主：45 分钟 tick 自动结算、专注体力每日 +1 | 工程师 | `lib/travel-host.js`、`lib/index.js`、`scheduler.js` | 集成：/reload 后 tick 结算；专注体力只加一次 | 完成 |
-| T87 | 客户端：右键菜单「✈️ 旅行」独立 460×580 新 UI（深绿旅行手账）；食堂恢复 3 页签；出发/地图/护照 | 工程师 | `lib/client/parts/81-travel.js`、`80-canteen.js`、`50-panels-core.js`、`86-runtime-mount.js`、`30-css.js` | staging 真页面截图；独立面板；100 城列表 | 完成 |
+| T87 | 客户端：右键菜单「🍀 旅行」独立 460×580 新 UI（奶油/浅绿旅行青蛙式手账）；食堂恢复 3 页签；出发/地图/护照 | 工程师 | `lib/client/parts/81-travel.js`、`80-canteen.js`、`50-panels-core.js`、`86-runtime-mount.js`、`30-css.js` | staging 真页面截图；独立面板；100 城列表 | 完成 |
 | T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 614/614；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
 | T89 | AI 导演简报：模型只写前提/选项文案；选项固定 follow→知识、detour→手艺；失败规则兜底 | 工程师 | `core/travel-brief.js`、`adapters/dsh/travel-llm.js`、`travel-routes.js`、UI | 单测收敛/兜底；集成 brief/pack/settle | 完成 |
 | T90 | 旅行记忆：每趟一条（城市/卡/前提/选择）；护照展示；AI PS 可引用末尾记忆 | 工程师 | `core/travel.js`、`core/travel-view.js`、`lib/save.js`、UI | 单测记忆/属性幂等；集成 memories | 完成 |
