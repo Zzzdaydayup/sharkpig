@@ -28,9 +28,6 @@ let locked = false;
 let pollBusy = false;
 let hitStreak = 0;
 let tray = null;
-let shapeMode = false;
-let shapeLocked = false;
-let lastShapeRects = [];
 
 function trace(line) {
   if (!TRACE) return;
@@ -38,7 +35,7 @@ function trace(line) {
 }
 
 function setInteractive(next) {
-  if (!win || win.isDestroyed() || shapeMode) return;
+  if (!win || win.isDestroyed()) return;
   const wantIgnore = !next;
   if (wantIgnore === ignoring) return;
   try {
@@ -52,7 +49,7 @@ function setInteractive(next) {
 }
 
 function enforceIgnore() {
-  if (!win || win.isDestroyed() || hover || locked || shapeMode) return;
+  if (!win || win.isDestroyed() || hover || locked) return;
   try {
     win.setIgnoreMouseEvents(true, { forward: true });
     ignoring = true;
@@ -146,47 +143,10 @@ app.whenReady().then(async () => {
     locked = value === true;
     setInteractive(hover || locked);
   });
-  ipcMain.on('spg-desktop-shape', (_event, rects) => {
-    if (!win || win.isDestroyed() || !Array.isArray(rects) || !rects.length) return;
-    const clean = rects
-      .map((r) => r && ({
-        x: Math.round(Number(r.x)),
-        y: Math.round(Number(r.y)),
-        width: Math.round(Number(r.width)),
-        height: Math.round(Number(r.height)),
-      }))
-      .filter((r) => Number.isFinite(r.x) && Number.isFinite(r.y) && r.width > 1 && r.height > 1);
-    if (!clean.length) return;
-    lastShapeRects = clean;
-    if (shapeLocked) return;
-    try {
-      win.setShape(clean);
-      if (!shapeMode) {
-        shapeMode = true;
-        win.setIgnoreMouseEvents(false);
-        ignoring = false;
-        trace('shape-mode rects=' + JSON.stringify(clean));
-      }
-    } catch (e) {
-      // 某些 Windows/显卡组合的 setShape 不可用 → 继续走 90ms 命中轮询。
-      trace('set-shape-failed=' + String(e && e.message || e));
-    }
-  });
-  ipcMain.on('spg-desktop-drag', (_event, active) => {
-    if (!win || win.isDestroyed() || !shapeMode) return;
-    shapeLocked = active === true;
-    if (!shapeLocked) {
-      if (lastShapeRects.length) {
-        try { win.setShape(lastShapeRects); } catch { /* ignore */ }
-      }
-      return;
-    }
-    // 拖拽期间必须让整屏都可接收指针，否则指针一离开宠物矩形就丢失 pointerup/拖拽。
-    try {
-      const b = win.getContentBounds();
-      win.setShape([{ x: 0, y: 0, width: b.width, height: b.height }]);
-    } catch { /* ignore */ }
-  });
+  // 不采用 setShape：Electron 43 + 透明窗在本机实测会把内容裁成空白。
+  // 继续用 setIgnoreMouseEvents + 屏幕坐标命中轮询；外层另有托盘和 Ctrl+Alt+Q 逃生。
+  ipcMain.on('spg-desktop-shape', () => { /* no-op */ });
+  ipcMain.on('spg-desktop-drag', () => { /* no-op；轮询模式下由 setLock 保持可交互 */ });
   ipcMain.on('spg-desktop-close', () => {
     quitDesktop();
   });
@@ -220,7 +180,6 @@ app.whenReady().then(async () => {
 
   // 兜底命中轮询：不依赖 setIgnoreMouseEvents(forward) 在每台 Windows 上都能收到 mousemove。
   setInterval(async () => {
-    if (shapeMode) return;
     if (!win || win.isDestroyed() || pollBusy) return;
     pollBusy = true;
     try {
