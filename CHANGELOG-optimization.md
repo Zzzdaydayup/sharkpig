@@ -2530,6 +2530,19 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   全量 `test/run.ps1` **162 + 114** 全绿；PiP 回退真点击 71 帧；live 3080 已 reload。
 - 边界：原生壳依赖 `~/.dsh/electron`；透明窗命中用 90ms 轮询，不是像素级 OS 命中。
 
+### 2026-12-11 R71.1 桌面严重 bug 修复
+
+- 根因：`assets/desktop-shell/main.js` 在 `"type":"module"` 的包里被 Electron 当 ESM 加载，
+  `require('electron')` 直接抛 `ReferenceError`；宿主 `/desktop/launch` 只看到 spawn 成功，
+  返回 ok，但窗口根本没起来。改名为 `main.cjs` / `preload.cjs`。
+- 单实例锁：DSH reload 后重复拉起只会复用/聚焦第一张全屏窗，不再叠窗。
+- 逃生：托盘“关闭桌面” + `Ctrl+Alt+Q`；关闭统一回写 `desktop:false`，页面刷新后也能通过
+  `/desktop/close` 杀进程。
+- 穿透：`setIgnoreMouseEvents(true,{forward:true})` + 命中轮询；实测 HWND `WS_EX_TRANSPARENT=0x20`。
+  90ms 轮询加两次连续命中滞回，避免可交互/穿透抖动；不采用 `setShape`（实测会裁空白）。
+- 验证：live `/desktop/launch` 4 个 Electron 进程 → `/desktop/close` 归零；透明 PNG alpha=0；
+  窗口 2048×1112、宠物常驻；客户端 48/48。
+
 ### 2026-12-11 R7.2 AI 导演 / 旅行记忆 / 季节卡 / 640 Atlas
 
 - AI 导演：新增 `POST /travel/brief`。模型只写“前提 + 两个选项文案”，
@@ -2570,6 +2583,8 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   标题改为「🍀 旅行手账」，英雄区加水彩浅绿叶子，三段胶囊页签去掉彩色 emoji。
 - 组件统一：白色/米白卡片、浅绿选中态、柔绿主按钮、虚线便当盒、浅色护照/记忆/地图；
   640 覆盖层同步改为浅色水彩分区，去掉深色滚动条。
+- 原创插画：`TravelScene` SVG 箱庭（草地/树/小屋/池塘/三叶草/背包小猪），按洲换色、
+  按卡场景加雨/日落/集市；明信片卡也带这张插画。没有下载或反编译 APK，也没有复用原作素材。
 - 菜单图标改为「🍀 旅行」；服务端/客户端菜单、测试、集成标签同步。
 - 验证：`npm test` 614/614；`test/client` 48/48；harness 162/162；
   截图 `design/travel-ui-frog.png`、`design/travel-ui-frog-passport.png`。
