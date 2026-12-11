@@ -128,3 +128,49 @@ test('深度城市第 2 张卡给第一件纪念品', () => {
   assert.ok(Object.keys(r.souvenirs.owned).length >= 1);
   assert.ok(r.attrs.insight >= 4);
 });
+
+test('导演选择：属性 +1 且只加一次；记忆落进护照', () => {
+  const spring = Date.UTC(2026, 2, 20, 12);
+  const s = base();
+  s.attrs.insight = 0;
+  s.attrs.knowledge = 0;
+  s.attrs.craft = 0;
+  const p = packTrip(s, {
+    dest: 'chengdu', slots: [], now: spring,
+    premise: '雨把巷子洗亮了。', choice: 'follow',
+  });
+  assert.equal(p.ok, true);
+  assert.equal(p.travel.choice, 'follow');
+  assert.equal(p.travel.choiceLabel, '跟着本地人走');
+  s.travel = p.travel;
+  const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.attrs.knowledge, 1);
+  assert.equal(r.postcards.memories.length, 1);
+  assert.equal(r.postcards.memories[0].premise, '雨把巷子洗亮了。');
+  assert.equal(r.postcards.memories[0].choice, 'follow');
+  assert.ok(r.postcards.memories[0].line.indexOf('跟着本地人走') >= 0);
+  assert.equal(r.memory.choice, 'follow');
+
+  // 同一趟再结算一次不会重复加
+  const again = settleTrip(r, { now: spring + MIN_AWAY_MS + 2 });
+  assert.equal(again.ok, false);
+  assert.equal(again.reason, 'not-away');
+});
+
+test('导演选择 detour 给手艺；缺省时没有选择增益', () => {
+  const spring = Date.UTC(2026, 2, 20, 12);
+  const s = base();
+  const p = packTrip(s, { dest: 'chengdu', slots: [], now: spring, choice: 'detour' });
+  s.travel = p.travel;
+  const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
+  assert.equal(r.attrs.craft, 1);
+  assert.equal(r.travel.choice, 'detour');
+
+  const s2 = base();
+  const p2 = packTrip(s2, { dest: 'chengdu', slots: [], now: spring });
+  s2.travel = p2.travel;
+  const r2 = settleTrip(s2, { now: spring + MIN_AWAY_MS + 1 });
+  assert.equal(r2.attrs.knowledge + r2.attrs.craft, 0);
+  assert.equal(r2.travel.choice, '');
+});

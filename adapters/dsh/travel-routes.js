@@ -5,8 +5,9 @@
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
 import { packTrip, settleTrip, readCard, collectCard } from '../../core/travel.js';
-import { CITY_BY_CARD } from '../../core/cities.js';
-import { composeTravelPs } from './travel-llm.js';
+import { CITY_BY_CARD, cityById } from '../../core/cities.js';
+import { fallbackBrief } from '../../core/travel-brief.js';
+import { composeTravelPs, composeTravelBrief } from './travel-llm.js';
 
 /**
  * @returns {Promise<boolean>} 是否已处理（false = 不是旅行路由）
@@ -16,7 +17,10 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   if (rest === '/travel/pack' && req.method === 'POST') {
     const body = await readJsonBody(req);
     if (!body) return json(res, 400, { ok: false, reason: 'bad-request' }), true;
-    const r = packTrip(state, { dest: body.dest, slots: body.slots, now: nowMs() });
+    const r = packTrip(state, {
+      dest: body.dest, slots: body.slots, now: nowMs(),
+      premise: body.premise, choice: body.choice,
+    });
     if (!r.ok) return json(res, 400, { ok: false, reason: r.reason, key: r.key || '' }), true;
     state.inventory = r.inventory;
     state.travel = r.travel;
@@ -51,6 +55,25 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     persist();
     return json(res, 200, snapshot()), true;
   }
+  if (rest === '/travel/brief' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const cityId = body && typeof body.cityId === 'string' ? body.cityId : '';
+    const city = cityById(cityId);
+    if (!city) return json(res, 400, { ok: false, reason: 'bad-city' }), true;
+    state.briefs = state.briefs && typeof state.briefs === 'object' ? state.briefs : {};
+    if (state.briefs[cityId] && state.briefs[cityId].choices) {
+      return json(res, 200, { ok: true, brief: state.briefs[cityId], cached: true }), true;
+    }
+    const r = await composeTravelBrief(llmCtx, { city });
+    const brief = r.ok ? r.brief : fallbackBrief(city);
+    if (r.ok) {
+      state.briefs[cityId] = { ...brief, at: nowMs() };
+      const keys = Object.keys(state.briefs);
+      if (keys.length > 100) for (const k of keys.slice(0, keys.length - 100)) delete state.briefs[k];
+      persist();
+    }
+    return json(res, 200, { ok: true, brief, ai: !!r.ok, reason: r.ok ? undefined : r.reason }), true;
+  }
   if (rest === '/travel/ps' && req.method === 'POST') {
     const body = await readJsonBody(req);
     const cardId = body && typeof body.cardId === 'string' ? body.cardId : '';
@@ -64,7 +87,11 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     if (state.cardPs[cardId] && typeof state.cardPs[cardId].text === 'string') {
       return json(res, 200, { ok: true, ps: state.cardPs[cardId].text, cached: true }), true;
     }
-    const r = await composeTravelPs(llmCtx, { city, card, attrs: state.attrs, style: state.travel.style });
+    const r = await composeTravelPs(llmCtx, {
+      city, card, attrs: state.attrs, style: state.travel.style,
+      premise: state.travel.premise, choiceLabel: state.travel.choiceLabel,
+      memories: state.postcards && state.postcards.memories,
+    });
     if (r.ok) {
       state.cardPs[cardId] = { text: r.ps, at: nowMs() };
       // 只留最近 200 条，避免 100 城把存档撑大

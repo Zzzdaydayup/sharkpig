@@ -9,6 +9,8 @@ import { ATTR_KEYS, normalizeAttrs, levelOf, travelTier, gainOnce } from './attr
 import {
   cityById, cardsOwnedIn, cityPageDone, CITY_LIST, CARD_COUNT,
 } from './cities.js';
+import { choiceDef } from './travel-brief.js';
+import { isSeasonOpen } from './season.js';
 
 export const MIN_AWAY_MS = 45 * 60 * 1000;
 export const MAX_AWAY_MS = 12 * 60 * 60 * 1000;
@@ -112,6 +114,9 @@ export function emptyTravel() {
     collectedAt: 0,
     lastCard: '',
     lastAt: 0,
+    premise: '',
+    choice: '',
+    choiceLabel: '',
   };
 }
 
@@ -130,6 +135,10 @@ export function normalizeTravel(raw) {
   t.cardNew = !!src.cardNew;
   t.dup = Math.max(0, Math.floor(Number(src.dup) || 0));
   t.lastCard = typeof src.lastCard === 'string' ? src.lastCard.slice(0, 60) : '';
+  t.premise = typeof src.premise === 'string' ? Array.from(src.premise.replace(/\s+/g, ' ').trim()).slice(0, 60).join('') : '';
+  t.choice = src.choice === 'follow' || src.choice === 'detour' ? src.choice : '';
+  t.choiceLabel = typeof src.choiceLabel === 'string' ? Array.from(src.choiceLabel.trim()).slice(0, 20).join('') : '';
+  if (t.choice && !t.choiceLabel) t.choiceLabel = (choiceDef(t.choice) || {}).label || '';
   if (t.status === 'away' && (!t.dest || !cityById(t.dest))) {
     return emptyTravel();
   }
@@ -138,7 +147,7 @@ export function normalizeTravel(raw) {
 }
 
 export function emptyPostcards() {
-  return { owned: {}, dup: 0, stamps: 0 };
+  return { owned: {}, dup: 0, stamps: 0, memories: [] };
 }
 
 export function emptyDestinations() {
@@ -176,7 +185,7 @@ export function unlockedCity(city, attrs, stamps) {
  * 装饭出门。
  * @returns {{ok:true, inventory:object, travel:object}|{ok:false, reason:string, key?:string}}
  */
-export function packTrip(state, { dest, slots, now } = {}) {
+export function packTrip(state, { dest, slots, now, premise, choice } = {}) {
   const s = state && typeof state === 'object' ? state : {};
   const t = normalizeTravel(s.travel);
   if (t.status === 'away') return { ok: false, reason: 'already-away' };
@@ -189,6 +198,7 @@ export function packTrip(state, { dest, slots, now } = {}) {
   const picked = normalizeSlots(slots);
   const check = countSlots(s.inventory, picked);
   if (!check.ok) return { ok: false, reason: check.reason, key: check.key };
+  const choiceOk = choiceDef(choice);
   const next = {
     ...t,
     status: 'away',
@@ -203,6 +213,9 @@ export function packTrip(state, { dest, slots, now } = {}) {
     dup: 0,
     readAt: 0,
     collectedAt: 0,
+    premise: typeof premise === 'string' ? Array.from(premise.replace(/\s+/g, ' ').trim()).slice(0, 60).join('') : '',
+    choice: choiceOk ? choiceOk.id : '',
+    choiceLabel: choiceOk ? choiceOk.label : '',
   };
   return { ok: true, inventory: consume(s.inventory, check.need), travel: next };
 }
@@ -221,10 +234,18 @@ function hash32(str) {
   return h >>> 0;
 }
 
-function pickCard(city, owned, seed) {
+export function availableCards(city, now) {
+  if (!city) return [];
+  const open = isSeasonOpen(city, now);
+  return city.cards.filter((c) => !c.season || open);
+}
+
+function pickCard(city, owned, seed, now) {
   const o = owned && typeof owned === 'object' ? owned : {};
-  const fresh = city.cards.filter((k) => !o[k.id]);
-  const pool = fresh.length ? fresh : city.cards;
+  const avail = availableCards(city, now);
+  const poolAll = avail.length ? avail : city.cards;
+  const fresh = poolAll.filter((k) => !o[k.id]);
+  const pool = fresh.length ? fresh : poolAll;
   return pool[hash32(seed) % pool.length];
 }
 
@@ -242,16 +263,29 @@ export function settleTrip(state, { now } = {}) {
   if (!city) return { ok: false, reason: 'bad-dest' };
   const away = Math.min(MAX_AWAY_MS, elapsed);
   const owned = s.postcards && s.postcards.owned && typeof s.postcards.owned === 'object' ? s.postcards.owned : {};
-  const card = pickCard(city, owned, city.id + ':' + t.leftAt + ':' + t.style);
+  const at = Number(now) || Date.now();
+  const card = pickCard(city, owned, city.id + ':' + t.leftAt + ':' + t.style, at);
+  const cd = choiceDef(t.choice);
   const isNew = !owned[card.id];
   const nextOwned = { ...owned };
-  const at = Number(now) || Date.now();
   if (isNew) nextOwned[card.id] = { at, readAt: 0, collectedAt: 0 };
+  const prevMemories = Array.isArray(s.postcards && s.postcards.memories) ? s.postcards.memories : [];
+  const memory = {
+    at,
+    cityId: city.id,
+    cardId: card.id,
+    premise: t.premise || '',
+    choice: cd ? cd.id : '',
+    choiceLabel: cd ? cd.label : '',
+    line: (t.premise ? t.premise + ' · ' : '') + (cd ? cd.label : city.name),
+  };
+  const memories = [...prevMemories, memory].slice(-100);
   const postcards = {
     ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
     owned: nextOwned,
     dup: Math.max(0, Math.floor(Number(s.postcards && s.postcards.dup) || 0)) + (isNew ? 0 : 1),
     stamps: 0,
+    memories,
   };
 
   const destinations = {
@@ -296,6 +330,8 @@ export function settleTrip(state, { now } = {}) {
       add('insight', 1, 'souvenir:' + sv.id);
     }
   }
+  // 导演选项：用户选择本身给 1 点属性；同一趟只加一次（来源用 leftAt）。
+  if (cd) add(cd.attr, 1, 'choice:' + t.leftAt);
 
   const next = {
     ...t,
@@ -308,7 +344,7 @@ export function settleTrip(state, { now } = {}) {
     readAt: 0,
     collectedAt: 0,
   };
-  return { ok: true, travel: next, attrs, postcards, destinations, souvenirs, gains, card };
+  return { ok: true, travel: next, attrs, postcards, destinations, souvenirs, gains, card, memory };
 }
 
 export function readCard(state, { now } = {}) {

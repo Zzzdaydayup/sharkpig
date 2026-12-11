@@ -13,6 +13,7 @@ import {
   STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf,
 } from './travel.js';
 import { CATALOG } from './economy.js';
+import { isSeasonOpen, seasonLabel } from './season.js';
 
 const STYLE_TEXT = Object.freeze({
   rush: '它没怎么停，想把路走完。',
@@ -74,7 +75,7 @@ export function postcardView(card, city, style, attrs) {
   };
 }
 
-function cityMini(city, state) {
+function cityMini(city, state, now) {
   const stamps = uniqueStamps(state.destinations);
   const tier = tierInfo(state.attrs || {}, stamps).tier;
   const done = cityPageDone(city.id, state.postcards && state.postcards.owned);
@@ -95,6 +96,8 @@ function cityMini(city, state) {
     premise: city.premises[0],
     npc: city.npc ? city.npc.name : '',
     snack: city.snack ? city.snack.name : '',
+    seasonOpen: isSeasonOpen(city, now),
+    seasonLabel: seasonLabel(city),
   };
 }
 
@@ -130,7 +133,10 @@ export function travelView(state, now) {
       stamps: all.filter((c) => s.destinations && s.destinations.seen && s.destinations.seen[c.id]).length,
     };
   });
-  const list = CITY_LIST.map((c) => cityMini(c, s));
+  const list = CITY_LIST.map((c) => cityMini(c, s, now));
+  const memories = (Array.isArray(s.postcards && s.postcards.memories) ? s.postcards.memories : [])
+    .slice(-8)
+    .map((m) => ({ ...m, cityName: (cityById(m.cityId) || {}).name || '' }));
   return {
     trip: {
       status: t.status,
@@ -149,6 +155,9 @@ export function travelView(state, now) {
       readAt: t.readAt,
       collectedAt: t.collectedAt,
       lastCard,
+      premise: t.premise,
+      choice: t.choice,
+      choiceLabel: t.choiceLabel,
     },
     passport: {
       stamps,
@@ -166,6 +175,7 @@ export function travelView(state, now) {
       tier: tier.tier,
       tierName: tier.name,
       nextTier: tier.next,
+      memories,
     },
     atlas: { continents: byContinent, cities: list, total: CITY_LIST.length },
     tastes: Object.fromEntries(Object.keys(CATALOG).map((k) => [k, tasteOf(k)])),

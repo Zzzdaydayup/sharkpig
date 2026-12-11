@@ -147,7 +147,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 
 ### R7 旅行 / 属性 / 护照（2026-12-11 用户解冻）
 
-> 用户明确要求「100 城旅行 + 属性 + 护照」；第一切片已落地。**AI 导演/记忆图/640 Atlas/季节时令**仍属后续，不在本轮验收里冒充完成。
+> 用户明确要求「100 城旅行 + 属性 + 护照」；第一切片已落地，后续已补 AI 导演/记忆/季节/640 Atlas。**多段剧本/长期关系网/事实来源逐条核对**仍属后续。
 
 | ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
 |---|---|---|---|---|---|
@@ -159,22 +159,26 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T85 | 存档：attrs/travel/postcards/destinations/souvenirs/cardPs | 工程师 | `lib/save.js` | 旧档默认、脏值收敛、卡缓存上限 | 完成 |
 | T86 | 宿主：45 分钟 tick 自动结算、专注体力每日 +1 | 工程师 | `lib/travel-host.js`、`lib/index.js`、`scheduler.js` | 集成：/reload 后 tick 结算；专注体力只加一次 | 完成 |
 | T87 | 客户端：食堂第 4 页签「旅行」；出发/地图/护照；AI PS 后到 | 工程师 | `lib/client/parts/81-travel.js`、`80-canteen.js`、`50-panels-core.js`、`30-css.js` | staging 真页面截图；4 页签；100 城列表 | 完成 |
-| T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 603/603；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
+| T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 613/613；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
+| T89 | AI 导演简报：模型只写前提/选项文案；选项固定 follow→知识、detour→手艺；失败规则兜底 | 工程师 | `core/travel-brief.js`、`adapters/dsh/travel-llm.js`、`travel-routes.js`、UI | 单测收敛/兜底；集成 brief/pack/settle | 完成 |
+| T90 | 旅行记忆：每趟一条（城市/卡/前提/选择）；护照展示；AI PS 可引用末尾记忆 | 工程师 | `core/travel.js`、`core/travel-view.js`、`lib/save.js`、UI | 单测记忆/属性幂等；集成 memories | 完成 |
+| T91 | 季节卡：本地春季进池（北 3–5 / 南 9–11） | 工程师 | `core/season.js`、`core/travel.js`、`core/travel-view.js` | 单测南北半球/季节池 | 完成 |
+| T92 | 640×480 Atlas 覆盖层与 100 图钉聚合 | 工程师 | `lib/client/parts/81-travel.js`、`30-css.js` | staging：100 图钉/6 洲/点击详情；截图 `design/travel-ui-atlas-640.png` | 完成 |
 
-**后续（明确未做）**：AI 旅行导演（premise/choice/memory hook）、640 Atlas 覆盖层、季节卡按月份过滤、城市事实逐条来源核对、小窝陈列。
+**后续（明确未做）**：多段旅行剧本/长期关系网、城市事实逐条来源核对、小窝陈列。
 
 **停派（2026-12-05 冻结，2026-12-11 局部解冻）**：
 
 - 第二只角色 / 换季皮肤 / 多角色切换入口——用户原话"不考虑第二只"。
 - WebGL 渲染档——Canvas 已满足当前画面；没有用户可见收益前不投入。
 - 真正的双角色分层混合——需要新素材管线，排在"把鲨猪做好"之后。
-- **旅行/属性/护照已解冻**（R7）；AI 导演/记忆图/640 Atlas 仍是后续，不占 R7 第一切片验收。
+- **旅行/属性/护照已解冻**（R7）；AI 导演/记忆/季节/640 Atlas 已接第一切片，多段剧本/关系网仍是后续。
 
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
 |---|---|---|
-| 单元 | `npm test` | 全绿，条数不低于上一次（603） |
+| 单元 | `npm test` | 全绿，条数不低于上一次（613） |
 | 宿主 API | `test/run.ps1 -Api <staging>` | 前端 162 + 宿主 114，`===== 全部通过 =====` |
 | 客户端 | `node --test test/client/runtime-mount.test.mjs` | 全绿，含 build 不匹配/只摆一次用例 |
 | 构建 | `node scripts/build-client.mjs --check` | 产物与片段一致 |

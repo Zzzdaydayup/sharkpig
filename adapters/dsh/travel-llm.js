@@ -5,6 +5,7 @@
  * 模型不可用/超时/不合格 → {ok:false, reason}；调用方用人工 PS 兜底。
  */
 import { readLlm, readSelection, resolveEffort } from './pig-llm.js';
+import { normalizeBrief } from '../../core/travel-brief.js';
 
 const TIMEOUT_MS = 2000;
 const MAX_CHARS = 22;
@@ -50,6 +51,9 @@ export async function composeTravelPs(ctx, input = {}) {
           '已知事实：' + String(card.fact || ''),
           '它的属性：见识 ' + (attrs.insight || 0) + '，知识 ' + (attrs.knowledge || 0) + '，手艺 ' + (attrs.craft || 0) + '，体力 ' + (attrs.vitality || 0),
           '风格：' + String(input.style || ''),
+          '出发前的前提：' + String(input.premise || ''),
+          '它选的是：' + String(input.choiceLabel || ''),
+          '最近记忆：' + (Array.isArray(input.memories) ? input.memories.map((m) => String(m.line || '')).filter(Boolean).slice(-3).join('；') : ''),
           '写一句 PS。',
         ].join('\n'),
       }],
@@ -74,4 +78,72 @@ export async function composeTravelPs(ctx, input = {}) {
   const ps = cleanLine(text);
   if (!ps) return { ok: false, reason: 'bad-line' };
   return { ok: true, ps };
+}
+
+function parseJson(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try { return JSON.parse(s); } catch { /* 继续找花括号 */ }
+  const a = s.indexOf('{');
+  const b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) {
+    try { return JSON.parse(s.slice(a, b + 1)); } catch { /* ignore */ }
+  }
+  return null;
+}
+
+/**
+ * 出门前的 AI 导演简报：只写 premise + 两个选项文案，不写属性/奖励。
+ * @returns {Promise<{ok:boolean, brief?:object, reason?:string}>}
+ */
+export async function composeTravelBrief(ctx, input = {}) {
+  const llm = readLlm(ctx);
+  const selection = readSelection(ctx);
+  if (!llm || !selection || !selection.model) return { ok: false, reason: 'no-model' };
+  const city = input.city || {};
+  const { effort, maxTokens } = await resolveEffort(llm, selection);
+  const options = {
+    provider: selection.provider,
+    model: selection.model,
+    system: [
+      '你在写桌宠鲨猪出门前的旅行导演简报。',
+      '只输出一个 JSON：{"premise":"一句前提","choices":{"follow":"选项A","detour":"选项B"}}。',
+      '前提只能用给出的城市/标签/事实，不发明新地名、人物、数字；不超过 40 个汉字。',
+      '两个选项各不超过 14 个汉字；follow 偏“跟着本地人/多听”，detour 偏“自己走/多动手”。',
+      '不要写奖励、属性、建议或解释。',
+    ].join('\n'),
+    messages: [{
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: [
+          '城市：' + String(city.name || ''),
+          '国家：' + String(city.country || ''),
+          '标签：' + (Array.isArray(city.tags) ? city.tags.join('、') : ''),
+          '已知事实：' + String((city.facts && city.facts[0]) || ''),
+          '已有前提：' + String((city.premises && city.premises[0]) || ''),
+          '写 JSON。',
+        ].join('\n'),
+      }],
+    }],
+    maxTokens: 200,
+    temperature: 0.9,
+    signal: AbortSignal.timeout(2500),
+  };
+  if (effort) options.reasoningEffort = effort;
+  let text = '';
+  let finish = null;
+  try {
+    for await (const chunk of llm.stream(options)) {
+      if (!chunk || typeof chunk !== 'object') continue;
+      if (chunk.type === 'text-delta') text += String(chunk.text || '');
+      else if (chunk.type === 'finish') finish = chunk.reason || null;
+    }
+  } catch (err) {
+    return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
+  }
+  if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
+  const parsed = parseJson(text);
+  if (!parsed) return { ok: false, reason: 'bad-json' };
+  return { ok: true, brief: normalizeBrief(parsed, city) };
 }

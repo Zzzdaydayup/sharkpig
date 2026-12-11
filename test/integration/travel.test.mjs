@@ -40,15 +40,30 @@ test('/state 带 100 城/160 卡/四属性/护照投影', async () => {
   assert.equal(s.travel.trip.status, 'idle');
 });
 
+test('/travel/brief 给 AI/规则简报，两个固定选项', async () => {
+  const r = await post('/sharkpig-games/travel/brief', { cityId: 'chengdu' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(typeof r.body.brief.premise, 'string');
+  assert.ok(r.body.brief.premise.length > 0);
+  assert.equal(r.body.brief.choices.length, 2);
+  assert.deepEqual(r.body.brief.choices.map((c) => c.id), ['follow', 'detour']);
+});
+
 test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2 });
   assert.equal(g.status, 200);
-  const packed = await post('/sharkpig-games/travel/pack', { dest: 'chengdu', slots: ['snack.corn'] });
+  const packed = await post('/sharkpig-games/travel/pack', {
+    dest: 'chengdu', slots: ['snack.corn'],
+    premise: '雨把巷子洗亮了。', choice: 'follow',
+  });
   assert.equal(packed.status, 200);
   assert.equal(packed.body.ok, true);
   assert.equal(packed.body.travel.trip.status, 'away');
   assert.equal(packed.body.travel.trip.city.id, 'chengdu');
   assert.equal(packed.body.travel.trip.style, 'wander');
+  assert.equal(packed.body.travel.trip.premise, '雨把巷子洗亮了。');
+  assert.equal(packed.body.travel.trip.choice, 'follow');
 
   const again = await post('/sharkpig-games/travel/pack', { dest: 'chengdu', slots: [] });
   assert.equal(again.status, 400);
@@ -72,6 +87,10 @@ test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', as
   const home = await get('/sharkpig-games/state');
   assert.equal(home.travel.trip.status, 'home');
   assert.ok(home.travel.trip.card && home.travel.trip.card.id);
+  assert.equal(home.travel.trip.premise, '雨把巷子洗亮了。');
+  assert.equal(home.travel.trip.choice, 'follow');
+  assert.equal(home.travel.passport.memories.length, 1);
+  assert.ok(home.travel.passport.memories[0].line.indexOf('跟着本地人走') >= 0);
   const readOk = await post('/sharkpig-games/travel/read', {});
   assert.equal(readOk.status, 200);
   assert.equal(readOk.body.travel.passport.attrs.list.find((x) => x.key === 'knowledge').points >= 1, true);
