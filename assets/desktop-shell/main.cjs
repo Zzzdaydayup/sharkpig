@@ -128,7 +128,6 @@ app.whenReady().then(async () => {
     },
   });
   win.setMenuBarVisibility(false);
-  trace('setShape=' + typeof win.setShape);
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -143,10 +142,6 @@ app.whenReady().then(async () => {
     locked = value === true;
     setInteractive(hover || locked);
   });
-  // 不采用 setShape：Electron 43 + 透明窗在本机实测会把内容裁成空白。
-  // 继续用 setIgnoreMouseEvents + 屏幕坐标命中轮询；外层另有托盘和 Ctrl+Alt+Q 逃生。
-  ipcMain.on('spg-desktop-shape', () => { /* no-op */ });
-  ipcMain.on('spg-desktop-drag', () => { /* no-op；轮询模式下由 setLock 保持可交互 */ });
   ipcMain.on('spg-desktop-close', () => {
     quitDesktop();
   });
