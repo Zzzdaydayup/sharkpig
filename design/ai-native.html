@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · AI 旅行导演 · 概念稿</title>
+<style>
+  :root{
+    --ink:#3a2410; --paper:#fbf0d9; --paper2:#f3e2c4; --gold:#d6ac69; --gold2:#b8893f;
+    --red:#a82c22; --green:#2f4a3f; --pine:#2f5f66;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 18% 0%,#3a2f26,#241c15 58%,#18120e);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#f0dcc0;
+    padding:28px 32px 30px;
+  }
+  .sheet-head{display:flex;align-items:baseline;gap:14px}
+  .sheet-head h1{font-size:19px;margin:0;letter-spacing:.5px}
+  .sheet-head .sub{font-size:11px;color:#a9927a}
+  .rule-h{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 18px}
+  .row{display:flex;gap:26px;align-items:flex-start}
+  .art{width:320px;flex:0 0 320px}
+  .cap{margin-top:10px;font-size:11px;color:#c9b295;line-height:1.65;min-height:86px}
+  .cap b{color:#f3dcb6;font-weight:800}
+  .cap .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:10px}
+  .cap .small{color:#9c8466;font-size:10px}
+
+  .panel{position:relative;height:620px;display:flex;flex-direction:column;
+    border-radius:10px;border:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#5b3721,#432614 40%,#3a2113);
+    box-shadow:0 18px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,170,.25);overflow:hidden}
+  .panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;z-index:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)}
+  .head{position:relative;z-index:3;display:flex;align-items:center;gap:8px;padding:9px 11px 10px;
+    background:linear-gradient(180deg,#7a4f2c,#5a3520 62%,#4a2b18);border-bottom:2px solid #2c1a0e}
+  .head .t{font-size:13px;font-weight:900;letter-spacing:.5px;color:#ffeccb;text-shadow:0 1px 0 #2c1a0e}
+  .chip{font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
+    background:#f0dcc0;border:2px solid #3f2712;color:#3a2410}
+  .chip.ai{background:linear-gradient(180deg,#d9f0e8,#a8d0c0);color:#1f3a32;border-color:#2f5f55}
+  .head .sp{flex:1}
+  .hbtn{width:20px;height:20px;border-radius:3px;border:1px solid #3f2712;
+    background:linear-gradient(180deg,#f2d79f,#c99a5b);color:#3a2410;font-size:10px;font-weight:900;
+    display:flex;align-items:center;justify-content:center}
+  .body{position:relative;flex:1;display:flex;flex-direction:column;padding:11px 12px 8px;z-index:1}
+  .bar{display:flex;gap:7px;padding:8px 10px 10px;border-top:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#4a2b18,#38200f);z-index:3}
+  .btn{flex:1;text-align:center;font-size:11.5px;font-weight:900;padding:8px 0;border-radius:4px;
+    border:1px solid #6b4526;color:#3a2410;background:linear-gradient(180deg,#f2d79f,#d6ac69 55%,#b8893f);
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.7),0 2px 0 #2c1a0e}
+  .btn.ghost{background:linear-gradient(180deg,#5c3a22,#42250f);color:#d8b98a;border-color:#2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,220,170,.18),0 2px 0 #201007}
+
+  /* ---------- 通用纸片 ---------- */
+  .paper{position:relative;border-radius:3px;
+    background:
+      repeating-linear-gradient(180deg,rgba(120,85,55,.06) 0 1px,transparent 1px 18px),
+      linear-gradient(160deg,#fdf6e6,#f1e0bd);
+    border:1px solid #b99b62;box-shadow:0 4px 9px rgba(0,0,0,.38);color:#4a2c14}
+  .paper:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:rgba(184,137,63,.35)}
+
+  /* ---------- 1. 旅行导演 ---------- */
+  .director{position:relative;flex:1;padding:12px;overflow:hidden;
+    background:
+      radial-gradient(70% 40% at 40% 0%,rgba(255,210,150,.12),transparent 65%),
+      repeating-linear-gradient(90deg,#3f2c1e 0 13px,#39271a 13px 14px,#483421 14px 27px,#241509 27px 28px);
+    border-bottom:1px solid #2c1a0e}
+  .director:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 22%,transparent 75%,rgba(0,0,0,.35));pointer-events:none}
+  .story{position:relative;z-index:2;padding:11px 12px 12px;transform:rotate(-.7deg)}
+  .story .stamp{position:absolute;right:8px;top:-8px;width:46px;height:46px;border:2px solid rgba(168,44,34,.65);
+    border-radius:50%;transform:rotate(12deg);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:rgba(168,44,34,.8);font-size:6px;font-weight:900;letter-spacing:1px;line-height:1.3;background:rgba(246,236,214,.5)}
+  .story .stamp b{font-size:8px;letter-spacing:2px}
+  .story .stamp:after{content:"";position:absolute;inset:3px;border:1px dashed rgba(168,44,34,.5);border-radius:50%}
+  .story-top{font-size:8px;font-weight:900;color:#a88554;letter-spacing:1.5px}
+  .story-q{font-family:"SimSun","宋体",serif;font-size:14px;line-height:1.55;font-weight:900;color:#3a2410;margin-top:5px}
+  .story-mem{display:flex;align-items:center;gap:5px;margin-top:7px;padding:5px 7px;border-radius:2px;
+    background:rgba(47,95,102,.09);border:1px solid rgba(47,95,102,.25);font-size:8px;color:#2f5f66;font-weight:800}
+  .story-mem .ic{font-size:12px}
+  .choices{display:flex;gap:6px;margin-top:9px}
+  .choice{flex:1;padding:7px 5px 6px;border-radius:3px;text-align:center;border:1px solid #a88554;
+    background:linear-gradient(160deg,#fff6dc,#e9d7b4);box-shadow:0 1px 0 #8a5a2b}
+  .choice .e{display:block;font-size:18px;line-height:1.1}
+  .choice b{display:block;font-size:9px;margin-top:2px;color:#3a2410}
+  .choice small{display:block;font-size:7px;color:#8a6a3c;margin-top:1px}
+  .story-self{margin-top:6px;text-align:center;font-size:8px;color:#8a5a2b;font-weight:900;letter-spacing:1px}
+  .story-rule{margin-top:7px;padding-top:6px;border-top:1px dashed rgba(138,106,60,.45);font-size:7px;color:#a88554;text-align:center}
+  .memgraph{position:relative;z-index:2;margin-top:10px;padding:8px 9px;border-radius:3px;
+    background:rgba(20,10,4,.35);border:1px solid rgba(214,172,105,.28)}
+  .memgraph .mt{display:flex;align-items:center;gap:5px;font-size:8px;color:#d8b98a;font-weight:900;letter-spacing:1px}
+  .memgraph .mt .sp{flex:1}
+  .memgraph .mt b{color:#ffd98a}
+  .nodes{position:relative;height:48px;margin-top:5px}
+  .node{position:absolute;padding:2px 6px;border-radius:10px;background:#f3e2c4;border:1px solid #8a5a2b;
+    color:#3a2410;font-size:7px;font-weight:900;white-space:nowrap;z-index:2}
+  .line{position:absolute;height:1px;background:rgba(214,172,105,.4);transform-origin:0 0;z-index:1}
+  .memgraph .cap-line{font-size:7px;color:#a9927a;margin-top:4px}
+
+  /* ---------- 2. 明信片 + 记忆 ---------- */
+  .postbody{position:relative;flex:1;padding:12px;overflow:hidden;
+    background:
+      radial-gradient(70% 45% at 40% 0%,rgba(255,190,110,.10),transparent 65%),
+      repeating-linear-gradient(90deg,#3a2113 0 42px,#33200f 42px 43px,#3f2c1e 43px 84px);
+    border-bottom:1px solid #2c1a0e}
+  .postbody:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 28%,transparent 72%,rgba(0,0,0,.35));pointer-events:none}
+  .pc{position:relative;z-index:2;width:272px;margin:0 auto;padding:7px;border-radius:2px;
+    background:linear-gradient(160deg,#fffaf0,#f3e2c4 60%,#e8d2aa);
+    box-shadow:0 10px 18px rgba(0,0,0,.5);transform:rotate(-2deg)}
+  .pc .frame{position:relative;height:82px;border:1px solid #c9a96b;overflow:hidden;background:#d9c9a6}
+  .pc .meta{display:flex;align-items:center;margin-top:5px;font-size:7px;color:#6b4a24;font-weight:800}
+  .pc .meta .sp{flex:1}
+  .pc .bodytext{font-family:"SimSun","宋体",serif;font-size:8px;line-height:1.55;color:#4a2c14;margin-top:6px}
+  .pc .ps{font-family:"SimSun","宋体",serif;font-size:8px;line-height:1.5;color:#6b4a24;margin-top:6px;
+    padding-top:5px;border-top:1px dashed rgba(138,106,60,.4)}
+  .pc .ps b{color:#a82c22}
+  .pc .pencil{display:inline-block;margin-left:4px;font-size:7px;color:#8a6a3c;transform:rotate(-4deg)}
+  .margin-note{position:relative;z-index:2;margin-top:10px;padding:7px 9px;border-radius:2px;
+    background:linear-gradient(160deg,#fff6dc,#f3e2c4);border:1px solid #c9a96b;transform:rotate(1deg);
+    font-family:"SimSun","宋体",serif;font-size:9px;color:#3a2410;line-height:1.5}
+  .margin-note b{color:#a82c22}
+  .margin-note .ai{display:block;font-family:"Microsoft YaHei UI",sans-serif;font-size:7px;color:#8a6a3c;margin-top:3px;letter-spacing:.5px}
+  .mem-stamp{position:relative;z-index:2;display:flex;align-items:center;gap:6px;margin-top:8px;
+    padding:5px 7px;border-radius:2px;background:rgba(47,95,102,.12);border:1px solid rgba(47,95,102,.3);
+    color:#2f5f66;font-size:7.5px;font-weight:900}
+  .mem-stamp .sp{flex:1}
+  .mem-stamp .dot{width:6px;height:6px;border-radius:50%;background:#c9403a;box-shadow:0 0 0 2px rgba(201,64,58,.15)}
+  .ai-note{position:relative;z-index:2;margin-top:7px;font-size:7px;color:#a9927a;text-align:center;line-height:1.5}
+
+  /* ---------- 3. 护照 + 能力 ---------- */
+  .passbody{position:relative;flex:1;padding:12px;overflow:hidden;
+    background:
+      radial-gradient(80% 55% at 50% 0%,rgba(255,220,160,.10),transparent 62%),
+      repeating-linear-gradient(90deg,#20352e 0 12px,#1d302a 12px 13px,#253f36 13px 25px,#172620 25px 26px);
+    border-bottom:1px solid #2c1a0e}
+  .passbody:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 20%,transparent 76%,rgba(0,0,0,.35));pointer-events:none}
+  .pass-page{position:relative;z-index:2;height:100%;border:2px solid #c9a24a;border-radius:3px;
+    box-shadow:inset 0 0 0 3px #172620,inset 0 0 0 5px #8a6a2e;background:linear-gradient(160deg,#2f4a3f,#223a33 55%,#1a2c26);
+    padding:10px 11px;display:flex;flex-direction:column}
+  .pass-top{display:flex;align-items:baseline;gap:6px;color:#e8c98a;border-bottom:1px solid rgba(214,172,105,.3);padding-bottom:6px}
+  .pass-top b{font-family:"SimSun","宋体",serif;font-size:11px;letter-spacing:2px}
+  .pass-top span{font-size:8px;color:#a88554}
+  .pass-top .sp{flex:1}
+  .learn-title{margin-top:8px;font-size:8px;color:#a88554;letter-spacing:2px}
+  .verb{font-family:"SimSun","宋体",serif;font-size:18px;font-weight:900;color:#ffe9b8;letter-spacing:2px;margin-top:1px}
+  .verb small{font-family:"Microsoft YaHei UI",sans-serif;font-size:8px;color:#c9a96b;letter-spacing:0;font-weight:700;margin-left:4px}
+  .dossier{font-family:"SimSun","宋体",serif;font-size:9px;line-height:1.55;color:#f0d48a;margin-top:5px;
+    padding:6px 7px;background:rgba(10,20,16,.25);border-left:2px solid rgba(201,116,90,.6)}
+  .attrs2{display:flex;flex-direction:column;gap:4px;margin-top:9px}
+  .attr2{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:2px;background:rgba(10,20,16,.25);
+    border:1px solid rgba(214,172,105,.16)}
+  .attr2 .n{width:26px;font-family:"SimSun","宋体",serif;font-size:9px;font-weight:900;color:#e8c98a}
+  .stamps2{display:flex;gap:2px}
+  .stamp2{width:14px;height:14px;border-radius:50%;border:1px solid rgba(214,172,105,.3);font-size:6px;
+    display:flex;align-items:center;justify-content:center;color:rgba(214,172,105,.3)}
+  .stamp2.on{border-color:#c9745a;color:#ffe9c8;background:radial-gradient(circle at 38% 32%,#c9584a,#8a2a22)}
+  .attr2 .w{flex:1;text-align:right;font-size:8px;color:#f0d48a;font-weight:900}
+  .next-card{position:relative;z-index:2;margin-top:auto;padding:6px 7px;border-radius:2px;
+    background:rgba(214,172,105,.1);border:1px dashed rgba(214,172,105,.4);font-size:8px;color:#d8b98a}
+  .next-card b{color:#ffd98a}
+  .ai-pencil{position:absolute;right:12px;bottom:38px;z-index:3;width:38px;height:38px;border-radius:50%;
+    border:1px solid rgba(214,172,105,.45);display:flex;align-items:center;justify-content:center;
+    color:#f0d48a;font-size:7px;font-weight:900;transform:rotate(-12deg);text-align:center;line-height:1.2;background:rgba(20,10,4,.25)}
+  .sp{flex:1}
+</style>
+</head>
+<body>
+
+<div class="sheet-head">
+  <h1>sharkpig · AI 旅行导演</h1>
+  <span class="sub">2026-12-11 / 真实城市版：旅行导演 · 记忆管理员 · 护照代笔</span>
+</div>
+<div class="rule-h"></div>
+
+<div class="row">
+
+  <!-- ============================================================ 1. 旅行导演 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">旅行导演</span>
+        <span class="chip">第 12 天</span>
+        <span class="chip ai">AI</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="director">
+        <div class="paper story">
+          <div class="stamp"><b>AI</b><span>提案</span></div>
+          <div class="story-top">这次的故事 · 成都</div>
+          <div class="story-q">外婆托它带一道菜，<br>但菜市场收摊了。</div>
+          <div class="story-mem"><span class="ic">🧠</span>它还记得：外婆说下次带一道菜。</div>
+          <div class="choices">
+            <div class="choice"><span class="e">🧺</span><b>去菜市场碰碰运气</b><small>见识 · 暖</small></div>
+            <div class="choice"><span class="e">🌿</span><b>去青城山采野菜</b><small>手艺 · 绿</small></div>
+          </div>
+          <div class="story-self">让它自己选 ›</div>
+          <div class="story-rule">AI 只提案；目的地/奖励由规则决定</div>
+        </div>
+
+        <div class="memgraph">
+          <div class="mt"><span>世界记忆</span><span class="sp"></span><b>memory pack · 12</b></div>
+          <div class="nodes">
+            <span class="node" style="left:8px;top:4px">成都 · 茶馆</span>
+            <span class="node" style="left:100px;top:18px">里斯本 · 电车猫</span>
+            <span class="node" style="left:198px;top:2px">墨尔本 · 咖啡师</span>
+            <span class="line" style="left:58px;top:12px;width:58px;transform:rotate(12deg)"></span>
+            <span class="line" style="left:164px;top:24px;width:48px;transform:rotate(-16deg)"></span>
+          </div>
+          <div class="cap-line">猫在里斯本等一条鱼 · 外婆在成都等一道菜 · 咖啡师记得它喝什么</div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">先不带</div>
+        <div class="btn">带饭出门</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 A</span><b>旅行导演</b> —— 出门前不是“随机一个目的地”，而是从它的记忆里挑一个值得讲的问题。
+      AI 只给一个戏剧问题 + 两个选择；目的地/奖励/成败仍由规则决定。
+      <div class="small">不是聊天框；玩家不用打字，点一个选择，或者“让它自己选”。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================ 2. 记忆管理员 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">💌</span>
+        <span class="t">记忆管理员</span>
+        <span class="chip">第 12 天</span>
+        <span class="chip ai">AI</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="postbody">
+        <div class="pc">
+          <div class="frame">
+            <svg viewBox="0 0 260 82" preserveAspectRatio="none" width="100%" height="100%" shape-rendering="crispEdges">
+              <defs>
+                <linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#4a3a3a"/><stop offset=".55" stop-color="#8a5a4a"/><stop offset="1" stop-color="#e8b87a"/>
+                </linearGradient>
+              </defs>
+              <rect width="260" height="82" fill="url(#gsky)"/>
+              <circle cx="36" cy="18" r="7" fill="#ffe9b8" opacity=".75"/>
+              <path d="M0 46 L60 24 L120 46 L180 24 L240 46 L260 46 L260 82 L0 82 Z" fill="#5a3520" stroke="#2c1a0e"/>
+              <path d="M0 46 L60 24 L120 46" fill="#6b4526" stroke="#2c1a0e"/>
+              <path d="M120 46 L180 24 L240 46" fill="#6b4526" stroke="#2c1a0e"/>
+              <rect x="14" y="46" width="70" height="36" fill="#a87946" stroke="#2c1a0e"/>
+              <rect x="176" y="46" width="70" height="36" fill="#a87946" stroke="#2c1a0e"/>
+              <rect x="26" y="54" width="18" height="14" fill="#ffd090" stroke="#3a2a1e"/>
+              <rect x="34" y="54" width="2" height="14" fill="#3a2a1e"/>
+              <rect x="26" y="61" width="18" height="2" fill="#3a2a1e"/>
+              <rect x="194" y="54" width="18" height="14" fill="#ffd090" stroke="#3a2a1e"/>
+              <rect x="202" y="54" width="2" height="14" fill="#3a2a1e"/>
+              <rect x="194" y="61" width="18" height="2" fill="#3a2a1e"/>
+              <rect x="112" y="54" width="34" height="28" fill="#6b4526" stroke="#2c1a0e"/>
+              <circle cx="141" cy="68" r="1.5" fill="#d6ac69"/>
+              <rect x="70" y="68" width="120" height="4" fill="#8a5a3a" stroke="#2c1a0e"/>
+              <path d="M88 68 q8 8 16 0" fill="#f3e2c4" stroke="#3a2a1e"/>
+              <path d="M152 68 q8 8 16 0" fill="#f3e2c4" stroke="#3a2a1e"/>
+            </svg>
+          </div>
+          <div class="meta"><span>成都 · 外婆家</span><span class="sp"></span><span>第 24 / 36 张</span></div>
+          <div class="bodytext">
+            成都外婆家的灶台比我们的食堂还大。<br>
+            她给我盛了一碗油饭，我说我带了菜。<br>
+            她笑了，说那就都吃。
+          </div>
+          <div class="ps">
+            <b>PS：</b>猫还在里斯本的电车站等。鱼没买到，我把玉米分给它一半。<span class="pencil">← 铅笔字</span>
+          </div>
+        </div>
+
+        <div class="margin-note">
+          <b>第 12 天 · 它学会了给猫留一口。</b>
+          <span class="ai">护照边注 · AI 只写这一句 · 规则批准</span>
+        </div>
+
+        <div class="mem-stamp">
+          <span class="dot"></span>
+          <span>猫 · 里斯本 · 它还记着</span>
+          <span class="sp"></span>
+          <span>记忆 +1</span>
+        </div>
+        <div class="ai-note">卡片先出；PS 1~2 秒后到；超时就用人工 PS。AI 不写正文。</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">翻手账</div>
+        <div class="btn">收进护照</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 B</span><b>记忆管理员</b> —— 回来的明信片仍然 3 句人工骨架；AI 只写 PS/边注。
+      PS 必须锚定一条真实记忆（猫、外婆、咖啡师），所以它不会变成“旅行真开心”。
+      <div class="small">AI 只提案；规则把 memory 写进记忆图，下一趟导演就能读到。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================ 3. 护照代笔 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">鲨猪的护照</span>
+        <span class="chip">第 12 天</span>
+        <span class="chip ai">AI</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="passbody">
+        <div class="pass-page">
+          <div class="pass-top"><b>它学会了</b><span>·</span><span>护照边注</span><span class="sp"></span><span>第 12 天</span></div>
+          <div class="learn-title">这次学会的本事</div>
+          <div class="verb">走夜路<small>体力 L2 · 走夜路</small></div>
+          <div class="dossier">去了三趟青城山，它现在能分出雾和雨。<br>夜里的路，也敢走了。</div>
+
+          <div class="attrs2">
+            <div class="attr2">
+              <span class="n">见识</span>
+              <span class="stamps2"><i class="stamp2 on">Ⅰ</i><i class="stamp2 on">Ⅱ</i><i class="stamp2"></i><i class="stamp2"></i><i class="stamp2"></i></span>
+              <span class="w">走南闯北</span>
+            </div>
+            <div class="attr2">
+              <span class="n">知识</span>
+              <span class="stamps2"><i class="stamp2 on">Ⅰ</i><i class="stamp2 on">Ⅱ</i><i class="stamp2"></i><i class="stamp2"></i><i class="stamp2"></i></span>
+              <span class="w">好学好问</span>
+            </div>
+            <div class="attr2">
+              <span class="n">手艺</span>
+              <span class="stamps2"><i class="stamp2 on">Ⅰ</i><i class="stamp2 on">Ⅱ</i><i class="stamp2"></i><i class="stamp2"></i><i class="stamp2"></i></span>
+              <span class="w">能炒两个菜</span>
+            </div>
+            <div class="attr2">
+              <span class="n">体力</span>
+              <span class="stamps2"><i class="stamp2 on">Ⅰ</i><i class="stamp2 on">Ⅱ</i><i class="stamp2"></i><i class="stamp2"></i><i class="stamp2"></i></span>
+              <span class="w">走不累</span>
+            </div>
+          </div>
+
+          <div class="next-card">
+            下一次：<b>猫还在里斯本的电车站等一条鱼</b><br>
+            新选择：去市场买一条鱼 / 去河边等渔船
+          </div>
+        </div>
+        <div class="ai-pencil">AI<br>代笔</div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">翻到地图</div>
+        <div class="btn">看看记忆</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 C</span><b>护照代笔</b> —— 升级不是“经验满了”，是“它变了”。
+      AI 用它真实做过的事写一句边注；从白名单里挑一个动词（走夜路/带菜/看天），只解锁选项，不加数值。
+      <div class="small">这个动词会进入下一趟导演的 prompt；属性因此变成 AI 能读、能用、能改的东西。</div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

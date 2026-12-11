@@ -1,0 +1,385 @@
+/**
+ * core/travel.js —— 旅行/明信片/城市页/属性的纯规则
+ *
+ * 不读时钟、不写文件、不调模型；时间由调用方传入毫秒。
+ * 一次操作只产生一个补丁；路由负责落盘，客户端只读投影。
+ */
+import { CATALOG } from './economy.js';
+import { ATTR_KEYS, normalizeAttrs, levelOf, travelTier, gainOnce } from './attributes.js';
+import {
+  cityById, cardsOwnedIn, cityPageDone, CITY_LIST, CARD_COUNT,
+} from './cities.js';
+
+export const MIN_AWAY_MS = 45 * 60 * 1000;
+export const MAX_AWAY_MS = 12 * 60 * 60 * 1000;
+export const MAX_SLOTS = 3;
+export const SOUVENIR_NEEDS = Object.freeze([2, 3, 5]);
+
+export const STYLE_LABEL = Object.freeze({
+  rush: '赶路',
+  wander: '闲逛',
+  visit: '串门',
+  fair: '赶集',
+});
+
+const TASTE = Object.freeze({
+  'snack.hotpot': 'spicy',
+  'snack.chicken': 'spicy',
+  'snack.jianbing': 'savory',
+  'snack.noodle': 'savory',
+  'snack.chips': 'savory',
+  'snack.rice': 'savory',
+  'snack.corn': 'sweet',
+  'drink.mangopomelo': 'sweet',
+  'drink.chagee': 'sweet',
+  'drink.luckin': 'sweet',
+  'drink.water': 'cool',
+  'drink.tea': 'bitter',
+});
+
+export function tasteOf(key) {
+  return TASTE[key] || 'bland';
+}
+
+/** 便当味道 → 风格；空便当走赶集。 */
+export function styleFromSlots(slots) {
+  const list = Array.isArray(slots) ? slots.filter((k) => typeof k === 'string' && CATALOG[k]) : [];
+  if (!list.length) return 'fair';
+  const counts = { rush: 0, wander: 0, visit: 0 };
+  for (const key of list) {
+    const t = tasteOf(key);
+    if (t === 'spicy' || t === 'savory') counts.rush++;
+    else if (t === 'sweet' || t === 'cool') counts.wander++;
+    else counts.visit++;
+  }
+  const order = ['rush', 'wander', 'visit'];
+  let best = order[0];
+  for (const k of order) if (counts[k] > counts[best]) best = k;
+  return best;
+}
+
+export function styleGain(style) {
+  if (style === 'rush') return { key: 'vitality', n: 1 };
+  if (style === 'visit') return { key: 'knowledge', n: 1 };
+  return { key: 'insight', n: 1 };
+}
+
+/** 清点库存；重复 key 按份数算。 */
+export function countSlots(inventory, slots) {
+  const inv = inventory && typeof inventory === 'object' ? inventory : {};
+  const need = {};
+  for (const k of Array.isArray(slots) ? slots : []) {
+    if (typeof k === 'string' && CATALOG[k]) need[k] = (need[k] || 0) + 1;
+  }
+  for (const [k, n] of Object.entries(need)) {
+    if (Math.floor(Number(inv[k]) || 0) < n) return { ok: false, reason: 'no-stock', key: k };
+  }
+  return { ok: true, need };
+}
+
+export function normalizeSlots(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const out = [];
+  for (const k of list) {
+    if (out.length >= MAX_SLOTS) break;
+    if (typeof k === 'string' && CATALOG[k]) out.push(k);
+  }
+  return out;
+}
+
+function consume(inventory, need) {
+  const out = { ...(inventory && typeof inventory === 'object' ? inventory : {}) };
+  for (const [k, n] of Object.entries(need || {})) {
+    out[k] = Math.max(0, (Number(out[k]) || 0) - n);
+    if (!out[k]) delete out[k];
+  }
+  return out;
+}
+
+export function emptyTravel() {
+  return {
+    status: 'idle',
+    dest: '',
+    slots: [],
+    style: '',
+    leftAt: 0,
+    awayMs: 0,
+    settledAt: 0,
+    cardId: '',
+    cardNew: false,
+    dup: 0,
+    readAt: 0,
+    collectedAt: 0,
+    lastCard: '',
+    lastAt: 0,
+  };
+}
+
+export function normalizeTravel(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const t = emptyTravel();
+  t.status = ['idle', 'away', 'home'].includes(src.status) ? src.status : 'idle';
+  t.dest = typeof src.dest === 'string' ? src.dest.slice(0, 40) : '';
+  t.slots = normalizeSlots(src.slots);
+  t.style = STYLE_LABEL[src.style] ? src.style : '';
+  for (const k of ['leftAt', 'awayMs', 'settledAt', 'readAt', 'collectedAt', 'lastAt']) {
+    const n = Math.floor(Number(src[k]));
+    t[k] = Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  t.cardId = typeof src.cardId === 'string' ? src.cardId.slice(0, 60) : '';
+  t.cardNew = !!src.cardNew;
+  t.dup = Math.max(0, Math.floor(Number(src.dup) || 0));
+  t.lastCard = typeof src.lastCard === 'string' ? src.lastCard.slice(0, 60) : '';
+  if (t.status === 'away' && (!t.dest || !cityById(t.dest))) {
+    return emptyTravel();
+  }
+  if (t.status === 'home' && (!t.cardId || !t.dest || !cityById(t.dest))) return emptyTravel();
+  return t;
+}
+
+export function emptyPostcards() {
+  return { owned: {}, dup: 0, stamps: 0 };
+}
+
+export function emptyDestinations() {
+  return { seen: {}, pages: {} };
+}
+
+export function emptySouvenirs() {
+  return { owned: {} };
+}
+
+export function due(travel, now) {
+  const t = normalizeTravel(travel);
+  if (t.status !== 'away') return false;
+  return Number(now) - t.leftAt >= MIN_AWAY_MS;
+}
+
+export function awayMs(travel, now) {
+  const t = normalizeTravel(travel);
+  if (t.status !== 'away') return 0;
+  return Math.max(0, Math.min(MAX_AWAY_MS, Number(now) - t.leftAt));
+}
+
+export function remainMs(travel, now) {
+  const t = normalizeTravel(travel);
+  if (t.status !== 'away') return 0;
+  return Math.max(0, MIN_AWAY_MS - (Number(now) - t.leftAt));
+}
+
+export function unlockedCity(city, attrs, stamps) {
+  if (!city) return false;
+  return city.tier <= travelTier(attrs, stamps);
+}
+
+/**
+ * 装饭出门。
+ * @returns {{ok:true, inventory:object, travel:object}|{ok:false, reason:string, key?:string}}
+ */
+export function packTrip(state, { dest, slots, now } = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  if (t.status === 'away') return { ok: false, reason: 'already-away' };
+  if (t.status === 'home') return { ok: false, reason: 'card-pending' };
+  const city = cityById(dest);
+  if (!city) return { ok: false, reason: 'bad-dest' };
+  const attrs = normalizeAttrs(s.attrs);
+  const stamps = uniqueStamps(s.destinations);
+  if (!unlockedCity(city, attrs, stamps)) return { ok: false, reason: 'locked' };
+  const picked = normalizeSlots(slots);
+  const check = countSlots(s.inventory, picked);
+  if (!check.ok) return { ok: false, reason: check.reason, key: check.key };
+  const next = {
+    ...t,
+    status: 'away',
+    dest: city.id,
+    slots: picked,
+    style: styleFromSlots(picked),
+    leftAt: Number(now) || Date.now(),
+    awayMs: 0,
+    settledAt: 0,
+    cardId: '',
+    cardNew: false,
+    dup: 0,
+    readAt: 0,
+    collectedAt: 0,
+  };
+  return { ok: true, inventory: consume(s.inventory, check.need), travel: next };
+}
+
+export function uniqueStamps(destinations) {
+  const seen = destinations && destinations.seen && typeof destinations.seen === 'object' ? destinations.seen : {};
+  return Object.keys(seen).filter((id) => cityById(id)).length;
+}
+
+function hash32(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function pickCard(city, owned, seed) {
+  const o = owned && typeof owned === 'object' ? owned : {};
+  const fresh = city.cards.filter((k) => !o[k.id]);
+  const pool = fresh.length ? fresh : city.cards;
+  return pool[hash32(seed) % pool.length];
+}
+
+/**
+ * 结算：只产出一个补丁，调用方在 await 之前落盘。
+ * @returns {{ok:true, travel:object, attrs:object, postcards:object, destinations:object, souvenirs:object, gains:object, card:object}|{ok:false, reason:string}}
+ */
+export function settleTrip(state, { now } = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  if (t.status !== 'away') return { ok: false, reason: 'not-away' };
+  const elapsed = Number(now) - t.leftAt;
+  if (elapsed < MIN_AWAY_MS) return { ok: false, reason: 'too-early' };
+  const city = cityById(t.dest);
+  if (!city) return { ok: false, reason: 'bad-dest' };
+  const away = Math.min(MAX_AWAY_MS, elapsed);
+  const owned = s.postcards && s.postcards.owned && typeof s.postcards.owned === 'object' ? s.postcards.owned : {};
+  const card = pickCard(city, owned, city.id + ':' + t.leftAt + ':' + t.style);
+  const isNew = !owned[card.id];
+  const nextOwned = { ...owned };
+  const at = Number(now) || Date.now();
+  if (isNew) nextOwned[card.id] = { at, readAt: 0, collectedAt: 0 };
+  const postcards = {
+    ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
+    owned: nextOwned,
+    dup: Math.max(0, Math.floor(Number(s.postcards && s.postcards.dup) || 0)) + (isNew ? 0 : 1),
+    stamps: 0,
+  };
+
+  const destinations = {
+    ...(s.destinations && typeof s.destinations === 'object' ? s.destinations : emptyDestinations()),
+    seen: { ...(s.destinations && s.destinations.seen && typeof s.destinations.seen === 'object' ? s.destinations.seen : {}) },
+    pages: { ...(s.destinations && s.destinations.pages && typeof s.destinations.pages === 'object' ? s.destinations.pages : {}) },
+  };
+  const firstVisit = !destinations.seen[city.id];
+  if (firstVisit) destinations.seen[city.id] = at;
+  postcards.stamps = uniqueStamps(destinations);
+
+  const attrs = normalizeAttrs(s.attrs);
+  const gains = {};
+  const add = (key, n, id) => {
+    const r = gainOnce(attrs, key, n, id);
+    attrs[key] = r.attrs[key];
+    attrs.claimed = r.attrs.claimed;
+    if (r.gained) gains[ATTR_KEYS.includes(key) ? key : 'insight'] = (gains[key] || 0) + r.gained;
+    return r.gained;
+  };
+
+  // 新城市 +3；新卡 +1；城市页满 +2；纪念品 +1。
+  if (firstVisit) add('insight', 3, 'dest:' + city.id);
+  if (isNew) add('insight', 1, 'card:' + card.id);
+  const ownedInCity = cardsOwnedIn(city.id, nextOwned);
+  if (cityPageDone(city.id, nextOwned)) {
+    if (!destinations.pages[city.id]) {
+      destinations.pages[city.id] = at;
+      add('insight', 2, 'page:' + city.id);
+    }
+  }
+
+  const souvenirs = {
+    ...(s.souvenirs && typeof s.souvenirs === 'object' ? s.souvenirs : emptySouvenirs()),
+    owned: { ...(s.souvenirs && s.souvenirs.owned && typeof s.souvenirs.owned === 'object' ? s.souvenirs.owned : {}) },
+  };
+  if (city.deep) {
+    for (let i = 0; i < city.souvenirs.length; i++) {
+      const sv = city.souvenirs[i];
+      if (!sv || !(ownedInCity >= SOUVENIR_NEEDS[i]) || souvenirs.owned[sv.id]) continue;
+      souvenirs.owned[sv.id] = at;
+      add('insight', 1, 'souvenir:' + sv.id);
+    }
+  }
+
+  const next = {
+    ...t,
+    status: 'home',
+    awayMs: away,
+    settledAt: at,
+    cardId: card.id,
+    cardNew: isNew,
+    dup: isNew ? 0 : postcards.dup,
+    readAt: 0,
+    collectedAt: 0,
+  };
+  return { ok: true, travel: next, attrs, postcards, destinations, souvenirs, gains, card };
+}
+
+export function readCard(state, { now } = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  if (t.status !== 'home' || !t.cardId) return { ok: false, reason: 'no-card' };
+  if (t.readAt) return { ok: false, reason: 'already-read' };
+  const at = Number(now) || Date.now();
+  const owned = s.postcards && s.postcards.owned ? s.postcards.owned : {};
+  const cardOwned = owned[t.cardId] || { at, readAt: 0, collectedAt: 0 };
+  // 重复卡已经读过：不再加知识，但允许把这一趟收尾（否则会卡在 home）。
+  if (cardOwned.readAt) {
+    const travel = t.collectedAt ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at } : { ...t, readAt: at };
+    return { ok: true, travel, postcards: s.postcards || emptyPostcards(), gained: 0 };
+  }
+  const attrs = normalizeAttrs(s.attrs);
+  const r = gainOnce(attrs, 'knowledge', 1, 'read:' + t.cardId);
+  const postcards = {
+    ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
+    owned: { ...owned, [t.cardId]: { ...cardOwned, readAt: cardOwned.readAt || at } },
+  };
+  const travel = t.collectedAt
+    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at }
+    : { ...t, readAt: at };
+  return { ok: true, travel, attrs: r.attrs, postcards, gained: r.gained };
+}
+
+export function collectCard(state, { now } = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  if (t.status !== 'home' || !t.cardId) return { ok: false, reason: 'no-card' };
+  if (t.collectedAt) return { ok: false, reason: 'already-collected' };
+  const at = Number(now) || Date.now();
+  const owned = s.postcards && s.postcards.owned ? s.postcards.owned : {};
+  const cardOwned = owned[t.cardId] || { at, readAt: 0, collectedAt: 0 };
+  const postcards = {
+    ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
+    owned: { ...owned, [t.cardId]: { ...cardOwned, collectedAt: cardOwned.collectedAt || at } },
+  };
+  const done = { ...t, collectedAt: at };
+  // 只有“读过 + 收进护照”都完成，才算这一趟结束；重复卡已经读过，也直接收尾。
+  const finished = !!(done.readAt || cardOwned.readAt);
+  const travel = finished
+    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at }
+    : done;
+  return { ok: true, travel, postcards };
+}
+
+export function currentCity(state) {
+  const t = normalizeTravel(state && state.travel);
+  return t.dest ? cityById(t.dest) : null;
+}
+
+export function availableCities(state) {
+  const s = state && typeof state === 'object' ? state : {};
+  const attrs = normalizeAttrs(s.attrs);
+  const stamps = uniqueStamps(s.destinations);
+  return CITY_LIST.filter((c) => unlockedCity(c, attrs, stamps));
+}
+
+export function cityProgress(state, cityId) {
+  const s = state && typeof state === 'object' ? state : {};
+  const owned = s.postcards && s.postcards.owned ? s.postcards.owned : {};
+  const c = cityById(cityId);
+  if (!c) return { cards: 0, total: 0, souvenirs: 0, totalSouvenirs: 0 };
+  return {
+    cards: cardsOwnedIn(cityId, owned),
+    total: c.cards.length,
+    souvenirs: c.souvenirs.filter((x) => s.souvenirs && s.souvenirs.owned && s.souvenirs.owned[x.id]).length,
+    totalSouvenirs: c.souvenirs.length,
+  };
+}
+
+export { CARD_COUNT, levelOf };

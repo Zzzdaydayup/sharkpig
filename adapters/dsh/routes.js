@@ -31,8 +31,12 @@ import {
   chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles, STYLES,
 } from '../../core/diary.js';
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
+import { applyReward } from '../../core/stock.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
+import { askChat, askWhisper } from './chat-llm.js';
+import { MEME_NAMES } from '../../core/memes.js';
 import { settingsPatch } from '../../core/settings.js';
+import { handleTravelRoutes } from './travel-routes.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
 import { BACKUP_DIR, BACKUP_KEEP, DIARY_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
@@ -147,6 +151,11 @@ function truthyFlag(v) {
 let feedShowSeq = 0;
 /** 每次点击一个唯一 token：连点要能各自重放（同 token 会被编排器判 duplicate） */
 let clickShowSeq = 0;
+
+/** R71：鲨猪表情包只允许核心名单内的文件。 */
+const MEME_SET = new Set(MEME_NAMES);
+const CHAT_KEEP = 40;
+const CHAT_TEXT_MAX = 300;
 
 export function createRouteHandler(deps) {
   const {
@@ -472,6 +481,41 @@ export function createRouteHandler(deps) {
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
         const rest = url.pathname.slice(ROUTE.length) || '/';
         try {
+          // R71 桌面模式：PiP 独立文档（自己的帧循环，不依赖 DSH 标签页的 rAF）。
+          if (rest === '/desktop' && req.method === 'GET') {
+            res.statusCode = 200;
+            res.setHeader('content-type', 'text/html; charset=utf-8');
+            res.setHeader('cache-control', 'no-store');
+            return res.end('<!doctype html><html><head><meta charset="utf-8">'
+              + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              + '<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}'
+              + 'body{position:relative}#stage{position:fixed;inset:0}</style></head>'
+              + '<body><div id="stage"></div>'
+              + '<script src="' + ROUTE + '/runtime/renderer.js"></script>'
+              + '<script src="' + ROUTE + '/desktop.js"></script></body></html>');
+          }
+          if (rest === '/desktop.js' && req.method === 'GET') {
+            try {
+              const buf = await readFile(new URL('../../assets/desktop/desktop.js', import.meta.url));
+              res.statusCode = 200;
+              res.setHeader('content-type', 'text/javascript; charset=utf-8');
+              res.setHeader('cache-control', 'no-store');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
+          if (rest === '/runtime/renderer.js' && req.method === 'GET') {
+            try {
+              const buf = await readFile(new URL('../../lib/client/parts/84-runtime.js', import.meta.url));
+              res.statusCode = 200;
+              res.setHeader('content-type', 'text/javascript; charset=utf-8');
+              res.setHeader('cache-control', 'no-store');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
           if (rest.startsWith('/pic/') && req.method === 'GET') {
             const name = decodeURIComponent(rest.slice(5)).replace(/[^A-Za-z0-9._-]/g, '');
             try {
@@ -493,6 +537,20 @@ export function createRouteHandler(deps) {
               const buf = await readFile(new URL('../../assets/sound/' + name, import.meta.url));
               res.statusCode = 200;
               res.setHeader('content-type', 'audio/wav');
+              res.setHeader('cache-control', 'public, max-age=86400');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
+          // R71 表情包：只接受 MEME_NAMES 名单，路径不带目录。
+          if (rest.startsWith('/meme/') && req.method === 'GET') {
+            const name = decodeURIComponent(rest.slice(6)).replace(/\.png$/i, '');
+            if (!MEME_SET.has(name)) return json(res, 404, { ok: false, error: 'not found' });
+            try {
+              const buf = await readFile(new URL('../../pet/鲨猪-memes/' + name + '.png', import.meta.url));
+              res.statusCode = 200;
+              res.setHeader('content-type', 'image/png');
               res.setHeader('cache-control', 'public, max-age=86400');
               return res.end(buf);
             } catch {
@@ -555,8 +613,9 @@ export function createRouteHandler(deps) {
           if (rest === '/menu/action' && req.method === 'POST') {
             const body = await readJsonBody(req);
             const label = body && typeof body.label === 'string' ? body.label : '';
-            const okLabel = ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🔕 勿扰：开', '🍖 猪猪食堂'].includes(label)
-              || label.includes('番茄钟') || label.includes('食堂') || label.includes('勿扰');
+            const okLabel = ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🔕 勿扰：开', '🍖 猪猪食堂', '💬 对话', '⚙ 设置'].includes(label)
+              || label.includes('番茄钟') || label.includes('食堂') || label.includes('勿扰')
+              || label.includes('对话') || label.includes('设置');
             if (!okLabel) return json(res, 400, { ok: false, reason: 'bad-label' });
             await handleLabel(label);
             return json(res, 200, { ok: true, label });
@@ -603,6 +662,15 @@ export function createRouteHandler(deps) {
             return json(res, 200, { ok: true, untilMs: 0 });
           }
           if (rest === '/state' && req.method === 'GET') return json(res, 200, snapshot());
+
+          // ---------- 旅行 / 属性 / 护照（100 城）----------
+          // 具体壳在 adapters/dsh/travel-routes.js；规则全在 core/travel.js。
+          if (rest.startsWith('/travel/')) {
+            const handled = await handleTravelRoutes(req, res, rest, {
+              state, persist, nowMs, snapshot, json, readJsonBody, llmCtx,
+            });
+            if (handled) return;
+          }
 
           // ---------- 新运行时（P1 / W3a）----------
           // 契约：宿主算、客户端演。这里只做投影与输入转发，不含行为规则（规则在 core/）。
@@ -1021,18 +1089,91 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             if (P().phase === 'break') await enterIdle();
             return json(res, 200, snapshot());
           }
+          // 修改设置：新字段（clickSound/chat/whisper/physics/desktop）由 core/settings.js 白名单校验
           if (rest === '/settings' && req.method === 'POST') {
             const body = await readJsonBody(req);
             if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
             const s = P();
-            // 校验与夹取在 core/settings.js：要么全改、要么全不改
             const { patch, bad } = settingsPatch(body);
             if (bad.length) return json(res, 200, { ...snapshot(), ok: false, reason: 'bad-settings', fields: bad });
             Object.assign(s.settings, patch);
             persist();
-            await syncMealTokens();   // 改了发放时间点：补发今天已过的新点位
+            await syncMealTokens();
             await syncMenu(true);
             return json(res, 200, snapshot());
+          }
+
+          // R71 自由对话：用户消息/表情 → 模型 → 回复；落盘末尾 40 条。
+          if (rest === '/chat' && req.method === 'POST') {
+            const s = P();
+            if (!s.settings.chatEnabled) return json(res, 200, { ...snapshot(), ok: false, reason: 'chat-disabled' });
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const text = typeof body.text === 'string' ? body.text.trim() : '';
+            const meme = typeof body.meme === 'string' ? body.meme.trim() : '';
+            if (!text && !meme) return json(res, 200, { ...snapshot(), ok: false, reason: 'empty' });
+            if (text && Array.from(text).length > CHAT_TEXT_MAX) {
+              return json(res, 200, { ...snapshot(), ok: false, reason: 'too-long' });
+            }
+            if (meme && !MEME_SET.has(meme)) return json(res, 200, { ...snapshot(), ok: false, reason: 'bad-meme' });
+            const st = stateNow();
+            if (!st.chat || !Array.isArray(st.chat.messages)) st.chat = { messages: [] };
+            const at = nowMs();
+            st.chat.messages.push({ who: 'user', text: Array.from(text).slice(0, CHAT_TEXT_MAX).join(''), meme, at });
+            st.chat.messages = st.chat.messages.slice(-CHAT_KEEP);
+            persist();
+
+            const facts = {
+              clock: new Date(at).toTimeString().slice(0, 5),
+              phase: s.phase,
+              dnd: !!(s.settings && s.settings.dnd),
+              satiety: st.canteen && st.canteen.satiety,
+              thirst: st.canteen && st.canteen.thirst,
+            };
+            const history = st.chat.messages.slice(0, -1);
+            const reply = await askChat(llmCtx, { settings: s.settings, facts, history, text, meme });
+            let line = '';
+            if (reply.ok) line = reply.text;
+            else {
+              const pool = [
+                '嗯…我刚刚走神了，你再说一遍？',
+                '（歪头）我没太听懂，但我在听。',
+                '先别急，我啃两口再说。',
+                '你这话有点难，我装没听见。',
+              ];
+              line = pool[Math.floor(Math.random() * pool.length)];
+            }
+            st.chat.messages.push({ who: 'pet', text: line, meme: '', at: nowMs() });
+            st.chat.messages = st.chat.messages.slice(-CHAT_KEEP);
+            persist();
+            return json(res, 200, { ...snapshot(), ok: true, reply: line, reason: reply.ok ? '' : reply.reason });
+          }
+          if (rest === '/chat/reset' && req.method === 'POST') {
+            const st = stateNow();
+            st.chat = { messages: [] };
+            persist();
+            return json(res, 200, { ...snapshot(), ok: true });
+          }
+          // R71 碎碎念：手动触发一句；可选配图（settings.whisperImage）。
+          if (rest === '/whisper' && req.method === 'POST') {
+            const st = stateNow();
+            const s = P();
+            const facts = {
+              clock: new Date(nowMs()).toTimeString().slice(0, 5),
+              phase: s.phase,
+              dnd: !!(s.settings && s.settings.dnd),
+              satiety: st.canteen && st.canteen.satiety,
+              thirst: st.canteen && st.canteen.thirst,
+            };
+            const reply = await askWhisper(llmCtx, { settings: s.settings, facts });
+            const line = reply.ok ? reply.text : '（嘟囔）……今天也没什么大事。';
+            const useImage = !!(s.settings && s.settings.whisperImage) && Math.random() < 0.5;
+            const image = useImage ? '/sharkpig-games/meme/' + encodeURIComponent(MEME_NAMES[Math.floor(Math.random() * MEME_NAMES.length)]) + '.png' : '';
+            if (deps.runtime && deps.runtime.enabled) deps.runtime.say(line, 6000, image);
+            else if (typeof deps.pet === 'object' && deps.pet && typeof deps.pet.say === 'function' && deps.port) {
+              void deps.pet.say(deps.port, line, 6000);
+            }
+            return json(res, 200, { ok: true, text: line, image, reason: reply.ok ? '' : reply.reason });
           }
           // 开发用：直接给 n 张饭票（上限 2）。同时把今天已过的发放点记为已处理，避免 tick 又补
           if (rest === '/meal/token' && req.method === 'POST') {

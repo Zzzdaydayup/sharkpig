@@ -310,6 +310,57 @@ const entries = [
   },
   // R69 点击音效：旧 dsh-pet 的 click-duck.wav 必须真的能下载（否则点击静音且无报错）。
   {
+    route: '/meme/', label: 'GET /meme/生气.png（R71 表情包静态资源）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/meme/' + encodeURIComponent('生气') + '.png');
+      if (r.error) return bad(r.error);
+      return r.status === 200 && /image\/png/.test(r.ct) && r.buf.length > 10_000
+        ? good(r.status + ' ' + r.buf.length + 'B')
+        : bad('表情包异常：' + r.status + ' ' + r.ct + ' ' + r.buf.length + 'B');
+    },
+  },
+  {
+    route: '/desktop', label: 'GET /desktop（R71 桌面模式独立页）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/desktop');
+      if (r.error) return bad(r.error);
+      return r.status === 200 && /text\/html/.test(r.ct) && /runtime\/renderer\.js/.test(r.buf.toString('utf8'))
+        ? good(r.status + ' ' + r.buf.length + 'B')
+        : bad('桌面页异常：' + r.status + ' ' + r.ct + ' ' + r.buf.length + 'B');
+    },
+  },
+  {
+    route: '/desktop.js', label: 'GET /desktop.js（R71 桌面独立渲染器）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/desktop.js');
+      if (r.error) return bad(r.error);
+      return r.status === 200 && /javascript/.test(r.ct) && /SPG_RUNTIME|desktop/.test(r.buf.toString('utf8'))
+        ? good(r.status + ' ' + r.buf.length + 'B')
+        : bad('desktop.js 异常：' + r.status + ' ' + r.ct + ' ' + r.buf.length + 'B');
+    },
+  },
+  {
+    route: '/runtime/renderer.js', label: 'GET /runtime/renderer.js（图集渲染器源码）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/runtime/renderer.js');
+      if (r.error) return bad(r.error);
+      return r.status === 200 && /javascript/.test(r.ct) && r.buf.length > 10_000
+        ? good(r.status + ' ' + r.buf.length + 'B')
+        : bad('renderer.js 异常：' + r.status + ' ' + r.ct + ' ' + r.buf.length + 'B');
+    },
+  },
+  {
+    route: '/chat', label: 'POST /chat（空 body 不落盘）', mode: 'probe',
+    async run() {
+      const r = await hit(P + '/chat', { method: 'POST', body: {} });
+      return r.status === 200 && r.json && r.json.ok === false && r.json.reason === 'empty'
+        ? good(r.status + ' reason=empty')
+        : bad(r.status + ' ' + JSON.stringify(r.json));
+    },
+  },
+  { route: '/chat/reset', label: 'POST /chat/reset', mode: 'skip', why: '会清空用户对话历史' },
+  { route: '/whisper', label: 'POST /whisper', mode: 'skip', why: '会调用模型并驱动宠物说话' },
+  {
     route: '/sound/', label: 'GET /sound/click-duck.wav', mode: 'probe',
     async run() {
       const r = await hit(P + '/sound/click-duck.wav');
@@ -362,6 +413,7 @@ try {
   declared = [...src.matchAll(/rest\s*===\s*'([^']+)'/g)].map((m) => m[1]);
   if (/rest\.startsWith\('\/pic\/'\)/.test(src)) declared.push('/pic/');
   if (/rest\.startsWith\('\/sound\/'\)/.test(src)) declared.push('/sound/');
+  if (/rest\.startsWith\('\/meme\/'\)/.test(src)) declared.push('/meme/');
 } catch { declared = null; }
 
 const covered = new Set(entries.map((e) => e.route));

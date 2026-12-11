@@ -39,9 +39,9 @@ function closeTo(actual, expected, label, epsilon = 1e-9) {
 
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'r70-1');
+  assert.equal(M.version, 'r71-1');
   for (const name of [
-    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
+    'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'petLimits', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
     'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'speech', 'speechPlacement',
     'reactClip',
@@ -164,6 +164,22 @@ test('imageUrl：相对 page.image 补 atlas 前缀；绝对路径/完整 URL �
   assert.equal(M.imageUrl(base, 'blob:http://127.0.0.1/abc'), 'blob:http://127.0.0.1/abc');
   assert.equal(M.imageUrl(base, 'https://cdn.example/atlas-0.webp'), 'https://cdn.example/atlas-0.webp');
   assert.equal(M.imageUrl(base, ''), '');
+});
+
+test('petLimits：物理边界用身体锚点，不让头/左右被裁到屏幕外', () => {
+  const lim = M.petLimits(
+    { w: 448, h: 357, anchorX: 176.58, anchorY: 337 },
+    { w: 1262, h: 704 },
+    0.65625,
+  );
+  closeTo(lim.left, 176.58 * 0.65625 / 1262, 'left 按 anchorX 算');
+  closeTo(lim.right, 1 - (448 - 176.58) * 0.65625 / 1262, 'right 按身体右缘算');
+  closeTo(lim.top, 337 * 0.65625 / 704, 'top 按 anchorY 算');
+  closeTo(lim.floor, 1 - (357 - 337) * 0.65625 / 704 - 0.012, 'floor 让脚底留 1.2% 边');
+  assert.ok(lim.right > lim.left && lim.floor > lim.top, '边界必须有序');
+  assert.equal(M.petLimits(null, { w: 1, h: 1 }, 1), null);
+  assert.equal(M.petLimits({ w: 1, h: 1 }, { w: 0, h: 1 }, 1), null);
+  assert.equal(M.petLimits({ w: 1, h: 1 }, { w: 1, h: 1 }, 0), null);
 });
 
 test('interval：关闭/隐藏 1s；空闲 4Hz；活跃 10Hz（hidden 优先于 idle）', () => {
@@ -387,9 +403,9 @@ test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1',
   assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
 });
 
-test('menuItems：固定四项；勿扰文案跟 dnd 切换，动作入口在最后', () => {
-  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🎬 动作']);
-  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开', '🎬 动作']);
+test('menuItems：固定七项；对话/设置/碎碎念/勿扰/动作都在', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -964,6 +980,8 @@ test('T6 旧服务端快照（无 build/display/settled）：不崩、不摆位�
 test('T6 拖拽：dx/dy 累加成绝对位移，拖动中本地跟手，dragend 只提交 x/y/flip/build（不带 scale）', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { build: 'client-build-1' });
   await harness.flush();
+  // 这条测的是“拖拽落点即写”的旧语义；物理抛掷另测，先关掉。
+  harness.window.__spgPhysicsOn = false;
   const startPose = harness.poses.at(-1);
   const posePostsBefore = collectPosePosts(harness).length;
   const clicksBefore = harness.posts.filter((body) => body && body.type === 'click').length;
@@ -1175,11 +1193,11 @@ test('P2a 右键菜单：三项 / 从 /state 读 dnd / 点击 POST /menu/action 
 
   const menuEl = harness.shadow.querySelector('[data-spg-menu]');
   assert.ok(menuEl, '右键应弹出 shadow 内菜单');
-  assert.equal(menuEl.children.length, 4);
+  assert.equal(menuEl.children.length, 7);
   assert.deepEqual(
     Array.from(menuEl.children, (item) => item.textContent),
-    ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开', '🎬 动作'],
-    '第三项应跟 GET /state 的 settings.dnd，第四项是动作入口',
+    ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
+    '勿扰文案跟 /state.settings.dnd；对话/设置/碎碎念/动作都在',
   );
   const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
   assert.ok(styleEl && styleEl.textContent.includes('2147483000'), '菜单 z-index 必须足够高');
@@ -1271,8 +1289,8 @@ test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePro
 
   const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
   assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
-  assert.equal(menus[0].children.length, 4);
-  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🎬 动作']);
+  assert.equal(menus[0].children.length, 7);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
   harness.cleanup();
 });
 

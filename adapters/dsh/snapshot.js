@@ -19,6 +19,8 @@ import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
 import { STYLES, isDiaryDay } from '../../core/diary.js';
 import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
+import { MEME_NAMES } from '../../core/memes.js';
+import { travelView } from '../../core/travel-view.js';
 
 // 展示字段（text/how/where/doneLine）是数据表里的契约；纸条实例由 core/quests.makeQuest 生成时
 // 只带判定字段，所以投影按 id 回查定义表，顺便让旧存档里已 roll 的纸条也能立刻用上新文案。
@@ -257,6 +259,24 @@ export function createSnapshot(deps) {
       focusTotalSec: Number(deps.state.focusTotalSec ?? 0),
       focusSec: s.focusSec,
       settings: s.settings,
+      // R71 对话 / 表情包：前端只需要末尾 40 条与可发表情名单；系统提示词不出后端。
+      chat: {
+        messages: (deps.state.chat && Array.isArray(deps.state.chat.messages) ? deps.state.chat.messages : [])
+          .filter((m) => m && (m.who === 'user' || m.who === 'pet') && (typeof m.text === 'string' || typeof m.meme === 'string'))
+          .slice(-40)
+          .map((m) => ({
+            who: m.who,
+            text: typeof m.text === 'string' ? m.text : '',
+            meme: typeof m.meme === 'string' ? m.meme : '',
+            at: Number(m.at) || 0,
+          })),
+      },
+      memes: MEME_NAMES.map((name) => ({
+        name,
+        url: '/sharkpig-games/meme/' + encodeURIComponent(name) + '.png',
+      })),
+      // 旅行/属性/护照：100 城投影；只读，规则在 core/travel.js
+      travel: travelView(deps.state, nowMs()),
       inventory: deps.state.inventory,
       unlocked: deps.state.unlocked || {},
       lastReward: deps.state.lastReward,

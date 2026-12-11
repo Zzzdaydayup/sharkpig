@@ -142,20 +142,39 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R68 | **删除游乐园·猜词**（用户判定没人用）：core / 适配层 / `POST /arcade/word` / `/state.arcade` / 存档字段 / 食堂第四页签 / harness 全链路移除 | PM | `core/`、`adapters/dsh/`、`lib/`、`test/` | 432/162/114 全绿；旧档 arcade 字段丢弃 | 完成（2026-12-10） |
 | R69 | **点击手感回归**：恢复 dsh-pet 的 `click-duck` 音效（音量 0.5 / 100ms 节流）+ squash 特效；回应从固定 3 段扩到 7 段（洗牌、不连重） | PM | `86-runtime-mount.js`、`84-runtime.js`、`routes.js`、`assets/sound/` | staging 8 连点出现 7 段不同回应；Audio.play 命中；squash 期间 bbox 变矮 ~6.7%；`/sound/` 200 | 完成（2026-12-10） |
 | R70 | **45 段原素材全量入图集 + 右键动作菜单**：不再只留 17 个游戏动作；每段 webm 一个动作（label 用原片段名），右键「🎬 动作」按片段前缀分组，点一个本地预览 4s | PM | `design/runtime-spike-v2/`、`assets/pet/atlas/`、`86-runtime-mount.js`、`atlas-gate.mjs` | 图集 45 动作 / 2173 帧 / 44 页；菜单 45 项 / 13 组；预览「比心」截图；gate 362 条 PASS | 完成（2026-12-11） |
+| R71 | **对话 / 表情包 / 碎碎念配图 / 设置 / 物理抛掷 / 桌面模式**：对话面板 + 12 张鲨猪表情包；碎碎念模型句与可选配图；设置面板（点击音、对话、碎碎念、物理、桌面）；拖拽末速度抛飞 + 重力/身体边界/单次落地反弹；Document PiP 独立置顶桌面页 | PM | `core/{settings,memes}.js`、`adapters/dsh/{chat-llm,routes,snapshot}.js`、`lib/{save,runtime,index}.js`、`lib/client/parts/{85-chat-settings,86-runtime-mount,50-panels,30-css}.js`、`assets/desktop/` | 48 项客户端单测；真机：聊天 4 条、设置 6 开关、碎碎念配图、地面平甩 600ms 后落在右边界且完整可见、轻拖不触发、PiP 真点击 71 帧；全量 162+114 全绿 | 完成（2026-12-11） |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
 
-**停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
+### R7 旅行 / 属性 / 护照（2026-12-11 用户解冻）
+
+> 用户明确要求「100 城旅行 + 属性 + 护照」；第一切片已落地。**AI 导演/记忆图/640 Atlas/季节时令**仍属后续，不在本轮验收里冒充完成。
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| T80 | 100 城数据（6 洲 22/24/14/14/16/10；12 深 + 88 标准；160 卡/36 纪念品/12 小吃/12 NPC） | 工程师 | `core/cities.js` | 单测：数量/配比/唯一 id/深度 6 卡 | 完成 |
+| T81 | 四属性/五级/旅行层级/称号 | 工程师 | `core/attributes.js` | 单测：阈值/层级/no-dump/称号 | 完成 |
+| T82 | 旅行规则：装饭/扣料/45 分钟/结算/读卡/收卡/城市页/纪念品/属性幂等 | 工程师 | `core/travel.js` | 单测：库存/锁城/早结算/重复卡/页满/纪念品 | 完成 |
+| T83 | 旅行投影：100 城 Atlas/护照/AI 边注字段 | 工程师 | `core/travel-view.js` | 单测/集成：/state.travel 形状 | 完成 |
+| T84 | 路由：pack/settle/read/collect/ps；独立 HTTP 壳 | 工程师 | `adapters/dsh/travel-routes.js`、`routes.js` | 集成：成功/拒绝/自动结算/PS 兜底 | 完成 |
+| T85 | 存档：attrs/travel/postcards/destinations/souvenirs/cardPs | 工程师 | `lib/save.js` | 旧档默认、脏值收敛、卡缓存上限 | 完成 |
+| T86 | 宿主：45 分钟 tick 自动结算、专注体力每日 +1 | 工程师 | `lib/travel-host.js`、`lib/index.js`、`scheduler.js` | 集成：/reload 后 tick 结算；专注体力只加一次 | 完成 |
+| T87 | 客户端：食堂第 4 页签「旅行」；出发/地图/护照；AI PS 后到 | 工程师 | `lib/client/parts/81-travel.js`、`80-canteen.js`、`50-panels-core.js`、`30-css.js` | staging 真页面截图；4 页签；100 城列表 | 完成 |
+| T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 603/603；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
+
+**后续（明确未做）**：AI 旅行导演（premise/choice/memory hook）、640 Atlas 覆盖层、季节卡按月份过滤、城市事实逐条来源核对、小窝陈列。
+
+**停派（2026-12-05 冻结，2026-12-11 局部解冻）**：
 
 - 第二只角色 / 换季皮肤 / 多角色切换入口——用户原话"不考虑第二只"。
 - WebGL 渲染档——Canvas 已满足当前画面；没有用户可见收益前不投入。
 - 真正的双角色分层混合——需要新素材管线，排在"把鲨猪做好"之后。
-- AI 旅行导演 / 季节 / 护照 / 属性等第二产品线——愿景稿保留在 `docs/`，不派工、不占验收。
+- **旅行/属性/护照已解冻**（R7）；AI 导演/记忆图/640 Atlas 仍是后续，不占 R7 第一切片验收。
 
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
 |---|---|---|
-| 单元 | `npm test` | 全绿，条数不低于上一次（576） |
+| 单元 | `npm test` | 全绿，条数不低于上一次（603） |
 | 宿主 API | `test/run.ps1 -Api <staging>` | 前端 162 + 宿主 114，`===== 全部通过 =====` |
 | 客户端 | `node --test test/client/runtime-mount.test.mjs` | 全绿，含 build 不匹配/只摆一次用例 |
 | 构建 | `node scripts/build-client.mjs --check` | 产物与片段一致 |

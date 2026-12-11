@@ -13,10 +13,23 @@ export const SETTINGS_RANGE = {
   shortBreakSec: [30, 3_600],
   longBreakSec: [30, 7_200],
   longEvery: [1, 12],
+  // R71 对话/碎碎念
+  chatMemoryRounds: [0, 30],
+  whisperEveryMin: [5, 180],
+};
+
+/** 文本设置：最大字符数（按 Unicode 码点；超长整份拒绝，不静默截断） */
+export const SETTINGS_TEXT = {
+  chatPrompt: 600,
+  whisperPrompt: 300,
 };
 
 /** 布尔开关：只认真正的 boolean，字符串 / 数字一律忽略 */
-export const SETTINGS_BOOLEANS = ['quiet', 'dnd', 'sound', 'autoOpen', 'devUnlimitedWheel'];
+export const SETTINGS_BOOLEANS = [
+  'quiet', 'dnd', 'sound', 'autoOpen', 'devUnlimitedWheel',
+  // R71：点击音独立开关；对话/碎碎念/配图/物理/桌面
+  'clickSound', 'chatEnabled', 'whisperEnabled', 'whisperImage', 'physics', 'desktop',
+];
 
 /** 发放时间点最多几个 */
 export const MEAL_ISSUE_AT_MAX = 4;
@@ -38,6 +51,14 @@ export function settingsPatch(body) {
     const clean = [...new Set(b.mealIssueAt.map(hhmmOf).filter(Boolean))].sort().slice(0, MEAL_ISSUE_AT_MAX);
     if (clean.length) patch.mealIssueAt = clean;
     else bad.push('mealIssueAt');
+  }
+
+  for (const k of Object.keys(SETTINGS_TEXT)) {
+    if (!(k in b)) continue;
+    if (typeof b[k] !== 'string') { bad.push(k); continue; }
+    const text = b[k].trim();
+    if (Array.from(text).length > SETTINGS_TEXT[k]) { bad.push(k); continue; }
+    patch[k] = text;
   }
 
   for (const k of Object.keys(SETTINGS_RANGE)) {

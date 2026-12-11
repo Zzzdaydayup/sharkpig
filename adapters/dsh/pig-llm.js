@@ -172,7 +172,7 @@ function ctxCandidates(ctx) {
 }
 
 /** 属性访问 ctx.llm；连读取本身都不许把宿主带崩（拿不到就是没模型） */
-function readLlm(ctx) {
+export function readLlm(ctx) {
   for (const candidate of ctxCandidates(ctx)) {
     try {
       const llm = candidate.llm;
@@ -183,7 +183,7 @@ function readLlm(ctx) {
 }
 
 /** 默认模型选择：读的是 profile 的当前值，不是本模块缓存 */
-function readSelection(ctx) {
+export function readSelection(ctx) {
   for (const candidate of ctxCandidates(ctx)) {
     let api = null;
     try {
@@ -220,7 +220,7 @@ export function available(ctx) {
  * 不硬塞不支持的值（会 UNSUPPORTED_REASONING_EFFORT）；查不到型号信息时也走"省略"。
  * @returns {Promise<{effort?: string, maxTokens: number}>}
  */
-async function resolveEffort(llm, selection) {
+export async function resolveEffort(llm, selection) {
   let info = null;
   if (llm && typeof llm.resolveModelInfo === 'function') {
     try {

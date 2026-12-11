@@ -753,9 +753,9 @@
     var tabWidths = tabs0.map(function (t) { return t.getBoundingClientRect().width; });
     var tabWMin = tabWidths.length ? Math.min.apply(null, tabWidths) : 0;
     var tabWMax = tabWidths.length ? Math.max.apply(null, tabWidths) : 0;
-    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」三枚木牌，默认停在食堂；三块等宽且都不被压缩',
-      tabs0.length === 3 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
-        && text(tabs0[2]).indexOf('日记') >= 0
+    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」「旅行」四枚木牌，默认停在食堂；四块等宽且都不被压缩',
+      tabs0.length === 4 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
+        && text(tabs0[2]).indexOf('日记') >= 0 && text(tabs0[3]).indexOf('旅行') >= 0
         && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date')
         && tabWMin > 40 && tabWMax - tabWMin <= 0.5,
       'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board')
@@ -1122,15 +1122,16 @@
       { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
     ];
 
-    // 1) 三枚木牌都在，默认仍停在食堂
+    // 1) 四枚木牌都在，默认仍停在食堂
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     window.__state = dState(D_NORMAL);
     poke();
     await wait(1600);
     var dTabs = all('.spg-tab');
-    check('日记页签 · 1：食堂顶部三枚木牌（食堂/委托/日记），默认停在食堂',
-      dTabs.length === 3 && dTabs[0].className.indexOf('on') >= 0
+    check('日记页签 · 1：食堂顶部四枚木牌（食堂/委托/日记/旅行），默认停在食堂',
+      dTabs.length === 4 && dTabs[0].className.indexOf('on') >= 0
         && text(dTabs[0]).indexOf('食堂') >= 0 && text(dTabs[2]).indexOf('日记') >= 0
+        && text(dTabs[3]).indexOf('旅行') >= 0
         && !!one('.spg-scene') && !one('.spg-diary-date'),
       'tabs=' + dTabs.map(text).join('/') + ' on=' + (dTabs[0] ? text(dTabs[0]) : '-') + ' scene=' + !!one('.spg-scene'));
 

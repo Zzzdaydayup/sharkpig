@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · 护照与成长 · 概念稿</title>
+<style>
+  :root{
+    --ink:#3a2410; --wood1:#7a4f2c; --wood2:#5a3520; --wood3:#4a2b18;
+    --paper:#fbf0d9; --paper2:#f3e2c4; --gold:#d6ac69; --gold2:#b8893f;
+    --red:#a82c22; --green:#2f4a3f; --green2:#223a33; --cream:#f6ecd6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 18% 0%,#3a2f26,#241c15 58%,#18120e);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#f0dcc0;
+    padding:28px 32px 30px;
+  }
+  .sheet-head{display:flex;align-items:baseline;gap:14px}
+  .sheet-head h1{font-size:19px;margin:0;letter-spacing:.5px}
+  .sheet-head .sub{font-size:11px;color:#a9927a}
+  .rule{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 18px}
+  .row{display:flex;gap:26px;align-items:flex-start}
+  .art{width:320px;flex:0 0 320px}
+  .cap{margin-top:10px;font-size:11px;color:#c9b295;line-height:1.65;min-height:92px}
+  .cap b{color:#f3dcb6;font-weight:800}
+  .cap .tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:10px}
+  .cap .small{color:#9c8466;font-size:10px}
+
+  .panel{position:relative;height:620px;display:flex;flex-direction:column;
+    border-radius:10px;border:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#5b3721,#432614 40%,#3a2113);
+    box-shadow:0 18px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,170,.25);overflow:hidden}
+  .panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;z-index:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 7px)}
+  .head{position:relative;z-index:3;display:flex;align-items:center;gap:8px;padding:9px 11px 10px;
+    background:linear-gradient(180deg,#7a4f2c,#5a3520 62%,#4a2b18);border-bottom:2px solid #2c1a0e}
+  .head .t{font-size:13px;font-weight:900;letter-spacing:.5px;color:#ffeccb;text-shadow:0 1px 0 #2c1a0e}
+  .chip{font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
+    background:#f0dcc0;border:2px solid #3f2712;color:#3a2410}
+  .chip.sm{font-size:9px;padding:1px 5px}
+  .head .sp{flex:1}
+  .hbtn{width:20px;height:20px;border-radius:3px;border:1px solid #3f2712;
+    background:linear-gradient(180deg,#f2d79f,#c99a5b);color:#3a2410;font-size:10px;font-weight:900;
+    display:flex;align-items:center;justify-content:center}
+  .body{position:relative;flex:1;display:flex;flex-direction:column;padding:11px 12px 8px;z-index:1}
+  .bar{display:flex;gap:7px;padding:8px 10px 10px;border-top:2px solid #2c1a0e;
+    background:linear-gradient(180deg,#4a2b18,#38200f);z-index:3}
+  .btn{flex:1;text-align:center;font-size:11.5px;font-weight:900;padding:8px 0;border-radius:4px;
+    border:1px solid #6b4526;color:#3a2410;background:linear-gradient(180deg,#f2d79f,#d6ac69 55%,#b8893f);
+    box-shadow:inset 0 1px 0 rgba(255,248,226,.7),0 2px 0 #2c1a0e}
+  .btn.ghost{background:linear-gradient(180deg,#5c3a22,#42250f);color:#d8b98a;border-color:#2c1a0e;
+    box-shadow:inset 0 1px 0 rgba(255,220,170,.18),0 2px 0 #201007}
+  .btn.small{font-size:10px;padding:5px 10px;flex:0 0 auto}
+
+  /* ============================================================ 1. 护照 */
+  .passport{position:relative;flex:1;margin:0;padding:10px 10px 8px;overflow:hidden;
+    background:
+      radial-gradient(90% 60% at 50% 0%,rgba(255,220,160,.10),transparent 62%),
+      repeating-linear-gradient(90deg,#20352e 0 12px,#1d302a 12px 13px,#253f36 13px 25px,#172620 25px 26px);
+    border-bottom:1px solid #2c1a0e}
+  .passport:after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 18%,transparent 78%,rgba(0,0,0,.35))}
+  .pass-cover{position:relative;height:100%;border:2px solid #c9a24a;border-radius:3px;
+    box-shadow:inset 0 0 0 3px #172620,inset 0 0 0 5px #8a6a2e,0 6px 14px rgba(0,0,0,.45);
+    background:linear-gradient(160deg,#2f4a3f,#223a33 55%,#1a2c26);padding:10px 11px;
+    display:flex;flex-direction:column;z-index:2}
+  .pass-top{display:flex;align-items:center;gap:9px;border-bottom:1px solid rgba(214,172,105,.35);padding-bottom:8px}
+  .pass-title{font-family:"Segoe UI",sans-serif;font-size:11px;font-weight:900;letter-spacing:4px;color:#e8c98a}
+  .pass-title span{display:block;font-family:"SimSun","宋体",serif;font-size:9px;letter-spacing:2px;color:#c9a96b;margin-top:1px}
+  .pass-no{margin-left:auto;font-size:8px;color:#a88554;letter-spacing:1px;text-align:right}
+  .pass-no b{display:block;color:#e8c98a;font-size:10px;letter-spacing:2px}
+  .pass-id{display:flex;gap:10px;margin-top:9px}
+  .photo{width:84px;height:100px;background:linear-gradient(180deg,#d9c9a6,#b99b62);border:2px solid #c9a24a;
+    border-radius:2px;position:relative;overflow:hidden;flex:0 0 84px;box-shadow:inset 0 0 0 2px #172620}
+  .photo:after{content:"";position:absolute;left:0;right:0;bottom:0;height:18px;
+    background:linear-gradient(180deg,transparent,rgba(20,10,4,.5))}
+  .photo svg{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:62px;height:76px;image-rendering:pixelated}
+  .idinfo{flex:1;min-width:0;padding-top:3px}
+  .idname{font-family:"SimSun","宋体",serif;font-size:16px;font-weight:900;color:#f6ecd6;letter-spacing:2px}
+  .idrow{display:flex;align-items:baseline;gap:5px;margin-top:4px;font-size:8px;color:#a88554;letter-spacing:.5px}
+  .idrow b{color:#e8c98a;font-size:9px;letter-spacing:1px}
+  .title-chip{display:inline-block;margin-top:6px;padding:2px 7px;border-radius:2px;
+    background:rgba(214,172,105,.16);border:1px solid rgba(214,172,105,.5);color:#f0d48a;
+    font-size:8px;font-weight:900;letter-spacing:1px}
+  .pass-rule{display:flex;align-items:center;gap:6px;margin:9px 0 6px;color:#a88554;font-size:7px;letter-spacing:2px}
+  .pass-rule .line{flex:1;height:1px;background:repeating-linear-gradient(90deg,rgba(214,172,105,.45) 0 3px,transparent 3px 6px)}
+  .attrs{display:flex;flex-direction:column;gap:5px}
+  .attr{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:3px;
+    background:rgba(10,20,16,.28);border:1px solid rgba(214,172,105,.18)}
+  .attr .an{width:30px;font-family:"SimSun","宋体",serif;font-size:10px;font-weight:900;color:#e8c98a;letter-spacing:1px;flex:0 0 30px}
+  .stamps{display:flex;gap:3px}
+  .stamp{width:17px;height:17px;border-radius:50%;border:1px solid rgba(214,172,105,.35);
+    display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:900;
+    color:rgba(214,172,105,.35);background:rgba(0,0,0,.12)}
+  .stamp.on{border-color:#c9745a;color:#ffe9c8;background:radial-gradient(circle at 38% 32%,#c9584a,#8a2a22);
+    box-shadow:0 1px 0 rgba(0,0,0,.35),inset 0 1px 0 rgba(255,220,180,.35);transform:rotate(-6deg)}
+  .stamp.on:nth-child(2n){transform:rotate(4deg)}
+  .stamp.on:nth-child(3n){transform:rotate(-2deg)}
+  .attr .al{flex:1;min-width:0;text-align:right}
+  .attr .al b{display:block;font-size:9px;color:#f0d48a;font-weight:900;letter-spacing:.5px}
+  .attr .al span{display:block;font-size:7px;color:#8f7a5a;margin-top:1px;letter-spacing:.2px}
+  .pass-foot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:7px;border-top:1px solid rgba(214,172,105,.25)}
+  .pass-foot .next{font-size:8px;color:#c9a96b;letter-spacing:.5px}
+  .pass-foot .next b{display:block;font-size:10px;color:#f0d48a;letter-spacing:1px}
+  .pass-foot .go{margin-left:auto;font-size:8px;font-weight:900;color:#3a2410;padding:3px 8px;border-radius:2px;
+    background:linear-gradient(180deg,#f2d79f,#d6ac69);border:1px solid #8a6a2e;white-space:nowrap}
+  .pass-stamp{position:absolute;right:12px;bottom:30px;width:54px;height:54px;border:2px solid rgba(201,116,90,.55);
+    border-radius:50%;transform:rotate(-16deg);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:rgba(255,220,180,.55);font-size:6px;font-weight:900;letter-spacing:1px;line-height:1.3;z-index:3;pointer-events:none}
+  .pass-stamp b{font-size:8px;letter-spacing:2px}
+  .pass-stamp:after{content:"";position:absolute;inset:4px;border:1px dashed rgba(201,116,90,.45);border-radius:50%}
+
+  /* ============================================================ 2. 地图 */
+  .mapbody{position:relative;flex:1;margin:0;padding:10px;overflow:hidden;
+    background:linear-gradient(160deg,#e8dcc4,#d9c9a6 60%,#c9b48a);border-bottom:1px solid #2c1a0e}
+  .mapbody:before{content:"";position:absolute;inset:0;opacity:.35;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(120,85,55,.10) 0 1px,transparent 1px 22px),
+               repeating-linear-gradient(90deg,rgba(120,85,55,.08) 0 1px,transparent 1px 26px)}
+  .map-title{position:relative;z-index:2;display:flex;align-items:baseline;gap:7px;color:#4a2c14}
+  .map-title b{font-family:"SimSun","宋体",serif;font-size:12px;letter-spacing:2px}
+  .map-title span{font-size:8px;color:#8a6a3c;letter-spacing:1px}
+  .map-title .sp{flex:1}
+  .map-title .cnt{font-size:8px;font-weight:900;color:#a82c22}
+  .map{position:relative;z-index:2;height:312px;margin-top:8px;
+    background:radial-gradient(60% 50% at 20% 30%,rgba(95,143,90,.18),transparent 60%),
+               radial-gradient(50% 50% at 80% 60%,rgba(61,106,148,.14),transparent 60%);
+    border:1px solid #b99b62;border-radius:2px;overflow:hidden}
+  .map:before{content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(40% 30% at 24% 22%,rgba(95,143,90,.22),transparent 66%),
+      radial-gradient(36% 30% at 72% 18%,rgba(61,106,148,.18),transparent 66%),
+      radial-gradient(45% 35% at 55% 76%,rgba(201,160,80,.22),transparent 66%);
+  }
+  .route{position:absolute;left:30px;right:30px;top:160px;height:2px;
+    border-top:2px dashed rgba(168,44,34,.45);transform:rotate(-6deg)}
+  .route2{position:absolute;left:60px;right:50px;top:245px;height:2px;
+    border-top:2px dashed rgba(168,44,34,.28);transform:rotate(5deg)}
+  .pin{position:absolute;z-index:4;text-align:center;width:92px;margin-left:-46px}
+  .pin .dot{width:22px;height:22px;margin:0 auto;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    background:radial-gradient(circle at 40% 35%,#e8a04a,#a82c22);border:2px solid #4a2c14;
+    box-shadow:0 3px 5px rgba(0,0,0,.3)}
+  .pin .dot:after{content:"";position:absolute;left:7px;top:7px;width:6px;height:6px;border-radius:50%;background:#f6ecd6}
+  .pin .nm{font-family:"SimSun","宋体",serif;font-size:10px;font-weight:900;color:#4a2c14;margin-top:3px;
+    background:rgba(246,236,214,.85);display:inline-block;padding:1px 5px;border:1px solid rgba(138,106,60,.45);border-radius:2px}
+  .pin .req{font-size:6.5px;color:#8a6a3c;margin-top:2px;line-height:1.3}
+  .pin.locked .dot{background:linear-gradient(180deg,#b9b0a0,#8a8276);border-color:#6b6258;opacity:.8}
+  .pin.locked .dot:after{background:#d9d0c0}
+  .pin.locked .nm{color:#6b6258;background:rgba(230,220,200,.72);border-style:dashed}
+  .pin .stampnum{position:absolute;right:18px;top:-4px;font-size:7px;font-weight:900;color:#a82c22;
+    transform:rotate(12deg);border:1px solid rgba(168,44,34,.55);border-radius:50%;width:18px;height:18px;
+    display:flex;align-items:center;justify-content:center;background:rgba(246,236,214,.85)}
+  .compass{position:absolute;right:18px;bottom:18px;width:38px;height:38px;border:1px solid #8a6a3c;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:900;color:#8a6a3c;
+    background:rgba(246,236,214,.55);transform:rotate(-8deg)}
+  .compass:before{content:"";position:absolute;width:2px;height:13px;background:#a82c22;top:5px;left:18px;transform:rotate(24deg)}
+  .compass:after{content:"";position:absolute;width:2px;height:13px;background:#4a2c14;top:20px;left:18px;transform:rotate(24deg)}
+  .maptip{position:relative;z-index:3;margin-top:8px;padding:6px 8px;border-radius:2px;
+    background:rgba(246,236,214,.72);border:1px dashed #a88554;font-size:8px;line-height:1.55;color:#6b4a24;font-weight:700}
+  .maptip b{color:#a82c22}
+  .pagecard{position:relative;z-index:3;margin-top:8px;padding:7px 8px;border-radius:2px;
+    background:linear-gradient(160deg,#fdf6e6,#f1e0bd);border:1px solid #b99b62;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+  .pagecard .pc-top{display:flex;align-items:baseline;gap:6px;font-size:9px;color:#4a2c14;font-weight:900}
+  .pagecard .pc-top .sp{flex:1}
+  .pagecard .pc-top .cnt{color:#a82c22;font-size:8px}
+  .pagecard .pc-row{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:7.5px;color:#8a6a3c}
+  .pagecard .pc-row b{color:#4a2c14}
+  .pagecard .mini-cards{display:flex;gap:3px;margin-top:5px}
+  .pagecard .mc{width:22px;height:28px;background:#fbf0d9;border:1px solid #b99b62;position:relative;box-shadow:0 1px 1px rgba(0,0,0,.2)}
+  .pagecard .mc:after{content:"";display:block;height:11px;background:linear-gradient(180deg,#8fa9b8,#d9c9a6);border-bottom:1px solid #8a6a3c}
+  .pagecard .mc.empty{opacity:.35;border-style:dashed;background:rgba(0,0,0,.04)}
+  .pagecard .mc.empty:after{background:repeating-linear-gradient(45deg,rgba(120,85,55,.18) 0 2px,transparent 2px 4px)}
+  .pagecard .seen{font-size:7px;color:#5f7a62;margin-top:4px;font-weight:700}
+
+  /* ============================================================ 3. 风格 */
+  .stylebody{position:relative;flex:1;padding:11px 12px 8px;overflow:hidden}
+  .paper{position:relative;padding:9px 10px 10px;border-radius:3px;
+    background:
+      repeating-linear-gradient(180deg,rgba(120,85,55,.07) 0 1px,transparent 1px 17px),
+      linear-gradient(160deg,#fdf6e6,#f1e0bd);
+    border:1px solid #b99b62;box-shadow:0 3px 6px rgba(0,0,0,.35);color:#4a2c14}
+  .paper:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:rgba(184,137,63,.35)}
+  .pack-title{font-size:10px;font-weight:900;letter-spacing:1px;color:#8a5a2b;display:flex;align-items:center;gap:5px}
+  .pack-title .sp{flex:1}
+  .pack-title .sub{font-size:8px;color:#a88554;font-weight:700;letter-spacing:0}
+  .slots{display:flex;gap:6px;margin-top:8px}
+  .slot{flex:1;height:58px;border-radius:4px;border:1px dashed #a88554;background:rgba(255,255,255,.42);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative}
+  .slot.filled{border-style:solid;border-color:#8a5a2b;background:linear-gradient(160deg,#fffaf0,#efdcb8)}
+  .slot .em{font-size:22px;line-height:1;filter:drop-shadow(0 1px 0 rgba(80,40,10,.25))}
+  .slot .lb{font-size:8px;font-weight:900;color:#6b4a24;letter-spacing:.5px}
+  .slot .tag{position:absolute;right:3px;top:2px;font-size:7px;font-weight:900;color:#a82c22}
+  .taste-row{display:flex;align-items:center;gap:4px;margin-top:7px;font-size:8px;color:#8a6a3c;font-weight:800}
+  .taste{font-size:7px;font-weight:900;padding:1px 5px;border-radius:2px;border:1px solid #a88554;background:#f6e8c8;color:#6b4a24}
+  .style-result{margin-top:8px;padding:8px 9px;border-radius:3px;
+    background:linear-gradient(160deg,#fff6dc,#f3e2c4);border:1px solid #c9a96b;position:relative;overflow:hidden}
+  .style-result:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#2f5f66}
+  .style-result .sr-top{display:flex;align-items:center;gap:6px;font-size:9px;font-weight:900;color:#2f5f66;letter-spacing:1px}
+  .style-result .sr-top .em{font-size:16px}
+  .style-result .sr-line{font-family:"SimSun","宋体",serif;font-size:10px;line-height:1.55;color:#3a2410;margin-top:4px}
+  .style-result .sr-line b{color:#a82c22}
+  .style-result .sr-gain{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:8px;color:#8a6a3c;font-weight:800}
+  .style-result .sr-gain b{color:#2f5f66;font-size:9px}
+  .styles{display:flex;gap:4px;margin-top:7px}
+  .st{flex:1;text-align:center;padding:5px 2px 4px;border-radius:3px;border:1px solid #b99b62;
+    background:rgba(255,255,255,.35);font-size:8px;color:#8a6a3c;font-weight:900}
+  .st.on{background:linear-gradient(180deg,#e8dcc4,#d9c9a6);border-color:#8a6a3c;color:#4a2c14;
+    box-shadow:inset 0 1px 0 #fff6dc,0 1px 0 #8a5a2b}
+  .st .e{display:block;font-size:13px;line-height:1.2}
+  .dest-row{display:flex;gap:5px;margin-top:9px}
+  .dest{flex:1;padding:6px 2px 5px;border-radius:4px;text-align:center;border:1px solid #a88554;
+    background:linear-gradient(160deg,#f7ecd6,#e9d7b4);color:#4a2c14;position:relative}
+  .dest.on{background:linear-gradient(160deg,#ffe9b8,#e8c887);border-color:#6b4a24;
+    box-shadow:0 0 0 2px rgba(214,172,105,.45),inset 0 1px 0 #fff6dc}
+  .dest .ic{font-size:15px;line-height:1}
+  .dest .nm{font-size:9px;font-weight:900;margin-top:1px;letter-spacing:1px}
+  .dest .tg{font-size:7px;color:#8a6a3c;font-weight:700}
+  .dest.locked{opacity:.5;border-style:dashed}
+  .style-note{margin-top:9px;font-size:8px;line-height:1.55;color:#a9927a;text-align:center;font-weight:700}
+  .style-note b{color:#d8b98a}
+  .gains{display:flex;gap:4px;margin-top:7px}
+  .gain{flex:1;text-align:center;padding:4px 2px;border-radius:3px;background:rgba(47,74,63,.10);
+    border:1px solid rgba(47,74,63,.25);font-size:8px;color:#2f4a3f;font-weight:900}
+  .gain span{display:block;font-size:7px;color:#6b4a24;font-weight:700;margin-top:1px}
+
+  .sp{flex:1}
+</style>
+</head>
+<body>
+
+<div class="sheet-head">
+  <h1>sharkpig · 护照与成长</h1>
+  <span class="sub">2026-12-03 / 旅行青蛙化 + 属性系统：护照 · 地图 · 旅行风格</span>
+</div>
+<div class="rule"></div>
+
+<div class="row">
+
+  <!-- ============================================================ 1. 护照 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🐷</span>
+        <span class="t">鲨猪的护照</span>
+        <span class="chip">第 20 天</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="passport">
+        <div class="pass-cover">
+          <div class="pass-top">
+            <div class="pass-title">SHARKPIG<span>猪猪旅行护照</span></div>
+            <div class="pass-no">NO.<b>1202</b></div>
+          </div>
+
+          <div class="pass-id">
+            <div class="photo">
+              <svg viewBox="0 0 20 26" shape-rendering="crispEdges">
+                <rect x="6" y="1" width="8" height="2" fill="#fff4de" stroke="#2c1a0e"/>
+                <rect x="4" y="3" width="12" height="3" fill="#fff4de" stroke="#2c1a0e"/>
+                <rect x="3" y="6" width="14" height="2" fill="#c9b79a" stroke="#2c1a0e"/>
+                <rect x="4" y="8" width="12" height="8" fill="#f7b6bb" stroke="#2c1a0e"/>
+                <rect x="1" y="8" width="3" height="3" fill="#ec8f9b" stroke="#2c1a0e"/>
+                <rect x="16" y="8" width="3" height="3" fill="#ec8f9b" stroke="#2c1a0e"/>
+                <rect x="6" y="11" width="2" height="2" fill="#332722"/>
+                <rect x="12" y="11" width="2" height="2" fill="#332722"/>
+                <rect x="8" y="12" width="4" height="3" fill="#f09aa5" stroke="#b0636f"/>
+                <rect x="9" y="13" width="1" height="1" fill="#b0636f"/>
+                <rect x="11" y="13" width="1" height="1" fill="#b0636f"/>
+                <rect x="4" y="16" width="12" height="8" fill="#2f5f66" stroke="#2c1a0e"/>
+                <rect x="6" y="17" width="8" height="6" fill="#f2e6d0" stroke="#2c1a0e"/>
+                <rect x="2" y="20" width="3" height="2" fill="#f7b6bb" stroke="#2c1a0e"/>
+                <rect x="15" y="20" width="3" height="2" fill="#f7b6bb" stroke="#2c1a0e"/>
+              </svg>
+            </div>
+            <div class="idinfo">
+              <div class="idname">鲨猪</div>
+              <div class="idrow"><span>旅行</span><b>第 20 天</b></div>
+              <div class="idrow"><span>已盖章</span><b>12 / 100</b></div>
+              <div class="title-chip">见习旅行家</div>
+            </div>
+          </div>
+
+          <div class="pass-rule"><span>ATTRIBUTES</span><span class="line"></span><span>成长</span></div>
+
+          <div class="attrs">
+            <div class="attr">
+              <span class="an">见识</span>
+              <span class="stamps">
+                <i class="stamp on">Ⅰ</i><i class="stamp on">Ⅱ</i><i class="stamp"></i><i class="stamp"></i><i class="stamp"></i>
+              </span>
+              <span class="al"><b>走南闯北</b><span>还有 88 个城市</span></span>
+            </div>
+            <div class="attr">
+              <span class="an">知识</span>
+              <span class="stamps">
+                <i class="stamp on">Ⅰ</i><i class="stamp on">Ⅱ</i><i class="stamp"></i><i class="stamp"></i><i class="stamp"></i>
+              </span>
+              <span class="al"><b>好学好问</b><span>再讲 6 次给它听</span></span>
+            </div>
+            <div class="attr">
+              <span class="an">手艺</span>
+              <span class="stamps">
+                <i class="stamp on">Ⅰ</i><i class="stamp on">Ⅱ</i><i class="stamp"></i><i class="stamp"></i><i class="stamp"></i>
+              </span>
+              <span class="al"><b>能炒两个菜</b><span>再学 2 道菜</span></span>
+            </div>
+            <div class="attr">
+              <span class="an">体力</span>
+              <span class="stamps">
+                <i class="stamp on">Ⅰ</i><i class="stamp"></i><i class="stamp"></i><i class="stamp"></i><i class="stamp"></i>
+              </span>
+              <span class="al"><b>能逛半天</b><span>再走 5 天好路</span></span>
+            </div>
+          </div>
+
+          <div class="pass-foot">
+            <div class="next">下一站<b>京都 · T1 · 亚洲</b></div>
+            <span class="go">看地图 ›</span>
+          </div>
+
+          <div class="pass-stamp"><b>鲨猪</b><span>旅行<br>PASSPORT</span></div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">看明信片</div>
+        <div class="btn">翻到地图</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 A</span><b>护照，不是属性面板。</b> 四条属性各 5 枚章，章下面是"走南闯北 / 好学好问 / 能炒两个菜 / 能逛半天"，
+      再下面是"还差什么"。没有经验条、没有百分比、没有排行榜。
+      <div class="small">每天翻一次护照只要 5 秒；它像一本真的小本子，不像仪表盘。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================ 2. 地图 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🗺</span>
+        <span class="t">旅行地图</span>
+        <span class="chip">100 城</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="mapbody">
+        <div class="map-title">
+          <b>鲨猪的旅行地图</b>
+          <span>已盖章 12 / 100</span>
+          <span class="sp"></span>
+          <span class="cnt">下一站：京都</span>
+        </div>
+
+        <div class="map">
+          <div class="route"></div>
+          <div class="route2"></div>
+
+          <div class="pin" style="left:46px;top:24px">
+            <div class="dot"></div><div class="nm">亚洲 22</div><div class="req">成都 · 京都</div>
+            <span class="stampnum">S</span>
+          </div>
+          <div class="pin" style="left:226px;top:34px">
+            <div class="dot"></div><div class="nm">欧洲 24</div><div class="req">里斯本 · 伊斯坦布尔</div>
+            <span class="stampnum">S</span>
+          </div>
+          <div class="pin" style="left:150px;top:108px">
+            <div class="dot"></div><div class="nm">北美 14</div><div class="req">墨西哥城 · 纽约</div>
+            <span class="stampnum">S</span>
+          </div>
+
+          <div class="pin" style="left:52px;top:184px">
+            <div class="dot"></div><div class="nm">非洲 14</div><div class="req">开普敦 · 马拉喀什</div>
+            <span class="stampnum">S</span>
+          </div>
+          <div class="pin" style="left:232px;top:194px">
+            <div class="dot"></div><div class="nm">南美 16</div><div class="req">利马 · 里约</div>
+            <span class="stampnum">S</span>
+          </div>
+          <div class="pin" style="left:144px;top:248px">
+            <div class="dot"></div><div class="nm">大洋洲 10</div><div class="req">墨尔本 · 悉尼</div>
+            <span class="stampnum">S</span>
+          </div>
+
+          <div class="compass">N</div>
+        </div>
+
+        <div class="maptip">
+          <b>100 城按大洲聚合，不铺 100 个图钉。</b><br>
+          每个大洲有 2 个深度城市；点开大洲看城市列表。城市章 12 / 100。
+        </div>
+
+        <div class="pagecard">
+          <div class="pc-top"><span>京都 · 明信片页</span><span class="sp"></span><span class="cnt">3 / 6</span></div>
+          <div class="pc-row"><span>纪念品 <b>2 / 3</b></span><span>·</span><span>见闻 <b>1 / 1</b></span><span>·</span><span>下一张：鸭川</span></div>
+          <div class="mini-cards">
+            <div class="mc"></div><div class="mc"></div><div class="mc"></div><div class="mc empty"></div><div class="mc empty"></div><div class="mc empty"></div>
+          </div>
+          <div class="seen">这一页集满，会盖一枚「京都」大章，见识 +2。</div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">回护照</div>
+        <div class="btn">去京都</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 B</span><b>100 城按大洲聚合，不是 100 个关卡。</b> 6 个大洲各 2 个深度城市；
+      点开大洲看城市列表，城市章 12 / 100。不是"等级不够"，是"再走两趟、再吃两顿好的"。
+      <div class="small">每个深度城市一页：6 张明信片 + 3 件纪念品 + 1 条见闻；集满给一枚大章。</div>
+    </div>
+  </div>
+
+  <!-- ============================================================ 3. 风格 -->
+  <div class="art">
+    <div class="panel">
+      <div class="head">
+        <span style="font-size:14px">🍱</span>
+        <span class="t">带饭出门</span>
+        <span class="chip">第 20 天</span>
+        <span class="sp"></span>
+        <span class="hbtn">📌</span><span class="hbtn">✕</span>
+      </div>
+      <div class="stylebody">
+        <div class="paper">
+          <div class="pack-title">
+            <span>给它带一份饭</span>
+            <span class="sp"></span>
+            <span class="sub">味道决定它怎么走</span>
+          </div>
+          <div class="slots">
+            <div class="slot filled"><span class="tag">主食</span><span class="em">🌽</span><span class="lb">玉米</span></div>
+            <div class="slot filled"><span class="tag">配菜</span><span class="em">🍟</span><span class="lb">薯片</span></div>
+            <div class="slot filled"><span class="tag">饮料</span><span class="em">🍵</span><span class="lb">茶</span></div>
+          </div>
+          <div class="taste-row">
+            <span>这盒饭的味道</span>
+            <span class="taste">甜</span><span class="taste">脆</span><span class="taste">苦</span>
+            <span style="margin-left:auto;color:#a82c22">→ 闲逛</span>
+          </div>
+        </div>
+
+        <div class="style-result">
+          <div class="sr-top"><span class="em">🚶</span>这次它会：慢慢逛</div>
+          <div class="sr-line">不赶路，看见好风景就停下来。<br><b>更容易带回一张风景卡。</b></div>
+          <div class="sr-gain">这次可能长：<b>见识 +1</b><span style="margin-left:auto;color:#8a6a3c">体力 +0</span></div>
+        </div>
+
+        <div class="styles">
+          <div class="st"><span class="e">🏃</span>赶路</div>
+          <div class="st on"><span class="e">🚶</span>闲逛</div>
+          <div class="st"><span class="e">🚪</span>串门</div>
+        </div>
+
+        <div class="dest-row">
+          <div class="dest"><span class="ic">🍵</span><div class="nm">成都</div><div class="tg">已开</div></div>
+          <div class="dest on"><span class="ic">🚋</span><div class="nm">里斯本</div><div class="tg">已开</div></div>
+          <div class="dest"><span class="ic">🌽</span><div class="nm">墨西哥城</div><div class="tg">已开</div></div>
+        </div>
+
+        <div class="gains">
+          <div class="gain">见识 +1<span>新明信片</span></div>
+          <div class="gain">知识 +1<span>读见闻</span></div>
+          <div class="gain">体力 +0<span>这次慢</span></div>
+        </div>
+
+        <div class="style-note">
+          辣/咸 → 赶路（体力 +1）· 甜/冰 → 闲逛（见识 +1）· 苦/淡 → 串门（知识 +1）<br>
+          <b>不打包也行，它会去集市；只是没有"你给它带饭"这一句。</b>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="btn ghost">换一换</div>
+        <div class="btn">带饭出门</div>
+      </div>
+    </div>
+    <div class="cap">
+      <span class="tag">方案 C</span><b>便当就是"战术"。</b> 不再多一个"旅行风格"下拉框：你装什么，它就怎么走。
+      辣/咸去赶路，甜/冰去闲逛，苦/淡去串门；三种走法分别长体力/见识/知识。
+      <div class="small">旅行青蛙的"准备"就是它的"选择"；不在旅途中操作，不打断你。</div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

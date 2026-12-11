@@ -2491,3 +2491,40 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 图集门禁上限 10→32 MiB（PM 决定：素材全量优先；页仍按需懒加载，首页 637KB）。
 - 验证：atlas-gate 362 条 PASS；staging 右键主菜单 4 项、动作子菜单 45 项 / 13 组；
   点「点击回应-比心」后 stage preview=点击回应-比心 并截图；客户端 47/47。
+
+### 2026-12-11 R7 旅行/属性/护照（100 城第一切片）
+
+- 用户明确要求「100 城 + 属性 + 护照」，解冻此前的旅行冻结；第一切片落地。
+- 数据：`core/cities.js` 100 城（6 洲 22/24/14/14/16/10），12 深 + 88 标准；
+  160 张卡 / 36 件纪念品 / 12 种世界小吃 / 12 个 NPC；事实/前提是内容底稿，来源待逐条核对。
+- 规则：`core/attributes.js` 四属性五级/旅行层级/称号；`core/travel.js` 装饭/45 分钟/结算/
+  读卡/收卡/城市页/纪念品/属性幂等；`core/travel-view.js` 100 城 Atlas/护照投影。
+- 宿主：`lib/travel-host.js` 把 45 分钟 tick 自动结算与专注体力每日 +1 从 `index.js` 拆出；
+  `lib/save.js` 新增 attrs/travel/postcards/destinations/souvenirs/cardPs 的默认与消毒。
+- 路由：`adapters/dsh/travel-routes.js` 独立 HTTP 壳（pack/settle/read/collect/ps），
+  `routes.js` 只保留一行分发；`/travel/ps` 只写 ≤22 字 PS，模型失败/无卡用人工兜底。
+- 客户端：食堂第 4 页签「旅行」；出发（城市/三槽便当/风格预览）、地图（6 洲筛选 + 100 城）、
+  护照（四属性章/100 城市章/称号）；AI PS 异步到，先显示人工句。
+- 验证：`npm test` **603/603**（新增 15 条属性/城市/旅行核心 + 4 条旅行集成；集成含
+  `leftAt` 拨到 46 分钟 → `/reload` → tick 自动结算 → 读卡/收卡）；staging 真实页面截图
+  `design/travel-ui-1.png`、`travel-ui-atlas.png`、`travel-ui-card.png`、`travel-ui-passport.png`。
+  `test/run.ps1` 前端 **162/162**；宿主 114 本次 **107/114**（失败集中在旧 director 站岗锁/
+  循环，staging 与用户 3080 共用 dsh-pet；旅行链路不在这些用例里，由集成测试覆盖）。
+- 边界：AI 旅行导演/记忆图、640 Atlas、季节卡时令、城市事实逐条来源核对仍未做；
+  不把「第一切片」冒充完整 AI 原生愿景。
+
+### 2026-12-11 R71 对话 / 表情包 / 碎碎念 / 设置 / 物理 / 桌面
+
+- 对话：`POST /chat` + `/chat/reset`；末尾 40 条落盘；`chatMemoryRounds` 控制模型历史；
+  模型失败给兜底句；面板从右键「💬 对话」打开，支持 Enter 发送。
+- 表情包：`pet/鲨猪-memes` 12 张；`/meme/<name>.png` 只服务名单；聊天可发图，碎碎念 50% 配图。
+- 碎碎念：自动碎碎念先走模型（`whisperPrompt`），失败回退模板；`whisperEnabled`/`whisperEveryMin`/
+  `whisperImage` 可配；右键「🌀 碎碎念」手动触发。
+- 设置：右键「⚙ 设置」；点击音/物理/桌面开关，对话开关/记忆轮数/人设，碎碎念开关/间隔/配图/人设。
+- 物理：dragend 末速度 >0.42 起飞；身体边界（anchorX/anchorY + scale）防头/侧边裁切；
+  地面单次低弹、侧墙停住不回弹、地面平甩先起跳；睡着被甩自动唤醒；轻拖不触发；点击飞行中会停在当前落点并写回。
+- 验证：客户端 48/48；设置单测 10/10；staging 真机聊天 4 条、设置 6 开关、碎碎念配图气泡、
+  地面平甩 600ms 后落在右边界且完整可见、轻拖不触发、`/desktop` 独立渲染；全量 `test/run.ps1`
+  **162 + 114** 全绿；PiP 真点击后 canvas 71 帧；live 3080 reload（index 201d1c0e / client 1c1bf5df）。
+- 边界：桌面 v1 是置顶浮窗，不透明、不可点击穿透；真正桌面层/托盘/多屏仍待 Electron/WebView2。
+

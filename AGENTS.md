@@ -87,8 +87,9 @@ curl.exe -s http://127.0.0.1:3080/sharkpig-games/state
 
 三条都过 = 装好了。
 
-**3.4 界面验证（需要用户动手）**：刷新 DSH 页面，右键点小猪，应出现四项：
-`🍅 番茄钟 / 🐖 猪猪食堂 / 🔔 勿扰：关 / 🎬 动作`；点「动作」会列出全部 45 段原素材，点一个即可预览。
+**3.4 界面验证**：刷新页面右键点小猪，应出现七项：
+`🍅 番茄钟 / 🐖 猪猪食堂 / 💬 对话 / ⚙ 设置 / 🔔 勿扰：关 / 🌀 碎碎念 / 🎬 动作`；
+点「对话」/「设置」开面板，「动作」列 45 段。
 
 ## 4. 改代码后怎么验证（三层，缺一层等于没测）
 
@@ -160,7 +161,7 @@ dsh plugin --profile web remove dsh-pet-games
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
 | `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
-| `adapters/dsh/routes.js` | HTTP 分发（45 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `adapters/dsh/routes.js` | HTTP 分发（52 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
 | `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
 | `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
 | `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（~800 行） |

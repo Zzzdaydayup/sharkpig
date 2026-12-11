@@ -43,3 +43,32 @@ test('没提到的字段不动', () => {
   const { patch } = settingsPatch({});
   assert.deepEqual(patch, {});
 });
+
+test('R71 新开关：clickSound/chatEnabled/whisper/physics/desktop 只认真 boolean', () => {
+  const { patch } = settingsPatch({
+    clickSound: false, chatEnabled: true, whisperEnabled: true, whisperImage: false,
+    physics: true, desktop: true, dnd: 'yes',
+  });
+  assert.deepEqual(patch, {
+    clickSound: false, chatEnabled: true, whisperEnabled: true,
+    whisperImage: false, physics: true, desktop: true,
+  });
+});
+
+test('R71 对话/碎碎念数值：区间内接受，越界整份拒绝', () => {
+  const ok = settingsPatch({ chatMemoryRounds: 12, whisperEveryMin: 45 });
+  assert.deepEqual(ok.bad, []);
+  assert.equal(ok.patch.chatMemoryRounds, 12);
+  assert.equal(ok.patch.whisperEveryMin, 45);
+  assert.deepEqual(settingsPatch({ chatMemoryRounds: 31 }).bad, ['chatMemoryRounds']);
+  assert.deepEqual(settingsPatch({ whisperEveryMin: 4 }).bad, ['whisperEveryMin']);
+});
+
+test('R71 提示词：trim、空串可保存、超长拒绝', () => {
+  const ok = settingsPatch({ chatPrompt: '  只说短句  ', whisperPrompt: '' });
+  assert.deepEqual(ok.bad, []);
+  assert.equal(ok.patch.chatPrompt, '只说短句');
+  assert.equal(ok.patch.whisperPrompt, '');
+  assert.deepEqual(settingsPatch({ chatPrompt: 'x'.repeat(601) }).bad, ['chatPrompt']);
+  assert.deepEqual(settingsPatch({ whisperPrompt: 42 }).bad, ['whisperPrompt']);
+});

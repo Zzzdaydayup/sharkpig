@@ -14,7 +14,7 @@ import { PET_ROUTE, GUARD_ANIM } from '../../lib/pet.js';
 export function createScheduler(deps) {
   const {
     alive, amActive, diag, life, P, ensureDay, syncMealTokens, finishFocus, persist, log, nowMs,
-    pose, director, pet, maybeMutter, maybeAmbient, syncMenu, handleLabel, menuLabels, clickDiag,
+    pose, director, pet, maybeMutter, maybeWhisper, maybeAmbient, syncMenu, handleLabel, menuLabels, clickDiag,
     runtime,
     BEG_BELOW, BEG_GAP_MS, MENU_REFRESH_MS, OWNER,
   } = deps;
@@ -25,6 +25,11 @@ export function createScheduler(deps) {
 
   async function tick() {
     if (!alive()) return;
+    // 旅行到点自动结算：45 分钟离屏，回到 home；不阻塞番茄钟/食堂。
+    // 单独兜住：旅行写盘失败也不能让整拍（站岗/姿态/番茄钟）停摆。
+    if (typeof deps.travelTick === 'function') {
+      try { deps.travelTick(); } catch (err) { log('旅行 tick 失败：' + String(err)); }
+    }
     const s = P();
     // R2/T21：运行时开启后旧引擎整拍闭嘴。番茄钟/食堂/委托这些业务照常推进，
     // 但姿态、碎碎念、环境演出、站岗一律不碰宠物（新渲染器是唯一写者）。
@@ -107,6 +112,7 @@ export function createScheduler(deps) {
       if (deps.port && !runtimeOn) {
         await pose.sync(moodNowRes);
         maybeMutter(moodNowRes, moodNowT);
+        maybeWhisper(moodNowRes, moodNowT);
         maybeAmbient(moodNowRes, moodNowT);
       }
     }

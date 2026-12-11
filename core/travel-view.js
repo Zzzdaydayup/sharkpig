@@ -1,0 +1,174 @@
+/**
+ * core/travel-view.js —— 旅行/护照/Atlas 的只读投影
+ *
+ * 不写状态；快照只读它。城市列表压到最小字段，避免 100 城每 1 秒把整份数据塞给前端。
+ */
+import {
+  ATTR_KEYS, ATTR_LABEL, LEVEL_NAMES, levelOf, nextThreshold, toNext, titlesFor, tierInfo,
+} from './attributes.js';
+import {
+  CITY_LIST, CONTINENT_ORDER, CONTINENTS, cityById, cardsOwnedIn, cityPageDone,
+} from './cities.js';
+import {
+  STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf,
+} from './travel.js';
+import { CATALOG } from './economy.js';
+
+const STYLE_TEXT = Object.freeze({
+  rush: '它没怎么停，想把路走完。',
+  wander: '它不赶路，看见好风景就停一会儿。',
+  visit: '它去本地人门口坐了一会儿。',
+  fair: '它没带饭，去集市上转了一圈。',
+});
+
+function stampCount(state, cityId) {
+  const owned = state.postcards && state.postcards.owned ? state.postcards.owned : {};
+  return cardsOwnedIn(cityId, owned);
+}
+
+export function attrsView(state) {
+  const attrs = state && state.attrs ? state.attrs : {};
+  return {
+    list: ATTR_KEYS.map((key) => {
+      const p = Math.max(0, Math.floor(Number(attrs[key]) || 0));
+      const lv = levelOf(p, key);
+      return {
+        key,
+        label: ATTR_LABEL[key],
+        points: p,
+        level: lv,
+        levelName: lv ? LEVEL_NAMES[key][lv] : '还没开始',
+        nextAt: nextThreshold(p, key),
+        toNext: toNext(p, key),
+        stamps: lv,
+      };
+    }),
+    tier: tierInfo(attrs, uniqueStamps(state.destinations)),
+  };
+}
+
+export function postcardView(card, city, style, attrs) {
+  if (!card) return null;
+  const a = attrs || {};
+  const lines = [
+    '它在' + (city ? city.name : card.cityName) + '的' + card.scene + '待了一会儿。',
+    card.fact,
+    STYLE_TEXT[style] || STYLE_TEXT.wander,
+  ];
+  const extras = [];
+  if (levelOf(a.insight, 'insight') >= 2) extras.push('它记得来时的路：先过' + (city ? city.tags[0] : '街口') + '，再往里走。');
+  if (levelOf(a.knowledge, 'knowledge') >= 2) extras.push('它说：' + (city ? city.facts[0] : card.fact));
+  if (levelOf(a.craft, 'craft') >= 2) extras.push('它把便当里的东西留了一半，说路上吃。');
+  if (levelOf(a.vitality, 'vitality') >= 2) extras.push('它走了很远，但没喊累。');
+  return {
+    id: card.id,
+    cityId: card.cityId,
+    cityName: card.cityName,
+    title: card.title,
+    scene: card.scene,
+    season: !!card.season,
+    lines,
+    extras,
+    ps: '下次带你去。',
+    style: STYLE_LABEL[style] || STYLE_LABEL.wander,
+  };
+}
+
+function cityMini(city, state) {
+  const stamps = uniqueStamps(state.destinations);
+  const tier = tierInfo(state.attrs || {}, stamps).tier;
+  const done = cityPageDone(city.id, state.postcards && state.postcards.owned);
+  return {
+    id: city.id,
+    name: city.name,
+    country: city.country,
+    continent: city.continent,
+    tier: city.tier,
+    deep: city.deep,
+    locked: city.tier > tier,
+    cards: stampCount(state, city.id),
+    total: city.cards.length,
+    pageDone: done,
+    stamp: !!(state.destinations && state.destinations.seen && state.destinations.seen[city.id]),
+    tags: city.tags,
+    fact: city.facts[0],
+    premise: city.premises[0],
+    npc: city.npc ? city.npc.name : '',
+    snack: city.snack ? city.snack.name : '',
+  };
+}
+
+export function travelView(state, now) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  const city = t.dest ? cityById(t.dest) : null;
+  const owned = s.postcards && s.postcards.owned ? s.postcards.owned : {};
+  const stamps = uniqueStamps(s.destinations);
+  const tier = tierInfo(s.attrs || {}, stamps);
+  const card = t.cardId ? (city && city.cards.find((c) => c.id === t.cardId)) || null : null;
+  const seenContinents = new Set(
+    Object.keys((s.destinations && s.destinations.seen) || {})
+      .map((id) => cityById(id))
+      .filter(Boolean)
+      .map((c) => c.continent),
+  );
+  const lastCard = (() => {
+    if (!t.lastCard) return null;
+    const c = cityById(t.lastCard.split('-')[0]);
+    const k = c && c.cards.find((x) => x.id === t.lastCard);
+    return k ? postcardView(k, c, 'wander', s.attrs || {}) : null;
+  })();
+  const pageIds = Object.keys((s.destinations && s.destinations.pages) || {});
+  const deepPages = pageIds.filter((id) => cityById(id) && cityById(id).deep).length;
+  const byContinent = CONTINENT_ORDER.map((key) => {
+    const all = CITY_LIST.filter((c) => c.continent === key);
+    return {
+      key,
+      label: CONTINENTS[key],
+      total: all.length,
+      deep: all.filter((c) => c.deep).length,
+      stamps: all.filter((c) => s.destinations && s.destinations.seen && s.destinations.seen[c.id]).length,
+    };
+  });
+  const list = CITY_LIST.map((c) => cityMini(c, s));
+  return {
+    trip: {
+      status: t.status,
+      dest: t.dest,
+      city: city ? { id: city.id, name: city.name, country: city.country, continent: city.continent, deep: city.deep } : null,
+      style: t.style,
+      styleLabel: STYLE_LABEL[t.style] || '',
+      slots: t.slots,
+      leftAt: t.leftAt,
+      awayMs: t.awayMs,
+      remainMs: remainMs(t, now),
+      due: due(t, now),
+      card: card ? postcardView(card, city, t.style, s.attrs || {}) : null,
+      cardNew: !!t.cardNew,
+      dup: t.dup,
+      readAt: t.readAt,
+      collectedAt: t.collectedAt,
+      lastCard,
+    },
+    passport: {
+      stamps,
+      cards: Object.keys(owned).length,
+      cities: stamps,
+      pages: pageIds.length,
+      continents: seenContinents.size,
+      titles: titlesFor(s.attrs || {}, {
+        stamps,
+        continents: seenContinents.size,
+        pages: deepPages,
+        cards: Object.keys(owned).length,
+      }),
+      attrs: attrsView(s),
+      tier: tier.tier,
+      tierName: tier.name,
+      nextTier: tier.next,
+    },
+    atlas: { continents: byContinent, cities: list, total: CITY_LIST.length },
+    tastes: Object.fromEntries(Object.keys(CATALOG).map((k) => [k, tasteOf(k)])),
+    styleGain: styleGain(t.style || 'wander'),
+  };
+}

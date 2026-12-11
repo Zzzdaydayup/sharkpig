@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sharkpig · 六张明信片</title>
+<style>
+  :root{--ink:#3a2410;--paper:#fbf0d9;--gold:#d6ac69;}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 90% at 18% 0%,#3a2f26,#241c15 58%,#18120e);
+    font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;color:#f0dcc0;padding:28px 32px 30px;
+  }
+  .head{display:flex;align-items:baseline;gap:14px}
+  .head h1{font-size:19px;margin:0;letter-spacing:.5px}
+  .head .sub{font-size:11px;color:#a9927a}
+  .rule{height:1px;background:linear-gradient(90deg,#6b4526,transparent);margin:10px 0 18px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 22px}
+  .item{position:relative}
+  .pc{position:relative;height:172px;padding:7px;border-radius:2px;
+    background:linear-gradient(160deg,#fffaf0,#f3e2c4 60%,#e8d2aa);
+    box-shadow:0 10px 18px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3);
+    transform:rotate(var(--rot));transition:transform .2s}
+  .item:nth-child(2n) .pc{transform:rotate(calc(var(--rot) * -.7))}
+  .frame{position:relative;height:118px;border:1px solid #c9a96b;overflow:hidden;background:#d9c9a6}
+  .meta{display:flex;align-items:center;margin-top:6px;font-size:7.5px;color:#6b4a24;font-weight:800;letter-spacing:.5px}
+  .meta .sp{flex:1}
+  .stamp{position:absolute;right:10px;top:10px;width:28px;height:34px;background:#fbf0d9;border:1px dashed #b99b62;z-index:5;
+    box-shadow:0 1px 2px rgba(0,0,0,.2);padding:2px;transform:rotate(4deg)}
+  .stamp .in{width:100%;height:100%;border:1px solid #a82c22;display:flex;align-items:center;justify-content:center;
+    color:#a82c22;font-size:6.5px;font-weight:900;font-family:"SimSun","宋体",serif;line-height:1.1;text-align:center}
+  .cap{margin-top:8px;font-size:10px;line-height:1.55;color:#c9b295}
+  .cap b{color:#f3dcb6}
+  .cap .tag{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:3px;
+    background:#3b2a1c;border:1px solid #6b4526;color:#f0c98a;font-size:9px}
+  .foot{margin-top:16px;font-size:10px;color:#a9927a;line-height:1.6}
+  .foot b{color:#e8cf9c}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>sharkpig · 六张明信片</h1>
+  <span class="sub">2026-12-02 / 36 张里的 6 张：六个地方，六种天气，六句它想说的话</span>
+</div>
+<div class="rule"></div>
+
+<div class="grid">
+
+  <!-- 山里 -->
+  <div class="item" style="--rot:-2.2deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="hillSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#7f9b8a"/><stop offset=".45" stop-color="#c9c7a6"/><stop offset="1" stop-color="#e8dcc0"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#hillSky)"/>
+          <circle cx="190" cy="24" r="10" fill="#fff3cc" opacity=".8"/>
+          <path d="M0 70 Q28 40 58 62 Q82 34 112 58 Q140 30 170 58 Q200 36 240 64 L240 118 L0 118 Z" fill="#5f7a62"/>
+          <path d="M0 82 Q40 60 80 78 Q120 54 160 76 Q200 58 240 82 L240 118 L0 118 Z" fill="#4a6350"/>
+          <path d="M0 96 Q50 80 100 94 Q150 78 200 96 Q220 90 240 96 L240 118 L0 118 Z" fill="#3a503f"/>
+          <!-- 茶园行 -->
+          <path d="M10 108 Q60 92 110 106 M130 104 Q180 88 230 102" stroke="#7f9b5a" stroke-width="2" fill="none" opacity=".55"/>
+          <path d="M20 114 Q70 100 120 112 M140 110 Q190 98 230 110" stroke="#8fae6a" stroke-width="2" fill="none" opacity=".45"/>
+          <!-- 小房子 -->
+          <rect x="58" y="78" width="22" height="16" fill="#e8dcc0" stroke="#3a2a1e"/>
+          <path d="M54 80 L69 66 L84 80 Z" fill="#8a4a3a" stroke="#3a2a1e"/>
+          <rect x="66" y="86" width="6" height="8" fill="#6b3a2a"/>
+          <!-- 黄狗 -->
+          <rect x="104" y="92" width="10" height="6" fill="#d9a865" stroke="#3a2a1e"/>
+          <rect x="112" y="90" width="5" height="5" fill="#d9a865" stroke="#3a2a1e"/>
+          <rect x="113" y="91" width="1" height="1" fill="#2c1a0e"/>
+          <!-- 云 -->
+          <path d="M40 26 q8 -8 18 0 q8 -6 16 0" stroke="#f3e2c4" stroke-width="3" fill="none" opacity=".55"/>
+          <path d="M150 18 q6 -6 14 0 q6 -5 12 0" stroke="#f3e2c4" stroke-width="3" fill="none" opacity=".4"/>
+        </svg>
+        <div class="stamp"><div class="in">山里<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>山里 · 茶园晨雾</span><span class="sp"></span><span>第 1 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">山里</span><b>雾到中午才散。</b> 我在茶园边上吃你给的玉米，一只黄狗一直看着我。我没给它。</div>
+  </div>
+
+  <!-- 海边 -->
+  <div class="item" style="--rot:1.6deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="seaSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4a3d5c"/><stop offset=".42" stop-color="#a86a72"/><stop offset=".7" stop-color="#e8a06a"/><stop offset="1" stop-color="#f6cf92"/>
+            </linearGradient>
+            <linearGradient id="seaSea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#6b7f8c"/><stop offset="1" stop-color="#2f4a5a"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#seaSky)"/>
+          <circle cx="186" cy="26" r="12" fill="#ffe9b8" opacity=".9"/>
+          <circle cx="186" cy="26" r="20" fill="#ffe9b8" opacity=".12"/>
+          <path d="M0 72 L36 68 L60 73 L90 66 L120 72 L152 67 L184 73 L216 68 L240 72 L240 118 L0 118 Z" fill="#3a3a4a"/>
+          <rect y="74" width="240" height="44" fill="url(#seaSea)"/>
+          <path d="M0 84 H240 M0 94 H240 M0 104 H240" stroke="#8fb8c8" stroke-opacity=".20"/>
+          <path d="M0 80 L30 77 L52 81 L78 78 L104 82 L130 78 L160 82 L192 78 L222 82 L240 80" stroke="#c9d9d0" stroke-opacity=".35" fill="none"/>
+          <rect x="150" y="40" width="13" height="34" fill="#f3e2c4" stroke="#2c1a0e"/>
+          <rect x="150" y="46" width="13" height="4" fill="#c9403a"/>
+          <rect x="150" y="56" width="13" height="4" fill="#c9403a"/>
+          <rect x="152" y="33" width="9" height="7" fill="#f2d79f" stroke="#2c1a0e"/>
+          <rect x="154" y="34" width="5" height="3" fill="#ffe9b8"/>
+          <path d="M163 36 L196 26 L196 33 L163 40 Z" fill="#ffe9b8" opacity=".28"/>
+          <path d="M34 84 L54 84 L49 91 L39 91 Z" fill="#6b4526" stroke="#2c1a0e"/>
+          <rect x="43" y="72" width="2" height="12" fill="#4a2c18"/>
+          <path d="M45 72 L45 81 L55 79 Z" fill="#f3e2c4" stroke="#2c1a0e"/>
+          <path d="M74 34 q4 -4 8 0 q4 -4 8 0" stroke="#2c1a0e" stroke-width="1.2" fill="none"/>
+          <path d="M98 26 q3 -3 6 0 q3 -3 6 0" stroke="#2c1a0e" stroke-width="1.2" fill="none"/>
+        </svg>
+        <div class="stamp"><div class="in">海边<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>海边 · 灯塔下</span><span class="sp"></span><span>第 3 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">海边</span><b>海风把这张卡吹跑了一次。</b> 你给的茶是热的，喝到最后有点咸。灯塔亮的时候，我想起你桌上的小灯。</div>
+  </div>
+
+  <!-- 老城 -->
+  <div class="item" style="--rot:-1.2deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="townSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#2f3a4a"/><stop offset=".55" stop-color="#6b4a5a"/><stop offset="1" stop-color="#c97a5a"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#townSky)"/>
+          <circle cx="40" cy="22" r="8" fill="#ffe9b8" opacity=".7"/>
+          <!-- 屋顶 -->
+          <path d="M0 72 L28 52 L56 72 Z" fill="#4a2c18" stroke="#2c1a0e"/>
+          <path d="M50 76 L84 48 L118 76 Z" fill="#5a3520" stroke="#2c1a0e"/>
+          <path d="M112 74 L146 50 L180 74 Z" fill="#4a2c18" stroke="#2c1a0e"/>
+          <path d="M174 78 L208 54 L242 78 Z" fill="#5a3520" stroke="#2c1a0e"/>
+          <!-- 房子 -->
+          <rect x="8" y="72" width="40" height="46" fill="#8a5a3a" stroke="#2c1a0e"/>
+          <rect x="58" y="76" width="52" height="42" fill="#a86a4a" stroke="#2c1a0e"/>
+          <rect x="120" y="74" width="44" height="44" fill="#7a4a32" stroke="#2c1a0e"/>
+          <rect x="174" y="78" width="58" height="40" fill="#8a5a3a" stroke="#2c1a0e"/>
+          <!-- 窗 -->
+          <rect x="16" y="84" width="8" height="10" fill="#ffd090"/>
+          <rect x="32" y="84" width="8" height="10" fill="#ffd090"/>
+          <rect x="70" y="88" width="8" height="10" fill="#ffd090"/>
+          <rect x="90" y="88" width="8" height="10" fill="#ffd090"/>
+          <rect x="132" y="86" width="8" height="10" fill="#ffd090"/>
+          <rect x="188" y="90" width="8" height="10" fill="#ffd090"/>
+          <!-- 灯笼 -->
+          <line x1="42" y1="52" x2="42" y2="62" stroke="#3a2a1e"/>
+          <ellipse cx="42" cy="68" rx="8" ry="10" fill="#ffce7a" stroke="#a83a32"/>
+          <line x1="108" y1="48" x2="108" y2="58" stroke="#3a2a1e"/>
+          <ellipse cx="108" cy="64" rx="8" ry="10" fill="#ffce7a" stroke="#a83a32"/>
+          <line x1="196" y1="56" x2="196" y2="66" stroke="#3a2a1e"/>
+          <ellipse cx="196" cy="72" rx="8" ry="10" fill="#ffce7a" stroke="#a83a32"/>
+          <!-- 地面 -->
+          <rect y="112" width="240" height="6" fill="#2c1a0e"/>
+          <path d="M0 112 H240" stroke="#d9a865" stroke-opacity=".25"/>
+        </svg>
+        <div class="stamp"><div class="in">老城<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>老城 · 夜市</span><span class="sp"></span><span>第 8 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">老城</span><b>夜市很吵，我在糖画摊前站了很久。</b> 你给的方便面我没舍得吃，留到火车上。</div>
+  </div>
+
+  <!-- 雪原 -->
+  <div class="item" style="--rot:2deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="snowSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#1f2a4a"/><stop offset=".5" stop-color="#4a5a7a"/><stop offset="1" stop-color="#c9d9e8"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#snowSky)"/>
+          <path d="M0 36 Q40 20 80 32 Q120 16 160 30 Q200 18 240 34" stroke="#7fd0a0" stroke-width="3" fill="none" opacity=".45"/>
+          <path d="M0 44 Q50 30 100 40 Q150 26 200 38 Q220 34 240 40" stroke="#a8e8c0" stroke-width="2" fill="none" opacity=".28"/>
+          <!-- 雪山 -->
+          <path d="M0 82 L40 50 L78 82 Z" fill="#8fa9c8" stroke="#2c1a0e"/>
+          <path d="M50 86 L100 44 L150 86 Z" fill="#b8d0e0" stroke="#2c1a0e"/>
+          <path d="M120 84 L170 52 L220 84 Z" fill="#8fa9c8" stroke="#2c1a0e"/>
+          <path d="M0 84 H240 V118 H0 Z" fill="#e8eef2"/>
+          <path d="M0 96 Q60 88 120 96 Q180 88 240 96" stroke="#c9d9e8" stroke-width="2" fill="none" opacity=".6"/>
+          <!-- 小木屋 -->
+          <rect x="26" y="86" width="26" height="18" fill="#8a5a3a" stroke="#2c1a0e"/>
+          <path d="M22 88 L39 74 L56 88 Z" fill="#5a3520" stroke="#2c1a0e"/>
+          <rect x="34" y="92" width="7" height="8" fill="#ffd090"/>
+          <!-- 温泉蒸汽 -->
+          <path d="M150 100 q6 -10 12 0 q6 -10 12 0" stroke="#fff" stroke-opacity=".45" stroke-width="2" fill="none"/>
+          <path d="M160 108 q5 -8 10 0 q5 -8 10 0" stroke="#fff" stroke-opacity=".3" stroke-width="2" fill="none"/>
+          <!-- 松树 -->
+          <path d="M100 100 L108 80 L116 100 Z" fill="#3f6a4a" stroke="#2c1a0e"/>
+          <path d="M104 88 L108 76 L112 88 Z" fill="#4f7a5a"/>
+          <!-- 雪点 -->
+          <circle cx="30" cy="30" r="1" fill="#fff" opacity=".6"/>
+          <circle cx="70" cy="18" r="1" fill="#fff" opacity=".5"/>
+          <circle cx="200" cy="24" r="1" fill="#fff" opacity=".6"/>
+          <circle cx="220" cy="48" r="1" fill="#fff" opacity=".45"/>
+        </svg>
+        <div class="stamp"><div class="in">雪原<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>雪原 · 温泉</span><span class="sp"></span><span>第 13 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">雪原</span><b>这里冷得鼻子疼。</b> 我把便当盒抱在怀里，怕它冻硬。温泉的雾气把我眼镜糊住了（我没有眼镜）。</div>
+  </div>
+
+  <!-- 稻田 -->
+  <div class="item" style="--rot:-1.6deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="fieldSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#7fb8d0"/><stop offset=".55" stop-color="#c9e0d0"/><stop offset="1" stop-color="#f6e6b8"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#fieldSky)"/>
+          <circle cx="200" cy="24" r="12" fill="#fff3cc" opacity=".85"/>
+          <path d="M0 66 Q40 52 80 64 Q120 50 160 62 Q200 48 240 64 L240 118 L0 118 Z" fill="#9ab86a"/>
+          <path d="M0 78 Q40 64 80 76 Q120 62 160 74 Q200 60 240 76 L240 118 L0 118 Z" fill="#c9b84a"/>
+          <path d="M0 90 Q60 78 120 90 Q180 78 240 90 L240 118 L0 118 Z" fill="#e0c85a"/>
+          <!-- 田埂 -->
+          <path d="M0 104 Q60 94 120 104 Q180 94 240 104" stroke="#a88554" stroke-width="3" fill="none"/>
+          <path d="M0 112 Q60 102 120 112 Q180 102 240 112" stroke="#8a6a3c" stroke-width="2" fill="none" opacity=".7"/>
+          <!-- 稻草人 -->
+          <line x1="80" y1="58" x2="80" y2="96" stroke="#6b4526" stroke-width="3"/>
+          <line x1="66" y1="68" x2="94" y2="68" stroke="#6b4526" stroke-width="2"/>
+          <circle cx="80" cy="58" r="5" fill="#e8dcc0" stroke="#3a2a1e"/>
+          <path d="M74 62 L86 62 L84 70 L76 70 Z" fill="#a83a32" stroke="#3a2a1e"/>
+          <path d="M72 56 L80 52 L88 56" stroke="#d9a865" stroke-width="2" fill="none"/>
+          <!-- 麻雀 -->
+          <path d="M130 42 q3 -3 6 0 q3 -3 6 0" stroke="#2c1a0e" stroke-width="1.2" fill="none"/>
+          <path d="M152 34 q3 -3 6 0 q3 -3 6 0" stroke="#2c1a0e" stroke-width="1.2" fill="none"/>
+          <path d="M170 48 q2 -2 4 0 q2 -2 4 0" stroke="#2c1a0e" stroke-width="1" fill="none"/>
+          <!-- 稻穗 -->
+          <path d="M20 100 q4 -10 2 -22 M26 100 q2 -10 0 -22 M34 100 q4 -10 2 -22" stroke="#8a6a3c" stroke-width="1.5" fill="none"/>
+          <path d="M18 84 l4 -2 M24 84 l4 -2 M32 84 l4 -2" stroke="#e0c85a" stroke-width="2"/>
+        </svg>
+        <div class="stamp"><div class="in">稻田<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>稻田 · 田埂上</span><span class="sp"></span><span>第 19 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">稻田</span><b>稻田刚割过，空气里有稻草味。</b> 我坐在田埂上吃薯片，一只麻雀抢走了一片。我没追。</div>
+  </div>
+
+  <!-- 外婆家 -->
+  <div class="item" style="--rot:1.2deg">
+    <div class="pc">
+      <div class="frame">
+        <svg viewBox="0 0 240 118" preserveAspectRatio="none" shape-rendering="crispEdges" width="100%" height="100%">
+          <defs>
+            <linearGradient id="homeSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4a3a3a"/><stop offset=".55" stop-color="#8a5a4a"/><stop offset="1" stop-color="#e8b87a"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="118" fill="url(#homeSky)"/>
+          <circle cx="36" cy="26" r="9" fill="#ffe9b8" opacity=".75"/>
+          <!-- 屋顶 -->
+          <path d="M0 64 L60 34 L120 64 L180 34 L240 64 L240 118 L0 118 Z" fill="#5a3520" stroke="#2c1a0e"/>
+          <path d="M0 64 L60 34 L120 64" fill="#6b4526" stroke="#2c1a0e"/>
+          <path d="M120 64 L180 34 L240 64" fill="#6b4526" stroke="#2c1a0e"/>
+          <!-- 墙 -->
+          <rect x="10" y="64" width="80" height="54" fill="#a87946" stroke="#2c1a0e"/>
+          <rect x="150" y="64" width="80" height="54" fill="#a87946" stroke="#2c1a0e"/>
+          <!-- 窗 -->
+          <rect x="24" y="76" width="22" height="18" fill="#ffd090" stroke="#3a2a1e"/>
+          <rect x="34" y="76" width="2" height="18" fill="#3a2a1e"/>
+          <rect x="24" y="84" width="22" height="2" fill="#3a2a1e"/>
+          <rect x="194" y="76" width="22" height="18" fill="#ffd090" stroke="#3a2a1e"/>
+          <rect x="204" y="76" width="2" height="18" fill="#3a2a1e"/>
+          <rect x="194" y="84" width="22" height="2" fill="#3a2a1e"/>
+          <!-- 门 -->
+          <rect x="106" y="76" width="28" height="42" fill="#6b4526" stroke="#2c1a0e"/>
+          <circle cx="128" cy="98" r="1.5" fill="#d6ac69"/>
+          <!-- 烟囱 -->
+          <rect x="170" y="26" width="10" height="22" fill="#6b4526" stroke="#2c1a0e"/>
+          <path d="M174 22 q-4 -8 2 -14 q4 -4 0 -8" stroke="#d9d0c0" stroke-opacity=".35" stroke-width="3" fill="none"/>
+          <!-- 灶台/桌子 -->
+          <rect x="60" y="100" width="120" height="4" fill="#8a5a3a" stroke="#2c1a0e"/>
+          <rect x="70" y="104" width="6" height="14" fill="#4a2b18"/>
+          <rect x="164" y="104" width="6" height="14" fill="#4a2b18"/>
+          <!-- 碗 -->
+          <path d="M88 100 q8 8 16 0" fill="#f3e2c4" stroke="#3a2a1e"/>
+          <path d="M136 100 q8 8 16 0" fill="#f3e2c4" stroke="#3a2a1e"/>
+          <!-- 蒸汽 -->
+          <path d="M94 96 q3 -6 0 -12 M100 96 q3 -6 0 -12" stroke="#fff" stroke-opacity=".28" stroke-width="2" fill="none"/>
+          <!-- 腌菜罐 -->
+          <rect x="20" y="98" width="10" height="12" fill="#c9d9b8" stroke="#3a2a1e" opacity=".85"/>
+          <rect x="21" y="96" width="8" height="3" fill="#8a5a2b"/>
+        </svg>
+        <div class="stamp"><div class="in">外婆家<br>8 分</div></div>
+      </div>
+      <div class="meta"><span>外婆家 · 灶台</span><span class="sp"></span><span>第 24 / 36 张</span></div>
+    </div>
+    <div class="cap"><span class="tag">外婆家</span><b>外婆家的灶台比我们的食堂还大。</b> 她给我盛了一碗油饭，我说我带了饭，她说那就都吃。</div>
+  </div>
+
+</div>
+
+<div class="foot">
+  <b>36 张 = 6 个地方 × 5 张基础 + 6 张冬季限定。</b>
+  每张正面是一段像素风景，背面是 3 句话 + 1 句 PS；PS 只写它真的知道的事。
+  没有抽卡、没有稀有度，重复只换邮票。
+</div>
+
+</body>
+</html>

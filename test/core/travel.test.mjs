@@ -1,0 +1,130 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  packTrip, settleTrip, readCard, collectCard, emptyTravel, emptyPostcards,
+  emptyDestinations, emptySouvenirs, styleFromSlots, MIN_AWAY_MS, MAX_SLOTS,
+} from '../../core/travel.js';
+import { emptyAttrs } from '../../core/attributes.js';
+import { cityById } from '../../core/cities.js';
+
+function base(inventory = { 'snack.corn': 3, 'drink.tea': 2, 'snack.chips': 1 }) {
+  return {
+    attrs: emptyAttrs(),
+    travel: emptyTravel(),
+    postcards: emptyPostcards(),
+    destinations: emptyDestinations(),
+    souvenirs: emptySouvenirs(),
+    inventory,
+  };
+}
+const t0 = 1_700_000_000_000;
+
+test('装饭：扣料、风格、状态；最多三槽', () => {
+  const s = base();
+  const r = packTrip(s, { dest: 'chengdu', slots: ['snack.corn', 'drink.tea'], now: t0 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.status, 'away');
+  assert.equal(r.travel.dest, 'chengdu');
+  assert.equal(r.inventory['snack.corn'], 2);
+  assert.equal(r.inventory['drink.tea'], 1);
+  assert.equal(r.travel.style, 'wander'); // 甜 + 苦 → 闲逛胜出
+  assert.equal(styleFromSlots([]), 'fair');
+  assert.equal(MAX_SLOTS, 3);
+});
+
+test('装饭：库存不足、锁城、已出门、卡未收', () => {
+  const s = base({});
+  let r = packTrip(s, { dest: 'chengdu', slots: ['snack.corn'], now: t0 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'no-stock');
+  s.inventory = { 'snack.corn': 1 };
+  r = packTrip(s, { dest: 'newyork', slots: [], now: t0 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'locked');
+  r = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  assert.equal(r.ok, true);
+  s.travel = r.travel;
+  r = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'already-away');
+  s.travel = emptyTravel();
+  s.travel = { ...emptyTravel(), status: 'home', dest: 'chengdu', cardId: 'chengdu-1' };
+  r = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'card-pending');
+});
+
+test('结算：45 分钟前不结算；到点带回卡、城市章、属性', () => {
+  const s = base();
+  const p = packTrip(s, { dest: 'chengdu', slots: ['snack.corn'], now: t0 });
+  s.travel = p.travel; s.inventory = p.inventory;
+  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS - 1 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'too-early');
+  r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.status, 'home');
+  assert.equal(r.travel.cardId, r.card.id);
+  assert.equal(r.postcards.stamps, 1);
+  assert.equal(Object.keys(r.destinations.seen).length, 1);
+  assert.ok(r.attrs.insight >= 4);
+  assert.equal(r.travel.readAt, 0);
+  assert.equal(r.travel.collectedAt, 0);
+});
+
+test('读卡/收卡：各一次；都完成后回到 idle；知识只加一次', () => {
+  const s = base();
+  let p = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  s.travel = p.travel;
+  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  Object.assign(s, { travel: r.travel, attrs: r.attrs, postcards: r.postcards, destinations: r.destinations, souvenirs: r.souvenirs });
+  const k0 = s.attrs.knowledge;
+  r = readCard(s, { now: t0 + MIN_AWAY_MS + 2 });
+  assert.equal(r.ok, true);
+  assert.equal(r.gained, 1);
+  assert.equal(r.travel.readAt > 0, true);
+  Object.assign(s, { travel: r.travel, attrs: r.attrs, postcards: r.postcards });
+  const readAgain = readCard(s, { now: t0 + MIN_AWAY_MS + 3 });
+  assert.equal(readAgain.ok, false);
+  assert.equal(readAgain.reason, 'already-read');
+  r = collectCard(s, { now: t0 + MIN_AWAY_MS + 4 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.status, 'idle');
+  assert.equal(r.travel.lastCard, s.travel.cardId || r.travel.lastCard);
+  assert.equal(s.attrs.knowledge, k0 + 1);
+});
+
+test('标准城市一卡即页满：城市页 +2；重复卡给 dup', () => {
+  const s = base();
+  let p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  s.travel = p.travel;
+  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(Object.keys(r.destinations.pages).length, 1);
+  assert.equal(r.attrs.insight, 6); // 新城市 3 + 新卡 1 + 页满 2
+  // 把上海卡全塞满，再来一次就是重复
+  s.travel = emptyTravel();
+  s.postcards = r.postcards;
+  s.destinations = r.destinations;
+  s.attrs = r.attrs;
+  p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 + 10 });
+  s.travel = p.travel;
+  r = settleTrip(s, { now: t0 + 10 + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.cardNew, false);
+  assert.ok(r.travel.dup >= 1);
+});
+
+test('深度城市第 2 张卡给第一件纪念品', () => {
+  const s = base();
+  const c = cityById('chengdu');
+  s.postcards.owned[c.cards[0].id] = { at: 1, readAt: 1, collectedAt: 1 };
+  s.destinations.seen.chengdu = 1;
+  s.attrs.insight = 3;
+  const p = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  s.travel = p.travel;
+  const r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.ok(Object.keys(r.souvenirs.owned).length >= 1);
+  assert.ok(r.attrs.insight >= 4);
+});
