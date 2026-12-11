@@ -2573,4 +2573,5 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 菜单图标改为「🍀 旅行」；服务端/客户端菜单、测试、集成标签同步。
 - 验证：`npm test` 614/614；`test/client` 48/48；harness 162/162；
   截图 `design/travel-ui-frog.png`、`design/travel-ui-frog-passport.png`。
+- 部署：2026-12-11 `deploy.ps1` 已推到 3080；build `1451496d…`，54/54 入口、38 项探针全过；强刷后生效。
 
