@@ -152,7 +152,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 
 - 版本 `0.6.0`；线上发布由 `_diag/r1-deploy.ps1` 执行（停机约 10 秒 + 迁移姿态 + 像素自检），
   证据在 `_diag/r1-postdeploy.json`。
-- **2026-12-11 已部署 3080**：`deploy.ps1` 全绿（build `1451496d…`；54 入口对账/38 项探针）；
+- **2026-12-11 已部署 3080**：`deploy.ps1` 全绿（build `a2f69d02…`；54 入口对账/38 项探针）；
   浏览器需 Ctrl+Shift+R 强刷客户端缓存。
 - staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
   起停只用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099`（只认 `%TEMP%`+`.spg-sandbox`，
