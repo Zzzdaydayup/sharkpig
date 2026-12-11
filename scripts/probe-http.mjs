@@ -359,6 +359,8 @@ const entries = [
     },
   },
   { route: '/chat/reset', label: 'POST /chat/reset', mode: 'skip', why: '会清空用户对话历史' },
+  { route: '/desktop/launch', label: 'POST /desktop/launch', mode: 'skip', why: '会真的拉起 Electron 桌面壳' },
+  { route: '/desktop/close', label: 'POST /desktop/close', mode: 'skip', why: '会关闭用户正在用的桌面壳' },
   { route: '/whisper', label: 'POST /whisper', mode: 'skip', why: '会调用模型并驱动宠物说话' },
   {
     route: '/sound/', label: 'GET /sound/click-duck.wav', mode: 'probe',
@@ -409,7 +411,8 @@ const entries = [
 // ─────────────────────────── 覆盖率自证：与 routes.js 对账 ───────────────────────────
 let declared = null;
 try {
-  const src = readFileSync(new URL('../adapters/dsh/routes.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../adapters/dsh/routes.js', import.meta.url), 'utf8')
+    + readFileSync(new URL('../adapters/dsh/desktop-routes.js', import.meta.url), 'utf8');
   declared = [...src.matchAll(/rest\s*===\s*'([^']+)'/g)].map((m) => m[1]);
   if (/rest\.startsWith\('\/pic\/'\)/.test(src)) declared.push('/pic/');
   if (/rest\.startsWith\('\/sound\/'\)/.test(src)) declared.push('/sound/');

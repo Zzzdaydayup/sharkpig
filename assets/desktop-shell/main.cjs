@@ -18,7 +18,7 @@ const argOf = (name, dflt) => {
 };
 const URL_ = argOf('url', 'http://127.0.0.1:3080/sharkpig-games/desktop');
 const SHOT = argOf('shot', '');
-const TRACE = argOf('trace', '');
+const TRACE = argOf('trace', process.env.TEMP ? path.join(process.env.TEMP, 'sharkpig-desktop-trace.log') : '');
 
 let win = null;
 let ignoring = true;
@@ -44,6 +44,7 @@ app.setName('sharkpig-desktop');
 if (process.platform === 'win32') app.setAppUserModelId('com.sharkpig.desktop');
 
 app.whenReady().then(async () => {
+  trace('ready url=' + URL_);
   const displays = screen.getAllDisplays();
   // 主屏优先；跨屏时用所有屏幕的并集，宠物可以跨屏活动。
   const primary = screen.getPrimaryDisplay();
@@ -64,7 +65,7 @@ app.whenReady().then(async () => {
     movable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, focusable: true, show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,

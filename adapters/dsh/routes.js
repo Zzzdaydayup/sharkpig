@@ -7,6 +7,7 @@
  * 从 lib/index.js 里整段搬出来的，逐行保持原行为；不要在这里加规则。
  */
 import { readFile } from 'node:fs/promises';
+import { createDesktopRoutes } from './desktop-routes.js';
 // /backup/restore 用到：路由从 lib/index.js 搬到 adapters/dsh/ 时，这三个 import 没跟着搬过来，
 // 导致 restore 一调用就 ReferenceError（被兜底 catch 压成 500），而备份路径恰恰是数据安全的兜底。
 import { copyFileSync, existsSync } from 'node:fs';
@@ -158,6 +159,7 @@ const CHAT_KEEP = 40;
 const CHAT_TEXT_MAX = 300;
 
 export function createRouteHandler(deps) {
+  const desktopRoutes = createDesktopRoutes({ deps, json: (...args) => json(...args) });
   const {
     pet, pose, director, P, persist, remainMs, syncMenu, syncMealTokens, enterIdle, startFocus, finishFocus, tick,
     CLICK_ANIMS,
@@ -505,6 +507,7 @@ export function createRouteHandler(deps) {
               return json(res, 404, { ok: false, error: 'not found' });
             }
           }
+          if (await desktopRoutes(req, res, rest)) return;
           if (rest === '/runtime/renderer.js' && req.method === 'GET') {
             try {
               const buf = await readFile(new URL('../../lib/client/parts/84-runtime.js', import.meta.url));
