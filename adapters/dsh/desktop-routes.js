@@ -32,7 +32,7 @@ export function createDesktopRoutes({ deps, json }) {
           return true;
         }
         const apiUrl = 'http://127.0.0.1:' + (deps.port || 3080) + '/sharkpig-games/desktop';
-        const args = [helper, '--url=' + apiUrl];
+        const args = [helper, '--url=' + apiUrl, '--api=http://127.0.0.1:' + (deps.port || 3080) + '/sharkpig-games'];
         if (process.env.SPG_DESKTOP_SHOT) args.push('--shot=' + process.env.SPG_DESKTOP_SHOT);
         if (process.env.SPG_DESKTOP_TRACE) args.push('--trace=' + process.env.SPG_DESKTOP_TRACE);
         const env = { ...process.env };

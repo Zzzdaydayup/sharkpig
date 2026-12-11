@@ -17,6 +17,7 @@ const argOf = (name, dflt) => {
   return hit ? hit.slice(name.length + 3) : dflt;
 };
 const URL_ = argOf('url', 'http://127.0.0.1:3080/sharkpig-games/desktop');
+const API_BASE = argOf('api', 'http://127.0.0.1:3080/sharkpig-games');
 const SHOT = argOf('shot', '');
 const TRACE = argOf('trace', process.env.TEMP ? path.join(process.env.TEMP, 'sharkpig-desktop-trace.log') : '');
 
@@ -88,7 +89,14 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('spg-desktop-close', () => {
     trace('close requested');
-    app.quit();
+    // 先把设置关掉，再退出；否则下次打开设置还显示“桌面模式：开”。
+    try {
+      fetch(API_BASE + '/settings', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ desktop: false }),
+      }).finally(() => app.quit()).catch(() => app.quit());
+    } catch { app.quit(); }
+    setTimeout(() => app.quit(), 800);
   });
   ipcMain.handle('spg-desktop-info', () => ({
     native: true,
