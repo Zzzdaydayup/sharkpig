@@ -23,6 +23,115 @@
     try { nativeBridge && nativeBridge.setLock(value === true); } catch { /* ignore */ }
   }
 
+  let flight = null;
+  let flightRaf = 0;
+  let holdPoseUntil = 0;
+
+  function petLimits() {
+    let b = null;
+    try { b = renderer && typeof renderer.bounds === 'function' ? renderer.bounds() : null; } catch { b = null; }
+    if (!b || !(b.w > 0) || !(b.h > 0) || !(innerWidth > 0) || !(innerHeight > 0)) {
+      return { left: 0.04, right: 0.96, top: 0.2, floor: 0.96 };
+    }
+    const s = lastPose.scale || 1;
+    const left = Math.max(0.01, (b.anchorX * s) / innerWidth);
+    const right = Math.min(0.99, 1 - ((b.w - b.anchorX) * s) / innerWidth);
+    const top = Math.max(0.01, (b.anchorY * s) / innerHeight);
+    const floor = Math.min(0.99, 1 - ((b.h - b.anchorY) * s) / innerHeight - 0.012);
+    if (!(right > left) || !(floor > top)) return { left: 0.04, right: 0.96, top: 0.2, floor: 0.96 };
+    return { left, right, top, floor };
+  }
+
+  function postPose(pose) {
+    holdPoseUntil = Date.now() + 1200;
+    fetch(API + '/runtime/input', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'pose', x: pose.x, y: pose.y, flip: pose.flip, build: 'desktop' }),
+    }).catch(() => {});
+  }
+
+  function stopFlight(commit) {
+    if (flightRaf) {
+      try { cancelAnimationFrame(flightRaf); } catch { /* ignore */ }
+      flightRaf = 0;
+    }
+    const was = flight;
+    flight = null;
+    if (commit && was) postPose({ ...lastPose });
+    return was;
+  }
+
+  /** 与主页面同一套弹球参数：重力 1.3、恢复 0.78、接触摩擦 2.5/s。 */
+  function startFlight(vx, vy) {
+    if (!renderer) return false;
+    if (Math.hypot(vx, vy) < 0.42) return false;
+    const lim = petLimits();
+    const cap = 2.6;
+    let svx = Math.max(-cap, Math.min(cap, vx));
+    let svy = Math.max(-cap, Math.min(cap, vy));
+    let x = Math.max(lim.left, Math.min(lim.right, lastPose.x));
+    let y = Math.max(lim.top, Math.min(lim.floor, lastPose.y));
+    if (y >= lim.floor - 0.012 && svy > -0.2) {
+      svy = -Math.max(1.0, Math.min(1.35, Math.abs(svx) * 0.3));
+    }
+    lastPose = { ...lastPose, x, y };
+    holdPoseUntil = Infinity;
+    flight = { vx: svx, vy: svy, left: lim.left, right: lim.right, top: lim.top, floor: lim.floor,
+      groundHits: 0, restFrames: 0, last: performance.now(), start: performance.now() };
+    try { renderer.setPose(lastPose); } catch { /* ignore */ }
+    // 睡着被甩：唤醒宿主动作，否则整段弹跳都是躺姿。
+    if (lastKey.indexOf('sleep|') === 0) {
+      fetch(API + '/runtime/input', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'click' }) }).catch(() => {});
+    }
+    const G = 1.3;
+    const REST = 0.78;
+    const GROUND_FRICTION = 2.5;
+    const AIR_DRAG = 0.05;
+    const step = (t) => {
+      if (!flight || !renderer) return;
+      const nowT = typeof t === 'number' ? t : performance.now();
+      const dt = Math.min(0.032, Math.max(0.008, (nowT - flight.last) / 1000));
+      flight.last = nowT;
+      flight.vy += G * dt;
+      flight.vx *= Math.max(0, 1 - AIR_DRAG * dt);
+      let nx = lastPose.x + flight.vx * dt;
+      let ny = lastPose.y + flight.vy * dt;
+      if (nx < flight.left) { nx = flight.left; flight.vx = Math.abs(flight.vx) * REST; }
+      else if (nx > flight.right) { nx = flight.right; flight.vx = -Math.abs(flight.vx) * REST; }
+      if (ny < flight.top) { ny = flight.top; flight.vy = Math.abs(flight.vy) * REST; }
+      if (ny >= flight.floor) {
+        ny = flight.floor;
+        const impact = Math.abs(flight.vy);
+        const tangent = Math.abs(flight.vx);
+        if ((impact < 0.07 && tangent < 0.06) || flight.restFrames >= 3) {
+          lastPose = { ...lastPose, x: nx, y: flight.floor, flip: flight.vx < 0 ? true : lastPose.flip };
+          try { renderer.setPose(lastPose); } catch { /* ignore */ }
+          if (typeof renderer.squash === 'function') { try { renderer.squash(); } catch { /* ignore */ } }
+          stopFlight(true);
+          return;
+        }
+        flight.vy = -impact * REST;
+        flight.vx *= Math.max(0, 1 - GROUND_FRICTION * dt);
+        flight.groundHits += 1;
+        flight.restFrames += 1;
+        if (typeof renderer.squash === 'function') { try { renderer.squash(); } catch { /* ignore */ } }
+      } else {
+        flight.restFrames = 0;
+      }
+      const flip = Math.abs(flight.vx) > 0.08 ? flight.vx < 0 : lastPose.flip;
+      lastPose = { ...lastPose, x: nx, y: ny, flip };
+      try { renderer.setPose(lastPose); } catch { /* ignore */ }
+      if ((nowT - flight.start) / 1000 > 8) {
+        lastPose = { ...lastPose, x: nx, y: Math.max(flight.top, Math.min(flight.floor, ny)), flip };
+        stopFlight(true);
+        return;
+      }
+      flightRaf = requestAnimationFrame(step);
+    };
+    flightRaf = requestAnimationFrame(step);
+    return true;
+  }
+
   function closeDesktopMenu() {
     if (!menuEl) return;
     try { menuEl.remove(); } catch { /* ignore */ }
@@ -81,14 +190,6 @@
   document.addEventListener('mousedown', (e) => {
     if (menuEl && !menuContains(e.clientX, e.clientY)) closeDesktopMenu();
   }, true);
-  const endDrag = () => {
-    if (!drag) return;
-    setLock(false);
-    drag = null;
-  };
-  window.addEventListener('pointerup', endDrag, true);
-  window.addEventListener('pointercancel', endDrag, true);
-  window.addEventListener('blur', endDrag, true);
 
   const bubble = document.createElement('div');
   bubble.id = 'spg-desktop-speech';
@@ -154,25 +255,35 @@
       }
       if (evt.type === 'drag') {
         if (!drag) {
-          drag = { x: lastPose.x, y: lastPose.y, flip: lastPose.flip };
+          stopFlight(true);
+          drag = { x: lastPose.x, y: lastPose.y, flip: lastPose.flip, vx: 0, vy: 0, lastAt: Date.now(), lastMoveAt: Date.now() };
           setLock(true);
         }
-        drag.x = Math.max(0.02, Math.min(0.98, drag.x + (Number(evt.dx) || 0) / window.innerWidth));
-        drag.y = Math.max(0.02, Math.min(0.98, drag.y + (Number(evt.dy) || 0) / window.innerHeight));
+        const nowAt = Date.now();
+        const dx = Number(evt.dx) || 0;
+        const dy = Number(evt.dy) || 0;
+        const dt = Math.max(0.008, (nowAt - drag.lastAt) / 1000);
+        drag.lastAt = nowAt;
+        drag.lastMoveAt = nowAt;
+        drag.vx = drag.vx * 0.55 + Math.max(-3.2, Math.min(3.2, (dx / innerWidth) / dt)) * 0.45;
+        drag.vy = drag.vy * 0.55 + Math.max(-3.2, Math.min(3.2, (dy / innerHeight) / dt)) * 0.45;
+        const lim = petLimits();
+        drag.x = Math.max(lim.left, Math.min(lim.right, drag.x + dx / innerWidth));
+        drag.y = Math.max(lim.top, Math.min(lim.floor, drag.y + dy / innerHeight));
         lastPose = { x: drag.x, y: drag.y, scale: lastPose.scale, flip: drag.flip };
         if (renderer) {
           try { renderer.setPose(lastPose); } catch { /* ignore */ }
         }
-        
         return;
       }
       if (evt.type === 'dragend' && drag) {
-        fetch(API + '/runtime/input', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ type: 'pose', x: drag.x, y: drag.y, flip: drag.flip, build: 'desktop' }),
-        }).catch(() => {});
+        const stale = Date.now() - (drag.lastMoveAt || drag.lastAt || 0) > 140;
+        const vx = stale ? 0 : drag.vx;
+        const vy = stale ? 0 : drag.vy;
+        const finalPose = { ...lastPose };
         drag = null;
         setLock(false);
+        if (!startFlight(vx, vy)) postPose(finalPose);
       }
     } catch { /* 输入失败不影响画面 */ }
   }
@@ -197,12 +308,11 @@
 
   function apply(snap) {
     if (!snap || snap.enabled === false || !renderer) return;
-    if (snap.pose) {
+    if (snap.pose && !flight && !drag && Date.now() >= holdPoseUntil) {
       const pose = { x: Number(snap.pose.x), y: Number(snap.pose.y), scale: Number(snap.pose.scale), flip: snap.pose.flip === true };
       if (pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 && pose.scale > 0) {
         lastPose = pose;
         try { renderer.setPose(pose); } catch { /* ignore */ }
-        
         if (drag) { drag.x = pose.x; drag.y = pose.y; drag.flip = pose.flip; }
       }
     }
