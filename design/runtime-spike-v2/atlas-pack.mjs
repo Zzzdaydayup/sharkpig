@@ -41,11 +41,6 @@ const PRIMARY = arg('--primary', 'q90');
 const DILATE = Number(arg('--dilate', '2'));   // 透明区 RGB 外扩半径（只影响 lossy 候选）
 const PAGE = 2048, PAD = 2;
 const ANCHOR = [318.58, 337];                   // S1 实测共享源锚点（本次也复测，见 REPORT）
-const ACTION_ORDER = [
-  'idle', 'walk', 'eat', 'react', 'work', 'wait', 'sleep', 'stretch', 'celebrate',
-  // R6-A 长尾动作
-  'scratch', 'pat', 'shake', 'lookup', 'hop', 'shy', 'tilt', 'aftertaste',
-];
 const VARIANTS = {
   // R6-A：18 个动作只跑交付档 q90；lossless/q82 是选型期的三候选，已验收过，
   // 扩动作时再编码三份只会把时间乘三，不产生新信息。
@@ -60,6 +55,8 @@ const { createCanvas, blitRGBA, encodePng } = PNG;
 
 const extract = JSON.parse(fs.readFileSync(path.join(OUT, 'extract.json'), 'utf8'));
 const windows = JSON.parse(fs.readFileSync(path.join(OUT, 'windows.json'), 'utf8'));
+// R70：动作清单从 extract 的 45 段源素材来，idle 固定第一页；不再手写 17 条。
+const ACTION_ORDER = ['idle', ...new Set(extract.sourceClips.map((e) => e.action).filter((a) => a !== 'idle'))];
 
 // ---------- 1. 生成 sprite 任务 ----------
 const sprites = [];
@@ -531,7 +528,7 @@ for (const action of ACTION_ORDER) {
     .sort((x, y) => x.idx - y.idx)
     .map((s) => ({ page: s.page, rect: s.rect, off: s.off }));
   if (frames.length !== a.len) throw new Error(`${action} 帧数不一致 ${frames.length} vs ${a.len}`);
-  atlas.actions[action] = { fps: 24, loop: a.loop, frames };
+  atlas.actions[action] = { fps: 24, loop: a.loop, label: a.clip, frames };
 }
 
 // 主候选复制成 atlas-N.webp（atlas.json 里 image 指向这里）

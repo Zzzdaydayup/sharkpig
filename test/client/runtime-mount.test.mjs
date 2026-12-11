@@ -39,7 +39,7 @@ function closeTo(actual, expected, label, epsilon = 1e-9) {
 
 test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函数与 RuntimeMount', () => {
   assert.equal(typeof M, 'object');
-  assert.equal(M.version, 'r69-1');
+  assert.equal(M.version, 'r70-1');
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
@@ -387,9 +387,9 @@ test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1',
   assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
 });
 
-test('menuItems：固定三项；勿扰文案跟 dnd 切换', () => {
-  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关']);
-  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开']);
+test('menuItems：固定四项；勿扰文案跟 dnd 切换，动作入口在最后', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🎬 动作']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开', '🎬 动作']);
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -1175,11 +1175,11 @@ test('P2a 右键菜单：三项 / 从 /state 读 dnd / 点击 POST /menu/action 
 
   const menuEl = harness.shadow.querySelector('[data-spg-menu]');
   assert.ok(menuEl, '右键应弹出 shadow 内菜单');
-  assert.equal(menuEl.children.length, 3);
+  assert.equal(menuEl.children.length, 4);
   assert.deepEqual(
     Array.from(menuEl.children, (item) => item.textContent),
-    ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开'],
-    '第三项应跟 GET /state 的 settings.dnd',
+    ['🍅 番茄钟', '🐷 猪猪食堂', '🔕 勿扰：开', '🎬 动作'],
+    '第三项应跟 GET /state 的 settings.dnd，第四项是动作入口',
   );
   const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
   assert.ok(styleEl && styleEl.textContent.includes('2147483000'), '菜单 z-index 必须足够高');
@@ -1271,8 +1271,8 @@ test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePro
 
   const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
   assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
-  assert.equal(menus[0].children.length, 3);
-  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关']);
+  assert.equal(menus[0].children.length, 4);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🔔 勿扰：关', '🎬 动作']);
   harness.cleanup();
 });
 

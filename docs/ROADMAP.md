@@ -141,6 +141,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | R67 | **放桌上平滑走过去**：运行时 `walkTo` + core `walk/to`（from/to + ms smoothstep，二维），到位后再 eat | PM | `lib/runtime.js`、`core/life.js`、`adapters/dsh/routes.js` | 真机：x/y 连续、终点精确、随后 eat + overlay | 完成：截图 `design/runtime-preview/r67-walk.png` |
 | R68 | **删除游乐园·猜词**（用户判定没人用）：core / 适配层 / `POST /arcade/word` / `/state.arcade` / 存档字段 / 食堂第四页签 / harness 全链路移除 | PM | `core/`、`adapters/dsh/`、`lib/`、`test/` | 432/162/114 全绿；旧档 arcade 字段丢弃 | 完成（2026-12-10） |
 | R69 | **点击手感回归**：恢复 dsh-pet 的 `click-duck` 音效（音量 0.5 / 100ms 节流）+ squash 特效；回应从固定 3 段扩到 7 段（洗牌、不连重） | PM | `86-runtime-mount.js`、`84-runtime.js`、`routes.js`、`assets/sound/` | staging 8 连点出现 7 段不同回应；Audio.play 命中；squash 期间 bbox 变矮 ~6.7%；`/sound/` 200 | 完成（2026-12-10） |
+| R70 | **45 段原素材全量入图集 + 右键动作菜单**：不再只留 17 个游戏动作；每段 webm 一个动作（label 用原片段名），右键「🎬 动作」按片段前缀分组，点一个本地预览 4s | PM | `design/runtime-spike-v2/`、`assets/pet/atlas/`、`86-runtime-mount.js`、`atlas-gate.mjs` | 图集 45 动作 / 2173 帧 / 44 页；菜单 45 项 / 13 组；预览「比心」截图；gate 362 条 PASS | 完成（2026-12-11） |
 | R65 | **收口**：回归 + 构建 + 视觉自证 + 提交 | PM | `docs/`、`lib/client.js`、`lib/client-build.json` | 592/592、169+114、像素；截图进 `design/runtime-preview/` | 完成：2026-12-05 全部通过 |
 
 **停派（2026-12-05 冻结，需用户明确解冻才恢复）**：
@@ -186,7 +187,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   探针：`scripts/perf-probe.mjs`。
 - R4.4b 优化后：真画 60→**24/s**、轮询 10→**4/s**（空闲）、`taskPct` 中位 **2.647%**（3 次 2.589–2.716）。
 - R4.5：`character.display.atlas` 注册表（env > 显式 > 角色档案 > 默认），非法路径拒绝/回退。
-- `npm test` **576/576**（core 432 + integration 144）；162+114 全绿；像素 PASS；构建 `38cf5141…`（R69 点击手感）。
+- `npm test` **576/576**（core 432 + integration 144）；162+114 全绿；像素 PASS；构建 `2f4f2a0d…`（R70 全素材 + 动作菜单）。
 - 唯一写者证据：运行时开启时旧路径 `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true`（`runtime.test.mjs`）。
 - 回退证据：显式 `runtime:'off'` 时旧路径照常（`/anim`=1、`/lock`=2、`/playback`=1，`host.test` 78/78）。
 - 像素门禁：319×297 → **209.344 × 194.906 px**，比例 **0.65625**（R2 未改渲染，数值不变）。
@@ -215,6 +216,6 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | **P0 可行性** | 已完成（S1 / S1b spike，4 个数有实测） | 抽帧/图集/alpha/体积四项有可复现数据 |
 | **P1 骨架** | 已完成（`9533e20`；R1 补齐尺寸权威与交付自证） | 单写者 core + 图集渲染器 + 影子接线；构建自证绿 |
 | **P2 换壳** | P2a 已完成（`d3dc9c0`）；R1 修掉尺寸回退与真实右键 | 位置/尺寸/拖拽/自建菜单可用；任何重启/旧页面下 `scale` 恒为 `display.scale` |
-| **P3 素材** | 已完成 17 页 / 842 帧 / 8.92 MiB（R6-A 扩 8 段）；45 段长尾仍留源归档 | 构建期门禁（R1 已接 `precommit` 第 ⑤ 步）；总量 < 10 MiB |
+| **P3 素材** | 45 段原素材全部入图集（R70）：2173 帧 / 44 页 / 23.63 MiB；gate 上限 32 MiB，页仍按需懒加载 | 构建期门禁（`precommit` 第 ⑤ 步） |
 | **P4 功能迁移** | P4a 已完成（番茄钟/食堂/勿扰/点击/情绪）；P4b 旧 director 退场未做 | **R2**：旧 `director` 不再写屏幕，功能只走 L2 意图 |
 | **P5 收尾** | 已完成（R3，2026-12-05）：默认只装本插件 | 干净机器只装本插件即可运行；缺失 `dsh-pet` 时降级 Canvas2D |

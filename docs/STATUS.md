@@ -24,7 +24,7 @@
 | `adapters/dsh/` | `routes.js` 45 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
 | `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
 | 客户端 | `parts/` 15 个片段 → `lib/client.js` 7900 行；带 `SPG_BUILD` |
-| 素材 | `assets/pet/atlas` 17 页 / 842 帧 / 8.92 MiB（含 `atlas.json` 9.04 MiB） |
+| 素材 | `assets/pet/atlas` 44 页 / 2173 帧 / 23.63 MiB（含 `atlas.json` 23.94 MiB）；45 段原素材全部入图集（R70） |
 | 角色档案 | `config/character.json`：`display.petWidth=420` + 图集 `sourceSize=640` → `scale=0.65625` |
 
 ## 3. 已验证（2026-12-05，全部本机自证）
@@ -35,7 +35,7 @@
 | `test/run.ps1`（staging 3099，`$env:DSH_HOME` 指向 staging） | 前端 **162**、宿主 **114**，`===== 全部通过 =====`（2026-12-10 复跑） |
 | 唯一写者（运行时开启） | `/anim`=0、`/lock`=0、`/playback`=0，`snapshot().muted=true` |
 | 旧回退（显式 off） | `/anim`=1、`/lock`=2、`/playback`=1；`host.test` 71/71 |
-| 构建自证 | client build `38cf5141…`；`build.ok=true`、`index` hash 与仓库一致 |
+| 构建自证 | client build `2f4f2a0d…`；`build.ok=true`、`index` hash 与仓库一致 |
 | 像素门禁 | 319×297 → **209.344 × 194.906 px**，比例 **0.65625** |
 | 架构棘轮 | `index` 1500、`director` 443、`routes` ≤1550 |
 | 无 dsh-pet（R3） | 全新 `DSH_HOME` 只装本插件 → 宿主 2s 起、`/runtime` enabled、像素 PASS |
@@ -46,7 +46,7 @@
 | 降级链（R4.3） | `mode:'auto'` 无 2D → static：`rafCalls=0`、只画一帧、`degradedReason='no-2d'`；能力字段可观测 |
 | 图集注册表（R4.5） | `character.display.atlas`；env > 显式 > 角色 > 默认；非法/缺失回退 |
 | 气泡（R5） | 快照 `speech`；shadow DOM 气泡（不挡指针、按 pose 定位）；enabled 时 `/broadcast`=0、off 时回退旧 `pet.say`；截图 `speech-proof.png` |
-| 长尾动作（R6-A） | 图集 17 动作 / 842 帧 / 17 页；页图 8.92 MiB；`atlas-gate` 145 条 PASS；预览 `design/runtime-preview/atlas-17-preview.png` |
+| 长尾动作（R6-A / R70） | 图集 45 动作 / 2173 帧 / 44 页；页图 23.63 MiB；`atlas-gate` 362 条 PASS；右键「动作」菜单列出全部 45 段 |
 | 自主动作（R6-A） | 行为表 2→7 条（scratch/shake/pat/lookup/hop + stretch/wander）；staging 真机采样到 `scratch`，截图 `design/runtime-preview/r6a-ambient-scratch.png` |
 | 点击轮换（R6-A） | 同一页面连点三次：挥手 → 害羞 → 歪头；`design/runtime-preview/r6a-click-wave/shy/tilt.png`；`intent.action` 仍是 `react` |
 | 回味（R6-A） | meal 6s 到期 → `aftertaste` 2.8s → idle；core 与 integration 都有断言 |
@@ -86,7 +86,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击 7 段随机洗牌（R69，不再固定 3 段），带 click-duck 音效与 squash；吃完接回味 | 完成（2026-12-10） |
+| **R6-A 活起来** | 动作 9→17 段；行为时钟 2→7 条（25–75s 空闲可触发，同段不连播）；点击 7 段随机洗牌（R69），带 click-duck 音效与 squash；R70 起 45 段原素材全入图集，右键「动作」可逐段预览；吃完接回味 | 完成（2026-12-11） |
 | **R6-B 手感** | 喂食锚点已对准嘴/脚边；「放桌上」走 `walk/to` 平滑过去再吃；气泡降到菜单之下 | 完成（2026-12-05） |
 | **R6-C 有反应** | 委托领取已接 `celebrate`；日记刻意保持安静（写好了本身就是反馈，演一段反而打扰）；猜词已删除 | 完成（2026-12-05） |
 | **冻结** | 第二只角色、WebGL 档、双角色分层混合、AI 旅行/季节/护照 | 不派工 |

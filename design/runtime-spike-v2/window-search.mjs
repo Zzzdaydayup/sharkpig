@@ -201,7 +201,32 @@ for (const action of fixed) {
   if (!entry) throw new Error('缺少动作映射：' + action);
   const s = searchClip(entry.clip);
   const best = s.bestBySeam;
-  if (!best) throw new Error('没有满足运动下限的窗口：' + entry.clip);
+  if (!best) {
+    // R70：退出/转场类片段本来就没有可循环窗口（状态-好饱-退出 等）。
+    // 动作菜单里它们按一次性播放（loop:false），不再让整条打包流水线失败。
+    const total = CLIPS[entry.clip].frames;
+    const len = Math.min(total, MAX_LEN);
+    result.actions[action] = {
+      action,
+      clip: entry.clip,
+      start: 0,
+      len,
+      end: len - 1,
+      seamMse: null,
+      avgFrameDiff: null,
+      ratio: null,
+      loop: false,
+      selection: 'fallback: 无可循环窗口，一次性播放',
+      clipMedianPairMse: s.clipMedianPairMse,
+      motionFloor: s.motionFloor,
+      windowMotionVsMedian: null,
+      candidatesEvaluated: s.candidatesEvaluated,
+      topCandidates: s.refined,
+      bestByRatio: s.bestByRatio,
+    };
+    console.log(`[window] ${action.padEnd(9)} <- ${entry.clip.padEnd(8)} full=${len} => once（无循环窗口）`);
+    continue;
+  }
   result.actions[action] = {
     action,
     clip: entry.clip,

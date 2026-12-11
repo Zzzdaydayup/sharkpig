@@ -16,7 +16,7 @@
  *   · sourceSize 是 [正数宽, 正数高]；
  *   · pages 非空、id 唯一、宽高为正；
  *   · 每页 image 文件存在、非空、RIFF/WEBP 头合法（RIFF size 与文件长度一致）；
- *   · 所有页文件总字节 < 10 MiB；
+ *   · 所有页文件总字节 < 32 MiB（R70：45 段素材全量入图集；页仍按需懒加载，首屏预算单独看）；
  *   · actions 非空；每个 action 帧数 > 0；frame.page 有定义；
  *   · 每个 frame.rect 是 [x,y,w,h]，且在所属页尺寸内。
  *
@@ -32,7 +32,7 @@ const argv = (name, dflt) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : dflt;
 };
 const JSON_OUT = args.includes('--json');
-const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 const DEFAULT_DIR = fileURLToPath(new URL('../assets/pet/atlas/', import.meta.url));
 
 let dir = resolve(argv('dir', DEFAULT_DIR));
@@ -135,7 +135,7 @@ function main() {
     if (stat.isFile()) totalBytes += stat.size;
   }
 
-  check('总体积 < 10 MiB', totalBytes < MAX_TOTAL_BYTES, fmtMiB(totalBytes), '< 10.00 MiB');
+  check('总体积 < 32 MiB', totalBytes < MAX_TOTAL_BYTES, fmtMiB(totalBytes), '< 32.00 MiB');
 
   const actions = atlas.actions && typeof atlas.actions === 'object' && !Array.isArray(atlas.actions)
     ? atlas.actions : null;
