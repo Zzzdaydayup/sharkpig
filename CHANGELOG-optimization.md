@@ -2646,6 +2646,33 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 
 - 部署：2026-12-12 `deploy.ps1` 已推到 3080；build `5049e5a9…`，54/54 入口、38 项探针全过；强刷后生效。
 
+### 2026-12-12 R8 旅行表现层重做：Canvas 舞台 + 预渲染资产
+
+- 诊断（不是"再画一版"）：R7.7–R7.10 一天改了四版，全部在**改画**、没有一版在**改系统**。
+  根因是旅行场景用 JSX 手写 SVG——美术死在代码里、100 城只能套模板、没有镜头/层次/时间轴；
+  而宠物本体早就有 Canvas2D 图集渲染器，两套渲染世界并存。
+- 渲染层：新增 `lib/client/parts/81f-travel-stage.js`（Canvas2D 分层舞台）。
+  分层自下而上：窗外层 → 背景板 → 角色影 → 角色 → 氛围粒子 → 压角。
+  含极慢推拉镜头、`contain` 适配、`ResizeObserver` 重算、`visibilitychange` 暂停、
+  `prefers-reduced-motion` 静态档、卸载取消 rAF。
+- 资产层：`assets/travel/{yard,room,train,train-view}.png`（1520×1120，2x；风景条 1520×504）。
+  设计源 `design/scene/*.html`，烘焙与预览工具 `design/scene/preview.mjs`（离线出图，不碰 DSH/存档）。
+  美术从此只换 png，逻辑一行不用动。
+- 角色：改用真实图集 idle **60 帧 @24fps**（按 `off`/`anchor` 落地 + 呼吸投影），
+  不再手绘单帧，也不再因为"4 帧抽动"退回去画矢量。
+- 火车：车厢内壁把窗口**挖空成透明**，窗外风景条在下面镜像平铺滚动 → 真分层视差。
+- 热区：`TgStage` 把热区层投影到与画面完全重合的矩形，场景百分比坐标 == 画面坐标；
+  56×56 圆形热区，未选中时不可见，hover 出纸标签。
+- 面板：旅行面板 460 → **720** 宽（窄屏按视口收），高度沿用既有 660 上限。
+- 清理：`81e` 从 47KB 降到 5KB，只保留照片生成；删除 `TgChar`/`TgHero`/`TgLeafBush`/
+  `TgYardScene`/`TgRoomScene`/`TgTrainScene` 与 `.tg-char*` CSS（共 -43KB，bundle 560→517KB）。
+- 验证：`npm test` **629/629**；`test/client` **48/48**；`deploy.ps1 -AllowDirty` 54 入口 / 38 探针全过；
+  `test/run.ps1` 前端 **162/162**。截图：`design/scene/preview-{yard,room,train}.png`（纯渲染）、
+  `design/scene/mount-yard.png`（组件挂载 + 热区对齐）。
+- 遗留（下一轮）：照片仍是 4 套模板（山/水/城/寺 × 大洲色板），100 城共用；
+  底图是矢量烘焙，不是绘师/AI 手绘，质感上限仍受画功限制——但换图不再需要改代码。
+
+
 ### 2026-12-12 R7.10 去掉可见圈/抽动，主角改为原创矢量鲨猪
 
 - 删除所有热区可见圆圈、hover 圈、中心点；热区仍为 46×46 透明圆形，只有悬停/键盘聚焦时出现小纸标签。
