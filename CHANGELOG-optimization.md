@@ -2633,3 +2633,5 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 照片：相册/大图/归来明信片改用按大洲生成的原创照片（山/海/城/寺），不再复用旧小屋缩略图。
 - 动效：猪呼吸、云漂、炊烟、树枝、火车外景/电线杆、幕布、路线虚线、印章落纸。
 - 验收：npm 629/629；client 48/48；harness 162/162；staging 场景截图 `design/travel-game-{yard,room,train,map-world,map-region,bag,home,result,album,passport}.png`；热区中心命中与横向溢出实测。
+
+- 部署：2026-12-12 `deploy.ps1` 已推到 3080；build `a339703f…`，54/54 入口、38 项探针全过；强刷后生效。
