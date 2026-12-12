@@ -5,7 +5,7 @@
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
 import { readFile } from 'node:fs/promises';
-import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps } from '../../core/travel.js';
+import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples } from '../../core/travel.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
 import { planRoute } from '../../core/travel-route.js';
@@ -27,6 +27,21 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     } catch {
       return json(res, 404, { ok: false, reason: 'not-found' }), true;
     }
+  }
+  // 院子：池塘打水 / 树上摘苹果。两者都只动 travel.garden，和食堂库存完全隔离。
+  if (rest === '/travel/water' && req.method === 'POST') {
+    const r = fillWater(state, { now: nowMs() });
+    if (!r.ok) return json(res, 400, { ok: false, reason: r.reason }), true;
+    state.travel.garden = r.garden;
+    persist();
+    return json(res, 200, snapshot()), true;
+  }
+  if (rest === '/travel/apple' && req.method === 'POST') {
+    const r = pickApples(state, { now: nowMs() });
+    if (!r.ok) return json(res, 400, { ok: false, reason: r.reason }), true;
+    state.travel.garden = r.garden;
+    persist();
+    return json(res, 200, { ...snapshot(), picked: r.ripe }), true;
   }
   if (rest === '/travel/route' && req.method === 'POST') {
     const body = await readJsonBody(req);

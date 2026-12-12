@@ -10,7 +10,7 @@ import {
   CITY_LIST, CONTINENT_ORDER, CONTINENTS, cityById, cardsOwnedIn, cityPageDone,
 } from './cities.js';
 import {
-  STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf,
+  STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf, gardenRipe, GARDEN,
 } from './travel.js';
 import { CATALOG } from './economy.js';
 import { isSeasonOpen, seasonLabel } from './season.js';
@@ -154,6 +154,7 @@ export function travelView(state, now) {
       style: t.style,
       styleLabel: STYLE_LABEL[t.style] || '',
       slots: t.slots,
+      garden: { ...t.garden, ripe: gardenRipe(t.garden, now), appleGrowMs: GARDEN.appleGrowMs, appleMax: GARDEN.appleMax },
       via: t.via,
       route: t.route,
       stamina: t.stamina,

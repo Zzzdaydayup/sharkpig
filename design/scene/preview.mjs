@@ -86,12 +86,13 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
   const qs = new URLSearchParams(location.search);
   const place = qs.get('place') || 'yard';
   const HOT = {
-    yard: [['door','进屋',73,60.5],['gate','出发',38,88]],
+    yard: [['door','进屋',73,60.5],['gate','出发',38,88],['pond','打水',22,74],['tree','摘苹果 ×2',17,42]],
     room: [['door','出门',8,45],['map','摊开地图',57,60],['passport','护照',65,59],['bag','行囊',18,82],['photo','照片墙',49,38]],
     train: [['envelope','拆开信',36,66]],
   };
   const PIG = { yard: [52, 82], room: [42, 93], train: [50, 95] };
   const simId = qs.get('sim') || '';
+  const apples = Number(qs.get('apples') || 0);
   const hotEl = (id, label, x, y, i, on) => h('button', {
     key: id, className: 'tg-hot tg-hot-' + id + (on ? ' on' : ''),
     style: { '--tg-x': x + '%', '--tg-y': y + '%', '--tg-i': i },
@@ -100,6 +101,7 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
     const [hv, setHv] = React.useState('');
     return h(TgStage, {
       place,
+      apples,
       onHot: (id) => { window.__hoverCalls = (window.__hoverCalls || 0) + 1; window.__hovered = id; setHv(id); },
       onActivate: (id) => { window.__pressed = id; },
     }, [

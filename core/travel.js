@@ -18,6 +18,18 @@ export const MAX_AWAY_MS = 12 * 60 * 60 * 1000;
 export const MAX_SLOTS = 3;
 export const SOUVENIR_NEEDS = Object.freeze([2, 3, 5]);
 
+// 院子里的两口"自己的储备"：不出现在食堂图鉴/背包里，只作为出门的干粮。
+export const GARDEN = Object.freeze({
+  waterCap: 1,
+  appleMax: 3,
+  appleGrowMs: 3 * 60 * 60 * 1000,
+});
+
+export const GARDEN_ITEMS = Object.freeze({
+  'garden.water': { name: '一瓶水', taste: 'cool', emoji: '💧' },
+  'garden.apple': { name: '一个苹果', taste: 'sweet', emoji: '🍎' },
+});
+
 export const STYLE_LABEL = Object.freeze({
   rush: '赶路',
   wander: '闲逛',
@@ -41,12 +53,13 @@ const TASTE = Object.freeze({
 });
 
 export function tasteOf(key) {
+  if (GARDEN_ITEMS[key]) return GARDEN_ITEMS[key].taste;
   return TASTE[key] || 'bland';
 }
 
 /** 便当味道 → 风格；空便当走赶集。 */
 export function styleFromSlots(slots) {
-  const list = Array.isArray(slots) ? slots.filter((k) => typeof k === 'string' && CATALOG[k]) : [];
+  const list = Array.isArray(slots) ? slots.filter((k) => typeof k === 'string' && (CATALOG[k] || GARDEN_ITEMS[k])) : [];
   if (!list.length) return 'fair';
   const counts = { rush: 0, wander: 0, visit: 0 };
   for (const key of list) {
@@ -85,7 +98,7 @@ export function normalizeSlots(raw) {
   const out = [];
   for (const k of list) {
     if (out.length >= MAX_SLOTS) break;
-    if (typeof k === 'string' && CATALOG[k]) out.push(k);
+    if (typeof k === 'string' && (CATALOG[k] || GARDEN_ITEMS[k])) out.push(k);
   }
   return out;
 }
@@ -99,11 +112,84 @@ function consume(inventory, need) {
   return out;
 }
 
+
+export function emptyGarden() {
+  return { water: 0, waterAt: 0, apples: 0, appleAt: 0 };
+}
+
+/** 旧档/坏值一律消毒；appleAt 由宿主在加载时补一次"现在"。 */
+export function normalizeGarden(raw) {
+  const g = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  return {
+    water: Math.min(GARDEN.waterCap, num(g.water)),
+    waterAt: num(g.waterAt),
+    apples: Math.min(GARDEN.appleMax, num(g.apples)),
+    appleAt: num(g.appleAt),
+  };
+}
+
+/** 树上现在有几个熟苹果（按 appleAt 起算，每 appleGrowMs 结一个，封顶 appleMax）。 */
+export function gardenRipe(garden, now) {
+  const g = normalizeGarden(garden);
+  if (!g.appleAt) return 0;
+  const grown = Math.floor(Math.max(0, (Number(now) || 0) - g.appleAt) / GARDEN.appleGrowMs);
+  return Math.max(0, Math.min(GARDEN.appleMax, grown));
+}
+
+/** 池塘打水：满了一瓶就打不了。 */
+export function fillWater(state, { now } = {}) {
+  const t = normalizeTravel(state && state.travel);
+  const g = normalizeGarden(t.garden);
+  if (g.water >= GARDEN.waterCap) return { ok: false, reason: 'full' };
+  return { ok: true, garden: { ...g, water: GARDEN.waterCap, waterAt: Number(now) || 0 } };
+}
+
+/** 摘苹果：把熟的都摘进篮子（篮子同样封顶），再按余数重新计时。 */
+export function pickApples(state, { now } = {}) {
+  const t = normalizeTravel(state && state.travel);
+  const g = normalizeGarden(t.garden);
+  const nowMs = Number(now) || 0;
+  const ripe = gardenRipe(g, nowMs);
+  if (!ripe) return { ok: false, reason: 'not-ripe' };
+  const elapsed = Math.max(0, nowMs - g.appleAt);
+  const rest = elapsed % GARDEN.appleGrowMs;
+  return {
+    ok: true,
+    ripe,
+    garden: { ...g, apples: Math.min(GARDEN.appleMax, g.apples + ripe), appleAt: nowMs - rest },
+  };
+}
+
+/** 出门时清点院子储备（与食堂库存分开算）。 */
+export function countGarden(garden, slots) {
+  const g = normalizeGarden(garden);
+  let water = 0;
+  let apple = 0;
+  for (const k of Array.isArray(slots) ? slots : []) {
+    if (k === 'garden.water') water++;
+    else if (k === 'garden.apple') apple++;
+  }
+  if (water > g.water) return { ok: false, reason: 'no-water' };
+  if (apple > g.apples) return { ok: false, reason: 'no-apple' };
+  return { ok: true, water, apple };
+}
+
+function consumeGarden(garden, used) {
+  const g = normalizeGarden(garden);
+  return {
+    ...g,
+    water: Math.max(0, g.water - (used.water || 0)),
+    apples: Math.max(0, g.apples - (used.apple || 0)),
+  };
+}
+
 export function emptyTravel() {
   return {
     status: 'idle',
     dest: '',
     slots: [],
+    garden: emptyGarden(),
     via: [],
     route: { nodeIds: [], names: [], legs: [], distance: 0 },
     stamina: 100,
@@ -209,6 +295,7 @@ export function normalizeTravel(raw) {
   t.status = ['idle', 'away', 'home'].includes(src.status) ? src.status : 'idle';
   t.dest = typeof src.dest === 'string' ? src.dest.slice(0, 40) : '';
   t.slots = normalizeSlots(src.slots);
+  t.garden = normalizeGarden(src.garden);
   t.via = normalizeVia(src.via, t.dest);
   t.route = normalizeRoute(src.route);
   t.events = (Array.isArray(src.events) ? src.events : []).map(normalizeEvent).filter(Boolean).slice(0, 24);
@@ -290,6 +377,8 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   const picked = normalizeSlots(slots);
   const check = countSlots(s.inventory, picked);
   if (!check.ok) return { ok: false, reason: check.reason, key: check.key };
+  const gardenCheck = countGarden(t.garden, picked);
+  if (!gardenCheck.ok) return { ok: false, reason: gardenCheck.reason };
   const viaIds = normalizeVia(via, city.id);
   for (const id of viaIds) {
     const c = cityById(id);
@@ -300,6 +389,7 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   const choiceOk = choiceDef(choice);
   const next = {
     ...t,
+    garden: consumeGarden(t.garden, gardenCheck),
     status: 'away',
     dest: city.id,
     slots: picked,

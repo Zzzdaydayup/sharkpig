@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   packTrip, settleTrip, readCard, collectCard, emptyTravel, emptyPostcards,
   emptyDestinations, emptySouvenirs, styleFromSlots, MIN_AWAY_MS, MAX_SLOTS, normalizeTravel,
+  emptyGarden, normalizeGarden, gardenRipe, fillWater, pickApples, GARDEN,
 } from '../../core/travel.js';
 import { emptyAttrs } from '../../core/attributes.js';
 import { cityById } from '../../core/cities.js';
@@ -217,4 +218,71 @@ test('normalizeTravel V2：via/route/events/photos/体力 清洗，坏值不把�
   assert.equal(bad.status, 'idle');
   assert.equal(bad.stamina, 100);
   assert.equal(bad.weather, 'clear');
+});
+
+// ── 院子：池塘打水 / 树上摘苹果（与食堂库存完全隔离） ──
+const H = 60 * 60 * 1000;
+
+test('池塘打水：一瓶为满，满了再打被拒', () => {
+  const s = base();
+  assert.equal(s.travel.garden.water, 0);
+  const a = fillWater(s, { now: t0 });
+  assert.equal(a.ok, true);
+  assert.equal(a.garden.water, 1);
+  s.travel.garden = a.garden;
+  const b = fillWater(s, { now: t0 + 1000 });
+  assert.equal(b.ok, false);
+  assert.equal(b.reason, 'full');
+});
+
+test('苹果树：每 3 小时结一个，最多 3 个', () => {
+  const g = { ...emptyGarden(), appleAt: t0 };
+  assert.equal(gardenRipe(g, t0), 0);
+  assert.equal(gardenRipe(g, t0 + 3 * H), 1);
+  assert.equal(gardenRipe(g, t0 + 7 * H), 2);
+  assert.equal(gardenRipe(g, t0 + 100 * H), GARDEN.appleMax);
+  assert.equal(gardenRipe({ ...g, appleAt: 0 }, t0), 0, '没有计时起点就不结果');
+});
+
+test('摘苹果：熟的进篮子，余数重新计时', () => {
+  const s = base();
+  s.travel.garden = { ...emptyGarden(), appleAt: t0 };
+  const early = pickApples(s, { now: t0 + 2 * H });
+  assert.equal(early.ok, false);
+  assert.equal(early.reason, 'not-ripe');
+
+  const r = pickApples(s, { now: t0 + 7 * H });
+  assert.equal(r.ok, true);
+  assert.equal(r.ripe, 2);
+  assert.equal(r.garden.apples, 2);
+  // 7 小时 = 2 个 + 1 小时余数：下一轮再从 1 小时处继续长
+  assert.equal(r.garden.appleAt, t0 + 7 * H - 1 * H);
+});
+
+test('出门时水/苹果从院子扣，不走食堂库存', () => {
+  const s = base();
+  s.travel.garden = { water: 1, waterAt: t0, apples: 2, appleAt: t0 };
+  const r = packTrip(s, { dest: 'chengdu', slots: ['garden.water', 'garden.apple'], now: t0 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.garden.water, 0);
+  assert.equal(r.travel.garden.apples, 1);
+  // 食堂库存一分没动
+  assert.equal(r.inventory['snack.corn'], 3);
+  assert.equal(r.inventory['drink.tea'], 2);
+});
+
+test('院子里没有的干粮不能带上路', () => {
+  const s = base();
+  s.travel.garden = { ...emptyGarden(), appleAt: t0 };
+  const noWater = packTrip(s, { dest: 'chengdu', slots: ['garden.water'], now: t0 });
+  assert.equal(noWater.ok, false);
+  assert.equal(noWater.reason, 'no-water');
+  const noApple = packTrip(s, { dest: 'chengdu', slots: ['garden.apple'], now: t0 });
+  assert.equal(noApple.reason, 'no-apple');
+});
+
+test('水/苹果也能决定旅行风格', () => {
+  assert.equal(styleFromSlots(['garden.water']), 'wander');
+  assert.equal(styleFromSlots(['garden.apple']), 'wander');
+  assert.equal(styleFromSlots(['garden.water', 'snack.hotpot']), 'rush');
 });
