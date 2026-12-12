@@ -2646,6 +2646,28 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 
 - 部署：2026-12-12 `deploy.ps1` 已推到 3080；build `5049e5a9…`，54/54 入口、38 项探针全过；强刷后生效。
 
+### 2026-12-12 R9.3 修复：热区完全消失（`.tg-hots` 吞指针事件）
+
+- 症状（用户）：「怎么直接热区没了」——物件不亮、悬停没名字、点击无反应。
+- 根因：我自己引入的。R9.2 把命中搬进 canvas 后，把 DOM 按钮设成 `pointer-events:none`，
+  但**容器 `.tg-hots` 没设**——它是个 absolute 铺满画面区的 div，盖在 canvas 上，
+  把所有真实鼠标事件都吃掉了：canvas 收不到 pointermove/pointerdown，自然全无反应。
+- 为什么上一轮没测出来：我用 `canvas.dispatchEvent(new PointerEvent(...))` 直接往 canvas 上派发，
+  **绕过了浏览器的命中测试**，所以「测试通过、真人点不到」。这是验证方法本身的漏洞，不是巧合。
+- 修法：
+  1. `.tg-hots{pointer-events:none}`，容器让位；
+  2. 指针监听从 canvas 改挂到 `.tg-stagewrap`（canvas 的父节点），以后再加覆盖层也不会被挡；
+  3. `pointerdown` 捕获也改挂 wrap；
+  4. `.tg-home-stamp` 补 `pointer-events:none`；命中宽容度 8→12px；
+  5. 静止呼吸从 0.13 提到 0.17，让「能点」不靠悬停也看得出来。
+- 验证方法换成**浏览器自己的命中测试**：在物件中心调用 `elementFromPoint`，
+  确认命中的是 `CANVAS` 而不是容器；再对该元素派发事件（等价于真实鼠标的目标解析）。
+  结果：`targetClass = tg-art tg-stage-canvas`、`pressed = bag`、`hoverCalls = 1`、`cursor = pointer`。
+  另：尝试用 CDP `Input.dispatchMouseEvent` 做真机输入，headless 下事件没送达页面（winMoves=0），
+  这条通道暂时不可用，已在预览页留了 `elementFromPoint` 的复核。
+- 部署：线上 `client=e2910585` == 仓库；54 入口 / 38 探针全过。
+
+
 ### 2026-12-12 R9.2 修复：气泡闪 + 点击不精准
 
 - 症状（用户）：鼠标放到热区上，提示名字的气泡一直闪；而且不精准，很容易点了没反应。
