@@ -86,25 +86,23 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
   const qs = new URLSearchParams(location.search);
   const place = qs.get('place') || 'yard';
   const HOT = {
-    yard: [['🚪','进屋',73,60.5],['👣','出发',38,88],['🐟','池塘',22,78],['🌳','大树',13,50]],
-    room: [['🚪','出门',8,45],['🗺️','摊开地图',57,60],['📕','护照',65,59],['🧳','行囊',18,82],['🖼️','照片墙',49,38],['🌾','花瓶',70,57]],
-    train: [['✉️','拆开信',36,66],['☕','杯子',61,66]],
+    yard: [['door','进屋',73,60.5],['gate','出发',38,88],['pond','池塘',22,78],['tree','大树',13,50]],
+    room: [['door','出门',8,45],['map','摊开地图',57,60],['passport','护照',65,59],['bag','行囊',18,82],['photo','照片墙',49,38],['flower','花瓶',70,57]],
+    train: [['envelope','拆开信',36,66],['cup','杯子',61,66]],
   };
   const PIG = { yard: [52, 82], room: [42, 93], train: [50, 95] };
-  const hotEl = (icon, label, x, y, i) => h('button', {
-    key: label, className: 'tg-hot', style: { '--tg-x': x + '%', '--tg-y': y + '%', '--tg-i': i },
-  }, [
-    h('span', { key: 'ico', className: 'tg-hot-ico' }, icon),
-    h('span', { key: 'tag', className: 'tg-hot-tag' }, label),
-  ]);
-  const App = () => h(TgStage, { place }, [
+  const hoverId = qs.get('hover') || '';
+  const hotEl = (id, label, x, y, i) => h('button', {
+    key: id, className: 'tg-hot tg-hot-' + id,
+    style: { '--tg-x': x + '%', '--tg-y': y + '%', '--tg-i': i },
+  }, h('span', { className: 'tg-hot-tag' }, label));
+  const App = () => h(TgStage, { place, hover: hoverId }, [
     ...(HOT[place] || []).map((it, i) => hotEl(it[0], it[1], it[2], it[3], i)),
     h('button', {
       key: 'pig', className: 'tg-hot tg-hot-shark',
       style: { '--tg-x': PIG[place][0] + '%', '--tg-y': PIG[place][1] + '%', '--tg-i': 9 },
-    }, h('span', { key: 'dot', className: 'tg-hot-dot' })),
+    }),
   ]);
-  window.addEventListener('error', function (e) { window.__note = 'onerror ' + e.message; });
   try {
     var tree = h(App);
     if (ReactDOM.createRoot) ReactDOM.createRoot(document.getElementById('board')).render(tree);
