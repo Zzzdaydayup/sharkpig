@@ -4,6 +4,7 @@
  * 只做 body → core 纯函数 → 写回 deps.state → persist → 返回投影。
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
+import { readFile } from 'node:fs/promises';
 import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps } from '../../core/travel.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
@@ -15,6 +16,18 @@ import { composeTravelPs, composeTravelBrief } from './travel-llm.js';
  */
 export async function handleTravelRoutes(req, res, rest, ctx) {
   const { state, persist, nowMs, snapshot, json, readJsonBody, llmCtx } = ctx;
+  if (rest.startsWith('/travel/art/') && req.method === 'GET') {
+    const name = decodeURIComponent(rest.slice('/travel/art/'.length)).replace(/[^A-Za-z0-9._-]/g, '');
+    try {
+      const buf = await readFile(new URL('../../assets/travel/' + name, import.meta.url));
+      res.statusCode = 200;
+      res.setHeader('content-type', name.endsWith('.png') ? 'image/png' : 'image/jpeg');
+      res.setHeader('cache-control', 'public, max-age=86400');
+      return res.end(buf), true;
+    } catch {
+      return json(res, 404, { ok: false, reason: 'not-found' }), true;
+    }
+  }
   if (rest === '/travel/route' && req.method === 'POST') {
     const body = await readJsonBody(req);
     if (!body) return json(res, 400, { ok: false, reason: 'bad-request' }), true;

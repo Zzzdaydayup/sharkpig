@@ -1,0 +1,91 @@
+﻿<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>旅行场景 · 火车车厢（设计源，烘焙成 assets/scene/train.png，窗口区域透明）</title>
+<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}svg{display:block;width:1520px;height:1120px}</style>
+</head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1120" viewBox="0 0 760 560">
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2b184"/><stop offset="100%" stop-color="#c98f60"/></linearGradient>
+    <linearGradient id="ceil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d5f3e"/><stop offset="100%" stop-color="#b07a4f"/></linearGradient>
+    <linearGradient id="seat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d97a63"/><stop offset="100%" stop-color="#b85a48"/></linearGradient>
+    <linearGradient id="table" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d9b4"/><stop offset="100%" stop-color="#d9b98d"/></linearGradient>
+    <pattern id="panels" width="76" height="560" patternUnits="userSpaceOnUse">
+      <path d="M0 0 V560" stroke="#b07a4f" stroke-width="2" opacity=".5"/>
+    </pattern>
+    <mask id="winHole" maskUnits="userSpaceOnUse" x="0" y="0" width="760" height="560">
+      <rect width="760" height="560" fill="#fff"/>
+      <rect x="92" y="70" width="576" height="226" rx="18" fill="#000"/>
+    </mask>
+    <filter id="gs"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#4a3018" flood-opacity=".22"/></filter>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c4" stop-opacity=".55"/><stop offset="100%" stop-color="#fff1c4" stop-opacity="0"/></linearGradient>
+  </defs>
+
+  <!-- 整个内饰都在遮罩里：窗口位置被挖空，运行时露出后面的风景层 -->
+  <g mask="url(#winHole)">
+    <!-- 拱顶 -->
+    <path d="M-20 -20 H780 V560 H-20Z" fill="url(#wood)"/>
+    <path d="M-20 0 Q380 -66 780 0 V78 H-20Z" fill="url(#ceil)"/>
+    <path d="M-20 78 H780" stroke="#8d5f3e" stroke-width="3"/>
+    <rect x="-20" y="-20" width="800" height="580" fill="url(#panels)"/>
+
+    <!-- 窗框（在挖空边界外，形成厚度） -->
+    <rect x="78" y="56" width="604" height="254" rx="26" fill="none" stroke="#8d5f3e" stroke-width="16"/>
+    <rect x="78" y="56" width="604" height="254" rx="26" fill="none" stroke="#d9a877" stroke-width="8"/>
+    <path d="M92 296 H668" stroke="#8d5f3e" stroke-width="10"/>
+    <rect x="92" y="296" width="576" height="10" fill="#c98f60"/>
+
+    <!-- 窗帘（两侧） -->
+    <path d="M58 48 q30 10 24 68 l-4 190 q-22 10 -38 2 l8 -196 q2 -44 10 -64Z" fill="#f3ddb9" stroke="#a97e56" stroke-width="3"/>
+    <path d="M708 48 q-30 10 -24 68 l4 190 q22 10 38 2 l-8 -196 q-2 -44 -10 -64Z" fill="#f3ddb9" stroke="#a97e56" stroke-width="3"/>
+
+    <!-- 行李架 -->
+    <g stroke="#8d5f3e" stroke-width="4" fill="none">
+      <path d="M120 118 H240 M300 118 H420 M520 118 H640" opacity="0"/>
+    </g>
+    <g filter="url(#soft)">
+      <rect x="120" y="106" width="120" height="52" rx="7" fill="#b5764a" stroke="#6b4630" stroke-width="3"/>
+      <path d="M132 106 q14 -16 38 -16 q24 0 38 16" fill="none" stroke="#6b4630" stroke-width="3.4"/>
+      <path d="M150 106 V158 M210 106 V158" stroke="#8a4f33" stroke-width="3.4" opacity=".65"/>
+      <rect x="520" y="112" width="96" height="46" rx="6" fill="#8fa6b2" stroke="#4f6674" stroke-width="3"/>
+      <path d="M536 112 q12 -14 32 -14 q20 0 32 14" fill="none" stroke="#4f6674" stroke-width="3"/>
+    </g>
+
+    <!-- 桌面 -->
+    <g filter="url(#soft)">
+      <rect x="132" y="352" width="496" height="22" rx="6" fill="url(#table)" stroke="#8a6547" stroke-width="3"/>
+      <path d="M148 374 v54 M612 374 v54" stroke="#a97e56" stroke-width="8" stroke-linecap="round"/>
+      <!-- 信 -->
+      <g transform="translate(300 316) rotate(-4)">
+        <rect width="112" height="40" rx="2" fill="#fdf6e6" stroke="#c9ab84" stroke-width="2.4"/>
+        <path d="M0 0 L56 22 L112 0" fill="none" stroke="#c9ab84" stroke-width="2.2"/>
+        <path d="M14 30 h44" stroke="#d9bf9a" stroke-width="2"/>
+      </g>
+      <!-- 杯 -->
+      <g transform="translate(470 316)">
+        <path d="M0 8 h34 v20 q0 10 -17 10 q-17 0 -17 -10Z" fill="#f2f6ee" stroke="#8a6547" stroke-width="2.6"/>
+        <path d="M34 14 q12 0 12 8 q0 8 -12 8" fill="none" stroke="#8a6547" stroke-width="2.6"/>
+        <ellipse cx="17" cy="8" rx="17" ry="3.4" fill="#c98a5e" stroke="none"/>
+        <g stroke="#e6d3b4" stroke-width="2" fill="none" opacity=".8"><path d="M8 -2 q4 -8 -2 -14"/><path d="M22 -4 q4 -8 -2 -14"/></g>
+      </g>
+      <!-- 车票 -->
+      <g transform="translate(190 330) rotate(5)">
+        <rect width="56" height="26" rx="3" fill="#e8d6b4" stroke="#a97e56" stroke-width="2.2"/>
+        <path d="M6 8 h30 M6 14 h22 M6 20 h26" stroke="#a97e56" stroke-width="1.6" opacity=".7"/>
+      </g>
+    </g>
+
+    <!-- 座位 -->
+    <g filter="url(#soft)">
+      <path d="M-20 452 q120 -22 240 -10 q140 14 300 -6 q140 -18 260 6 V580 H-20Z" fill="url(#seat)" stroke="#8a4a38" stroke-width="3.4"/>
+      <path d="M-20 486 q140 -14 260 -4 q160 12 300 -6 q120 -14 240 4" fill="none" stroke="#c96a54" stroke-width="4" opacity=".7"/>
+      <path d="M-20 520 q160 -12 300 -2 q160 10 300 -4 q100 -10 200 2" fill="none" stroke="#a94a3a" stroke-width="3" opacity=".5"/>
+    </g>
+  </g>
+
+  <!-- 窗内受光的地板/墙面高光（在遮罩外，压在窗框上也有光感） -->
+  <rect x="92" y="70" width="576" height="226" rx="18" fill="url(#glow)" opacity=".18"/>
+
+  <rect width="760" height="560" filter="url(#gs)" opacity=".04" style="mix-blend-mode:multiply"/>
+</svg>
+</body></html>

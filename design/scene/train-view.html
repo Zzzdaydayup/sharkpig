@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>旅行场景 · 窗外风景条（设计源，烘焙成 assets/scene/train-view.png，横向滚动）</title>
+<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}svg{display:block;width:1520px;height:504px}</style>
+</head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="504" viewBox="0 0 760 252">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b8"/><stop offset="60%" stop-color="#ffd79a"/><stop offset="100%" stop-color="#f9c47d"/></linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d9b2"/><stop offset="100%" stop-color="#b6cba0"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9c98a"/><stop offset="100%" stop-color="#8fb771"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8dbb62"/><stop offset="100%" stop-color="#6f9e46"/></linearGradient>
+    <filter id="b1"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="b2"><feGaussianBlur stdDeviation="1"/></filter>
+  </defs>
+  <rect width="760" height="252" fill="url(#sky)"/>
+  <circle cx="588" cy="52" r="30" fill="#fff4cf" stroke="#ecc97e" stroke-width="2"/>
+  <g fill="#fffdf6" stroke="#e8cf9a" stroke-width="1.8" opacity=".9">
+    <ellipse cx="180" cy="46" rx="46" ry="10"/><ellipse cx="212" cy="39" rx="28" ry="7"/>
+    <ellipse cx="420" cy="72" rx="38" ry="8"/>
+  </g>
+  <!-- 远山 -->
+  <g filter="url(#b1)" stroke="#9db884" stroke-width="1.8">
+    <path d="M-20 132 L80 92 L150 124 L230 88 L320 128 L400 96 L490 132 L570 100 L660 134 L760 104 V252 H-20Z" fill="url(#far)"/>
+  </g>
+  <!-- 中景田野 -->
+  <g stroke="#7fa85e" stroke-width="2">
+    <path d="M-20 160 Q120 140 260 156 T520 148 T780 158 V252 H-20Z" fill="url(#mid)"/>
+    <path d="M-20 196 Q140 178 300 194 T580 186 T780 196 V252 H-20Z" fill="#84b061" stroke="none"/>
+  </g>
+  <g stroke="#6f9e46" stroke-width="1.6" opacity=".5" fill="none">
+    <path d="M-10 210 Q160 196 330 208 T760 202"/><path d="M-10 228 Q180 214 350 226 T760 220"/>
+  </g>
+  <!-- 树 -->
+  <g stroke="#4f7a3a" stroke-width="2.2">
+    <g transform="translate(96 168)"><path d="M0 0 v-24" stroke="#8a6547" stroke-width="5"/><ellipse cx="0" cy="-38" rx="24" ry="20" fill="#7fbb5c"/></g>
+    <g transform="translate(332 164)"><path d="M0 0 v-26" stroke="#8a6547" stroke-width="5"/><ellipse cx="0" cy="-42" rx="26" ry="22" fill="#8fc767"/></g>
+    <g transform="translate(640 170)"><path d="M0 0 v-22" stroke="#8a6547" stroke-width="5"/><ellipse cx="0" cy="-36" rx="22" ry="19" fill="#7fbb5c"/></g>
+  </g>
+  <!-- 近景草坡 + 电线杆（制造速度感） -->
+  <g filter="url(#b2)">
+    <path d="M-20 214 Q160 200 340 212 T760 206 V252 H-20Z" fill="url(#near)" stroke="#5d8a3c" stroke-width="2.4"/>
+  </g>
+  <g stroke="#8a6a4a" stroke-width="3.4" stroke-linecap="round" opacity=".9">
+    <path d="M486 200 V96 M470 106 H502 M474 120 H498"/>
+    <path d="M188 204 V110 M172 120 H204 M176 134 H200"/>
+    <path d="M700 198 V104 M684 114 H716 M688 128 H712"/>
+  </g>
+  <g stroke="#a98457" stroke-width="1.6" fill="none" opacity=".7">
+    <path d="M188 116 Q340 150 486 112"/><path d="M486 112 Q600 140 700 110"/>
+  </g>
+</svg>
+</body></html>
