@@ -91,18 +91,35 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
     train: [['envelope','拆开信',36,66],['cup','杯子',61,66]],
   };
   const PIG = { yard: [52, 82], room: [42, 93], train: [50, 95] };
-  const hoverId = qs.get('hover') || '';
-  const hotEl = (id, label, x, y, i) => h('button', {
-    key: id, className: 'tg-hot tg-hot-' + id,
+  const simId = qs.get('sim') || '';
+  const hotEl = (id, label, x, y, i, on) => h('button', {
+    key: id, className: 'tg-hot tg-hot-' + id + (on ? ' on' : ''),
     style: { '--tg-x': x + '%', '--tg-y': y + '%', '--tg-i': i },
   }, h('span', { className: 'tg-hot-tag' }, label));
-  const App = () => h(TgStage, { place, hover: hoverId }, [
-    ...(HOT[place] || []).map((it, i) => hotEl(it[0], it[1], it[2], it[3], i)),
-    h('button', {
-      key: 'pig', className: 'tg-hot tg-hot-shark',
-      style: { '--tg-x': PIG[place][0] + '%', '--tg-y': PIG[place][1] + '%', '--tg-i': 9 },
-    }),
-  ]);
+  const App = () => {
+    const [hv, setHv] = React.useState('');
+    return h(TgStage, {
+      place,
+      onHot: (id) => { window.__hoverCalls = (window.__hoverCalls || 0) + 1; window.__hovered = id; setHv(id); },
+      onActivate: (id) => { window.__pressed = id; },
+    }, [
+      ...(HOT[place] || []).map((it, i) => hotEl(it[0], it[1], it[2], it[3], i, hv === it[0])),
+      h('button', {
+        key: 'pig', className: 'tg-hot tg-hot-shark' + (hv === 'shark' ? ' on' : ''),
+        style: { '--tg-x': PIG[place][0] + '%', '--tg-y': PIG[place][1] + '%', '--tg-i': 9 },
+      }),
+    ]);
+  };
+  if (simId) setTimeout(function () {
+    var el = document.querySelector('.tg-hot-' + simId);
+    if (!el) { window.__note = 'no-hot-' + simId; return; }
+    var r = el.getBoundingClientRect();
+    var cv = document.querySelector('.tg-stage-canvas');
+    var at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, bubbles: true };
+    for (var i = 0; i < 16; i++) cv.dispatchEvent(new PointerEvent('pointermove', at));
+    cv.dispatchEvent(new PointerEvent('pointerdown', at));
+    cv.dispatchEvent(new PointerEvent('pointerup', at));
+  }, 1400);
   try {
     var tree = h(App);
     if (ReactDOM.createRoot) ReactDOM.createRoot(document.getElementById('board')).render(tree);
@@ -120,6 +137,13 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
       hotBox: hb ? [Math.round(hb.left - b.left), Math.round(hb.top - b.top), Math.round(hb.width), Math.round(hb.height)] : null,
       board: [Math.round(b.width), Math.round(b.height)],
       wrap: (function () { const w = document.querySelector('.tg-stagewrap'); if (!w) return null; const r = w.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })(),
+      pressed: window.__pressed || null,
+      hoverCalls: window.__hoverCalls || 0,
+      hovered: window.__hovered || null,
+      onLabel: (function () { const el = document.querySelector('.tg-hot.on'); return el ? el.textContent : null; })(),
+      bagClass: (function () { const el = document.querySelector('.tg-hot-bag'); return el ? el.className : null; })(),
+      tagOpacity: (function () { const el = document.querySelector('.tg-hot-bag .tg-hot-tag'); return el ? getComputedStyle(el).opacity : null; })(),
+      cursor: (document.querySelector('.tg-stage-canvas') || {}).style ? document.querySelector('.tg-stage-canvas').style.cursor : null,
       note: window.__note || null,
     });
   }, 2200);
