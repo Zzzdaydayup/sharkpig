@@ -110,15 +110,20 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
       }),
     ]);
   };
+  window.__wm = 0; window.__wd = 0;
+  window.addEventListener('pointermove', function () { window.__wm++; }, true);
+  window.addEventListener('pointerdown', function () { window.__wd++; }, true);
   if (simId) setTimeout(function () {
     var el = document.querySelector('.tg-hot-' + simId);
     if (!el) { window.__note = 'no-hot-' + simId; return; }
     var r = el.getBoundingClientRect();
-    var cv = document.querySelector('.tg-stage-canvas');
-    var at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, bubbles: true };
-    for (var i = 0; i < 16; i++) cv.dispatchEvent(new PointerEvent('pointermove', at));
-    cv.dispatchEvent(new PointerEvent('pointerdown', at));
-    cv.dispatchEvent(new PointerEvent('pointerup', at));
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var target = document.elementFromPoint(cx, cy) || document.querySelector('.tg-stage-canvas');
+    window.__targetClass = target.className;
+    var at = { clientX: cx, clientY: cy, pointerId: 1, bubbles: true };
+    for (var i = 0; i < 16; i++) target.dispatchEvent(new PointerEvent('pointermove', at));
+    target.dispatchEvent(new PointerEvent('pointerdown', at));
+    target.dispatchEvent(new PointerEvent('pointerup', at));
   }, 1400);
   try {
     var tree = h(App);
@@ -138,12 +143,26 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
       board: [Math.round(b.width), Math.round(b.height)],
       wrap: (function () { const w = document.querySelector('.tg-stagewrap'); if (!w) return null; const r = w.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })(),
       pressed: window.__pressed || null,
+      winMoves: window.__wm || 0,
+      targetClass: window.__targetClass || null,
+      winDowns: window.__wd || 0,
       hoverCalls: window.__hoverCalls || 0,
       hovered: window.__hovered || null,
       onLabel: (function () { const el = document.querySelector('.tg-hot.on'); return el ? el.textContent : null; })(),
       bagClass: (function () { const el = document.querySelector('.tg-hot-bag'); return el ? el.className : null; })(),
       tagOpacity: (function () { const el = document.querySelector('.tg-hot-bag .tg-hot-tag'); return el ? getComputedStyle(el).opacity : null; })(),
       cursor: (document.querySelector('.tg-stage-canvas') || {}).style ? document.querySelector('.tg-stage-canvas').style.cursor : null,
+      probe: (function () {
+        var el = document.querySelector('.tg-hot-bag') || document.querySelector('.tg-hot');
+        if (!el) return null;
+        var r = el.getBoundingClientRect();
+        var at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        var wrap = document.querySelector('.tg-stagewrap');
+        var cv = document.querySelector('.tg-stage-canvas');
+        var hots = document.querySelector('.tg-hots');
+        var pe = function (n) { return n ? getComputedStyle(n).pointerEvents : null; };
+        return { at: at ? (at.className + '|' + at.tagName) : null, wrap: pe(wrap), canvas: pe(cv), hots: pe(hots) };
+      })(),
       note: window.__note || null,
     });
   }, 2200);
