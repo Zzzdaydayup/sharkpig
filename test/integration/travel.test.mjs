@@ -38,6 +38,22 @@ test('/state 带 100 城/160 卡/四属性/护照投影', async () => {
   assert.equal(s.travel.passport.attrs.list.length, 4);
   assert.equal(s.travel.passport.stamps, 0);
   assert.equal(s.travel.trip.status, 'idle');
+  // 院子储备必须出现在 trip 投影里（客户端读的是 state.travel.trip.garden）
+  assert.ok(s.travel.trip.garden && typeof s.travel.trip.garden === 'object');
+  assert.equal(s.travel.trip.garden.water, 0);
+  assert.equal(s.travel.trip.garden.ripe, 0);
+});
+
+test('/travel/water 打满一瓶就拒绝，苹果没熟也拒绝', async () => {
+  const first = await post('/sharkpig-games/travel/water', {});
+  assert.equal(first.status, 200);
+  assert.equal(first.body.travel.trip.garden.water, 1);
+  const again = await post('/sharkpig-games/travel/water', {});
+  assert.equal(again.status, 400);
+  assert.equal(again.body.reason, 'full');
+  const apple = await post('/sharkpig-games/travel/apple', {});
+  assert.equal(apple.status, 400);
+  assert.equal(apple.body.reason, 'not-ripe');
 });
 
 test('/travel/brief 给 AI/规则简报，两个固定选项', async () => {
