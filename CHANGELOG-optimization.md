@@ -2646,6 +2646,25 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 
 - 部署：2026-12-12 `deploy.ps1` 已推到 3080；build `5049e5a9…`，54/54 入口、38 项探针全过；强刷后生效。
 
+### 2026-12-12 R10 院子的两口储备：池塘打水 / 树上摘苹果
+
+- 需求（用户）：池塘可以往水瓶里打水；大树成熟后结苹果，点一下摘下来。
+  两者作为**出门旅游的基础口粮**，与食堂库存不互通。
+- 规则（`core/travel.js`，纯函数）：
+  - `GARDEN = { waterCap: 1, appleMax: 3, appleGrowMs: 3h }`
+  - `fillWater`：一瓶为满，满了再打 → `reason: 'full'`
+  - `gardenRipe(garden, now)`：按 `appleAt` 起算，每 3 小时结 1 个，封顶 3 个
+  - `pickApples`：把熟的摘进篮子（封顶 3），`appleAt` 按余数重新计时 → 不会因为"晚摘了"吞掉生长时间
+  - `countGarden` / `consumeGarden`：出门装行囊时从**院子**扣，不碰 `inventory`
+  - 槽位同时接受食堂食材与 `garden.water` / `garden.apple`；两者都算 `wander` 风格（水=清爽、苹果=甜）
+- 存档：`travel.garden = { water, waterAt, apples, appleAt }`；
+  `normalizeGarden` 消毒；老档第一次加载由 `lib/save.js` 补一个 `appleAt` 起点。
+- API：`POST /travel/water`、`POST /travel/apple`（都只写 `travel.garden`）。
+- 前端：池塘热区（「打水」/「水瓶满了」）、大树热区**只在有熟苹果时出现**（「摘苹果 ×N」）；
+  树冠上真的画出苹果（熟了才画，轻轻晃）；行囊里若带了水/苹果会单独列出来。
+- 验证：`test/core/travel.test.mjs` 新增 6 条（打水/结果/摘取/扣减/无货拒绝/风格），
+  该文件 15/15；全量 `npm test` 见下；截图 `design/scene/mount-yard.png`（树上有 3 个苹果）。
+
 ### 2026-12-12 R9.4 热区清理与精准化
 
 - 用户反馈：桌上三件（地图/护照/花瓶）热区有问题；护照点不准；并质疑「池塘、大树点了没用，只是弹一句话？」。
