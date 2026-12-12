@@ -158,12 +158,16 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | T84 | 路由：pack/settle/read/collect/ps；独立 HTTP 壳 | 工程师 | `adapters/dsh/travel-routes.js`、`routes.js` | 集成：成功/拒绝/自动结算/PS 兜底 | 完成 |
 | T85 | 存档：attrs/travel/postcards/destinations/souvenirs/cardPs | 工程师 | `lib/save.js` | 旧档默认、脏值收敛、卡缓存上限 | 完成 |
 | T86 | 宿主：45 分钟 tick 自动结算、专注体力每日 +1 | 工程师 | `lib/travel-host.js`、`lib/index.js`、`scheduler.js` | 集成：/reload 后 tick 结算；专注体力只加一次 | 完成 |
-| T87 | 客户端：右键菜单「🍀 旅行」独立 460×580 新 UI（奶油/浅绿旅行青蛙式手账）；食堂恢复 3 页签；出发/地图/护照 | 工程师 | `lib/client/parts/81-travel.js`、`80-canteen.js`、`50-panels-core.js`、`86-runtime-mount.js`、`30-css.js` | staging 真页面截图；独立面板；100 城列表 | 完成 |
-| T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 614/614；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
+| T87 | 客户端：右键菜单「🍀 旅行」独立 460×660 手账；四页签（出发/地图/相册/护照）；路线预览/经由/事件时间线/拍立得 | 工程师 | `lib/client/parts/81-travel.js`、`81b-travel-v2.js`、`81c-travel-page-v2.js`、`80-canteen.js`、`50-panels-core.js`、`86-runtime-mount.js`、`30-css.js` | staging 五态截图；独立面板；100 城列表 | 完成 |
+| T88 | 回归：核心/集成/前端 harness/构建自证/文档 | PM | `test/`、`docs/`、`lib/client.js` | `npm test` 629/629；harness 162/162；构建自证；宿主 114 见 STATUS §7.2（共享 dsh-pet 锁，107/114） | 完成（旅行部分） |
 | T89 | AI 导演简报：模型只写前提/选项文案；选项固定 follow→知识、detour→手艺；失败规则兜底 | 工程师 | `core/travel-brief.js`、`adapters/dsh/travel-llm.js`、`travel-routes.js`、UI | 单测收敛/兜底；集成 brief/pack/settle | 完成 |
 | T90 | 旅行记忆：每趟一条（城市/卡/前提/选择）；护照展示；AI PS 可引用末尾记忆 | 工程师 | `core/travel.js`、`core/travel-view.js`、`lib/save.js`、UI | 单测记忆/属性幂等；集成 memories | 完成 |
 | T91 | 季节卡：本地春季进池（北 3–5 / 南 9–11） | 工程师 | `core/season.js`、`core/travel.js`、`core/travel-view.js` | 单测南北半球/季节池 | 完成 |
 | T92 | 640×480 Atlas 覆盖层与 100 图钉聚合 | 工程师 | `lib/client/parts/81-travel.js`、`30-css.js` | staging：100 图钉/6 洲/点击详情；截图 `design/travel-ui-atlas-640.png` | 完成 |
+| T93 | 路线引擎：12 deep + 88 standard + 家；Dijkstra/经由（0–2）/体力/休息/野宿/近道/遭遇 | 工程师 | `core/travel-route.js` | 单测 12/12：最短路/via/确定性/照片/体力/坏输入 | 完成 |
+| T94 | 路线结算：pack via、settle events/photos/stamina/journal；事件属性加成；照片入库 | 工程师 | `core/travel.js`、`core/travel-view.js`、`adapters/dsh/travel-routes.js`、`lib/save.js` | 核心 9/9；集成 route/pack/settle/album | 完成 |
+| T95 | 相册：`postcards.photos` 200 上限；普通/道具/唯一；拍立得网格 + 大图查看 | 工程师 | `core/travel.js`、`travel-view.js`、`lib/save.js`、UI | 旧档清洗；staging 相册/大图截图 | 完成 |
+| T96 | 四页签 UI：出发路线/经由/便当；地图；相册；护照；粘性 CTA；事件时间线 | 工程师 | `lib/client/parts/81b-travel-v2.js`、`81c-travel-page-v2.js`、`30-css.js` | 460×660 无横向溢出；五态截图；harness 162 | 完成 |
 
 **后续（明确未做）**：多段旅行剧本/长期关系网、城市事实逐条来源核对、小窝陈列。
 

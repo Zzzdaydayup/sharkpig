@@ -59,11 +59,27 @@ test('菜单「🍀 旅行」单独开面板，不经过食堂页签', async () 
   assert.ok(s.openAt > 0);
 });
 
+test('/travel/route 预览图路线；via 按 home→经由→目的地', async () => {
+  const r = await post('/sharkpig-games/travel/route', { dest: 'chengdu', via: ['kyoto'] });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  const route = r.body.route;
+  assert.ok(Array.isArray(route.names));
+  assert.equal(route.names[0], '家');
+  assert.equal(route.names[route.names.length - 1], '成都');
+  assert.ok(route.names.includes('京都'));
+  assert.ok(route.nodeIds.indexOf('kyoto') < route.nodeIds.indexOf('chengdu'));
+  assert.ok(route.distance > 0);
+  const bad = await post('/sharkpig-games/travel/route', { dest: 'chengdu', via: ['paris'] });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.reason, 'bad-via');
+});
+
 test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2 });
   assert.equal(g.status, 200);
   const packed = await post('/sharkpig-games/travel/pack', {
-    dest: 'chengdu', slots: ['snack.corn'],
+    dest: 'chengdu', slots: ['snack.corn'], via: ['kyoto'],
     premise: '雨把巷子洗亮了。', choice: 'follow',
   });
   assert.equal(packed.status, 200);
@@ -73,6 +89,9 @@ test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', as
   assert.equal(packed.body.travel.trip.style, 'wander');
   assert.equal(packed.body.travel.trip.premise, '雨把巷子洗亮了。');
   assert.equal(packed.body.travel.trip.choice, 'follow');
+  assert.deepEqual(packed.body.travel.trip.via, ['kyoto']);
+  assert.equal(packed.body.travel.trip.route.names[0], '家');
+  assert.ok(packed.body.travel.trip.route.names.includes('京都'));
 
   const again = await post('/sharkpig-games/travel/pack', { dest: 'chengdu', slots: [] });
   assert.equal(again.status, 400);
@@ -98,8 +117,15 @@ test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', as
   assert.ok(home.travel.trip.card && home.travel.trip.card.id);
   assert.equal(home.travel.trip.premise, '雨把巷子洗亮了。');
   assert.equal(home.travel.trip.choice, 'follow');
+  assert.ok(Array.isArray(home.travel.trip.events) && home.travel.trip.events.length >= 2);
+  assert.ok(Array.isArray(home.travel.trip.photos));
+  assert.ok(home.travel.trip.route && Array.isArray(home.travel.trip.route.names));
+  assert.equal(home.travel.trip.events[0].code, 'depart');
+  assert.equal(home.travel.trip.events[home.travel.trip.events.length - 1].code, 'arrive');
+  assert.ok(home.travel.album && Array.isArray(home.travel.album.photos));
   assert.equal(home.travel.passport.memories.length, 1);
   assert.ok(home.travel.passport.memories[0].line.indexOf('跟着本地人走') >= 0);
+  assert.ok(home.travel.passport.memories[0].routeNames.includes('京都'));
   const readOk = await post('/sharkpig-games/travel/read', {});
   assert.equal(readOk.status, 200);
   assert.equal(readOk.body.travel.passport.attrs.list.find((x) => x.key === 'knowledge').points >= 1, true);
@@ -120,6 +146,9 @@ test('/travel/pack 锁城/坏城/无库存', async () => {
   const noStock = await post('/sharkpig-games/travel/pack', { dest: 'chengdu', slots: ['drink.tea'] });
   assert.equal(noStock.status, 400);
   assert.equal(noStock.body.reason, 'no-stock');
+  const badVia = await post('/sharkpig-games/travel/pack', { dest: 'chengdu', slots: [], via: ['paris'] });
+  assert.equal(badVia.status, 400);
+  assert.equal(badVia.body.reason, 'bad-via');
 });
 
 test('/travel/ps 没有卡/没有模型时给人工兜底，不 500', async () => {

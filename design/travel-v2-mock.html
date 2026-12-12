@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=460, initial-scale=1">
+<title>旅行 V2 · 460 面板视觉原型</title>
+<!--
+  旅行 V2 UI 视觉原型（一次性参考稿，不是生产文件；不改 lib/ core/ adapters/ test/）
+  - 自包含：内联 CSS + 内联原创 SVG，无外部字体/图片/网络
+  - 面板固定 460 宽，四页签：出发 / 地图 / 相册 / 护照
+  - demo 状态：idle（出发前）/ away（在路上）/ home（归来）
+  - 切换：页面上方控制条，或 URL ?tab=album&state=away
+           ?bare=1 隐藏控制条与说明（截图用）；?audit=1 显示尺寸自检
+  - 视觉：奶油纸 #fbf8ef / 浅绿 #dfeccf / 鼠尾草 #9fbb8e / 深墨绿 #4f634c，
+          1px 细描边、10–16 圆角、轻阴影、宋体标题
+  - 场景只沿用我们自己的 TravelScene 构图语言（猪 / 房子 / 树 / 池塘 / 云），
+    不复制《旅行青蛙》的任何素材或文案
+-->
+<style>
+/* ───────── 0. tokens ───────── */
+:root{
+  --paper:#fbf8ef;
+  --paper-2:#f7f3e7;
+  --green:#dfeccf;
+  --green-2:#eef4e2;
+  --sage:#9fbb8e;
+  --sage-2:#b9cfaa;
+  --ink:#4f634c;
+  --ink-2:#6e7f68;
+  --ink-3:#8f9d87;
+  --line:#dbe4d0;
+  --line-2:#e9e9db;
+  --white:#fffdf7;
+  --clay:#c08f76;
+  --seal:#b4745c;
+  --r-s:10px;
+  --r-m:12px;
+  --r-l:16px;
+  --sh:0 1px 0 rgba(79,99,76,.05), 0 6px 16px rgba(79,99,76,.07);
+  --sh-sm:0 1px 2px rgba(79,99,76,.06);
+  --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Songti SC","SimSun","宋体",serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:#eeece1;
+  background-image:radial-gradient(#dcdccb 1px,transparent 1px);
+  background-size:14px 14px;
+  color:var(--ink);
+  font:12px/1.6 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+b,strong{font-weight:800}
+p{margin:0}
+svg{display:block}
+
+/* ───────── 1. sheet / board ───────── */
+.sheet{min-height:100vh;padding:14px 24px 16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.sheetbar{width:100%;max-width:950px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:4px 2px}
+.sheetbar-title{display:flex;align-items:baseline;gap:8px;min-width:0}
+.sheetbar-title b{font:800 15px/1 var(--serif);letter-spacing:.06em;color:var(--ink)}
+.sheetbar-title small{font-size:11px;color:var(--ink-3);white-space:nowrap}
+.sheetbar-ctl{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:rgba(255,253,247,.7)}
+.seg button{padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ink-2);letter-spacing:.02em;white-space:nowrap}
+.seg button.on{background:var(--sage);color:#2f3f2d;box-shadow:inset 0 0 0 1px rgba(79,99,76,.12)}
+.seg-hint{font-size:10px;color:var(--ink-3);letter-spacing:.02em}
+
+.board{display:flex;align-items:flex-start;gap:30px;justify-content:center}
+.board-cell{margin:0;display:flex;flex-direction:column;gap:7px;min-width:0}
+.board-cap{display:flex;align-items:baseline;gap:8px;padding:0 4px;font-size:10.5px;color:var(--ink-3);letter-spacing:.03em}
+.board-cap b{font:800 10px/1 var(--serif);color:var(--sage);letter-spacing:.1em}
+
+/* ───────── 2. panel shell ───────── */
+.tv2{
+  position:relative;width:460px;flex:0 0 auto;height:660px;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--paper);
+  border:1px solid #d9e2cd;border-radius:var(--r-l);
+  box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 14px 34px rgba(79,99,76,.10);
+  font-family:var(--sans);
+}
+
+/* head */
+.tv2-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:8px 14px 7px;border-bottom:1px solid var(--line-2)}
+.tv2-brand{display:flex;align-items:center;gap:8px;min-width:0}
+.tv2-sealmark{
+  width:26px;height:26px;flex:0 0 26px;border-radius:8px;border:1px dashed var(--seal);
+  color:var(--seal);display:flex;align-items:center;justify-content:center;
+  font:800 12px/1 var(--serif);background:rgba(180,116,92,.05);
+}
+.tv2-brand-txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.tv2-brand-txt b{font:800 13px/1.2 var(--serif);letter-spacing:.08em;color:var(--ink)}
+.tv2-brand-txt small{font-size:9px;color:var(--ink-3);letter-spacing:.06em}
+.tv2-head-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.tv2-weather{
+  display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--ink-2);
+  border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:var(--white);
+}
+.tv2-weather svg{width:11px;height:11px;stroke:var(--sage);fill:none;stroke-width:1.2}
+.tv2-icon{
+  width:24px;height:24px;border:1px solid var(--line);border-radius:8px;background:var(--white);
+  color:var(--ink-2);display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1;
+}
+
+/* hero */
+.tv2-hero{position:relative;flex:0 0 auto;height:146px;overflow:hidden;background:#f4f9e9}
+.tv2-hero-art{position:absolute;inset:0;width:100%;height:100%}
+.tv2-hero-veil{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(251,248,239,0) 44%,rgba(251,248,239,.74) 100%);
+}
+.tv2-hero-top{position:absolute;left:14px;right:14px;top:10px;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.tv2-hero-top .tv2-kicker{display:none;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:.16em;color:var(--ink-2);background:rgba(255,253,247,.84);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.tv2[data-state="idle"] .tv2-hero-top [data-when="idle"],
+.tv2[data-state="away"] .tv2-hero-top [data-when="away"],
+.tv2[data-state="home"] .tv2-hero-top [data-when="home"]{display:inline-flex}
+.tv2-kicker i{width:4px;height:4px;border-radius:50%;background:var(--sage);display:block}
+.tv2[data-state="home"] .tv2-hero-top [data-when="home"]{background:rgba(223,236,207,.92);border-color:#c8d9b8}
+.tv2-stamp{
+  width:46px;height:46px;flex:0 0 46px;border-radius:50%;border:1px dashed var(--seal);
+  color:var(--seal);background:rgba(255,253,247,.78);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  transform:rotate(-7deg);
+}
+.tv2-stamp b{font:800 14px/1 var(--serif)}
+.tv2-stamp small{font-size:8px;letter-spacing:.08em;opacity:.85}
+.tv2-stamp em{font-style:normal;font-size:8px;letter-spacing:.14em;opacity:.7}
+.tv2-hero-copy{display:none;position:absolute;left:15px;bottom:11px;z-index:2;max-width:330px}
+.tv2-hero-copy .tv2-city{margin:0;font:800 27px/1.05 var(--serif);letter-spacing:.06em;color:#3d4f3b;text-shadow:0 1px 0 rgba(251,248,239,.9)}
+.tv2[data-state="home"] .tv2-hero-copy .tv2-city{font-size:24px}
+.tv2-hero-sub{margin-top:4px;font-size:9.5px;letter-spacing:.05em;color:var(--ink-2);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tv2-hero-sub i{font-style:normal;color:var(--sage-2)}
+.tv2-hero-bar{position:absolute;left:14px;right:14px;bottom:2px;height:2px;background:rgba(79,99,76,.08);border-radius:2px;display:none;z-index:2}
+.tv2-hero-bar i{display:block;height:2px;width:34%;background:var(--sage);border-radius:2px}
+.tv2[data-state="idle"] .tv2-hero-copy[data-when="idle"],
+.tv2[data-state="away"] .tv2-hero-copy[data-when="away"],
+.tv2[data-state="home"] .tv2-hero-copy[data-when="home"]{display:block}
+.tv2[data-state="away"] .tv2-hero-bar{display:block}
+
+/* tabs */
+.tv2-tabs{
+  flex:0 0 auto;display:flex;gap:5px;padding:6px 12px;border-bottom:1px solid var(--line-2);
+  background:linear-gradient(180deg,rgba(246,242,231,.7),rgba(251,248,239,0));
+}
+.tv2-tab{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;height:30px;border:1px solid transparent;border-radius:9px;color:var(--ink-2);font-size:11px;font-weight:700;letter-spacing:.06em}
+.tv2-tab svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.tv2[data-tab="trip"] .tv2-tab[data-tab="trip"],
+.tv2[data-tab="map"] .tv2-tab[data-tab="map"],
+.tv2[data-tab="album"] .tv2-tab[data-tab="album"],
+.tv2[data-tab="passport"] .tv2-tab[data-tab="passport"]{background:var(--white);border-color:var(--line);color:var(--ink);box-shadow:var(--sh-sm)}
+.tv2[data-tab="trip"] .tv2-tab[data-tab="trip"] svg,
+.tv2[data-tab="map"] .tv2-tab[data-tab="map"] svg,
+.tv2[data-tab="album"] .tv2-tab[data-tab="album"] svg,
+.tv2[data-tab="passport"] .tv2-tab[data-tab="passport"] svg{stroke:var(--sage)}
+
+/* body */
+.tv2-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:7px;padding:10px 14px 12px;scrollbar-width:none}
+.tv2-body::-webkit-scrollbar{width:0;height:0}
+.tv2-pane,.tv2-state{display:none;flex:1 0 auto}
+.tv2[data-tab="trip"] .tv2-pane[data-pane="trip"],
+.tv2[data-tab="map"] .tv2-pane[data-pane="map"],
+.tv2[data-tab="album"] .tv2-pane[data-pane="album"],
+.tv2[data-tab="passport"] .tv2-pane[data-pane="passport"]{display:flex;flex-direction:column;gap:7px}
+.tv2[data-state="idle"] .tv2-state[data-when="idle"],
+.tv2[data-state="away"] .tv2-state[data-when="away"],
+.tv2[data-state="home"] .tv2-state[data-when="home"]{display:flex;flex-direction:column;gap:7px}
+
+/* ───────── 3. shared atoms ───────── */
+.tv2-field{display:flex;align-items:center;gap:8px;min-width:0}
+.tv2-flabel{flex:0 0 46px;font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--ink-3)}
+.tv2-rowhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.tv2-rowhead b{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--ink-2)}
+.tv2-rowhead small{font-size:9px;color:var(--ink-3);letter-spacing:.02em;white-space:nowrap}
+
+/* destination control */
+.tv2-dest{
+  flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 9px;
+  background:var(--white);border:1px solid var(--line);border-radius:var(--r-s);box-shadow:var(--sh-sm);text-align:left;
+}
+.tv2-dest-flag{flex:0 0 18px;height:18px;border-radius:5px;background:var(--green);color:#4a5f45;display:flex;align-items:center;justify-content:center;font:800 9px/1 var(--serif)}
+.tv2-dest-txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.tv2-dest-txt b{font:800 14px/1.15 var(--serif);letter-spacing:.06em;color:var(--ink)}
+.tv2-dest-txt small{font-size:9px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv2-caret{margin-left:auto;flex:0 0 auto;color:var(--ink-3)}
+.tv2-caret svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round}
+
+/* chips */
+.tv2-chips{display:flex;flex-wrap:wrap;gap:5px;min-width:0;flex:1}
+.tv2-chip{
+  display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;
+  border:1px solid var(--line);border-radius:999px;background:var(--white);
+  font-size:10.5px;font-weight:700;color:var(--ink-2);letter-spacing:.02em;white-space:nowrap;
+}
+.tv2-chip.on{background:var(--green);border-color:#c7dab5;color:#435741}
+.tv2-chip.add{background:transparent;border-style:dashed;color:var(--ink-3);font-weight:600}
+.tv2-chip i{font-style:normal;font-size:11px;line-height:1;color:var(--ink-3)}
+
+/* AI note */
+.tv2-note{position:relative;padding:8px 11px 9px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh)}
+.tv2-note::before{content:"";position:absolute;left:11px;top:-1px;width:44px;height:3px;background:var(--green);border-radius:0 0 3px 3px}
+.tv2-note-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+.tv2-note-head b{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--ink)}
+.tv2-note-head small{font-size:9px;color:var(--ink-3)}
+.tv2-note p{font:11.5px/1.55 var(--serif);color:#4a5b47;letter-spacing:.01em}
+.tv2-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+.tv2-choice{display:flex;flex-direction:column;gap:1px;padding:5px 8px;text-align:left;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.tv2-choice b{font-size:10.5px;font-weight:800;color:var(--ink);letter-spacing:.02em}
+.tv2-choice small{font-size:8.5px;color:var(--ink-3)}
+.tv2-choice.on{background:var(--green);border-color:#c2d6b0}
+.tv2-choice.on b{color:#3d5238}
+.tv2-choice.on small{color:#64775f}
+
+/* bento */
+.tv2-bento{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tv2-bento-cell{height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px dashed #cfdbc2;border-radius:10px;background:var(--paper-2);color:var(--ink-3)}
+.tv2-bento-cell.filled{border-style:solid;border-color:var(--line);background:var(--white);box-shadow:var(--sh-sm);color:var(--ink-2)}
+.tv2-bento-cell svg{width:22px;height:22px;stroke:var(--ink-2);fill:none;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
+.tv2-bento-cell svg .fill{fill:var(--green);stroke:#a9c095}
+.tv2-bento-cell small{font-size:8.5px;font-weight:700;letter-spacing:.02em}
+.tv2-plus{font-size:14px;line-height:1;color:var(--sage)}
+
+/* route ticket */
+.tv2-route{position:relative;padding:6px 11px 7px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh-sm)}
+.tv2-route::before,.tv2-route::after{content:"";position:absolute;top:50%;width:9px;height:9px;margin-top:-4.5px;background:var(--paper);border:1px solid var(--line);border-radius:50%}
+.tv2-route::before{left:-5.5px;border-left-color:transparent}
+.tv2-route::after{right:-5.5px;border-right-color:transparent}
+.tv2-route-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
+.tv2-route-top b{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--ink-3)}
+.tv2-route-top small{font-size:9px;color:var(--ink-3)}
+.tv2-track{display:flex;align-items:center;gap:0;min-width:0}
+.tv2-node{position:relative;flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.02em;color:var(--ink-2);padding-left:12px}
+.tv2-node::before{content:"";position:absolute;left:0;top:50%;width:7px;height:7px;margin-top:-3.5px;border:1px solid var(--sage);border-radius:50%;background:var(--paper)}
+.tv2-node.home::before{background:var(--sage)}
+.tv2-node.dest{color:#3d5238}
+.tv2-node.dest::before{background:var(--ink);border-color:var(--ink);box-shadow:0 0 0 2px rgba(159,187,142,.35)}
+.tv2-node.past{color:var(--ink-3)}
+.tv2-node.past::before{background:var(--sage-2);border-color:var(--sage-2)}
+.tv2-track-line{flex:1;min-width:10px;height:1px;margin:0 3px;background:repeating-linear-gradient(90deg,#c8d6bb 0 4px,transparent 4px 8px)}
+
+/* CTA */
+.tv2-cta{
+  flex:0 0 auto;height:40px;border-radius:11px;border:1px solid #8aa87a;
+  background:var(--sage);color:#2c3d2a;font-size:12.5px;font-weight:800;letter-spacing:.12em;
+  box-shadow:0 2px 0 rgba(79,99,76,.16),0 8px 16px rgba(79,99,76,.10);
+}
+.tv2-cta:active{transform:translateY(1px);box-shadow:0 1px 0 rgba(79,99,76,.16)}
+/* idle: distribute spare height into the gaps so the primary CTA lands at the panel bottom */
+.tv2[data-state="idle"] .tv2-state[data-when="idle"]{justify-content:space-between}
+.tv2-cta:disabled{background:#e7eddb;border-color:#d5dfc6;color:#9aa88f;box-shadow:none;cursor:default;letter-spacing:.06em}
+.tv2-btn2{flex:0 0 auto;height:40px;padding:0 13px;border-radius:11px;border:1px solid var(--line);background:var(--white);color:var(--ink-2);font-size:11px;font-weight:800;letter-spacing:.06em}
+.tv2-note-line{font-size:9.5px;line-height:1.5;color:var(--ink-3);padding-left:8px;border-left:2px solid var(--green);letter-spacing:.02em}
+.tv2-pagefoot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:7px;border-top:1px dashed var(--line);font-size:8.5px;color:var(--ink-3);letter-spacing:.08em}
+.tv2-pagefoot i{font-style:normal;color:var(--sage)}
+
+/* ───────── 4. idle extras ───────── */
+.tv2-taste{display:flex;align-items:center;gap:6px;font-size:9px;color:var(--ink-2);padding:2px 8px;border-radius:8px;background:var(--green-2);border:1px solid #dbe8ca}
+.tv2-taste b{font-weight:800;color:#4d6248}
+.tv2-taste i{font-style:normal;color:var(--ink-3)}
+
+/* ───────── 5. away ───────── */
+.tv2-count{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px 10px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh)}
+.tv2-count-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tv2-count-txt span{font-size:9.5px;color:var(--ink-2);letter-spacing:.04em}
+.tv2-count-txt b{font:800 36px/1 var(--serif);letter-spacing:.06em;color:#3d4f3b;font-variant-numeric:tabular-nums;margin:2px 0 3px}
+.tv2-count-txt small{font-size:9px;color:var(--ink-3);letter-spacing:.02em}
+.tv2-count .tv2-dest-flag{width:22px;height:22px;flex:0 0 22px;font-size:10px;background:var(--sage);color:#fbf8ef}
+.tv2-progress{height:5px;border-radius:5px;background:#edf1e4;overflow:hidden;border:1px solid #e3e9d6}
+.tv2-progress i{display:block;height:100%;width:34%;background:var(--sage)}
+.tv2-stamina{padding:8px 11px 9px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh-sm)}
+.tv2-pips{display:flex;gap:3px;margin-top:6px}
+.tv2-pips i{flex:1;height:7px;border-radius:3px;background:#eef1e5;border:1px solid #e2e8d6}
+.tv2-pips i.on{background:var(--sage);border-color:#8ba97b}
+.tv2-logs{display:flex;flex-wrap:wrap;gap:5px}
+.tv2-log{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--ink-2);background:var(--white);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.tv2-log b{font-weight:800;font-size:9px;color:var(--sage);letter-spacing:.06em}
+.tv2-quote{font:11.5px/1.65 var(--serif);color:#4a5b47;padding:8px 11px;background:var(--paper-2);border:1px dashed #d8e1cb;border-radius:var(--r-m);letter-spacing:.01em}
+.tv2-quote em{font-style:normal;color:var(--ink-3);font-size:9px;font-family:var(--sans);display:block;letter-spacing:.06em}
+
+/* ───────── 6. home ───────── */
+.tv2-home-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tv2-home-head b{font:800 17px/1.2 var(--serif);letter-spacing:.08em;color:var(--ink)}
+.tv2-home-head small{font-size:9px;color:var(--ink-3);letter-spacing:.03em}
+.tv2-tl{list-style:none;margin:0;padding:0 0 0 2px;display:flex;flex-direction:column;gap:0}
+.tv2-tl li{position:relative;display:grid;grid-template-columns:16px 1fr auto;align-items:baseline;gap:7px;padding:0 0 8px 0}
+.tv2-tl li::before{content:"";position:absolute;left:5px;top:11px;bottom:-1px;width:1px;background:var(--line)}
+.tv2-tl li:last-child::before{display:none}
+.tv2-tl li i{grid-row:1;width:11px;height:11px;border-radius:50%;border:1px solid var(--sage);background:var(--paper);position:relative;z-index:1;margin-top:2px}
+.tv2-tl li.done i{background:var(--sage);border-color:var(--sage);box-shadow:inset 0 0 0 2px var(--paper)}
+.tv2-tl li.now i{background:var(--white);border:2px solid var(--sage);width:12px;height:12px;margin-left:-.5px;margin-top:1.5px}
+.tv2-tl-meta{display:flex;align-items:baseline;gap:6px;min-width:0}
+.tv2-tl-meta b{font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--ink)}
+.tv2-tl-meta small{font-size:8.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.tv2-tl-note{font-size:9px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:132px}
+.tv2-tl-note.gain{color:#5d7b52}
+
+/* photo strip */
+.tv2-strip{display:flex;gap:7px;align-items:stretch}
+.tv2-shot{flex:1;min-width:0;background:var(--white);border:1px solid #e2ddca;border-radius:6px;padding:4px 4px 0;box-shadow:0 2px 5px rgba(79,99,76,.09)}
+.tv2-shot:nth-child(1){transform:rotate(-1.6deg)}
+.tv2-shot:nth-child(2){transform:rotate(.9deg)}
+.tv2-shot:nth-child(3){transform:rotate(1.8deg)}
+.tv2-shot-art{height:58px;border-radius:3px;overflow:hidden;background:var(--green-2)}
+.tv2-shot-art svg{width:100%;height:100%}
+.tv2-shot-cap{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:3px 1px 4px;min-width:0}
+.tv2-shot-cap small{font-size:7.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tv2-rar{flex:0 0 auto;font-size:7px;font-weight:800;letter-spacing:.02em;padding:0 4px;border-radius:3px;border:1px solid var(--line);color:var(--ink-3);background:var(--paper)}
+.tv2-rar.tools{color:#8c6248;border-color:#e2c9b8;background:#fbf1e8}
+.tv2-rar.unique{color:#4d6248;border-color:#c7dab5;background:var(--green)}
+.tv2-actions{display:flex;gap:7px}
+.tv2-actions .tv2-cta{flex:1}
+.tv2-actions .tv2-btn2{flex:0 0 auto}
+
+/* ───────── 7. map ───────── */
+.tv2-map{position:relative;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden;background:var(--white);box-shadow:var(--sh-sm)}
+.tv2-map svg{width:100%;height:172px}
+.tv2-map-legend{position:absolute;right:9px;bottom:8px;display:flex;gap:8px;font-size:8px;color:var(--ink-3);background:rgba(255,253,247,.86);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.tv2-map-legend i{display:inline-flex;align-items:center;gap:3px;font-style:normal}
+.tv2-map-legend i::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--sage)}
+.tv2-map-legend i.todo::before{background:var(--white);border:1px solid var(--sage)}
+.tv2-summary{display:flex;gap:6px}
+.tv2-sum{flex:1;min-width:0;padding:6px 9px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-s)}
+.tv2-sum small{display:block;font-size:8.5px;color:var(--ink-3);letter-spacing:.08em}
+.tv2-sum b{display:block;font:800 12px/1.4 var(--serif);color:var(--ink);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv2-citycard{padding:8px 10px 9px;background:var(--green-2);border:1px solid #d5e3c5;border-radius:var(--r-m);display:flex;flex-direction:column;gap:5px}
+.tv2-citycard-top{display:flex;align-items:baseline;gap:7px}
+.tv2-citycard-top b{font:800 14px/1.2 var(--serif);letter-spacing:.06em;color:#3d5238}
+.tv2-citycard-top span{font-size:8.5px;color:#6a7d64;border:1px solid #c9dab8;border-radius:999px;padding:0 6px;background:rgba(255,253,247,.6)}
+.tv2-citycard p{font:10.5px/1.6 var(--serif);color:#4f6249}
+.tv2-tags{display:flex;gap:4px;flex-wrap:wrap}
+.tv2-tag{font-size:8px;color:#65785f;background:rgba(255,253,247,.75);border:1px solid #d2e0c2;border-radius:999px;padding:1px 6px}
+.tv2-citycard .tv2-cta{height:32px;font-size:11px}
+
+/* ───────── 8. album ───────── */
+.tv2-album{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(0,1fr);gap:9px;flex:1 1 auto;min-height:0}
+.tv2-polaroid{display:flex;flex-direction:column;margin:0;background:var(--white);border:1px solid #e4dfcc;border-radius:6px;padding:5px 5px 0;box-shadow:0 3px 7px rgba(79,99,76,.10);min-height:0}
+.tv2-polaroid:nth-child(3n+1){transform:rotate(-1.4deg)}
+.tv2-polaroid:nth-child(3n+2){transform:rotate(.6deg)}
+.tv2-polaroid:nth-child(3n){transform:rotate(1.5deg)}
+.tv2-pol-art{flex:1 1 auto;min-height:64px;border-radius:3px;overflow:hidden;background:var(--green-2)}
+.tv2-pol-art svg{width:100%;height:100%}
+.tv2-pol-cap{padding:4px 1px 5px;display:flex;flex-direction:column;gap:2px}
+.tv2-pol-cap b{font:800 9.5px/1.2 var(--serif);letter-spacing:.04em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv2-pol-meta{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.tv2-pol-meta small{font-size:7.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv2-empty{border:1px dashed #cfdbc2;border-radius:6px;background:var(--paper-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ink-3);font-size:9px;min-height:0}
+.tv2-empty span{font-size:15px;line-height:1;color:var(--sage)}
+.tv2-album-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:var(--ink-3)}
+
+/* ───────── 9. passport ───────── */
+.tv2-attrs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tv2-attr{padding:5px 8px 6px;background:var(--white);border:1px solid var(--line);border-radius:var(--r-s);display:flex;flex-direction:column;gap:4px}
+.tv2-attr-top{display:flex;align-items:baseline;gap:6px}
+.tv2-attr-top b{font:800 11px/1 var(--serif);letter-spacing:.1em;color:var(--ink)}
+.tv2-attr-top span{margin-left:auto;font-size:8.5px;color:var(--ink-3);letter-spacing:.02em}
+.tv2-dots{display:flex;gap:3px}
+.tv2-dots i{width:9px;height:9px;border-radius:50%;border:1px solid #d3dfc6;background:var(--paper-2)}
+.tv2-dots i.on{background:var(--sage);border-color:#8ba97b}
+.tv2-seal{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
+.tv2-seal i{aspect-ratio:1;border:1px solid #e2e9d8;border-radius:2px;background:var(--paper-2)}
+.tv2-seal i.on{background:var(--sage);border-color:#8ba97b;box-shadow:inset 0 0 0 1px rgba(251,248,239,.55)}.tv2-seal i.on:nth-child(5n+1){transform:rotate(-3deg)}.tv2-seal i.on:nth-child(5n+3){transform:rotate(2.5deg)}.tv2-seal i.on:nth-child(5n+4){transform:rotate(-1.5deg)}
+.tv2-titles-row{display:flex;flex-wrap:wrap;gap:4px}
+.tv2-title{font-size:8.5px;color:#55704d;background:var(--green-2);border:1px solid #d5e3c5;border-radius:999px;padding:1px 7px;letter-spacing:.03em}
+.tv2-mems{display:flex;flex-direction:column;gap:0;border-top:1px dashed var(--line);padding-top:4px}
+.tv2-mem{display:grid;grid-template-columns:52px 1fr auto;gap:6px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--line-2)}
+.tv2-mem b{font:800 10px/1.3 var(--serif);letter-spacing:.04em;color:var(--ink)}
+.tv2-mem span{font-size:9.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv2-mem small{font-size:8px;color:var(--ink-3);white-space:nowrap}
+.tv2-passport-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tv2-passport-head b{font:800 16px/1.2 var(--serif);letter-spacing:.08em;color:var(--ink)}
+.tv2-passport-head small{font-size:8.5px;color:var(--ink-3)}
+.tv2-memlist-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+
+/* ───────── 10. audit / responsive ───────── */
+.audit{position:fixed;left:8px;bottom:8px;z-index:99;max-width:96vw;background:#2f3f2d;color:#f5f2e6;font:10px/1.5 ui-monospace,Consolas,monospace;padding:4px 8px;border-radius:6px;white-space:pre-wrap}
+body.bare .sheetbar{display:none}
+body.bare .board-cap{display:none}
+body.bare .sheet{justify-content:center;padding:16px 24px}
+@media (max-width:1100px){
+  .board{flex-direction:column;align-items:center}
+  .tv2-side{display:none}
+}
+@media (max-width:560px){
+  .sheet{padding:8px 12px 14px}
+  .sheetbar-title small{display:none}
+}
+/* 面板本身固定 460 宽：视口刚好 460 时去掉两侧留白，保证没有横向滚动 */
+@media (max-width:500px){
+  .sheet{padding:8px 0 12px}
+  .board{gap:0}
+  .tv2{border-radius:14px}
+}
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header class="sheetbar">
+    <div class="sheetbar-title">
+      <b>旅行 V2</b>
+      <small>460 面板视觉原型 · 可点击切换状态</small>
+    </div>
+    <div class="sheetbar-ctl">
+      <div class="seg" role="group" aria-label="页签">
+        <button type="button" data-set-tab="trip">出发</button>
+        <button type="button" data-set-tab="map">地图</button>
+        <button type="button" data-set-tab="album">相册</button>
+        <button type="button" data-set-tab="passport">护照</button>
+      </div>
+      <div class="seg" role="group" aria-label="状态">
+        <button type="button" data-set-state="idle">出发前</button>
+        <button type="button" data-set-state="away">在路上</button>
+        <button type="button" data-set-state="home">归来</button>
+      </div>
+      <span class="seg-hint">?tab=album&amp;state=away</span>
+    </div>
+  </header>
+
+  <div class="board">
+
+    <!-- ═══════════ 面板 01（可切换） ═══════════ -->
+    <figure class="board-cell">
+      <figcaption class="board-cap"><b>01</b><span>出发 · 目的地 / 经由 / 小纸条 / 便当盒 / 路线 / CTA</span></figcaption>
+
+      <section class="tv2" id="tv2-a" data-tab="trip" data-state="idle" aria-label="旅行面板原型">
+
+        <!-- head -->
+        <div class="tv2-head">
+          <div class="tv2-brand">
+            <span class="tv2-sealmark" aria-hidden="true">旅</span>
+            <div class="tv2-brand-txt"><b>旅行手账</b><small>第 4 本 · 鲨猪</small></div>
+          </div>
+          <div class="tv2-head-right">
+            <span class="tv2-weather">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.4v1.6M8 13v1.6M1.4 8h1.6M13 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
+              晴 · 18°
+            </span>
+            <button class="tv2-icon" type="button" aria-label="收起">×</button>
+          </div>
+        </div>
+
+        <!-- hero -->
+        <div class="tv2-hero">
+          <svg class="tv2-hero-art" viewBox="0 0 460 168" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <rect width="460" height="168" fill="#f4f9e9"/>
+            <circle cx="300" cy="34" r="15" fill="#f9efc9" stroke="#ebdfb2" stroke-width="1"/>
+            <path d="M64 42a11 11 0 0 1 4-18a13 13 0 0 1 24-3a11 11 0 0 1 10 21z" fill="#fffdf7" stroke="#dbe7cd" stroke-width="1"/>
+            <path d="M112 60a7 7 0 0 1 3-12a9 9 0 0 1 16-2a7 7 0 0 1 6 14z" fill="#fffdf7" stroke="#dde9d1" stroke-width="1"/>
+            <path d="M0 124q58-26 116-8q54 16 108 2q56-14 122 4q44 12 114 6v40H0Z" fill="#e9f1db"/>
+            <path d="M0 140q66-20 134-4q60 14 126-2q62-16 200 4v30H0Z" fill="#dfeccf"/>
+            <ellipse cx="250" cy="150" rx="68" ry="14" fill="#e9f2ea" stroke="#c8dbc4" stroke-width="1"/>
+            <path d="M214 149q16-4 32 0M292 154q14-4 28 0" fill="none" stroke="#c8dbc4" stroke-width="1" stroke-linecap="round"/>
+            <path d="M0 165q86-12 178-6q84 5 152-2q66-7 130 3" fill="none" stroke="#c6d6b8" stroke-width="1.1" stroke-dasharray="5 6"/>
+            <rect x="306" y="102" width="88" height="44" rx="2" fill="#fdf5e3" stroke="#c8b28f" stroke-width="1"/>
+            <path d="M296 104L350 71l54 33Z" fill="#ddb191" stroke="#c1997b" stroke-width="1"/>
+            <rect x="380" y="80" width="9" height="15" fill="#e7c9ae" stroke="#c1997b" stroke-width="1"/>
+            <rect x="318" y="112" width="17" height="17" rx="1" fill="#f8ecc6" stroke="#cdb389" stroke-width="1"/>
+            <path d="M326.5 112v17M318 120.5h17" stroke="#cdb389" stroke-width=".9"/>
+            <rect x="354" y="120" width="15" height="26" rx="1" fill="#cda887" stroke="#b9906f" stroke-width="1"/>
+            <path d="M306 146h88" stroke="#c8b28f" stroke-width="1"/>
+            <g transform="translate(0 0)">
+              <path d="M93 146L98 101h5l5 45Z" fill="#b99a79"/>
+              <circle cx="100" cy="83" r="29" fill="#c9ddb3" stroke="#aec9a0" stroke-width="1"/>
+              <circle cx="74" cy="101" r="17" fill="#d6e7c2" stroke="#aec9a0" stroke-width="1"/>
+              <circle cx="126" cy="103" r="18" fill="#d2e4bd" stroke="#aec9a0" stroke-width="1"/>
+              <circle cx="100" cy="62" r="16" fill="#dcebd0" stroke="#b3cba4" stroke-width="1"/>
+            </g>
+            <g transform="translate(178 128)">
+              <path d="M-24-2q-11-2-9-11q2-7 9-4" fill="none" stroke="#d8a996" stroke-width="1.2" stroke-linecap="round"/>
+              <ellipse cx="0" cy="0" rx="25" ry="16" fill="#f7d2c3" stroke="#d8a996" stroke-width="1.1"/>
+              <rect x="-15" y="9" width="6" height="10" rx="2.5" fill="#f2c9b9" stroke="#d8a996" stroke-width=".9"/>
+              <rect x="6" y="9" width="6" height="10" rx="2.5" fill="#f2c9b9" stroke="#d8a996" stroke-width=".9"/>
+              <circle cx="20" cy="-9" r="14" fill="#f9d9cb" stroke="#d8a996" stroke-width="1.1"/>
+              <path d="M12-18L8-30l12 8Z" fill="#edb7a5" stroke="#d8a996" stroke-width="1"/>
+              <path d="M28-20l7-9l1 13Z" fill="#edb7a5" stroke="#d8a996" stroke-width="1"/>
+              <ellipse cx="27" cy="-4" rx="7" ry="5" fill="#eec2b1" stroke="#d8a996" stroke-width=".8"/>
+              <circle cx="19" cy="-12" r="1.7" fill="#5b4a3f"/>
+              <ellipse cx="13" cy="-6" rx="4.6" ry="2.8" fill="#efb7a6" opacity=".75"/>
+              <rect x="-26" y="-12" width="15" height="22" rx="4" fill="#a9c394" stroke="#86a075" stroke-width="1"/>
+              <path d="M-19-14q10-9 23-1" fill="none" stroke="#86a075" stroke-width="1"/>
+              <path d="M-22-4h7" stroke="#86a075" stroke-width="1.4" stroke-linecap="round"/>
+            </g>
+            <g fill="none" stroke="#9fbb8e" stroke-width="1.1" stroke-linecap="round">
+              <path d="M32 166q2-9 6-1M38 166q1-7 5 0M146 167q2-8 6-1M152 167q1-6 4 0"/>
+              <path d="M414 166q2-8 6-1M420 166q1-6 4 0"/>
+            </g>
+            <circle cx="60" cy="160" r="1.6" fill="#c4d7b4"/>
+            <circle cx="228" cy="163" r="1.4" fill="#c4d7b4"/>
+          </svg>
+          <div class="tv2-hero-veil"></div>
+
+          <div class="tv2-hero-top">
+            <span class="tv2-kicker" data-when="idle"><i></i>下一站</span>
+            <span class="tv2-kicker" data-when="away"><i></i>在路上 · 闲逛 · 还有 32 分钟</span>
+            <span class="tv2-kicker" data-when="home"><i></i>带回了明信片</span>
+            <div class="tv2-stamp" title="已盖 12 枚章"><em>章</em><b>12</b><small>/ 100</small></div>
+          </div>
+
+          <div class="tv2-hero-copy" data-when="idle">
+            <h1 class="tv2-city">成都</h1>
+            <p class="tv2-hero-sub">中国 <i>·</i> 四川 <i>·</i> 深度城市</p>
+          </div>
+          <div class="tv2-hero-copy" data-when="away">
+            <h1 class="tv2-city">成都</h1>
+            <p class="tv2-hero-sub">家 <i>→</i> 重庆 <i>→</i> 西安 <i>→</i> 成都</p>
+          </div>
+          <div class="tv2-hero-copy" data-when="home">
+            <h1 class="tv2-city">回来了</h1>
+            <p class="tv2-hero-sub">3 张照片 <i>·</i> 1 枚章 <i>·</i> 它把便当盒洗干净了</p>
+          </div>
+
+          <div class="tv2-hero-bar"><i></i></div>
+        </div>
+
+        <!-- tabs -->
+        <nav class="tv2-tabs" aria-label="旅行页签">
+          <button class="tv2-tab" type="button" data-tab="trip">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5V9l7-5 5 3.5v5"/><path d="M4.6 12.5V9.4h2.2v3.1M9.2 9.4h2.2"/></svg>出发
+          </button>
+          <button class="tv2-tab" type="button" data-tab="map">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.4l4-1.2v10.4l-4 1.2Z"/><path d="M6 2.2l4 1.4v10.2L6 12.6Z"/><path d="M10 3.6l4-1.4v10.4l-4 1.4Z"/></svg>地图
+          </button>
+          <button class="tv2-tab" type="button" data-tab="album">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="4.2" width="12.4" height="9" rx="2"/><path d="M5.2 4.2l1-2h3.6l1 2"/><circle cx="8" cy="8.6" r="2.6"/></svg>相册
+          </button>
+          <button class="tv2-tab" type="button" data-tab="passport">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="1.8" width="10" height="12.4" rx="1.6"/><path d="M5.4 4.6h5.2"/><circle cx="8" cy="9.6" r="2.4"/></svg>护照
+          </button>
+        </nav>
+
+        <!-- body -->
+        <div class="tv2-body">
+
+          <!-- ══ 出发 ══ -->
+          <section class="tv2-pane" data-pane="trip">
+
+            <!-- idle -->
+            <div class="tv2-state" data-when="idle">
+              <div class="tv2-field">
+                <span class="tv2-flabel">这次去哪</span>
+                <button class="tv2-dest" type="button">
+                  <span class="tv2-dest-flag">S</span>
+                  <span class="tv2-dest-txt"><b>成都</b><small>中国 · 四川 · 已开 76 / 100 座</small></span>
+                  <span class="tv2-caret"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5l4 4 4-4"/></svg></span>
+                </button>
+              </div>
+
+              <div class="tv2-field">
+                <span class="tv2-flabel">经由</span>
+                <div class="tv2-chips">
+                  <button class="tv2-chip on" type="button">重庆 <i>×</i></button>
+                  <button class="tv2-chip on" type="button">西安 <i>×</i></button>
+                  <button class="tv2-chip add" type="button">＋ 加经由</button>
+                </div>
+              </div>
+
+              <div class="tv2-note">
+                <div class="tv2-note-head">
+                  <b>AI 小纸条</b>
+                  <small>只影响这趟的 1 点属性</small>
+                </div>
+                <p>巷子里的茶馆还开着，老板会把第一壶水留给熟客。带一份咸口的饭。</p>
+                <div class="tv2-choices">
+                  <button class="tv2-choice on" type="button"><b>跟着本地人走</b><small>多听一句 · 知识 +1</small></button>
+                  <button class="tv2-choice" type="button"><b>自己绕远路</b><small>多走一段 · 手艺 +1</small></button>
+                </div>
+              </div>
+
+              <div class="tv2-field">
+                <span class="tv2-flabel">便当盒</span>
+                <div class="tv2-bento">
+                  <div class="tv2-bento-cell filled">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path class="fill" d="M12 4.4l8 9.4H4Z"/>
+                      <path d="M12 4.4l8 9.4H4Z"/>
+                      <path d="M8.8 13.8h6.4v4.4H8.8Z" fill="#4f634c" stroke="none" opacity=".5"/>
+                    </svg>
+                    <small>饭团 ×2</small>
+                  </div>
+                  <div class="tv2-bento-cell filled">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 20c-4.6-2-6.4-5.6-6.4-9.4c4.6 0 8.4 1.8 8.4 5.6c0 1.8-.9 2.8-2 3.8Z"/><path d="M12 20V9M12 14l3.6-3.6M12 17l-4.6-2.8"/></svg>
+                    <small>青菜 ×2</small>
+                  </div>
+                  <div class="tv2-bento-cell">
+                    <span class="tv2-plus">＋</span>
+                    <small>饮料</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tv2-taste">
+                <b>味道 → 闲逛</b>
+                <i>它不赶路，见识 +1；两份便当再 +2% 出片</i>
+              </div>
+
+              <div class="tv2-route">
+                <div class="tv2-route-top"><b>路线预览</b><small>68 里 · 3 段 · 约 40 分钟</small></div>
+                <div class="tv2-track">
+                  <span class="tv2-node home">家</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node">重庆</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node">西安</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node dest">成都</span>
+                </div>
+              </div>
+
+              <button class="tv2-cta" type="button">带饭出门</button>
+            </div>
+
+            <!-- away -->
+            <div class="tv2-state" data-when="away">
+              <div class="tv2-count">
+                <div class="tv2-count-txt">
+                  <span>它还在路上 · 闲逛</span>
+                  <b>32:10</b>
+                  <small>预计 21:40 到家 · 你不需要等它</small>
+                </div>
+                <span class="tv2-dest-flag">走</span>
+              </div>
+
+              <div class="tv2-progress" aria-hidden="true"><i></i></div>
+
+              <div class="tv2-route">
+                <div class="tv2-route-top"><b>走到哪了</b><small>第 2 段 / 共 3 段</small></div>
+                <div class="tv2-track">
+                  <span class="tv2-node past">家</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node past">重庆</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node dest">西安</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node">成都</span>
+                </div>
+              </div>
+
+              <div class="tv2-stamina">
+                <div class="tv2-rowhead"><b>体力</b><small>78 / 100 · 雨天掉得快</small></div>
+                <div class="tv2-pips" aria-hidden="true">
+                  <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+                  <i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i>
+                </div>
+              </div>
+
+              <div class="tv2-logs">
+                <span class="tv2-log"><b>0:00</b> 出发</span>
+                <span class="tv2-log"><b>0:12</b> 抄了近道</span>
+                <span class="tv2-log"><b>0:26</b> 遇见一只旅人</span>
+              </div>
+
+              <div class="tv2-quote">
+                “它在西安的邮局门口停了一会儿，把便当盒里的梅子留给了看门的大爷。”
+                <em>路上随手记 · 0:41</em>
+              </div>
+
+              <button class="tv2-cta" type="button" disabled>还没到门口 · 32 分钟后</button>
+
+              <div class="tv2-note-line">路上会发生小事；回来才知道它遇见了谁。</div>
+            </div>
+
+            <!-- home -->
+            <div class="tv2-state" data-when="home">
+              <div class="tv2-home-head">
+                <b>它回来了</b>
+                <small>成都 · 闲逛 · 68 里</small>
+              </div>
+
+              <ol class="tv2-tl">
+                <li class="done">
+                  <i></i>
+                  <div class="tv2-tl-meta"><b>出发</b><small>0:00 · 家</small></div>
+                  <span class="tv2-tl-note">背上了便当盒</span>
+                </li>
+                <li class="done">
+                  <i></i>
+                  <div class="tv2-tl-meta"><b>近道</b><small>0:12 · 山道</small></div>
+                  <span class="tv2-tl-note gain">省了 8 分钟</span>
+                </li>
+                <li class="done">
+                  <i></i>
+                  <div class="tv2-tl-meta"><b>野宿</b><small>0:45 · 河谷</small></div>
+                  <span class="tv2-tl-note">体力回了 50</span>
+                </li>
+                <li class="now">
+                  <i></i>
+                  <div class="tv2-tl-meta"><b>到达</b><small>1:20 · 成都</small></div>
+                  <span class="tv2-tl-note gain">盖了一枚章</span>
+                </li>
+              </ol>
+
+              <div class="tv2-route">
+                <div class="tv2-route-top"><b>这趟的路</b><small>68 里 · 3 段 · 40 分钟</small></div>
+                <div class="tv2-track">
+                  <span class="tv2-node home">家</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node">重庆</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node">西安</span>
+                  <span class="tv2-track-line"></span>
+                  <span class="tv2-node dest">成都</span>
+                </div>
+              </div>
+
+              <div class="tv2-strip">
+                <figure class="tv2-shot">
+                  <div class="tv2-shot-art">
+                    <svg viewBox="0 0 96 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                      <rect width="96" height="60" fill="#f6f4e4"/>
+                      <path d="M0 40q26-12 50-2t46 0v22H0Z" fill="#dfeccf"/>
+                      <rect x="50" y="18" width="30" height="26" rx="1" fill="#fdf5e3" stroke="#c8b28f" stroke-width="1"/>
+                      <path d="M46 19l19-13 19 13Z" fill="#ddb191" stroke="#c1997b" stroke-width="1"/>
+                      <rect x="56" y="27" width="7" height="7" fill="#f8ecc6" stroke="#cdb389" stroke-width=".8"/>
+                      <circle cx="22" cy="38" r="10" fill="#c9ddb3" stroke="#aec9a0" stroke-width="1"/>
+                      <path d="M21 47v9h3v-9" fill="#b99a79"/>
+                    </svg>
+                  </div>
+                  <figcaption class="tv2-shot-cap"><small>巷口</small><span class="tv2-rar">普通</span></figcaption>
+                </figure>
+                <figure class="tv2-shot">
+                  <div class="tv2-shot-art">
+                    <svg viewBox="0 0 96 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                      <rect width="96" height="60" fill="#eef5ea"/>
+                      <ellipse cx="48" cy="44" rx="42" ry="14" fill="#e9f2ea" stroke="#c8dbc4" stroke-width="1"/>
+                      <path d="M22 44q10-3 20 0M62 48q9-3 18 0" fill="none" stroke="#c8dbc4" stroke-width="1"/>
+                      <g stroke="#9fbb8e" stroke-width="1" fill="none"><path d="M24 39V27M28 39v-9M20 39v-8"/></g>
+                      <g transform="translate(60 34)">
+                        <ellipse cx="0" cy="0" rx="7" ry="4.6" fill="#f7d2c3" stroke="#d8a996" stroke-width=".9"/>
+                        <circle cx="6" cy="-3" r="3.6" fill="#f9d9cb" stroke="#d8a996" stroke-width=".9"/>
+                      </g>
+                    </svg>
+                  </div>
+                  <figcaption class="tv2-shot-cap"><small>池塘</small><span class="tv2-rar tools">工具</span></figcaption>
+                </figure>
+                <figure class="tv2-shot">
+                  <div class="tv2-shot-art">
+                    <svg viewBox="0 0 96 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                      <rect width="96" height="60" fill="#f4f1e2"/>
+                      <path d="M0 46q22-9 48-4t48 2v16H0Z" fill="#dfeccf"/>
+                      <path d="M16 46L42 18l26 28Z" fill="#ddb191" stroke="#c1997b" stroke-width="1"/>
+                      <rect x="38" y="38" width="8" height="9" fill="#f8ecc6" stroke="#cdb389" stroke-width=".8"/>
+                      <g stroke="#b9c9d4" stroke-width="1" opacity=".7"><path d="M64 8l-3 8M74 14l-3 8M84 6l-3 8"/></g>
+                    </svg>
+                  </div>
+                  <figcaption class="tv2-shot-cap"><small>屋檐</small><span class="tv2-rar unique">唯一</span></figcaption>
+                </figure>
+              </div>
+
+              <div class="tv2-actions">
+                <button class="tv2-cta" type="button">读这张 · 知识 +1</button>
+                <button class="tv2-btn2" type="button">收进护照</button>
+              </div>
+              <div class="tv2-note-line">读和收都完成，下一趟才放行。照片会进相册。</div>
+
+              <div class="tv2-pagefoot"><span>旅行手账 · 第 4 本</span><span><i>●</i> 12 / 100</span></div>
+            </div>
+          </section>
+
+          <!-- ══ 地图 ══ -->
+          <section class="tv2-pane" data-pane="map">
+            <div class="tv2-rowhead"><b>地图</b><small>亚洲 · 12 / 100 章 · 图钉是聚合示意</small></div>
+
+            <div class="tv2-map">
+              <svg viewBox="0 0 460 186" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <rect width="460" height="186" fill="#fdfcf4"/>
+                <g fill="#eef5e4" stroke="#d3e0c5" stroke-width="1">
+                  <path d="M34 58q26-32 78-24q46 6 56 34q8 26-22 40q-46 20-84 6q-34-12-28-56Z"/>
+                  <path d="M246 88q40-30 88-18q48 12 46 46q-4 34-60 40q-54 6-72-22q-14-24-2-46Z"/>
+                  <path d="M170 146q24-14 46-2q14 10 2 22q-28 16-50 2q-12-10 2-22Z"/>
+                </g>
+                <g fill="#e6efd9" stroke="#d3e0c5" stroke-width="1">
+                  <path d="M288 44q18-14 36-6q16 8 8 22q-10 16-32 8q-16-8-12-24Z"/>
+                  <path d="M62 132q16-10 32-2q10 8 0 16q-20 12-34 0q-8-8 2-14Z"/>
+                </g>
+                <path d="M72 138q46-42 100-16q54 26 96 4q42-22 78-8" fill="none" stroke="#9fbb8e" stroke-width="1.4" stroke-dasharray="6 6" stroke-linecap="round"/>
+                <circle cx="72" cy="138" r="6" fill="#fffdf7" stroke="#4f634c" stroke-width="1.2"/>
+                <circle cx="72" cy="138" r="2" fill="#4f634c"/>
+                <circle cx="172" cy="122" r="5" fill="#9fbb8e" stroke="#7f9c70" stroke-width="1"/>
+                <circle cx="268" cy="126" r="5" fill="#9fbb8e" stroke="#7f9c70" stroke-width="1"/>
+                <circle cx="346" cy="118" r="7" fill="#dfeccf" stroke="#4f634c" stroke-width="1.4"/>
+                <circle cx="346" cy="118" r="2.4" fill="#4f634c"/>
+                <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#5d7058">
+                  <text x="72" y="157" text-anchor="middle">家</text>
+                  <text x="172" y="113" text-anchor="middle">重庆</text>
+                  <text x="268" y="117" text-anchor="middle">西安</text>
+                  <text x="346" y="104" text-anchor="middle" fill="#3d4f3b">成都</text>
+                </g>
+                <g stroke="#c9d8bc" stroke-width="1" fill="none"><path d="M20 26h26M20 26v10M440 160h-26M440 160v-10"/></g>
+                <g transform="translate(414 30)">
+                  <circle r="11" fill="#fffdf7" stroke="#dbe4d0" stroke-width="1"/>
+                  <path d="M0-6l3 12L0 4.4L-3 6Z" fill="#9fbb8e" stroke="#7f9c70" stroke-width=".8"/>
+                  <text x="0" y="-14" text-anchor="middle" font-size="7" fill="#8f9d87" font-family="'PingFang SC',sans-serif">N</text>
+                </g>
+              </svg>
+              <div class="tv2-map-legend"><i>已盖</i><i class="todo">待开</i></div>
+            </div>
+
+            <div class="tv2-summary">
+              <div class="tv2-sum"><small>经由</small><b>重庆 · 西安</b></div>
+              <div class="tv2-sum"><small>目的地</small><b>成都</b></div>
+              <div class="tv2-sum"><small>里程 / 段</small><b>68 里 · 3 段</b></div>
+            </div>
+
+            <div class="tv2-citycard">
+              <div class="tv2-citycard-top"><b>成都</b><span>深度城市 · S</span></div>
+              <p>雨落在瓦上，茶馆把竹椅搬到檐下。适合不赶路的一趟。</p>
+              <div class="tv2-tags"><span class="tv2-tag">茶馆</span><span class="tv2-tag">旧巷</span><span class="tv2-tag">雨天出片</span></div>
+              <button class="tv2-cta" type="button">去这里</button>
+            </div>
+
+            <div class="tv2-pagefoot"><span>旅行手账 · 第 4 本</span><span><i>●</i> 亚洲 · 12 / 100</span></div>
+          </section>
+
+          <!-- ══ 相册 ══ -->
+          <section class="tv2-pane" data-pane="album">
+            <div class="tv2-rowhead"><b>相册</b><small>5 张 · 普通 3 · 工具 1 · 唯一 1</small></div>
+
+            <div class="tv2-album">
+              <figure class="tv2-polaroid">
+                <div class="tv2-pol-art">
+                  <svg viewBox="0 0 120 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="120" height="78" fill="#f6f4e4"/>
+                    <path d="M0 52q34-14 62-4t58 0v30H0Z" fill="#dfeccf"/>
+                    <rect x="62" y="24" width="40" height="30" rx="1" fill="#fdf5e3" stroke="#c8b28f" stroke-width="1"/>
+                    <path d="M57 25l24-15 24 15Z" fill="#ddb191" stroke="#c1997b" stroke-width="1"/>
+                    <rect x="70" y="34" width="9" height="9" fill="#f8ecc6" stroke="#cdb389" stroke-width=".9"/>
+                    <rect x="86" y="38" width="8" height="16" fill="#cda887" stroke="#b9906f" stroke-width=".9"/>
+                    <circle cx="28" cy="50" r="12" fill="#c9ddb3" stroke="#aec9a0" stroke-width="1"/>
+                    <path d="M27 61v11h4V61" fill="#b99a79"/>
+                  </svg>
+                </div>
+                <figcaption class="tv2-pol-cap">
+                  <b>巷口</b>
+                  <div class="tv2-pol-meta"><small>成都 · 10/12</small><span class="tv2-rar">普通</span></div>
+                </figcaption>
+              </figure>
+
+              <figure class="tv2-polaroid">
+                <div class="tv2-pol-art">
+                  <svg viewBox="0 0 120 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="120" height="78" fill="#eef5ea"/>
+                    <ellipse cx="60" cy="58" rx="54" ry="16" fill="#e9f2ea" stroke="#c8dbc4" stroke-width="1"/>
+                    <path d="M24 58q14-4 28 0M78 63q12-4 24 0" fill="none" stroke="#c8dbc4" stroke-width="1"/>
+                    <g stroke="#9fbb8e" stroke-width="1" fill="none"><path d="M28 52V32M34 52V36M22 52V38"/><path d="M96 50V34M102 50V38"/></g>
+                    <g transform="translate(72 44)">
+                      <ellipse cx="0" cy="0" rx="10" ry="6.5" fill="#f7d2c3" stroke="#d8a996" stroke-width="1"/>
+                      <circle cx="9" cy="-4" r="5" fill="#f9d9cb" stroke="#d8a996" stroke-width="1"/>
+                      <path d="M6-8l-1-6 4 4Z" fill="#edb7a5" stroke="#d8a996" stroke-width=".8"/>
+                      <circle cx="8" cy="-6" r="1" fill="#5b4a3f"/>
+                    </g>
+                  </svg>
+                </div>
+                <figcaption class="tv2-pol-cap">
+                  <b>池塘边</b>
+                  <div class="tv2-pol-meta"><small>成都 · 10/12</small><span class="tv2-rar tools">工具</span></div>
+                </figcaption>
+              </figure>
+
+              <figure class="tv2-polaroid">
+                <div class="tv2-pol-art">
+                  <svg viewBox="0 0 120 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="120" height="78" fill="#f4f1e2"/>
+                    <path d="M0 60q28-10 60-5t60 3v20H0Z" fill="#dfeccf"/>
+                    <path d="M20 60L52 28l32 32Z" fill="#ddb191" stroke="#c1997b" stroke-width="1"/>
+                    <rect x="48" y="46" width="10" height="14" fill="#cda887" stroke="#b9906f" stroke-width=".9"/>
+                    <g stroke="#b9c9d4" stroke-width="1.1" opacity=".8"><path d="M82 12l-4 10M94 20l-4 10M106 10l-4 10M76 28l-3 8"/></g>
+                    <circle cx="102" cy="18" r="8" fill="#f9efc9" stroke="#ebdfb2" stroke-width="1" opacity=".7"/>
+                  </svg>
+                </div>
+                <figcaption class="tv2-pol-cap">
+                  <b>雨檐</b>
+                  <div class="tv2-pol-meta"><small>西安 · 10/12</small><span class="tv2-rar">普通</span></div>
+                </figcaption>
+              </figure>
+
+              <figure class="tv2-polaroid">
+                <div class="tv2-pol-art">
+                  <svg viewBox="0 0 120 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="120" height="78" fill="#f5f8ea"/>
+                    <circle cx="96" cy="18" r="9" fill="#f9efc9" stroke="#ebdfb2" stroke-width="1"/>
+                    <path d="M0 44q30-24 62-8q30 16 58 2v40H0Z" fill="#e9f1db"/>
+                    <path d="M0 58q34-16 66-2q28 12 54 0v22H0Z" fill="#dfeccf"/>
+                    <path d="M14 66q22-10 44-3q20 6 40 1" fill="none" stroke="#c6d6b8" stroke-width="1.2" stroke-dasharray="4 5"/>
+                    <g fill="none" stroke="#9fbb8e" stroke-width="1.1"><path d="M22 30q4-4 8 0M34 26q4-4 8 0"/></g>
+                  </svg>
+                </div>
+                <figcaption class="tv2-pol-cap">
+                  <b>山道</b>
+                  <div class="tv2-pol-meta"><small>重庆 · 10/12</small><span class="tv2-rar">普通</span></div>
+                </figcaption>
+              </figure>
+
+              <figure class="tv2-polaroid">
+                <div class="tv2-pol-art">
+                  <svg viewBox="0 0 120 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="120" height="78" fill="#f7f3e4"/>
+                    <path d="M0 62q32-8 60-3t60 1v18H0Z" fill="#e4eed6"/>
+                    <g stroke="#b99a79" stroke-width="1.1" fill="none"><path d="M20 58V32M100 58V32"/></g>
+                    <circle cx="34" cy="26" r="7" fill="#f9e0c4" stroke="#c08f76" stroke-width="1"/>
+                    <circle cx="60" cy="20" r="8" fill="#f9d5c0" stroke="#c08f76" stroke-width="1"/>
+                    <circle cx="86" cy="26" r="7" fill="#f9e0c4" stroke="#c08f76" stroke-width="1"/>
+                    <path d="M20 32q14 8 28 0M60 28q14 8 26 0" fill="none" stroke="#c9b89c" stroke-width=".9"/>
+                    <rect x="42" y="50" width="36" height="12" rx="2" fill="#fdf5e3" stroke="#c8b28f" stroke-width="1"/>
+                    <path d="M48 50v-6h24v6" fill="none" stroke="#c8b28f" stroke-width="1"/>
+                  </svg>
+                </div>
+                <figcaption class="tv2-pol-cap">
+                  <b>夜市</b>
+                  <div class="tv2-pol-meta"><small>成都 · 10/12</small><span class="tv2-rar unique">唯一</span></div>
+                </figcaption>
+              </figure>
+
+              <div class="tv2-empty">
+                <span>＋</span>
+                下一趟再来一张
+              </div>
+            </div>
+
+            <div class="tv2-album-foot">
+              <span>点一张看大图；稀有度来自天气、工具和经由。</span>
+              <span>5 / 200</span>
+            </div>
+            <div class="tv2-pagefoot"><span>旅行手账 · 第 4 本</span><span><i>●</i> 最近 5 张</span></div>
+          </section>
+
+          <!-- ══ 护照 ══ -->
+          <section class="tv2-pane" data-pane="passport">
+            <div class="tv2-passport-head">
+              <b>鲨猪的护照</b>
+              <small>12 / 100 城 · T2 区域</small>
+            </div>
+
+            <div class="tv2-attrs">
+              <div class="tv2-attr">
+                <div class="tv2-attr-top"><b>见识</b><span>看得远</span></div>
+                <div class="tv2-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+              </div>
+              <div class="tv2-attr">
+                <div class="tv2-attr-top"><b>知识</b><span>记见闻</span></div>
+                <div class="tv2-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="tv2-attr">
+                <div class="tv2-attr-top"><b>手艺</b><span>能炒两个菜</span></div>
+                <div class="tv2-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+              </div>
+              <div class="tv2-attr">
+                <div class="tv2-attr-top"><b>体力</b><span>走不累</span></div>
+                <div class="tv2-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+              </div>
+            </div>
+
+            <div class="tv2-rowhead"><b>章格</b><small>已盖 12 枚 · 灰的是还没去</small></div>
+            <div class="tv2-seal" data-on="12" aria-label="100 城章格，已盖 12 枚"></div>
+
+            <div class="tv2-titles-row">
+              <span class="tv2-title">认得路</span>
+              <span class="tv2-title">会热饭</span>
+              <span class="tv2-title">雨天的旅人</span>
+            </div>
+
+            <div class="tv2-memlist-head"><b class="tv2-rowhead" style="display:inline">最近记忆</b><small>关联 3 张照片</small></div>
+            <div class="tv2-mems">
+              <div class="tv2-mem"><b>成都</b><span>茶馆门口坐了很久，没点单</span><small>3 张 · 唯一</small></div>
+              <div class="tv2-mem"><b>西安</b><span>城墙底下躲了一场雨</span><small>2 张 · 工具</small></div>
+            </div>
+
+            <div class="tv2-note-line">再盖 28 枚章解锁 T3 跨洲；称号会跟着换。</div>
+
+            <div class="tv2-pagefoot"><span>旅行手账 · 第 4 本</span><span><i>●</i> 12 / 100 城</span></div>
+          </section>
+
+        </div>
+      </section>
+    </figure>
+
+    <!-- ═══════════ 面板 02（固定 home，作为状态对照） ═══════════ -->
+    <figure class="board-cell tv2-side">
+      <figcaption class="board-cap"><b>02</b><span>归来 · 事件时间线 / 照片条 / 读 · 收</span></figcaption>
+      <section class="tv2" id="tv2-b" data-tab="trip" data-state="home" aria-hidden="true"></section>
+    </figure>
+
+  </div>
+</main>
+
+<script>
+(function () {
+  var TAB_KEYS = ['trip', 'map', 'album', 'passport'];
+  var STATE_KEYS = ['idle', 'away', 'home'];
+  var qs = new URLSearchParams(location.search);
+  var panelA = document.getElementById('tv2-a');
+  var panelB = document.getElementById('tv2-b');
+
+  function buildSeals(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('.tv2-seal[data-on]'), function (el) {
+      if (el.childElementCount) return;
+      var on = Math.max(0, Math.min(100, Number(el.getAttribute('data-on')) || 0));
+      var buf = [];
+      for (var i = 0; i < 100; i++) buf.push('<i class="' + (i < on ? 'on' : '') + '"></i>');
+      el.innerHTML = buf.join('');
+    });
+  }
+
+  // 面板 02 直接克隆 01，保证两栏永远同一套 DOM / 同一套 CSS
+  if (panelB && panelA) {
+    panelB.innerHTML = panelA.innerHTML;
+    panelB.setAttribute('inert', '');
+    panelB.setAttribute('data-tab', 'trip');
+    panelB.setAttribute('data-state', 'home');
+    buildSeals(panelB);
+  }
+  buildSeals(document);
+
+  function normalize(value, keys, fallback) {
+    return keys.indexOf(value) >= 0 ? value : fallback;
+  }
+
+  var tab = normalize(qs.get('tab'), TAB_KEYS, 'trip');
+  var state = normalize(qs.get('state'), STATE_KEYS, 'idle');
+  if (tab !== 'trip') state = 'idle';
+
+  function paintSeg() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-set-tab]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-set-tab') === tab);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-set-state]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-set-state') === state);
+      b.disabled = tab !== 'trip';
+      b.style.opacity = tab === 'trip' ? '' : '.45';
+    });
+    var hint = document.querySelector('.seg-hint');
+    if (hint) hint.textContent = '?tab=' + tab + '&state=' + state;
+  }
+
+  function apply() {
+    if (!panelA) return;
+    panelA.setAttribute('data-tab', tab);
+    panelA.setAttribute('data-state', state);
+    paintSeg();
+  }
+
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-set-tab]');
+    if (t) { tab = t.getAttribute('data-set-tab'); if (tab !== 'trip') state = 'idle'; apply(); return; }
+    var s = ev.target.closest('[data-set-state]');
+    if (s) { tab = 'trip'; state = s.getAttribute('data-set-state'); apply(); return; }
+    var tabBtn = ev.target.closest('.tv2-tab');
+    if (tabBtn && panelA && tabBtn.closest('.tv2') === panelA) {
+      tab = tabBtn.getAttribute('data-tab'); if (tab !== 'trip') state = 'idle'; apply();
+    }
+  });
+
+  apply();
+
+  if (qs.get('bare') === '1') document.body.classList.add('bare');
+
+  if (qs.get('audit') === '1' && panelA) {
+    var badge = document.createElement('div');
+    badge.className = 'audit';
+    var body = panelA.querySelector('.tv2-body');
+    var r = panelA.getBoundingClientRect();
+    badge.textContent = 'win ' + innerWidth + 'x' + innerHeight +
+      ' · panel ' + Math.round(r.width) + 'x' + Math.round(r.height) +
+      ' · doc scrollW ' + document.documentElement.scrollWidth +
+      ' · body ' + body.scrollHeight + '/' + body.clientHeight;
+    document.body.appendChild(badge);
+  }
+})();
+</script>
+</body>
+</html>

@@ -102,32 +102,38 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 卡片/纪念品 | 160 张卡、36 件纪念品、12 种世界小吃（只收藏不喂食） |
 | 四属性 | 见识/知识/手艺/体力；L1–L5；只升不降、不花费、无加点 |
 | 旅行层级 | T1 近处 / T2 区域 / T3 跨洲 / T4 远行；属性 + 城市章数共同解锁 |
-| 旅行循环 | 装饭（3 槽）→ 离屏 ≥45 分钟 → 自动/手动结算 → 读卡（知识 +1）→ 收进护照 |
+| 旅行循环 | 装饭（3 槽）+ 经由（0–2 深度城）→ 图上路线（12 深度 + 88 标准）→ 离屏 ≥45 分钟 → 路线事件/体力/照片结算 → 读卡 → 收进护照 |
+| 旅行 V2 | 路线事件引擎：Dijkstra、经由、体力/休息/野宿、近道/遭遇/照片；事件时间线 + 照片相册；`core/travel-route.js` 纯函数 |
+| 照片 | 每趟 0–4 张；普通/道具/唯一；`postcards.photos` 最多 200；相册可按城市/时间看大图；照片事件 `val=1/2/3` |
+| 事件 | `depart/leg/shortcut/encounter/rest/camp/photo/arrive`；每趟最多 24 条；`trip.events` 投影给 UI |
+| 经由 | 0–2 个深度城市；服务端 `POST /travel/route` 预览，`pack` 带 `via` 落 route；`bad-via` 明确拒绝 |
 | 属性来源 | 新城市 +3 / 新卡 +1 / 城市页 +2 / 纪念品 +1；读卡知识 +1；专注每日体力 +1 |
 | 护照 | 四属性章、100 城市章、160 卡、称号、六洲/十二章节/环球旅行家 |
-| 客户端 | 右键菜单「🍀 旅行」独立面板（460×580，奶油/浅绿旅行青蛙式手账）：出发 / 地图 / 护照；食堂恢复 3 页签 |
+| 客户端 | 右键菜单「🍀 旅行」独立 460×660 手账：出发 / 地图 / 相册 / 护照；出发页含路线预览、经由、便当；归来看事件时间线 + 拍立得 |
 | AI 边注 | 明信片 PS 走 `POST /travel/ps`；模型只写 ≤22 字 PS；失败/无卡/超时用人工 `下次带你去。` |
 | AI 导演 | `POST /travel/brief`：模型只写前提 + 两个选项文案；选项 id/属性/奖励固定（follow→知识，detour→手艺），失败回退城市前提 |
 | 旅行记忆 | `postcards.memories` 每趟一条（城市/卡/前提/选择）；护照显示末尾 8 条；AI PS 可读到末尾记忆，但不改规则 |
 | 季节卡 | 深度城市季节卡只在本地春季进池（北 3–5 月 / 南 9–11 月）；`core/season.js` 纯规则 |
 | 640 Atlas | 地图页「打开 640 大图」：640×480 羊皮纸覆盖层，6 洲分区 + 100 个可点图钉；亮=已盖章，暗=待开；明示“聚合示意，不是地理边界” |
 | 插画 | 原创 SVG 箱庭插画：草地/树/小屋/池塘/三叶草/背包小猪；按洲换色，按卡场景加雨/日落/集市；不下载、不反编译、不复用《旅行青蛙》素材 |
-| 路由 | `/travel/pack` `/travel/settle` `/travel/read` `/travel/collect` `/travel/ps` |
-| 存档 | `attrs` / `travel` / `postcards` / `destinations` / `souvenirs` / `cardPs`，全部旧档缺省即默认 |
+| 路由 | `/travel/route` `/travel/pack` `/travel/settle` `/travel/read` `/travel/collect` `/travel/ps` `/travel/brief` |
+| 存档 | `attrs` / `travel`（via/route/events/photos/stamina/weather/journal）/ `postcards`（含 photos）/ `destinations` / `souvenirs` / `cardPs`，全部旧档缺省即默认 |
 
 ### 7.2 验证
 
 | 项 | 结果 |
 |---|---|
-| `npm test` | **614 / 614**（新增属性/城市/旅行核心 22 条 + 旅行集成 5 条） |
-| `test/harness` | 食堂恢复 3 页签；前端 **162 / 162** |
-| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460×580；不经过食堂 tab；staging 截图 `design/travel-ui-frog.png`、`design/travel-ui-frog-passport.png` |
+| `npm test` | **629 / 629**（新增旅行路线 12 条 + 路线/照片集成） |
+| `test/harness` | 食堂 3 页签；前端 **162 / 162** |
+| 客户端 | `test/client` **48 / 48** |
+| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460×660；四页签；staging 截图 `design/travel-v2-idle.png`、`travel-v2-away.png`、`travel-v2-home.png`、`travel-v2-album.png`、`travel-v2-passport.png` |
 | `test/run.ps1` 宿主 114 | 本次 staging **107 / 114**：失败集中在旧 director 的站岗锁/循环（与用户 3080 共用 dsh-pet 锁）和 3 条 405/404 级联；旅行链路不经过这些用例，另由 4 条集成测试覆盖。 |
-| staging UI | 100 城地图/护照/出发/卡片在真实 DSH 页面渲染；截图 `design/travel-ui-*.png` |
+| staging UI | 四页签真实渲染；截图 `design/travel-v2-idle.png`、`travel-v2-away.png`、`travel-v2-home.png`、`travel-v2-map.png`、`travel-v2-album.png`、`travel-v2-passport.png`、`travel-v2-photo-viewer.png` |
+| Travel V2 规格 | [TRAVEL-V2-SPEC.md](TRAVEL-V2-SPEC.md)；逆向依据 [REVERSE-ENGINEERING-TABIKAERU.md](REVERSE-ENGINEERING-TABIKAERU.md) |
 | 640 Atlas | staging 实测：**100 个图钉 / 6 个洲分区 / 覆盖层 640×480**；截图 `design/travel-ui-atlas-640.png` |
 | 结算链路 | 集成测试把 `leftAt` 拨到 46 分钟 → `/reload` → tick 自动结算 → 读卡/收卡 → `idle` |
 | AI 兜底 | 无模型/模型失败返回人工 PS，不 500；UI 先显示人工句，AI 成功后再替换 |
-| 架构棘轮 | `lib/index.js` 1492、`routes.js` 1547（上限 1500/1550）；旅行 HTTP 壳拆到 `adapters/dsh/travel-routes.js` |
+| 架构棘轮 | `lib/index.js` 1500、`routes.js` 1550（上限 1500/1550）；旅行 HTTP 壳拆到 `adapters/dsh/travel-routes.js`；路线引擎独立 `core/travel-route.js` |
 
 ### 7.3 还没做（明确边界）
 
@@ -145,7 +151,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 设置 | 右键「⚙ 设置」：点击音、物理、桌面、对话、记忆轮数、人设、碎碎念开关/间隔/配图/人设 |
 | 物理 | dragend 末速度 >0.42 起飞；重力 1.3（视口/s²）、恢复 0.78、四壁反弹、接触摩擦 2.5/s；身体边界防裁切；地面平甩先起跳；睡着被甩会唤醒；轻拖不触发；最多 8s 后停在当前落点 |
 | 桌面 | 原生 Electron 透明置顶壳覆盖整屏，默认鼠标穿透；主进程按屏幕坐标轮询 `__spgDesktopHitAt`，宠物/菜单命中才恢复交互；无 Electron 退 Document PiP；桌面页同样跑弹球物理 |
-| 验证 | `npm test` **614/614**；客户端 **48/48**；设置单测 **10/10**；probe **38 项 / 54 入口**；`test/run.ps1` 前端 **162 + 宿主 114** 全绿；原生窗 **2048×1112 / alpha=0 / 宠物常驻**；PiP 回退真点击 71 帧 |
+| 验证 | `npm test` **629/629**；客户端 **48/48**；harness **162/162**；probe **38 项 / 54 入口**；`test/run.ps1` 前端 **162 + 宿主 114** 全绿；原生窗 **2048×1112 / alpha=0 / 宠物常驻**；PiP 回退真点击 71 帧 |
 | 边界 | 原生壳依赖 `~/.dsh/electron`（本机已备；缺失自动退 PiP）；透明窗命中靠 90ms 轮询，不是像素级 OS 命中。已 reload 3080，页面刷新后生效 |
 
 ## 8. 环境

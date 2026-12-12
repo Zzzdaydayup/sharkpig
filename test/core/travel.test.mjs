@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   packTrip, settleTrip, readCard, collectCard, emptyTravel, emptyPostcards,
-  emptyDestinations, emptySouvenirs, styleFromSlots, MIN_AWAY_MS, MAX_SLOTS,
+  emptyDestinations, emptySouvenirs, styleFromSlots, MIN_AWAY_MS, MAX_SLOTS, normalizeTravel,
 } from '../../core/travel.js';
 import { emptyAttrs } from '../../core/attributes.js';
 import { cityById } from '../../core/cities.js';
@@ -145,11 +145,13 @@ test('导演选择：属性 +1 且只加一次；记忆落进护照', () => {
   s.travel = p.travel;
   const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
   assert.equal(r.ok, true);
-  assert.equal(r.attrs.knowledge, 1);
+  // 导演选项保底 1 点；路线遭遇/照片事件可能再给知识/见识。
+  assert.ok(r.attrs.knowledge >= 1);
   assert.equal(r.postcards.memories.length, 1);
   assert.equal(r.postcards.memories[0].premise, '雨把巷子洗亮了。');
   assert.equal(r.postcards.memories[0].choice, 'follow');
   assert.ok(r.postcards.memories[0].line.indexOf('跟着本地人走') >= 0);
+  assert.ok(Array.isArray(r.travel.events) && r.travel.events.length >= 2);
   assert.equal(r.memory.choice, 'follow');
 
   // 同一趟再结算一次不会重复加
@@ -164,13 +166,55 @@ test('导演选择 detour 给手艺；缺省时没有选择增益', () => {
   const p = packTrip(s, { dest: 'chengdu', slots: [], now: spring, choice: 'detour' });
   s.travel = p.travel;
   const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
-  assert.equal(r.attrs.craft, 1);
+  assert.ok(r.attrs.craft >= 1);
   assert.equal(r.travel.choice, 'detour');
 
   const s2 = base();
   const p2 = packTrip(s2, { dest: 'chengdu', slots: [], now: spring });
   s2.travel = p2.travel;
   const r2 = settleTrip(s2, { now: spring + MIN_AWAY_MS + 1 });
-  assert.equal(r2.attrs.knowledge + r2.attrs.craft, 0);
   assert.equal(r2.travel.choice, '');
+  // 没有选“跟着走/绕路”时，不应该出现 choice 来源的属性；路线遭遇仍可给知识。
+  assert.equal(Object.keys(r2.attrs.claimed || {}).some((k) => k.startsWith('choice:')), false);
+});
+
+test('normalizeTravel V2：via/route/events/photos/体力 清洗，坏值不把旧档带崩', () => {
+  const t = normalizeTravel({
+    status: 'away', dest: 'chengdu',
+    via: ['kyoto', 'kyoto', 'nope', 'chengdu', 'lisbon'],
+    route: {
+      nodeIds: ['__home', 'kyoto', 'chengdu'],
+      names: ['家', '京都', '成都'],
+      legs: [{ from: '__home', to: 'kyoto', way: 'train', cost: 4, junk: 1 }],
+      distance: 10,
+    },
+    events: [
+      { t: 0, code: 'depart', cityId: '__home', label: '出发', detail: '走', val: 0 },
+      { t: 10, code: 'bogus', label: '坏事件' },
+      { t: 20, code: 'photo', cityId: 'kyoto', label: '照片', detail: '茶', val: 2 },
+    ],
+    photos: [
+      { id: 'p1', cityId: 'kyoto', sceneKey: 'street', rarity: 'unique', title: '茶', line: '一张' },
+      { id: '', rarity: 'normal' },
+    ],
+    stamina: 999, weather: 'rain', totalMin: 120, journal: '从家里出发。',
+  });
+  assert.deepEqual(t.via, ['kyoto', 'lisbon']);
+  assert.equal(t.route.names.length, 3);
+  assert.equal(t.route.legs[0].cost, 4);
+  assert.equal(t.route.legs[0].junk, undefined);
+  assert.equal(t.events.length, 2);
+  assert.equal(t.events[1].code, 'photo');
+  assert.equal(t.events[1].val, 2);
+  assert.equal(t.photos.length, 1);
+  assert.equal(t.photos[0].rarity, 'unique');
+  assert.equal(t.stamina, 100);
+  assert.equal(t.weather, 'rain');
+  assert.equal(t.totalMin, 120);
+  assert.equal(t.journal, '从家里出发。');
+
+  const bad = normalizeTravel({ status: 'away', dest: 'nope', stamina: -3, weather: 'snow' });
+  assert.equal(bad.status, 'idle');
+  assert.equal(bad.stamina, 100);
+  assert.equal(bad.weather, 'clear');
 });

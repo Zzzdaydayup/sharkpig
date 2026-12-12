@@ -4,9 +4,10 @@
  * 只做 body → core 纯函数 → 写回 deps.state → persist → 返回投影。
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
-import { packTrip, settleTrip, readCard, collectCard } from '../../core/travel.js';
+import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps } from '../../core/travel.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
+import { planRoute } from '../../core/travel-route.js';
 import { composeTravelPs, composeTravelBrief } from './travel-llm.js';
 
 /**
@@ -14,12 +15,27 @@ import { composeTravelPs, composeTravelBrief } from './travel-llm.js';
  */
 export async function handleTravelRoutes(req, res, rest, ctx) {
   const { state, persist, nowMs, snapshot, json, readJsonBody, llmCtx } = ctx;
+  if (rest === '/travel/route' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return json(res, 400, { ok: false, reason: 'bad-request' }), true;
+    const city = cityById(typeof body.dest === 'string' ? body.dest : '');
+    if (!city) return json(res, 400, { ok: false, reason: 'bad-dest' }), true;
+    const stamps = uniqueStamps(state.destinations);
+    if (!unlockedCity(city, state.attrs, stamps)) return json(res, 400, { ok: false, reason: 'locked' }), true;
+    const via = (Array.isArray(body.via) ? body.via : [])
+      .filter((x) => typeof x === 'string' && x !== city.id && cityById(x))
+      .filter((x, i, a) => a.indexOf(x) === i)
+      .slice(0, 2);
+    const r = planRoute({ dest: city.id, via });
+    if (!r || r.ok === false) return json(res, 400, { ok: false, reason: (r && r.reason) || 'bad-route' }), true;
+    return json(res, 200, { ok: true, route: r.route }), true;
+  }
   if (rest === '/travel/pack' && req.method === 'POST') {
     const body = await readJsonBody(req);
     if (!body) return json(res, 400, { ok: false, reason: 'bad-request' }), true;
     const r = packTrip(state, {
       dest: body.dest, slots: body.slots, now: nowMs(),
-      premise: body.premise, choice: body.choice,
+      premise: body.premise, choice: body.choice, via: body.via,
     });
     if (!r.ok) return json(res, 400, { ok: false, reason: r.reason, key: r.key || '' }), true;
     state.inventory = r.inventory;

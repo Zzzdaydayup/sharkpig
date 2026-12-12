@@ -11,6 +11,7 @@ import {
 } from './cities.js';
 import { choiceDef } from './travel-brief.js';
 import { isSeasonOpen } from './season.js';
+import { planRoute, simulateRoute } from './travel-route.js';
 
 export const MIN_AWAY_MS = 45 * 60 * 1000;
 export const MAX_AWAY_MS = 12 * 60 * 60 * 1000;
@@ -103,6 +104,14 @@ export function emptyTravel() {
     status: 'idle',
     dest: '',
     slots: [],
+    via: [],
+    route: { nodeIds: [], names: [], legs: [], distance: 0 },
+    stamina: 100,
+    events: [],
+    photos: [],
+    weather: 'clear',
+    totalMin: 0,
+    journal: '',
     style: '',
     leftAt: 0,
     awayMs: 0,
@@ -120,12 +129,95 @@ export function emptyTravel() {
   };
 }
 
+const V2_EVENT_CODES = Object.freeze([
+  'depart', 'leg', 'shortcut', 'encounter', 'rest', 'camp', 'photo', 'arrive',
+]);
+const V2_RARITY = Object.freeze(['normal', 'tools', 'unique']);
+const V2_WEATHER = Object.freeze(['clear', 'rain', 'sunset', 'season']);
+
+function shortText(value, max) {
+  return typeof value === 'string' ? Array.from(value.replace(/\s+/g, ' ').trim()).slice(0, max).join('') : '';
+}
+
+function normalizeVia(raw, dest) {
+  const out = [];
+  for (const x of Array.isArray(raw) ? raw : []) {
+    const id = typeof x === 'string' ? x.slice(0, 40) : '';
+    if (!id || id === dest || !cityById(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
+function normalizeRoute(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const nodeIds = (Array.isArray(src.nodeIds) ? src.nodeIds : [])
+    .filter((x) => typeof x === 'string' && x.length <= 80).slice(0, 12);
+  const names = (Array.isArray(src.names) ? src.names : [])
+    .map((x) => shortText(x, 20)).filter(Boolean).slice(0, 12);
+  const legs = (Array.isArray(src.legs) ? src.legs : [])
+    .filter((x) => x && typeof x === 'object')
+    .slice(0, 11)
+    .map((x) => ({
+      from: shortText(x.from, 80),
+      to: shortText(x.to, 80),
+      way: shortText(x.way, 20) || 'none',
+      cost: Math.max(0, Math.floor(Number(x.cost) || 0)),
+    }));
+  return {
+    nodeIds,
+    names,
+    legs,
+    distance: Math.max(0, Math.floor(Number(src.distance) || 0)),
+  };
+}
+
+function normalizeEvent(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const code = V2_EVENT_CODES.includes(raw.code) ? raw.code : '';
+  if (!code) return null;
+  return {
+    t: Math.max(0, Math.floor(Number(raw.t) || 0)),
+    code,
+    cityId: shortText(raw.cityId, 40),
+    label: shortText(raw.label, 20) || code,
+    detail: shortText(raw.detail, 80),
+    val: Math.max(0, Math.floor(Number(raw.val) || 0)),
+  };
+}
+
+function normalizePhoto(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = shortText(raw.id, 80);
+  if (!id) return null;
+  return {
+    id,
+    cityId: shortText(raw.cityId, 40),
+    cardId: shortText(raw.cardId, 80),
+    sceneKey: shortText(raw.sceneKey, 20) || 'street',
+    rarity: V2_RARITY.includes(raw.rarity) ? raw.rarity : 'normal',
+    title: shortText(raw.title, 60),
+    line: shortText(raw.line, 120),
+  };
+}
+
+
 export function normalizeTravel(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const t = emptyTravel();
   t.status = ['idle', 'away', 'home'].includes(src.status) ? src.status : 'idle';
   t.dest = typeof src.dest === 'string' ? src.dest.slice(0, 40) : '';
   t.slots = normalizeSlots(src.slots);
+  t.via = normalizeVia(src.via, t.dest);
+  t.route = normalizeRoute(src.route);
+  t.events = (Array.isArray(src.events) ? src.events : []).map(normalizeEvent).filter(Boolean).slice(0, 24);
+  t.photos = (Array.isArray(src.photos) ? src.photos : []).map(normalizePhoto).filter(Boolean).slice(0, 4);
+  t.stamina = Math.max(0, Math.min(100, Math.floor(Number(src.stamina) || 0)));
+  if (src.stamina === undefined || src.stamina === null) t.stamina = 100;
+  t.weather = V2_WEATHER.includes(src.weather) ? src.weather : 'clear';
+  t.totalMin = Math.max(0, Math.floor(Number(src.totalMin) || 0));
+  t.journal = shortText(src.journal, 160);
   t.style = STYLE_LABEL[src.style] ? src.style : '';
   for (const k of ['leftAt', 'awayMs', 'settledAt', 'readAt', 'collectedAt', 'lastAt']) {
     const n = Math.floor(Number(src[k]));
@@ -147,7 +239,7 @@ export function normalizeTravel(raw) {
 }
 
 export function emptyPostcards() {
-  return { owned: {}, dup: 0, stamps: 0, memories: [] };
+  return { owned: {}, dup: 0, stamps: 0, memories: [], photos: [] };
 }
 
 export function emptyDestinations() {
@@ -185,7 +277,7 @@ export function unlockedCity(city, attrs, stamps) {
  * 装饭出门。
  * @returns {{ok:true, inventory:object, travel:object}|{ok:false, reason:string, key?:string}}
  */
-export function packTrip(state, { dest, slots, now, premise, choice } = {}) {
+export function packTrip(state, { dest, slots, now, premise, choice, via } = {}) {
   const s = state && typeof state === 'object' ? state : {};
   const t = normalizeTravel(s.travel);
   if (t.status === 'away') return { ok: false, reason: 'already-away' };
@@ -198,12 +290,27 @@ export function packTrip(state, { dest, slots, now, premise, choice } = {}) {
   const picked = normalizeSlots(slots);
   const check = countSlots(s.inventory, picked);
   if (!check.ok) return { ok: false, reason: check.reason, key: check.key };
+  const viaIds = normalizeVia(via, city.id);
+  for (const id of viaIds) {
+    const c = cityById(id);
+    if (!c || !c.deep || !unlockedCity(c, attrs, stamps)) return { ok: false, reason: 'bad-via' };
+  }
+  const plan = planRoute({ dest: city.id, via: viaIds });
+  if (!plan || plan.ok === false) return { ok: false, reason: (plan && plan.reason) || 'bad-route' };
   const choiceOk = choiceDef(choice);
   const next = {
     ...t,
     status: 'away',
     dest: city.id,
     slots: picked,
+    via: viaIds,
+    route: plan.route,
+    stamina: 100,
+    events: [],
+    photos: [],
+    weather: 'clear',
+    totalMin: 0,
+    journal: '',
     style: styleFromSlots(picked),
     leftAt: Number(now) || Date.now(),
     awayMs: 0,
@@ -269,6 +376,34 @@ export function settleTrip(state, { now } = {}) {
   const isNew = !owned[card.id];
   const nextOwned = { ...owned };
   if (isNew) nextOwned[card.id] = { at, readAt: 0, collectedAt: 0 };
+  const seed = city.id + ':' + t.leftAt + ':' + t.style + ':' + t.choice + ':' + (t.via || []).join(',');
+  let sim = null;
+  try {
+    sim = simulateRoute({
+      dest: city.id, via: t.via, style: t.style, choice: t.choice,
+      slots: t.slots, attrs: s.attrs, now: at, seed,
+    });
+  } catch { /* 路线引擎异常时不能把一趟旅行卡死 */ }
+  if (!sim || sim.ok === false) {
+    sim = {
+      route: t.route, stamina: t.stamina, photos: [], weather: 'clear', totalMin: 0,
+      events: [
+        { t: 0, code: 'depart', cityId: city.id, label: '出发', detail: '从家门口出发。', val: 0 },
+        { t: 45, code: 'arrive', cityId: city.id, label: '到达', detail: '在' + city.name + '落脚。', val: 0 },
+      ],
+      journal: '从家门口出发，在' + city.name + '落脚。',
+    };
+  }
+  const photos = (Array.isArray(sim.photos) ? sim.photos : []).slice(0, 4).map((p, i) => ({
+    ...p,
+    id: 'ph-' + t.leftAt + '-' + i,
+    at,
+    cityId: p.cityId || city.id,
+    cardId: card.id,
+  }));
+  const rarityRank = { normal: 1, tools: 2, unique: 3 };
+  let topPhoto = '';
+  for (const p of photos) if ((rarityRank[p.rarity] || 0) > (rarityRank[topPhoto] || 0)) topPhoto = p.rarity;
   const prevMemories = Array.isArray(s.postcards && s.postcards.memories) ? s.postcards.memories : [];
   const memory = {
     at,
@@ -278,14 +413,20 @@ export function settleTrip(state, { now } = {}) {
     choice: cd ? cd.id : '',
     choiceLabel: cd ? cd.label : '',
     line: (t.premise ? t.premise + ' · ' : '') + (cd ? cd.label : city.name),
+    routeNames: (sim.route && sim.route.names) || [],
+    photoCount: photos.length,
+    photoRarity: topPhoto,
+    journal: sim.journal || '',
   };
   const memories = [...prevMemories, memory].slice(-100);
+  const prevPhotos = Array.isArray(s.postcards && s.postcards.photos) ? s.postcards.photos : [];
   const postcards = {
     ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
     owned: nextOwned,
     dup: Math.max(0, Math.floor(Number(s.postcards && s.postcards.dup) || 0)) + (isNew ? 0 : 1),
     stamps: 0,
     memories,
+    photos: [...prevPhotos, ...photos].slice(-200),
   };
 
   const destinations = {
@@ -332,6 +473,12 @@ export function settleTrip(state, { now } = {}) {
   }
   // 导演选项：用户选择本身给 1 点属性；同一趟只加一次（来源用 leftAt）。
   if (cd) add(cd.attr, 1, 'choice:' + t.leftAt);
+  // 路线事件只做少量“这一趟发生过”的加成，避免把四属性刷成数值表。
+  const codes = new Set((Array.isArray(sim.events) ? sim.events : []).map((e) => e.code));
+  if (codes.has('encounter')) add('knowledge', 1, 'enc:' + t.leftAt);
+  if (codes.has('rest') || codes.has('camp')) add('vitality', 1, 'rest:' + t.leftAt);
+  if (codes.has('shortcut')) add('craft', 1, 'shortcut:' + t.leftAt);
+  if (topPhoto === 'unique') add('insight', 1, 'photo:' + t.leftAt);
 
   const next = {
     ...t,
@@ -343,6 +490,13 @@ export function settleTrip(state, { now } = {}) {
     dup: isNew ? 0 : postcards.dup,
     readAt: 0,
     collectedAt: 0,
+    route: sim.route || t.route,
+    stamina: Math.max(0, Math.min(100, Math.floor(Number(sim.stamina) || 0))),
+    events: Array.isArray(sim.events) ? sim.events.slice(0, 24) : [],
+    photos,
+    weather: V2_WEATHER.includes(sim.weather) ? sim.weather : 'clear',
+    totalMin: Math.max(0, Math.floor(Number(sim.totalMin) || 0)),
+    journal: shortText(sim.journal, 160),
   };
   return { ok: true, travel: next, attrs, postcards, destinations, souvenirs, gains, card, memory };
 }

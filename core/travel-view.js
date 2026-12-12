@@ -137,6 +137,15 @@ export function travelView(state, now) {
   const memories = (Array.isArray(s.postcards && s.postcards.memories) ? s.postcards.memories : [])
     .slice(-8)
     .map((m) => ({ ...m, cityName: (cityById(m.cityId) || {}).name || '' }));
+  const rawPhotos = Array.isArray(s.postcards && s.postcards.photos) ? s.postcards.photos : [];
+  const allPhotos = rawPhotos
+    .slice(-80)
+    .map((p) => ({
+      ...p,
+      cityName: (cityById(p.cityId) || {}).name || '',
+      atLabel: p.at ? new Date(p.at).toLocaleDateString('zh-CN') : '',
+    }))
+    .reverse();
   return {
     trip: {
       status: t.status,
@@ -145,6 +154,14 @@ export function travelView(state, now) {
       style: t.style,
       styleLabel: STYLE_LABEL[t.style] || '',
       slots: t.slots,
+      via: t.via,
+      route: t.route,
+      stamina: t.stamina,
+      events: t.events,
+      photos: t.photos,
+      weather: t.weather,
+      totalMin: t.totalMin,
+      journal: t.journal,
       leftAt: t.leftAt,
       awayMs: t.awayMs,
       remainMs: remainMs(t, now),
@@ -159,12 +176,21 @@ export function travelView(state, now) {
       choice: t.choice,
       choiceLabel: t.choiceLabel,
     },
+    album: {
+      photos: allPhotos,
+      total: rawPhotos.length,
+      byRarity: rawPhotos.reduce((acc, p) => {
+        acc[p.rarity] = (acc[p.rarity] || 0) + 1;
+        return acc;
+      }, {}),
+    },
     passport: {
       stamps,
       cards: Object.keys(owned).length,
       cities: stamps,
       pages: pageIds.length,
       continents: seenContinents.size,
+      photoCount: Array.isArray(s.postcards && s.postcards.photos) ? s.postcards.photos.length : 0,
       titles: titlesFor(s.attrs || {}, {
         stamps,
         continents: seenContinents.size,

@@ -2600,3 +2600,13 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 验证：`npm test` 614/614；client 48/48；harness 162/162；
   部署 build `a2f69d02…`，54/54 入口、38 项探针全过。
 
+
+### 2026-12-12 R7.6 旅行 V2：路线事件、照片相册、四页签 UI
+
+- 路线引擎：新增 `core/travel-route.js`。12 个深度城市 + 88 个标准城市 + 家，Dijkstra 最短路；0–2 个经由点；家只做起终点，跨洲不折返。
+- 结算：`pack` 接 `via`，`settle` 生成 `events/stamina/weather/photos/journal/route`；事件含出发/在路上/近道/遇见/休息/野宿/照片/到达；照片普通/道具/唯一，入 `postcards.photos`（≤200）。
+- API：新增 `POST /travel/route` 预览；`/travel/pack` 增加 `via`，坏经由明确 `bad-via`。
+- 存档：`normalizeTravel` 清洗 via/route/events/photos/stamina/weather；`postcards.photos` 与记忆的路线/照片字段全部旧档默认。
+- UI：460×660 四页签（出发/地图/相册/护照）；出发页路线预览 + 经由 chips + 便当 + 粘性 CTA；归来看事件时间线 + 拍立得 + 相册大图；护照显示照片数与路线记忆。
+- 验证：`npm test` **629/629**（路线 12 条 + 集成 7 条）；client 48/48；harness 162/162；staging 五态截图 `design/travel-v2-*.png`。
+- 原型：`design/travel-v2-mock.html`（自包含，仅设计参考；主实现不复用 mock 的 DOM）。
