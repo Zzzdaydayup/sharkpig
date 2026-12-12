@@ -1,18 +1,21 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * design/scene/preview.mjs —— 旅行场景的离线预览台（设计工具，不随插件发布）
  *
- * 为什么要有它：Canvas 舞台的构图、热区位置、角色落点，光看代码判断不了。这个脚本
- * 把「真实的渲染代码 + 真实的烘焙资产」放进一个最小页面，用 headless Chrome 出图，
- * 改一版资产或改一次镜头参数就能立刻看到结果，不用起 DSH、不用碰用户存档。
+ * 两个页面：
+ *   /           只跑渲染函数（tgLoadScene + tgPaint），用来看底图/角色落点/粒子；
+ *   /mount      真 React 挂载 TgStage，并注入**真实的** PANEL_CSS + 热区数据，
+ *               用来看徽章、标签、画面与热区的对位。
+ *
+ * 为什么不用 --virtual-time-budget：React 18 的调度走 MessageChannel，虚拟时间不推进，
+ * createRoot 会「静默空白」。所以截图用 _tools/cdp-shot.cjs（真时间 + CDP）。
  *
  * 用法：
- *   node design/scene/preview.mjs --place yard  --out design/scene/preview-yard.png
- *   node design/scene/preview.mjs --place room  --out design/scene/preview-room.png
- *   node design/scene/preview.mjs --place train --out design/scene/preview-train.png
- *   node design/scene/preview.mjs --place yard --t 2600 --out ...   # 取时间轴上的某一帧
+ *   node design/scene/preview.mjs --serve --port 3130
+ *   node _tools/cdp-shot.cjs "http://127.0.0.1:3130/mount?place=yard" out.png 3000 760 620
+ *   node design/scene/preview.mjs --place yard --out design/scene/preview-yard.png   # 一次跑完
  *
- * 约束：只读仓库内的 assets/ 与 lib/client/parts/；只写 --out 指定的 png。
+ * 只读仓库内 assets/ 与 lib/client/parts/；只写 --out 指定的 png。
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -32,12 +35,14 @@ const place = argOf('place', 'yard');
 const t = argOf('t', '900');
 const out = resolve(argOf('out', join(here, 'preview-' + place + '.png')));
 const port = Number(argOf('port', '3123'));
+const serveOnly = process.argv.includes('--serve');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
 };
 
@@ -46,7 +51,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>travel sta
 </head><body>
 <canvas id="cv" width="760" height="560"></canvas>
 <script>var API='';</script>
-<script src="/parts/81f-travel-stage.js"></script><script>window.h = React.createElement;</script>
+<script src="/parts/81f-travel-stage.js"></script>
+<script>window.h = React && React.createElement;</script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -61,54 +67,61 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>travel sta
 </script>
 </body></html>`;
 
-// 组件挂载页：验证 TgStage 的 React 生命周期（尺寸观察 / rAF / 子节点投影 / 卸载清理）
+// 挂载页：真 React + 真 PANEL_CSS，热区数据与 81d 保持一致（改坐标时两边一起改）。
 const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mount</title>
 <style>
   html,body{margin:0;background:#3a2f26;font-family:"Microsoft YaHei UI",sans-serif}
-  .board{position:relative;width:720px;height:574px;margin:10px auto;background:#f6e7c8;overflow:hidden}
-  .tg-stagewrap{position:absolute;inset:0;overflow:hidden;background:#f6e7c8}
-  .tg-stage-canvas{position:absolute;inset:0;width:100%;height:100%}
-  .tg-hots{position:absolute}
-  .tg-hots .tg-hot{position:absolute;left:var(--tg-x);top:var(--tg-y);width:56px;height:56px;margin:-28px 0 0 -28px;
-    border:0;background:transparent;border-radius:50%;cursor:pointer;padding:0}
-  .tg-hots .tg-hot-tag{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;
-    background:#fffdf6;border:1px solid #d9dfcd;border-radius:99px;color:#66785e;font-size:11px;padding:3px 8px;opacity:1}
+  .board{position:relative;width:720px;height:574px;margin:10px auto;background:#f6e7c8;overflow:hidden;border-radius:6px}
 </style>
 </head><body>
-<div class="board" id="board"></div>
+<div class="board spg-tg" id="board" style="width:720px;height:574px"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
+<script src="/parts/30-css.js"></script>
+<script>document.head.appendChild(Object.assign(document.createElement('style'), { textContent: PANEL_CSS }));</script>
 <script>var API='';</script>
-<script src="/parts/81f-travel-stage.js"></script><script>window.h = React.createElement;</script>
+<script src="/parts/81f-travel-stage.js"></script>
+<script>window.h = React.createElement;</script>
 <script>
 (function () {
   const qs = new URLSearchParams(location.search);
   const place = qs.get('place') || 'yard';
-  const h = React.createElement;
-  const hot = (label, x, y) => h('button', { key: label, className: 'tg-hot', style: { '--tg-x': x + '%', '--tg-y': y + '%' } },
-    h('span', { className: 'tg-hot-tag' }, label));
-  const App = () => h(TgStage, { place }, [
-    hot('进屋', 91, 68.5), hot('出发', 6.8, 78), hot('邮箱', 41.3, 73), hot('鲨猪', 57, 87),
+  const HOT = {
+    yard: [['🚪','进屋',73,60.5],['👣','出发',38,88],['🐟','池塘',22,78],['🌳','大树',13,50]],
+    room: [['🚪','出门',8,45],['🗺️','摊开地图',57,60],['📕','护照',65,59],['🧳','行囊',18,82],['🖼️','照片墙',49,38],['🌾','花瓶',70,57]],
+    train: [['✉️','拆开信',36,66],['☕','杯子',61,66]],
+  };
+  const PIG = { yard: [52, 82], room: [42, 93], train: [50, 95] };
+  const hotEl = (icon, label, x, y, i) => h('button', {
+    key: label, className: 'tg-hot', style: { '--tg-x': x + '%', '--tg-y': y + '%', '--tg-i': i },
+  }, [
+    h('span', { key: 'ico', className: 'tg-hot-ico' }, icon),
+    h('span', { key: 'tag', className: 'tg-hot-tag' }, label),
   ]);
-  window.__errs = []; var _ce = console.error; console.error = function () { window.__errs.push(Array.prototype.map.call(arguments, String).join(' ').slice(0,300)); _ce.apply(console, arguments); };
-  window.addEventListener('error', function (e) { window.__errs.push('onerror ' + e.message); });
+  const App = () => h(TgStage, { place }, [
+    ...(HOT[place] || []).map((it, i) => hotEl(it[0], it[1], it[2], it[3], i)),
+    h('button', {
+      key: 'pig', className: 'tg-hot tg-hot-shark',
+      style: { '--tg-x': PIG[place][0] + '%', '--tg-y': PIG[place][1] + '%', '--tg-i': 9 },
+    }, h('span', { key: 'dot', className: 'tg-hot-dot' })),
+  ]);
+  window.addEventListener('error', function (e) { window.__note = 'onerror ' + e.message; });
   try {
-    var plain = new URLSearchParams(location.search).get('plain');
-    var tree = plain ? h('div', null, 'plain-ok') : h(App);
+    var tree = h(App);
     if (ReactDOM.createRoot) ReactDOM.createRoot(document.getElementById('board')).render(tree);
     else ReactDOM.render(tree, document.getElementById('board'));
   } catch (e) { window.__note = 'MOUNT-ERR ' + e.message; }
-  setTimeout(function () { window.__note = (window.__note || 'ok') + ' children=' + document.getElementById('board').children.length + ' Tg=' + typeof TgStage + ' root=' + typeof (ReactDOM && ReactDOM.createRoot) + ' h=' + typeof h + ' errs=' + JSON.stringify((window.__errs||[]).slice(0,2)); }, 500);
   setTimeout(function () {
     const cv = document.querySelector('.tg-stage-canvas');
     const hots = document.querySelectorAll('.tg-hots .tg-hot');
     const box = document.querySelector('.tg-hots');
-    const b = board.getBoundingClientRect();
+    const b = document.getElementById('board').getBoundingClientRect();
     const hb = box ? box.getBoundingClientRect() : null;
     document.title = JSON.stringify({
-      canvas: cv ? [cv.width, cv.height, Math.round(cv.getBoundingClientRect().width), Math.round(cv.getBoundingClientRect().height)] : null,
+      canvas: cv ? [cv.width, cv.height] : null,
       hots: hots.length,
       hotBox: hb ? [Math.round(hb.left - b.left), Math.round(hb.top - b.top), Math.round(hb.width), Math.round(hb.height)] : null,
-      painted: cv ? cv.toDataURL('image/png').length : 0,
+      board: [Math.round(b.width), Math.round(b.height)],
+      wrap: (function () { const w = document.querySelector('.tg-stagewrap'); if (!w) return null; const r = w.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })(),
       note: window.__note || null,
     });
   }, 2200);
@@ -116,64 +129,129 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
 </script>
 </body></html>`;
 
+
+// 标定页：把底图铺满 760×570，叠 5% 网格与百分比刻度，用来量热区坐标
+const GRID = `<!doctype html><html><head><meta charset="utf-8"><title>grid</title>
+<style>html,body{margin:0;background:#111}canvas{display:block}</style></head><body>
+<canvas id="cv" width="760" height="570"></canvas>
+<script>var API='';</script>
+<script src="/parts/81f-travel-stage.js"></script>
+<script>
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  const place = qs.get('place') || 'yard';
+  const art = await tgLoadScene(place);
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 760, 570);
+  const W = 760, H = 570;
+  if (art && art.bg) ctx.drawImage(art.bg, 0, 0, W, H);
+  ctx.font = '11px Consolas, monospace';
+  for (let i = 0; i <= 20; i++) {
+    const x = (i / 20) * W, y = (i / 20) * H;
+    ctx.strokeStyle = i % 2 ? 'rgba(255,80,80,.35)' : 'rgba(255,220,0,.75)';
+    ctx.lineWidth = i % 2 ? 1 : 1.6;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    if (i % 2 === 0) {
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x + 2, 2, 30, 14);
+      ctx.fillStyle = '#ffd'; ctx.fillText((i * 5) + '%', x + 4, 13);
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(2, y + 2, 34, 14);
+      ctx.fillStyle = '#ffd'; ctx.fillText((i * 5) + '%', 4, y + 13);
+    }
+  }
+  document.title = 'grid-ready';
+})();
+</script></body></html>`;
+
+
+const SHEET = `<!doctype html><html><head><meta charset="utf-8"><title>sheet</title>
+<style>html,body{margin:0;background:#2a241c}canvas{display:none}</style></head><body>
+<div class="board spg-tg" id="board" style="width:620px;height:600px;background:#6b7a5f;position:relative"></div>
+<script src="/parts/30-css.js"></script>
+<script>document.head.appendChild(Object.assign(document.createElement('style'), { textContent: PANEL_CSS }));</script>
+<script src="/react.js"></script><script src="/react-dom.js"></script>
+<script>var API=''; window.h = React.createElement;</script>
+<script src="/parts/81f-travel-stage.js"></script>
+<script>
+(function () {
+  const h = window.h;
+  const qs = new URLSearchParams(location.search);
+  const kind = qs.get('kind') || 'passport';
+  const A = (t) => h('div', { className: 'tg-attr' }, [h('b', { key: 'b' }, t), h('span', { key: 's' }, 'Lv.3 · 214/400'), h('i', { key: 'i' }, [0,1,2,3,4].map((n) => h('em', { key: n, className: n < 3 ? 'on' : '' }))) ]);
+  const passport = h('div', { className: 'tg-passport' }, [
+    h('div', { key: 't', className: 'tg-sheet-title' }, [h('b', { key: 'b' }, '鲨猪的护照'), h('small', { key: 's' }, '12 / 100 城 · 37 张照片')]),
+    h('div', { key: 'a', className: 'tg-attr-row' }, ['知识','手艺','见识','体力'].map(A)),
+    h('div', { key: 'g', className: 'tg-seal-grid' }, Array.from({ length: 100 }, (_, i) => h('i', { key: i, className: i % 7 === 0 ? 'on' : '' }))),
+    h('div', { key: 'm', className: 'tg-mem' }, ['成都 · 雨把巷子洗亮了','京都 · 跟着本地人拐进小巷','里斯本 · 电车经过时风很大'].map((x, i) => h('div', { key: i }, [h('b', { key: 'b' }, x), h('span', { key: 's' }, '跟着走 · 2 张照片 · 45 分钟'), h('small', { key: 's2' }, '2026-12-11')]))),
+  ]);
+  const letter = h('div', { className: 'tg-letter' }, [
+    h('div', { key: 'h', className: 'tg-letter-head' }, [h('b', { key: 'b' }, '这一趟'), h('small', { key: 's' }, '成都')]),
+    h('p', { key: 'p', className: 'tg-letter-note' }, '雨把巷子洗亮了。它跟着卖花的人拐进一条更窄的巷子，墙头有一盆开过了的三角梅。'),
+    h('div', { key: 'r', className: 'tg-result-actions' }, [h('button', { key: 'a', className: 'tg-tag done' }, '✓ 读过'), h('button', { key: 'b', className: 'tg-tag primary' }, '盖进护照')]),
+  ]);
+  const sheet = h('div', { className: 'tg-sheet', style: { width: '560px' } }, [
+    h('button', { key: 'c', className: 'tg-close' }, '×'),
+    kind === 'passport' ? passport : letter,
+  ]);
+  const overlay = h('div', { className: 'tg-overlay', style: { position: 'absolute', inset: 0 } }, sheet);
+  ReactDOM.createRoot(document.getElementById('board')).render(overlay);
+  document.title = 'sheet-ready-' + kind;
+})();
+</script></body></html>`;
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
-  let path = decodeURIComponent(url.pathname);
+  const path = decodeURIComponent(url.pathname);
+  const send = (buf, type) => {
+    res.writeHead(200, { 'content-type': type, connection: 'close' });
+    res.end(buf);
+  };
   try {
-    if (path === '/' || path === '/index.html') {
-      res.writeHead(200, { 'content-type': TYPES['.html'], connection: 'close' });
-      return res.end(PAGE);
-    }
-    if (path === '/mount') {
-      res.writeHead(200, { 'content-type': TYPES['.html'], connection: 'close' });
-      return res.end(MOUNT);
-    }
+    if (path === '/' || path === '/index.html') return send(PAGE, TYPES['.html']);
+    if (path === '/mount') return send(MOUNT, TYPES['.html']);
+    if (path === '/grid') return send(GRID, TYPES['.html']);
+    if (path === '/sheet') return send(SHEET, TYPES['.html']);
     if (path === '/react.js' || path === '/react-dom.js') {
-      const buf = await readFile(join(root, 'test/harness', path.slice(1)));
-      res.writeHead(200, { 'content-type': TYPES['.js'], connection: 'close' });
-      return res.end(buf);
+      return send(await readFile(join(root, 'test/harness', path.slice(1))), TYPES['.js']);
     }
     if (path.startsWith('/runtime/atlas/')) {
-      const buf = await readFile(join(root, 'assets/pet/atlas', path.slice('/runtime/atlas/'.length)));
-      res.writeHead(200, { 'content-type': path.endsWith('.json') ? TYPES['.json'] : TYPES['.webp'], connection: 'close' });
-      return res.end(buf);
+      const name = path.slice('/runtime/atlas/'.length);
+      return send(await readFile(join(root, 'assets/pet/atlas', name)), name.endsWith('.json') ? TYPES['.json'] : TYPES['.webp']);
     }
     if (path.startsWith('/travel/art/')) {
-      const buf = await readFile(join(root, 'assets/travel', path.slice('/travel/art/'.length)));
-      res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', connection: 'close' });
-      return res.end(buf);
+      const name = path.slice('/travel/art/'.length);
+      return send(await readFile(join(root, 'assets/travel', name)), TYPES[extname(name)] || 'application/octet-stream');
     }
     if (path.startsWith('/parts/')) {
-      const buf = await readFile(join(root, 'lib/client/parts', path.slice('/parts/'.length)));
-      res.writeHead(200, { 'content-type': TYPES['.js'], connection: 'close' });
-      return res.end(buf);
+      return send(await readFile(join(root, 'lib/client/parts', path.slice('/parts/'.length))), TYPES['.js']);
     }
     res.writeHead(404);
     res.end('not found');
   } catch (err) {
     res.writeHead(404);
-    res.end(String(err && err.message));
+    res.end(String((err && err.message) || err));
   }
 });
 
 await new Promise((ok) => server.listen(port, '127.0.0.1', ok));
 
-if (process.argv.includes('--serve')) { console.log('serving http://127.0.0.1:' + port + '/?place=' + place); } else {
-const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const pageUrl = `http://127.0.0.1:${port}/?place=${encodeURIComponent(place)}&t=${encodeURIComponent(t)}`;
-const r = spawnSync(chrome, [
-  '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-  '--force-device-scale-factor=1', '--window-size=760,560',
-  '--virtual-time-budget=4000',
-  '--screenshot=' + out, pageUrl,
-], { encoding: 'utf8', timeout: 60000 });
-
-server.close();
-
-const ok = r.status === 0;
-console.log((ok ? '✓ ' : '✗ ') + place + ' → ' + out);
-if (!ok) {
-  console.error((r.stderr || '').split('\n').slice(-8).join('\n'));
-  process.exit(1);
-}
+if (serveOnly) {
+  console.log('serving http://127.0.0.1:' + port + '/?place=' + place + '  (mount: /mount?place=' + place + ')');
+} else {
+  const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+  const pageUrl = 'http://127.0.0.1:' + port + '/?place=' + encodeURIComponent(place) + '&t=' + encodeURIComponent(t);
+  const r = spawnSync(chrome, [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+    '--force-device-scale-factor=1', '--window-size=760,560',
+    '--virtual-time-budget=4000',
+    '--screenshot=' + out, pageUrl,
+  ], { encoding: 'utf8', timeout: 60000 });
+  server.close();
+  const ok = r.status === 0;
+  console.log((ok ? '✓ ' : '✗ ') + place + ' → ' + out);
+  if (!ok) {
+    console.error((r.stderr || '').split('\n').slice(-6).join('\n'));
+    process.exit(1);
+  }
 }
