@@ -86,9 +86,9 @@ const MOUNT = `<!doctype html><html><head><meta charset="utf-8"><title>stage mou
   const qs = new URLSearchParams(location.search);
   const place = qs.get('place') || 'yard';
   const HOT = {
-    yard: [['door','进屋',73,60.5],['gate','出发',38,88],['pond','池塘',22,78],['tree','大树',13,50]],
-    room: [['door','出门',8,45],['map','摊开地图',57,60],['passport','护照',65,59],['bag','行囊',18,82],['photo','照片墙',49,38],['flower','花瓶',70,57]],
-    train: [['envelope','拆开信',36,66],['cup','杯子',61,66]],
+    yard: [['door','进屋',73,60.5],['gate','出发',38,88]],
+    room: [['door','出门',8,45],['map','摊开地图',57,60],['passport','护照',65,59],['bag','行囊',18,82],['photo','照片墙',49,38]],
+    train: [['envelope','拆开信',36,66]],
   };
   const PIG = { yard: [52, 82], room: [42, 93], train: [50, 95] };
   const simId = qs.get('sim') || '';
