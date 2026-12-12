@@ -35,6 +35,9 @@ test('/state 带 100 城/160 卡/四属性/护照投影', async () => {
   assert.ok(s.travel && typeof s.travel === 'object');
   assert.equal(s.travel.atlas.total, 100);
   assert.equal(s.travel.atlas.cities.length, 100);
+  // 地图针脚依赖 x/y：每座城都必须带地图坐标（0..1）
+  const noPoint = s.travel.atlas.cities.filter((c) => typeof c.x !== 'number' || typeof c.y !== 'number' || c.x < 0 || c.x > 1 || c.y < 0 || c.y > 1);
+  assert.equal(noPoint.length, 0, '缺地图坐标：' + noPoint.slice(0, 5).map((c) => c.id).join(','));
   assert.equal(s.travel.passport.attrs.list.length, 4);
   assert.equal(s.travel.passport.stamps, 0);
   assert.equal(s.travel.trip.status, 'idle');

@@ -22,6 +22,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -243,6 +244,36 @@ const SHEET = `<!doctype html><html><head><meta charset="utf-8"><title>sheet</ti
 })();
 </script></body></html>`;
 
+
+const MAP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>map</title>
+<style>html,body{margin:0;background:#2b2118;font-family:"Microsoft YaHei UI",sans-serif}
+.board{width:720px;margin:12px auto;background:#fffdf6;padding:16px;border-radius:16px}</style>
+</head><body><div class="board spg-tg" id="board"></div>
+<script src="/react.js"></script><script src="/react-dom.js"></script>
+<script src="/parts/30-css.js"></script>
+<script>document.head.appendChild(Object.assign(document.createElement('style'), { textContent: PANEL_CSS }));</script>
+<script>var API='';</script>
+<script src="/parts/81g-travel-map.js"></script>
+<script>
+window.h = React.createElement;
+(async () => {
+  const data = await (await fetch('/cities.json')).json();
+  const qs = new URLSearchParams(location.search);
+  const dest = qs.get('dest') || 'kyoto';
+  const via = qs.get('via') ? [qs.get('via')] : [];
+  const App = () => h('div', { className: 'tg-sheet tg-sheet-map', style: { width: '100%' } }, h(TravelMap, {
+    cities: data.cities, continents: data.continents, dest, via, defaultZoom: qs.get('zoom') || '',
+    onPick: function () {}, onVia: function () {}, onClose: function () {},
+  }));
+  ReactDOM.createRoot(document.getElementById('board')).render(h(App));
+  setTimeout(function () {
+    var st = document.querySelector('.tgm-stage');
+    var pins = document.querySelectorAll('.tgm-pin');
+    document.title = JSON.stringify({ pins: pins.length, stage: st ? [Math.round(st.getBoundingClientRect().width), Math.round(st.getBoundingClientRect().height)] : null, errs: (window.__errs || []).length });
+  }, 2200);
+})();
+</script></body></html>`;
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const path = decodeURIComponent(url.pathname);
@@ -253,6 +284,17 @@ const server = createServer(async (req, res) => {
   try {
     if (path === '/' || path === '/index.html') return send(PAGE, TYPES['.html']);
     if (path === '/mount') return send(MOUNT, TYPES['.html']);
+    if (path === '/map') return send(MAP_PAGE, TYPES['.html']);
+    if (path === '/cities.json') {
+      const citiesMod = await import(pathToFileURL(join(root, 'core/cities.js')).href);
+      const geo = await import(pathToFileURL(join(root, 'core/city-geo.js')).href);
+      const list = citiesMod.CITY_LIST.map((c) => {
+        const p = geo.cityPoint(c.id);
+        return { id: c.id, name: c.name, country: c.country, continent: c.continent, deep: !!c.deep, locked: false, cards: 0, total: c.cards.length, x: p ? p.x : 0, y: p ? p.y : 0 };
+      });
+      const continents = citiesMod.CONTINENT_ORDER.map((key) => ({ key, label: citiesMod.CONTINENTS[key], total: list.filter((c) => c.continent === key).length, stamps: 0 }));
+      return send(JSON.stringify({ cities: list, continents }), TYPES['.json']);
+    }
     if (path === '/grid') return send(GRID, TYPES['.html']);
     if (path === '/sheet') return send(SHEET, TYPES['.html']);
     if (path === '/react.js' || path === '/react-dom.js') {

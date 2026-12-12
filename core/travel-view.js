@@ -9,6 +9,7 @@ import {
 import {
   CITY_LIST, CONTINENT_ORDER, CONTINENTS, cityById, cardsOwnedIn, cityPageDone,
 } from './cities.js';
+import { cityPoint } from './city-geo.js';
 import {
   STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf, gardenRipe, GARDEN,
 } from './travel.js';
@@ -82,6 +83,7 @@ function cityMini(city, state, now) {
   return {
     id: city.id,
     name: city.name,
+    ...(cityPoint(city.id) || {}),
     country: city.country,
     continent: city.continent,
     tier: city.tier,
