@@ -109,7 +109,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 经由 | 0–2 个深度城市；服务端 `POST /travel/route` 预览，`pack` 带 `via` 落 route；`bad-via` 明确拒绝 |
 | 属性来源 | 新城市 +3 / 新卡 +1 / 城市页 +2 / 纪念品 +1；读卡知识 +1；专注每日体力 +1 |
 | 护照 | 四属性章、100 城市章、160 卡、称号、六洲/十二章节/环球旅行家 |
-| 客户端 | 右键菜单「🍀 旅行」独立 460×660 手账：出发 / 地图 / 相册 / 护照；出发页含路线预览、经由、便当；归来看事件时间线 + 拍立得 |
+| 客户端 | 右键菜单「🍀 旅行」独立 460 手账：**可交互庭院/公路/归来场景**；门=出发，地图桌=选城/经由，行囊=装饭，相框=相册，护照=盖章，邮箱=行程，信封=收照片 |
 | AI 边注 | 明信片 PS 走 `POST /travel/ps`；模型只写 ≤22 字 PS；失败/无卡/超时用人工 `下次带你去。` |
 | AI 导演 | `POST /travel/brief`：模型只写前提 + 两个选项文案；选项 id/属性/奖励固定（follow→知识，detour→手艺），失败回退城市前提 |
 | 旅行记忆 | `postcards.memories` 每趟一条（城市/卡/前提/选择）；护照显示末尾 8 条；AI PS 可读到末尾记忆，但不改规则 |
@@ -126,9 +126,9 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | `npm test` | **629 / 629**（新增旅行路线 12 条 + 路线/照片集成） |
 | `test/harness` | 食堂 3 页签；前端 **162 / 162** |
 | 客户端 | `test/client` **48 / 48** |
-| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460×660；四页签；staging 截图 `design/travel-v2-idle.png`、`travel-v2-away.png`、`travel-v2-home.png`、`travel-v2-album.png`、`travel-v2-passport.png` |
+| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460 场景；无页签；staging 截图 `design/travel-game-idle.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-away.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png` |
 | `test/run.ps1` 宿主 114 | 本次 staging **107 / 114**：失败集中在旧 director 的站岗锁/循环（与用户 3080 共用 dsh-pet 锁）和 3 条 405/404 级联；旅行链路不经过这些用例，另由 4 条集成测试覆盖。 |
-| staging UI | 四页签真实渲染；截图 `design/travel-v2-idle.png`、`travel-v2-away.png`、`travel-v2-home.png`、`travel-v2-map.png`、`travel-v2-album.png`、`travel-v2-passport.png`、`travel-v2-photo-viewer.png` |
+| staging UI | 场景化交互真实渲染；截图 `design/travel-game-idle.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-away.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png` |
 | Travel V2 规格 | [TRAVEL-V2-SPEC.md](TRAVEL-V2-SPEC.md)；逆向依据 [REVERSE-ENGINEERING-TABIKAERU.md](REVERSE-ENGINEERING-TABIKAERU.md) |
 | 640 Atlas | staging 实测：**100 个图钉 / 6 个洲分区 / 覆盖层 640×480**；截图 `design/travel-ui-atlas-640.png` |
 | 结算链路 | 集成测试把 `leftAt` 拨到 46 分钟 → `/reload` → tick 自动结算 → 读卡/收卡 → `idle` |
@@ -158,7 +158,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 
 - 版本 `0.6.0`；线上发布由 `_diag/r1-deploy.ps1` 执行（停机约 10 秒 + 迁移姿态 + 像素自检），
   证据在 `_diag/r1-postdeploy.json`。
-- **2026-12-12 已部署 3080**：`deploy.ps1` 全绿（build `591515ed…`；54 入口对账/38 项探针；四页签旅行 V2）；
+- **2026-12-12 已部署 3080**：`deploy.ps1` 全绿（build `591515ed…`；54 入口对账/38 项探针；场景化旅行 V2）；
   浏览器需 Ctrl+Shift+R 强刷客户端缓存。
 - staging：独立 `DSH_HOME`（`%TEMP%\spg-staging-*`）+ 3099 端口 + 插件 junction。
   起停只用 `scripts/staging.ps1 -StagingHome <temp> -Port 3099`（只认 `%TEMP%`+`.spg-sandbox`，
