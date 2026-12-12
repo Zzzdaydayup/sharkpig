@@ -109,7 +109,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 经由 | 0–2 个深度城市；服务端 `POST /travel/route` 预览，`pack` 带 `via` 落 route；`bad-via` 明确拒绝 |
 | 属性来源 | 新城市 +3 / 新卡 +1 / 城市页 +2 / 纪念品 +1；读卡知识 +1；专注每日体力 +1 |
 | 护照 | 四属性章、100 城市章、160 卡、称号、六洲/十二章节/环球旅行家 |
-| 客户端 | 右键菜单「🍀 旅行」独立 460 手账：**可交互庭院/公路/归来场景**；门=出发，地图桌=选城/经由，行囊=装饭，相框=相册，护照=盖章，邮箱=行程，信封=收照片 |
+| 客户端 | 右键菜单「🍀 旅行」独立 460 手账：**庭院 / 小屋 / 火车 / 归来**四套场景；门=进屋/出门，地图桌=选城/经由，行囊=装饭，相框=相册，护照=盖章，邮箱=行程，信封=收照片；所有热区统一 46px 圆形 |
 | AI 边注 | 明信片 PS 走 `POST /travel/ps`；模型只写 ≤22 字 PS；失败/无卡/超时用人工 `下次带你去。` |
 | AI 导演 | `POST /travel/brief`：模型只写前提 + 两个选项文案；选项 id/属性/奖励固定（follow→知识，detour→手艺），失败回退城市前提 |
 | 旅行记忆 | `postcards.memories` 每趟一条（城市/卡/前提/选择）；护照显示末尾 8 条；AI PS 可读到末尾记忆，但不改规则 |
@@ -126,9 +126,9 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | `npm test` | **629 / 629**（新增旅行路线 12 条 + 路线/照片集成） |
 | `test/harness` | 食堂 3 页签；前端 **162 / 162** |
 | 客户端 | `test/client` **48 / 48** |
-| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460 场景；无页签；staging 截图 `design/travel-game-idle.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-away.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png` |
+| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460 场景；无页签；staging 截图 `design/travel-game-yard.png`、`travel-game-room.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-train.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png`、`travel-game-passport.png` |
 | `test/run.ps1` 宿主 114 | 本次 staging **107 / 114**：失败集中在旧 director 的站岗锁/循环（与用户 3080 共用 dsh-pet 锁）和 3 条 405/404 级联；旅行链路不经过这些用例，另由 4 条集成测试覆盖。 |
-| staging UI | 场景化交互真实渲染；截图 `design/travel-game-idle.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-away.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png` |
+| staging UI | 场景化交互真实渲染；截图 `design/travel-game-yard.png`、`travel-game-room.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-train.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png`、`travel-game-passport.png` |
 | Travel V2 规格 | [TRAVEL-V2-SPEC.md](TRAVEL-V2-SPEC.md)；逆向依据 [REVERSE-ENGINEERING-TABIKAERU.md](REVERSE-ENGINEERING-TABIKAERU.md) |
 | 640 Atlas | staging 实测：**100 个图钉 / 6 个洲分区 / 覆盖层 640×480**；截图 `design/travel-ui-atlas-640.png` |
 | 结算链路 | 集成测试把 `leftAt` 拨到 46 分钟 → `/reload` → tick 自动结算 → 读卡/收卡 → `idle` |
