@@ -35,6 +35,26 @@ window.addEventListener('unhandledrejection', function (e) {
   const setToast = function () {};
   const App = () => h(TravelGame, { st: st, act: act, setToast: setToast });
   ReactDOM.createRoot(document.getElementById('board')).render(h(App));
+  // ?click=envelope：在信封的屏幕位置真的派发 pointer 事件，验证"点了有反馈"
+  if (qs.get('click') === 'envelope') {
+    setTimeout(function () {
+      const cv = document.querySelector('.tg-stage-canvas');
+      if (!cv) return;
+      const r = cv.getBoundingClientRect();
+      // 场景坐标（TG_GLOW.train.envelope 中心）→ 屏幕：用和 tgPaint 相同的 contain 映射
+      const sx = 276, sy = 367;
+      const scale = Math.min(r.width / 760, r.height / 560);
+      const left = (r.width - 760 * scale) / 2;
+      const top = (r.height - 560 * scale) / 2;
+      const cx = r.left + left + scale * sx;
+      const cy = r.top + top + scale * sy;
+      const wrap = document.querySelector('.tg-stagewrap');
+      const mk = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+      wrap.dispatchEvent(mk('pointerdown'));
+      wrap.dispatchEvent(mk('pointerup'));
+      window.__clicked = [Math.round(cx), Math.round(cy)];
+    }, 1800);
+  }
   setTimeout(function () {
     const cv = document.querySelector('.tg-stage-canvas');
     const hots = document.querySelectorAll('.tg-hot');
@@ -48,6 +68,8 @@ window.addEventListener('unhandledrejection', function (e) {
       wrap: (function () { var w = document.querySelector('.tg-stagewrap'); return w ? [w.clientWidth, w.clientHeight] : null; })(),
       sceneKids: (function () { var s = document.querySelector('.tg-scene'); return s ? [s.clientWidth, s.clientHeight, s.children.length] : null; })(),
       speech: speech ? speech.textContent : null,
+      clicked: window.__clicked || null,
+      acts: window.__acts || [],
       errs: window.__errs,
     });
   }, 2600);

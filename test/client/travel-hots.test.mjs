@@ -49,3 +49,10 @@ test('tgPaint 是模块级函数：不许直接引用组件里的 activeRef', ()
   assert.ok(paint.includes('active'), 'tgPaint 应以参数接收 active');
   assert.ok(src.includes('applesRef.current, activeRef.current)'), '渲染循环要把 activeRef.current 传给 tgPaint');
 });
+
+test('信封一直是热区：没到点也要能点出解释（不是装饰物）', () => {
+  const src = readFileSync(join(root, '81d-travel-game.js'), 'utf8');
+  assert.ok(src.includes("label: trip.due ? '拆开信' : '还没到'"), '信封的标签要区分到点/没到点');
+  assert.ok(!src.includes("if (trip.due) hotList.push({ id: 'envelope'"), '信封不能被条件裁掉');
+  assert.ok(src.includes("say('信还没到，它还在路上。')"), '没到点点击必须给面板内提示');
+});
