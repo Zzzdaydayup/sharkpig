@@ -82,6 +82,21 @@
     transition:opacity .12s}
 
   #hud{position:fixed;left:22px;top:20px;z-index:9;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+  /* Boss 状态面板：名字 / 当前状态 / 血条 / 架势 */
+  #bossbar{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9;pointer-events:none;width:300px;
+    background:rgba(12,15,24,.74);border:2px solid rgba(255,255,255,.14);border-radius:16px;padding:8px 12px;
+    backdrop-filter:blur(8px);color:#eef3ff;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  .bb-line{display:flex;align-items:center;gap:8px}
+  .bb-name{font-weight:800;font-size:14px;letter-spacing:.04em}
+  .bb-wave{font-size:11px;opacity:.55;font-weight:700}
+  .bb-tag{margin-left:auto;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;
+    background:#3a4354;color:#dfe8ff;transition:background .12s ease,color .12s ease}
+  .bb-bar{position:relative;height:9px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:6px}
+  .bb-bar b{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#ff7a5a,#ff4b2b);transition:width .12s linear}
+  .bb-post{height:6px;margin-top:4px}
+  .bb-post b{background:linear-gradient(90deg,#9ad7ff,#5aa8ff)}
+  .bb-num{position:absolute;right:7px;top:-1px;font-size:9px;opacity:.7;font-variant-numeric:tabular-nums}
   .chip{display:inline-flex;align-items:center;gap:8px;background:rgba(12,15,24,.72);
     border:2px solid rgba(255,255,255,.14);color:#eef3ff;border-radius:999px;
     padding:8px 14px;font-size:13px;font-weight:700;backdrop-filter:blur(8px);width:max-content}
@@ -207,6 +222,16 @@
 </div>
 
 <div id="flashred"></div>
+
+  <div id="bossbar">
+    <div class="bb-line">
+      <span class="bb-name">鲨猪</span>
+      <span class="bb-wave" id="bb-wave">W1</span>
+      <span class="bb-tag" id="bb-tag">待机</span>
+    </div>
+    <div class="bb-bar"><b id="bb-hp"></b><span class="bb-num" id="bb-hpnum">0%</span></div>
+    <div class="bb-bar bb-post"><b id="bb-post"></b></div>
+  </div>
 
 <div id="hud">
   <div class="chip" id="hud-mode">🥊 <span>老七拳</span></div>
@@ -722,6 +747,7 @@
     if (S.fxHold) now = S.fxHold;      // 调试用：冻结特效时钟，便于截帧
     g2.clearRect(0, 0, innerWidth, innerHeight);
     drawBossAnim();
+    drawStateTag();
     drawMole();
     drawTelGlow();
     drawBruises();
@@ -1269,16 +1295,51 @@
 
   function bossDecide(){
     var b = S.bs;
-    var r = Math.random();
-    // 攻击冷却好了、又不在破防，优先出手
-    if (b.atkCd <= 0 && r < 0.55) return bossTelegraph();
-    if (b.blkCd <= 0 && S.combo >= 5 && r < 0.62) return bossBlock();
-    if (power().tp && b.tpCd <= 0 && r < 0.74) return startTeleport();
+    var now = performance.now();
+    var mash = S.combo >= 8;                                  // 玩家连击很高
+    var charging = S.holdCharging && S.charge > 0.3;           // 玩家在蓄力
+    var idlePlayer = now - (S.lastHit || 0) > 2500;            // 玩家停手了
+    var angry = (S.parryStreak || 0) >= 2;                     // 连着被格挡，恼火
+
+    // 只把"当前可用"的动作放进池子，权重独立
+    var pool = [];
+    if (b.atkCd <= 0){
+      pool.push({ k:'attack', w: 3.0
+        * (angry ? 1.6 : 1)
+        * (idlePlayer ? 1.5 : 1)
+        * (charging ? 0.55 : 1) });
+    }
+    if (b.blkCd <= 0 && S.combo >= 2){
+      pool.push({ k:'block', w: (mash ? 2.6 : 0.8) * (charging ? 1.4 : 1) });
+    }
+    if (power().tp && b.tpCd <= 0){
+      pool.push({ k:'teleport', w: charging ? 2.6 : (mash ? 1.4 : 1.0) });
+    }
+    pool.push({ k:'walk', w: idlePlayer ? 0.7 : 1.5 });
+
+    // 记忆：同一个动作不连着做
+    var last = b.lastAct;
+    for (var i=0;i<pool.length;i++){
+      if (pool[i].k === last) pool[i].w *= (pool[i].k === 'walk' ? 0.55 : 0.5);
+    }
+    // 加权抽取
+    var total = 0;
+    for (var j=0;j<pool.length;j++) total += pool[j].w;
+    var roll = Math.random() * total, acc = 0, chosen = pool[pool.length-1].k;
+    for (var q=0;q<pool.length;q++){
+      acc += pool[q].w;
+      if (roll < acc){ chosen = pool[q].k; break; }
+    }
+    b.lastAct = chosen;
+    if (chosen === 'attack') return bossTelegraph();
+    if (chosen === 'block') return bossBlock();
+    if (chosen === 'teleport') return startTeleport();
     return bossWalkTo();
   }
 
   function bossWalkTo(){
     var b = S.bs;
+    b.lastAct = 'walk';
     // 永远往屏幕另一头走，形成长距离横穿，逼玩家追
     var far = S.pos.x + W * 0.5 > innerWidth * 0.5;
     var x = far
@@ -1295,6 +1356,7 @@
 
   function bossBlock(){
     var b = S.bs;
+    b.lastAct = 'block';
     b.guard = 0;
     bossSet('block', 1.25);
     b.blkCd = 6.5;
@@ -1306,6 +1368,7 @@
     var b = S.bs;
     b.reticle = pickReticle();
     b.reticle.t = 0;
+    b.lastAct = 'attack';
     bossSet('tel', 0.62);
     if (BOSS_ANIM.attack && animReady('attack')){
       S.bs.anim = 'attack'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 5;
@@ -1372,6 +1435,7 @@
     if (S.ended) return;
     S.hearts--;
     S.combo = 0;
+    S.parryStreak = 0;
     updateCombo();
     spawnDmg(innerWidth * 0.34, innerHeight * 0.52, '-1 ♥', '#ff6b6b', 40);
     updateHud();
@@ -1428,6 +1492,7 @@
       if (Math.hypot(x - p.x, y - p.y) > p.r + 30) continue;
       S.proj.splice(i, 1);
       S.deflects++;
+      S.parryStreak = (S.parryStreak || 0) + 1;
       S.score += 30;
       var remain = Math.hypot(p.target.x - p.x, p.target.y - p.y);
       var perfect = remain < p.d0 * 0.32;
@@ -1567,6 +1632,7 @@
   }
 
   function bossShell(){
+    S.bs.lastAct = 'shell';
     S.bs.reticle = null;
     bossSet('shell', 6.5);
     S.bs.shellPhase = 'closed';
@@ -1803,6 +1869,43 @@
     g2.restore();
   }
 
+  function drawStateTag(){
+    var st = S.bs && S.bs.state;
+    if (!st || st === 'idle' || st === 'walk' || st === 'ko') return;
+    var lab = (typeof BB_LABEL !== 'undefined' && BB_LABEL[st]) || '';
+    if (!lab) return;
+    if (st === 'shell') lab = (S.bs.shellPhase === 'open') ? '开缝！' : '铁壁';
+    if (st === 'tel') lab = '起手';
+    if (st === 'attack') lab = '出招';
+    if (st === 'launched') lab = '打飞';
+    if (st === 'blurred') lab = '追不上';
+    var cx = S.pos.x + W*0.5, cy = S.pos.y + H + 30;
+    var col = (typeof BB_COLOR !== 'undefined' && BB_COLOR[st]) || '#3a4354';
+    g2.save();
+    g2.font = '800 13px "PingFang SC","Microsoft YaHei",sans-serif';
+    var w = g2.measureText(lab).width + 20;
+    g2.globalAlpha = .9;
+    g2.fillStyle = 'rgba(10,12,20,.8)';
+    var rr = 10;
+    g2.beginPath();
+    g2.moveTo(cx - w/2 + rr, cy - 26);
+    g2.lineTo(cx + w/2 - rr, cy - 26);
+    g2.quadraticCurveTo(cx + w/2, cy - 26, cx + w/2, cy - 26 + rr);
+    g2.lineTo(cx + w/2, cy - 4 - rr);
+    g2.quadraticCurveTo(cx + w/2, cy - 4, cx + w/2 - rr, cy - 4);
+    g2.lineTo(cx - w/2 + rr, cy - 4);
+    g2.quadraticCurveTo(cx - w/2, cy - 4, cx - w/2, cy - 4 - rr);
+    g2.lineTo(cx - w/2, cy - 26 + rr);
+    g2.quadraticCurveTo(cx - w/2, cy - 26, cx - w/2 + rr, cy - 26);
+    g2.closePath();
+    g2.fill();
+    g2.strokeStyle = col; g2.lineWidth = 2; g2.stroke();
+    g2.fillStyle = '#fff3d6';
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText(lab, cx, cy - 15);
+    g2.restore();
+  }
+
   function drawMole(){
     var m = S.mole;
     if (!m || !PEEK) return;
@@ -1982,6 +2085,7 @@
   }
 
   function startTeleport(){
+    S.bs.lastAct = 'teleport';
     if (S.ended || S.tpWind > 0 || S.invuln > 0) return;
     S.tpWind = 0.32;
     bossSet('teleport', 0.32);
@@ -2034,7 +2138,7 @@
         r0:rnd(6,14), r1:2, life:rnd(.3,.5), seed:rnd(0,999), dark:true, a:.6 });
       fxPush({ type:'ring', x:nx, y:ny, r1:210, w:8, life:.42 });
       sfx('ding');
-      S.bs.tpCd = 7;
+      S.bs.tpCd = 5;
       bossSet('idle', 0.5);
     });
   }
@@ -2449,6 +2553,7 @@
       S.posture = Math.max(0, S.posture - dt * 6);
     }
     postureFill.style.width = (S.staggering ? 100 : S.posture).toFixed(0) + '%';
+    updateBossBar();
 
     if (S.freeze > 0) { S.freeze -= dt; render(); return; }
 
@@ -2667,6 +2772,32 @@
       ev.preventDefault();
     }
   }, true);
+
+  // ── Boss 状态面板 ────────────────────────────────────────
+  var bbTag = $('bb-tag'), bbHp = $('bb-hp'), bbPost = $('bb-post'), bbWave = $('bb-wave'), bbNum = $('bb-hpnum');
+  var BB_LABEL = { idle:'待机', walk:'游走', tel:'起手', attack:'出招', block:'格挡', shell:'铁壁',
+    hurt:'受击', stagger:'破防', teleport:'瞬移', launched:'打飞', downed:'倒地', morph:'变身',
+    mole:'地鼠', ko:'KO' };
+  var BB_COLOR = { idle:'#3a4354', walk:'#2f5b8f', tel:'#8a2b1e', attack:'#8a2b1e', block:'#1f5f66',
+    shell:'#6b5416', hurt:'#7a4a1e', stagger:'#4f2f7a', teleport:'#3b2f7a', launched:'#6b5416',
+    downed:'#3a3f48', morph:'#4a4a4a', mole:'#1f6b3a', ko:'#5a1b14' };
+  function updateBossBar(){
+    if (!bbTag) return;
+    var bar = $('bossbar');
+    if (S.mode !== 'fist' || S.ended){ if (bar) bar.style.opacity = '0'; return; }
+    if (bar) bar.style.opacity = '1';
+    var st = S.bs ? S.bs.state : 'idle';
+    var label = BB_LABEL[st] || st;
+    if (st === 'shell') label = (S.bs.shellPhase === 'open') ? '开缝!' : '铁壁';
+    if ((S.bs.immune || 0) > 0.4 && (st === 'idle' || st === 'walk')) label = '免疫';
+    bbTag.textContent = label;
+    bbTag.style.background = BB_COLOR[st] || '#3a4354';
+    var hp = Math.max(0, Math.min(1, S.dmg / (S.winDmg || 1)));
+    bbHp.style.width = (hp * 100).toFixed(1) + '%';
+    bbNum.textContent = Math.round(hp * 100) + '%';
+    bbPost.style.width = (S.staggering ? 100 : Math.min(100, S.posture || 0)).toFixed(0) + '%';
+    bbWave.textContent = 'W' + S.wave;
+  }
 
   var hungerEl = $('hunger'), hungerV = $('hunger-v');
   var thirstEl = $('thirst'), thirstV = $('thirst-v');
