@@ -1,0 +1,193 @@
+{
+  "state": "break",
+  "fps": 12,
+  "frames": 12,
+  "w": 420,
+  "h": 236,
+  "src": "D:\\pet\\dsh-pet-games\\design\\fight\\ref\\gen\\break2.mp4",
+  "from": 0.4,
+  "to": 1.4,
+  "pigBBox": [
+    145,
+    53,
+    131,
+    174
+  ],
+  "firstFramePigBBox": {
+    "x": 145,
+    "y": 53,
+    "w": 131,
+    "h": 174
+  },
+  "canvas": {
+    "w": 420,
+    "h": 236,
+    "anchor": [
+      0.5,
+      0.96
+    ],
+    "targetPigHeight": 174
+  },
+  "camera": {
+    "scale": 0.32584,
+    "window": {
+      "x": -11.98,
+      "y": -35.3,
+      "w": 1288.97,
+      "h": 724.28
+    }
+  },
+  "idle": {
+    "file": "D:\\pet\\dsh-pet-games\\design\\fight\\ref\\idle.png",
+    "w": 640,
+    "h": 361,
+    "pigBBox": {
+      "x": 219,
+      "y": 66,
+      "w": 198,
+      "h": 266
+    }
+  },
+  "greenScreen": "rgb(8,184,8)",
+  "deye": {
+    "enabled": true,
+    "removedPerFrame": [
+      2,
+      3,
+      2,
+      3,
+      3,
+      4,
+      3,
+      4,
+      3,
+      3,
+      4,
+      4
+    ],
+    "totalRemoved": 38
+  },
+  "frameList": [
+    {
+      "file": "f00.png",
+      "bbox": {
+        "x": 145,
+        "y": 53,
+        "w": 131,
+        "h": 174
+      },
+      "bytes": 40470
+    },
+    {
+      "file": "f01.png",
+      "bbox": {
+        "x": 147,
+        "y": 54,
+        "w": 129,
+        "h": 173
+      },
+      "bytes": 41468
+    },
+    {
+      "file": "f02.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 41932
+    },
+    {
+      "file": "f03.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 171
+      },
+      "bytes": 41824
+    },
+    {
+      "file": "f04.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 127,
+        "h": 171
+      },
+      "bytes": 41827
+    },
+    {
+      "file": "f05.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 127,
+        "h": 172
+      },
+      "bytes": 41891
+    },
+    {
+      "file": "f06.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 42078
+    },
+    {
+      "file": "f07.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 41937
+    },
+    {
+      "file": "f08.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 42169
+    },
+    {
+      "file": "f09.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 127,
+        "h": 172
+      },
+      "bytes": 42058
+    },
+    {
+      "file": "f10.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 42121
+    },
+    {
+      "file": "f11.png",
+      "bbox": {
+        "x": 148,
+        "y": 55,
+        "w": 128,
+        "h": 172
+      },
+      "bytes": 42222
+    }
+  ],
+  "generatedAt": "2026-12-13T05:36:43.083Z"
+}

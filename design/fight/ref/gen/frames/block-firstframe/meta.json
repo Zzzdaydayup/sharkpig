@@ -1,0 +1,24 @@
+{
+  "source": "D:\\pet\\dsh-pet-games\\design\\fight\\ref\\gen\\block-firstframe.mp4",
+  "sourceName": "block-firstframe.mp4",
+  "frames": 3,
+  "width": 1278,
+  "height": 720,
+  "videoWidth": 1278,
+  "videoHeight": 720,
+  "duration": 5.0417,
+  "fps": null,
+  "from": 0,
+  "to": 5.0417,
+  "scale": 1,
+  "prefix": "blockff",
+  "frameTimes": [
+    0.2,
+    2.5,
+    4.5
+  ],
+  "duplicateTimes": 0,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "warnings": [],
+  "generatedAt": "2026-12-13T05:10:48.445Z"
+}

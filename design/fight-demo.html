@@ -53,6 +53,7 @@
     transform-origin:50% 92%;will-change:transform,filter}
   .clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
     opacity:0;transition:opacity .13s linear;pointer-events:none}
+  #clips.flip .clip{transform:scaleX(-1)}
   .clip.on{opacity:1}
 
   #bubble{position:absolute;left:50%;top:-46px;transform:translateX(-50%) scale(.8);
@@ -99,29 +100,6 @@
     background:linear-gradient(90deg,#ffe08a,#ffb03a,#ff5a3c);transition:width .08s linear}
   #hud-posture em{position:absolute;left:8px;top:50%;transform:translateY(-50%);
     font-style:normal;font-size:9px;letter-spacing:2px;color:rgba(20,16,10,.75);font-weight:900}
-  #hud-mods{display:flex;gap:6px;flex-wrap:wrap;max-width:320px}
-  .mod{font-size:11px;font-weight:800;color:#ffe9b0;background:rgba(120,60,20,.55);
-    border:1px solid rgba(255,215,120,.35);border-radius:999px;padding:3px 9px}
-  #draft{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
-    background:rgba(8,10,18,.62);backdrop-filter:blur(6px)}
-  #draft.on{display:flex}
-  .draft-in{width:min(920px,94vw);background:#f7f3e8;border-radius:22px;padding:22px 24px 16px;
-    box-shadow:0 30px 80px rgba(0,0,0,.55);border:1px solid rgba(0,0,0,.08)}
-  .draft-h{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
-  .draft-h b{font-family:KaiTi,STKaiti,serif;font-size:30px;color:#2a2118;letter-spacing:2px}
-  .draft-h em{font-style:normal;font-size:13px;color:#8a7a62}
-  .draft-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-  .dcard{position:relative;background:#fffdf6;border:2px solid #e2d8c3;border-radius:16px;padding:16px 14px 14px;
-    cursor:pointer;transition:transform .12s ease,border-color .12s ease,box-shadow .12s ease;text-align:left}
-  .dcard:hover{transform:translateY(-4px);border-color:#e0a63a;box-shadow:0 14px 30px rgba(150,110,20,.22)}
-  .dcard .ic{font-size:30px;line-height:1}
-  .dcard .nm{font-family:KaiTi,STKaiti,serif;font-size:22px;color:#2a2118;margin:8px 0 4px;font-weight:900}
-  .dcard .tag{display:inline-block;font-size:11px;color:#8a6a1f;background:#f6e7c6;border-radius:999px;padding:2px 8px;margin-bottom:8px}
-  .dcard .ds{font-size:13px;color:#5a4c3a;line-height:1.5}
-  .dcard .key{position:absolute;right:10px;top:8px;font-size:11px;color:#b7a888}
-  .dcard.risk{border-color:#e07a3a;background:#fff6ee}
-  .dcard.risk .nm{color:#b34a12}
-  .draft-f{margin-top:14px;font-size:12px;color:#9a8a72;text-align:center}
   #banner{position:fixed;left:50%;top:32%;transform:translate(-50%,-50%) scale(.7);
     z-index:12;font-family:KaiTi,STKaiti,serif;font-weight:900;font-size:74px;letter-spacing:12px;
     color:#ffe9b0;-webkit-text-stroke:5px #1b1b1b;paint-order:stroke fill;opacity:0;pointer-events:none;
@@ -236,7 +214,6 @@
   <div class="chip" id="hud-best">🏆 <b>0</b></div>
   <div class="chip" id="hud-tier">🍚 <b>普通</b></div>
   <div id="hud-posture"><i id="hud-posture-fill"></i><em>架势</em></div>
-  <div id="hud-mods"></div>
 </div>
 
 <div id="combo"><div id="combo-num">0</div><small>COMBO</small></div>
@@ -256,12 +233,6 @@
   <span class="moodprev" title="外部状态：只决定下一局的强度，与外面的数值互不影响">下一局 → <b id="mood-preview">正常</b></span>
   <span class="tip">样片 · 真素材 5 段</span>
 </div>
-
-<div id="draft"><div class="draft-in">
-  <div class="draft-h"><b id="draft-title">选一张起手牌</b><em id="draft-sub">这一局靠它吃饭</em></div>
-  <div class="draft-row" id="draft-row"></div>
-  <div class="draft-f">按 <b>1</b> / <b>2</b> / <b>3</b> 也能选</div>
-</div></div>
 
 <div id="card">
   <div class="card-in">
@@ -300,6 +271,7 @@
 
   var CLIPS = {
     idle: A('待机.webm'),
+    walk: A('移动-摇摆走.webm'),
     air:  A('悬空.webm'),
     ko:   A('状态-昏迷-循环.webm'),
     faintIn:  A('状态-昏迷-进入.webm'),
@@ -341,117 +313,19 @@
     posture: 0, staggerT: 0, mods: [], dmgMul: 1, multMul: 1,
     hearts: 3, wave: 1, spawnT: 3.2, proj: [], deflects: 0, won: false, waveT: 0,
     satiety: 55, thirst: 55, scoreMul: 1, fainted: false, runMood: 'ok', runPower: null,
-    paused: false, draftOpen: false, draftKind: '', draftCards: [], buildName: '', mods: null, deflectStacks: 0, winDmg: 1700, tpT: 9, invuln: 0, dmgBoostT: 0, frenzyT: 0, tpWind: 0,
+    paused: false, mods: null, winDmg: 1700, invuln: 0, dmgBoostT: 0, frenzyT: 0, tpWind: 0,
+    parryPerfect: 0,
+    bs: { state: 'idle', t: 0, dir: 1, tx: 0, guard: 0, atkCd: 0, blkCd: 0, tpCd: 0, reticle: null },
     comboWindow: 950, ironMul: 1, roundTime: 30, best: 0,
-    luckyT: 4, rageT: 6, staggering: false
+    staggering: false
   };
 
-  // ── 流派卡 / 升级卡（开局三选一 + 每波三选一）────────────
+  // ── 固定数值（原卡牌系统已下线，保留一个统一入口方便调参）──
   function baseMods(){
-    return { dmg: 1, comboBoost: 0, deflectDmg: 0, staggerRate: 1, staggerDur: 3, staggerDmg: 2,
-             comboWindow: 950, punchCd: 84, maxHearts: 3, throwSlow: 1, critChance: 0,
-             healEvery: 0, deflectStack: 0, stake: 1 };
+    return { dmg: 1, staggerRate: 1, staggerDur: 2.2, staggerDmg: 2,
+             comboWindow: 950, punchCd: 84, maxHearts: 3, throwSlow: 1 };
   }
 
-  var START_CARDS = [
-    { name:'寸劲', tag:'连击', icon:'👊', desc:'连击 ≥10 时伤害 +55%',
-      apply:function(m){ m.comboBoost = 0.55; } },
-    { name:'借力', tag:'格挡', icon:'🛡', desc:'每次格挡对猪造成 45 伤害',
-      apply:function(m){ m.deflectDmg = 45; } },
-    { name:'拆招', tag:'破防', icon:'🌀', desc:'架势 ×1.8，破防 5 秒、伤害 ×2.5',
-      apply:function(m){ m.staggerRate = 1.8; m.staggerDur = 5; m.staggerDmg = 2.5; } },
-    { name:'铁胃', tag:'生存', icon:'❤', desc:'+1 颗心（上限 6），投掷间隔 +10%',
-      apply:function(m){ m.maxHearts = Math.min(6, m.maxHearts + 1); m.throwSlow *= 1.1; } },
-    { name:'搏命', tag:'风险', icon:'💀', desc:'伤害 ×2，但只有 1 颗心',
-      apply:function(m){ m.dmg = 2; m.maxHearts = 1; } },
-    { name:'暴食', tag:'成长', icon:'🍚', desc:'每 5 次格挡永久 +8% 伤害',
-      apply:function(m){ m.deflectStack = 0.08; } }
-  ];
-
-  var UP_CARDS = [
-    { name:'重拳', icon:'💥', desc:'伤害 +20%', apply:function(m){ m.dmg *= 1.2; } },
-    { name:'快手', icon:'⚡', desc:'出拳间隔 −20%', apply:function(m){ m.punchCd = Math.max(46, m.punchCd * 0.8); } },
-    { name:'铁壁', icon:'🛡', desc:'+1 颗心并回满（上限 6）', apply:function(m){ m.maxHearts = Math.min(6, m.maxHearts + 1); m.healFull = true; } },
-    { name:'缓兵', icon:'🐌', desc:'投掷间隔 +25%', apply:function(m){ m.throwSlow *= 1.25; } },
-    { name:'拆防', icon:'🌀', desc:'破防伤害 ×1.5', apply:function(m){ m.staggerDmg *= 1.5; } },
-    { name:'回气', icon:'💚', desc:'每 10 次格挡回 1 颗心', apply:function(m){ m.healEvery += 10; } },
-    { name:'缠丝', icon:'🧵', desc:'连击窗口 +300ms', apply:function(m){ m.comboWindow += 300; } },
-    { name:'暴击', icon:'🎯', desc:'+20% 概率双倍伤害', apply:function(m){ m.critChance += 0.2; } }
-  ];
-
-  var RISK_CARD = { name:'加注', tag:'风险', icon:'🔥', risk:true,
-    desc:'分数 ×1.3（可叠），全局投掷更快',
-    apply:function(m){ m.stake *= 1.3; m.throwSlow *= 0.88; } };
-
-  function pickN(arr, n){
-    var a = arr.slice(), out = [];
-    while (n-- > 0 && a.length) out.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]);
-    return out;
-  }
-
-  function openDraft(kind){
-    S.paused = true;
-    S.draftKind = kind;
-    var cards = pickN(kind === 'start' ? START_CARDS : UP_CARDS, 3);
-    if (kind === 'wave' && Math.random() < 0.35) cards[2] = RISK_CARD;
-    $('draft-title').textContent = kind === 'start' ? '选一张起手牌' : ('第 ' + S.wave + ' 波 · 三选一');
-    $('draft-sub').textContent = kind === 'start'
-      ? '这一局靠它吃饭'
-      : ('已有：' + (S.buildName || '无') + (S.mods.stake > 1 ? '　加注 ×' + S.mods.stake.toFixed(1) : ''));
-    var row = $('draft-row');
-    row.innerHTML = '';
-    cards.forEach(function(c, i){
-      var d = document.createElement('div');
-      d.className = 'dcard' + (c.risk ? ' risk' : '');
-      d.innerHTML = '<div class="key">' + (i + 1) + '</div>'
-        + '<div class="ic">' + c.icon + '</div>'
-        + '<div class="nm">' + c.name + '</div>'
-        + (c.tag ? '<div class="tag">' + c.tag + '</div>' : '')
-        + '<div class="ds">' + c.desc + '</div>';
-      d.onclick = function(){ chooseDraft(c); };
-      row.appendChild(d);
-    });
-    $('draft').classList.add('on');
-    S.draftOpen = true;
-    S.draftCards = cards;
-  }
-
-  function chooseDraft(c){
-    if (!S.draftOpen) return;
-    S.draftOpen = false;
-    $('draft').classList.remove('on');
-    var before = S.mods.maxHearts;
-    c.apply(S.mods);
-    if (S.mods.healFull) { S.hearts = S.mods.maxHearts; S.mods.healFull = false; }
-    if (S.draftKind === 'start'){
-      S.buildName = c.name;
-      S.hearts = S.mods.maxHearts;
-    } else if (c.risk){
-      S.stakeCount = (S.stakeCount || 0) + 1;
-    } else if (S.mods.maxHearts > before){
-      S.hearts = Math.min(S.mods.maxHearts, S.hearts + (S.mods.maxHearts - before));
-    }
-    if (S.draftKind === 'wave' && !c.risk) S.upgrades.push(c.name);
-    S.comboWindow = S.mods.comboWindow;
-    S.paused = false;
-    renderMods();
-    updateHud();
-    if (S.draftKind === 'wave' && Math.random() < 0.4) rollEvent();
-  }
-
-  if (typeof document !== 'undefined'){
-    // 数字键 1/2/3 选牌
-    window.addEventListener('keydown', function(ev){
-      if (!S.draftOpen) return;
-      var i = ['1','2','3'].indexOf(ev.key);
-      if (i >= 0 && S.draftCards && S.draftCards[i]){ ev.preventDefault(); chooseDraft(S.draftCards[i]); }
-    });
-  }
-
-  function renderMods(){
-    hudModsEl.innerHTML = (S.buildName ? '<span class="mod">' + S.buildName + '</span>' : '')
-      + (S.mods && S.mods.stake > 1 ? '<span class="mod">加注 ×' + S.mods.stake.toFixed(1) + '</span>' : '');
-  }
   // ── 最高分（localStorage，按模式分开）───────────────────
   function bestKey(){ return 'spg-fight-best-' + S.mode; }
   function loadBest(){
@@ -464,6 +338,7 @@
   // ── 架势 / 破防 ─────────────────────────────────────────
   function addPosture(n){
     if (S.staggering || S.ended) return;
+    if ((S.bs.immune || 0) > 0) return;
     S.posture = Math.min(100, S.posture + n * ((S.mods && S.mods.staggerRate) || 1));
     if (S.posture >= 100) startStagger();
   }
@@ -477,10 +352,15 @@
 
   function startStagger(){
     if (S.fainted) { S.posture = 0; return; }
+    S.bs.state = 'stagger'; S.bs.reticle = null; S.bs.guard = 0;
+    clipsEl.style.filter = '';
+    if (BOSS_ANIM['stagger'] && animReady('stagger')){
+      S.bs.anim = 'stagger'; S.bs.frame = 0; S.bs.animT = 0; clipsEl.style.opacity = '0';
+    } else { S.bs.anim = null; clipsEl.style.opacity = ''; }
     S.staggerCount = (S.staggerCount || 0) + 1;
     S.staggering = true;
     S.posture = 0;
-    S.staggerT = (S.mods && S.mods.staggerDur) || 3;
+    S.staggerT = (S.mods && S.mods.staggerDur) || 2.2;
     S.pig = 'stagger';
     setClip('sigh', true);
     // 跪地：压扁 + 下沉 + 微倾
@@ -503,7 +383,9 @@
     if (S.ended) return;   // 已经 KO/判负就别把它扶起来
     S.staggering = false;
     S.staggerT = 0;
-    S.pig = 'idle';
+    S.bs.state = 'idle'; S.bs.t = 0.6; S.bs.immune = 2.4; S.bs.anim = null;
+    clipsEl.style.opacity = '';
+    S.pig = 'boss';
     setClip(S.fainted ? 'faintLoop' : 'idle', true);
     clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
     clipsEl.style.transform = '';
@@ -837,7 +719,11 @@
   function fxStep(now){
     if (S.fxHold) now = S.fxHold;      // 调试用：冻结特效时钟，便于截帧
     g2.clearRect(0, 0, innerWidth, innerHeight);
+    drawBossAnim();
+    drawTelGlow();
     drawBruises();
+    drawGuard();
+    drawReticle();
     drawProjectiles();
     for (var i = FX.length - 1; i >= 0; i--){
       var o = FX[i];
@@ -1220,14 +1106,474 @@
   };
   function power(){ return S.runPower || MOOD_POWER[moodCode()]; }
 
-  // ── 猪的反击：投掷物 / 血量 / 波次 ─────────────────────
-  var THROW_KINDS = ['corn', 'jianbing', 'hotpot'];
+  // ── Boss 状态机（老七拳专用）────────────────────────────
+  // idle → walk / tel(出招前摇) / block / teleport / hurt
+  // 任何状态被打都会进 hurt（除非蓄力中=霸体）；架势满 → stagger；血量清空 → ko
+  // 帧序列动画：由 design/fight/tools/build-anim.mjs 产出，420x236 归一化画布
+  var BOSS_ANIM = {
+    walk:   { n: 12, fps: 12, loop: true },
+    block:  { n: 12, fps: 12, loop: true },
+    hurt:   { n: 10, fps: 20, loop: false, dir: 'hit' },
+    attack: { n: 12, fps: 12, loop: false },
+    break:  { n: 12, fps: 12, loop: false },
+    stagger:{ n: 12, fps: 10, loop: false, dir: 'break' }
+  };           // 由 design/fight/tools/build-anim.mjs 产出，420x236 归一化
+  var animImgs = {};            // { state: [Image, ...] }
 
-  // 腾空瞬移：强状态才有。前摇 0.32s 可被打断
+  function loadBossAnim(){
+    Object.keys(BOSS_ANIM).forEach(function(st){
+      var cfg = BOSS_ANIM[st];
+      animImgs[st] = [];
+      for (var i = 0; i < cfg.n; i++){
+        (function(state, idx){
+          var im = new Image();
+          im.src = 'fight/anim/' + ((BOSS_ANIM[state] && BOSS_ANIM[state].dir) || state) + '/f' + String(idx).padStart(2, '0') + '.png';
+          im.onload = function(){ animImgs[state][idx] = im; };
+        })(st, i);
+      }
+    });
+  }
+
+  function animReady(state){
+    var arr = animImgs[state];
+    if (!arr || !arr.length) return false;
+    return !!arr[0];
+  }
+
+  function drawBossAnim(){
+    var b = S.bs;
+    if (!b.anim) return false;
+    var arr = animImgs[b.anim];
+    if (!arr || !arr.length) return false;
+    var want = Math.min(arr.length - 1, b.frame | 0);
+    var img = arr[want];
+    if (!img || !img.complete || !img.naturalWidth){
+      // 该帧还没加载好：退到最近的已加载帧，别让 Boss 消失
+      img = null;
+      for (var k = 1; k < arr.length && !img; k++){
+        var a = arr[want - k], c = arr[want + k];
+        if (a && a.complete && a.naturalWidth) img = a;
+        else if (c && c.complete && c.naturalWidth) img = c;
+      }
+      if (!img) return false;
+    }
+    g2.save();
+    g2.translate(S.pos.x, S.pos.y);
+    if (S.bs.dir < 0) { g2.translate(W, 0); g2.scale(-1, 1); }
+    // 帧序列的脚底在 96%，webm 待机在 92.2%，这里对齐，换状态不跳
+    g2.drawImage(img, 0, -9, W, H);
+    g2.restore();
+    return true;
+  }
+
+  var BS_CLIP = {
+    idle: 'idle', walk: 'walk', tel: 'smug', attack: 'smug',
+    block: 'smug', hurt: 'sigh', stagger: 'sigh', teleport: 'smug', ko: 'ko'
+  };
+
+  function foodKind(wave){
+    var k = ['corn', 'jianbing', 'hotpot'];
+    return k[Math.min(2, Math.floor((wave - 1) / 2))];
+  }
+
+  function pickReticle(){
+    return {
+      x: innerWidth * (0.24 + Math.random() * 0.20),
+      y: innerHeight * (0.40 + Math.random() * 0.26),
+      r: 62, t: 0, life: 0.62, hit: false
+    };
+  }
+
+  function flashBoss(){
+    clipsEl.style.filter = 'brightness(1.9) saturate(.8)';
+    var t = ++S.bs.flashSeq;
+    setTimeout(function(){ if (S.bs.flashSeq === t && S.bs.state !== 'hurt') bossFilter(S.bs.state); }, 90);
+  }
+
+  function bossFilter(state){
+    if (state === 'hurt') { clipsEl.style.filter = 'brightness(2.1) saturate(0.7)'; }
+    else if (state === 'tel') { clipsEl.style.filter = 'drop-shadow(0 0 20px rgba(255,74,42,.9)) brightness(1.15)'; }
+    else if (state === 'block') { clipsEl.style.filter = 'drop-shadow(0 0 14px rgba(110,180,255,.85))'; }
+    else { clipsEl.style.filter = ''; }
+  }
+
+  function bossSet(state, dur){
+    var b = S.bs;
+    b.state = state;
+    b.t = dur || 0;
+    bossFilter(state);
+    if (state === 'ko') return;
+    if (state === 'stagger') return;           // 由 startStagger 负责
+    S.pig = (state === 'ko') ? 'ko' : 'boss';
+    var cfg = BOSS_ANIM[state];
+    if (cfg && animReady(state)){
+      if (!(state === 'attack' && b.anim === 'attack')){
+        b.anim = state; b.frame = 0; b.animT = 0; b.animFps = 0;
+      }
+      clipsEl.style.opacity = '0';
+    } else {
+      b.anim = null;
+      clipsEl.style.opacity = '';
+      var c = BS_CLIP[state];
+      if (c) setClip(c, true);
+    }
+    if (state === 'walk') clipsEl.classList.add('walking');
+    else clipsEl.classList.remove('walking');
+  }
+
+  function bossCenter(){
+    return { x: S.pos.x + W * 0.5, y: S.pos.y + H * 0.45 };
+  }
+
+  function bossDecide(){
+    var b = S.bs;
+    var r = Math.random();
+    // 攻击冷却好了、又不在破防，优先出手
+    if (b.atkCd <= 0 && r < 0.55) return bossTelegraph();
+    if (b.blkCd <= 0 && S.combo >= 5 && r < 0.62) return bossBlock();
+    if (power().tp && b.tpCd <= 0 && r < 0.74) return startTeleport();
+    return bossWalkTo(innerWidth * (0.06 + Math.random() * 0.62));
+  }
+
+  function bossWalkTo(x){
+    var b = S.bs;
+    b.tx = Math.max(W * 0.02, Math.min(innerWidth - W * 1.02, x));
+    b.dir = b.tx >= S.pos.x ? 1 : -1;
+    clipsEl.classList.toggle('flip', b.dir < 0);
+    b.walkT = 0;
+    bossSet('walk', 0);
+    // 走两步的尘土
+    later(120, function(){ if (S.bs.state === 'walk') fxPush({ type:'dust', x: S.pos.x + W*0.5, y: S.pos.y + H*0.92, life:.45, seed: rnd(0,99) }); });
+  }
+
+  function bossBlock(){
+    var b = S.bs;
+    b.guard = 0;
+    bossSet('block', 1.25);
+    b.blkCd = 6.5;
+    say(pick(['来啊！','挡住！','不疼不痒']), 800);
+    fxPush({ type:'ring', x: S.pos.x + W*0.5, y: S.pos.y + H*0.45, r1: 150, w: 5, life: .3 });
+  }
+
+  function bossTelegraph(){
+    var b = S.bs;
+    b.reticle = pickReticle();
+    b.reticle.t = 0;
+    bossSet('tel', 0.62);
+    if (BOSS_ANIM.attack && animReady('attack')){
+      S.bs.anim = 'attack'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 5;
+      clipsEl.style.opacity = '0';
+    }
+    var base = Math.max(1.2, (power().iv || 3.8) * 0.58 - S.wave * 0.10);
+    b.atkCd = S.frenzyT > 0 ? base * 0.55 : base;
+    sfx('whoosh');
+    comic(S.pos.x + W * 0.5, S.pos.y + H * 0.02, '!', '#ff5a3c');
+    addShake(4);
+  }
+
+  function bossFire(){
+    var b = S.bs, r = b.reticle;
+    if (!r) return;
+    var c = bossCenter();
+    var ang = Math.atan2(r.y - c.y, r.x - c.x);
+    var sp = 1050 + S.wave * 45;
+    S.proj.push({
+      mode: 'throw', kind: foodKind(S.wave),
+      x: c.x, y: c.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+      r: 32, t: 0, life: 2.2, d0: Math.hypot(r.x - c.x, r.y - c.y),
+      target: { x: r.x, y: r.y }, rot: rnd(-.3, .3), spin: rnd(-8, 8)
+    });
+    if (S.bs.anim === 'attack'){ S.bs.animFps = 12; }
+    bossSet('attack', animReady('attack') ? 1.0 : 0.42);
+    squash(1.12, .88);
+    sfx('whoosh');
+    // 波次越高，连扔越多（第 3 波起两连，第 5 波起三连）
+    var extra = S.wave >= 5 ? 2 : (S.wave >= 3 ? 1 : 0);
+    for (var i = 0; i < extra; i++){
+      (function(k){
+        later(200 + k * 190, function(){
+          if (S.ended || S.bs.state === 'ko') return;
+          var c2 = bossCenter();
+          var r2 = pickReticle();
+          var a2 = Math.atan2(r2.y - c2.y, r2.x - c2.x);
+          var sp2 = 1000 + S.wave * 45;
+          S.proj.push({
+            mode: 'throw', kind: foodKind(S.wave), x: c2.x, y: c2.y,
+            vx: Math.cos(a2) * sp2, vy: Math.sin(a2) * sp2,
+            r: 32, t: 0, life: 2.2, d0: Math.hypot(r2.x - c2.x, r2.y - c2.y),
+            target: { x: r2.x, y: r2.y }, rot: rnd(-.3,.3), spin: rnd(-8,8)
+          });
+          squash(1.08, .92);
+          sfx('whoosh');
+        });
+      })(i);
+    }
+  }
+
+  function impactAt(x, y){
+    crack(x, y);
+    addShake(30);
+    flashred.style.opacity = '1';
+    setTimeout(function(){ flashred.style.opacity = '0'; }, 240);
+    comic(x, y - 40, '砸中！', '#ff6b6b');
+    for (var i = 0; i < 12; i++) fxPush({ type:'ink', x:x, y:y, ang: rnd(0,6.28), spd: rnd(120,340),
+      r0: rnd(8,18), r1: 2, life: rnd(.35,.7), seed: rnd(0,999), dark: Math.random()<.5 });
+    fxPush({ type:'burst', x:x, y:y, r: 90, life:.22 });
+  }
+
+  function hurtPlayer(){
+    if (S.ended) return;
+    S.hearts--;
+    S.combo = 0;
+    updateCombo();
+    spawnDmg(innerWidth * 0.34, innerHeight * 0.52, '-1 ♥', '#ff6b6b', 40);
+    updateHud();
+    if (S.hearts <= 0) loseRun();
+  }
+
+  function updateProj(dt){
+    var b = S.bs;
+    for (var i = S.proj.length - 1; i >= 0; i--){
+      var p = S.proj[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.t += dt; p.rot += p.spin * dt;
+      if (p.mode === 'throw'){
+        var d = Math.hypot(p.target.x - p.x, p.target.y - p.y);
+        if (d < 30 + Math.hypot(p.vx, p.vy) * dt){
+          S.proj.splice(i, 1);
+          b.reticle = null;
+          impactAt(p.target.x, p.target.y);
+          hurtPlayer();
+          if (S.ended) return;
+        }
+      } else {
+        // 追踪：每帧把速度指向 Boss，保证「扔回去」一定命中
+        var cc = bossCenter();
+        var ang2 = Math.atan2(cc.y - p.y, cc.x - p.x);
+        var spd2 = Math.hypot(p.vx, p.vy) || 1400;
+        p.vx = Math.cos(ang2) * spd2;
+        p.vy = Math.sin(ang2) * spd2;
+        var c = cc;
+        var d2 = Math.hypot(c.x - p.x, c.y - p.y);
+        if (d2 < 54 + Math.hypot(p.vx, p.vy) * dt){
+          S.proj.splice(i, 1);
+          bossTakeThrow(p);
+        }
+      }
+    }
+  }
+
+  function bossTakeThrow(p){
+    var dmg = p.perfect ? 170 : 90;
+    S.dmg = Math.min(S.winDmg, S.dmg + dmg);
+    addPosture(p.perfect ? 26 : 14);
+    spawnDmg(S.pos.x + W * 0.5, S.pos.y + H * 0.15, (p.perfect ? '完美反击 +' : '扔回 +') + dmg, '#ffd76a', p.perfect ? 34 : 26);
+    addShake(p.perfect ? 18 : 10);
+    sfx(p.perfect ? 'heavy' : 'punch');
+    squash(1.16, .84);
+    if (!S.staggering) bossSet('hurt', animReady('hurt') ? 0.7 : 0.38);
+    if (S.dmg >= S.winDmg) winRun();
+  }
+
+  function parryAt(x, y){
+    for (var i = S.proj.length - 1; i >= 0; i--){
+      var p = S.proj[i];
+      if (p.mode !== 'throw') continue;
+      if (Math.hypot(x - p.x, y - p.y) > p.r + 30) continue;
+      S.proj.splice(i, 1);
+      S.deflects++;
+      S.score += 30;
+      var remain = Math.hypot(p.target.x - p.x, p.target.y - p.y);
+      var perfect = remain < p.d0 * 0.32;
+      addPosture(perfect ? 34 : 20);
+      S.parryPerfect += perfect ? 1 : 0;
+      // 扔回去
+      var c = bossCenter();
+      var ang = Math.atan2(c.y - p.y, c.x - p.x);
+      var sp = 1500;
+      S.proj.push({ mode:'back', perfect: perfect, kind: p.kind,
+        x: p.x, y: p.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+        r: 30, t: 0, life: 1.2, rot: 0, spin: 16 });
+      if (!S.proj.some(function(q){ return q.mode === 'throw'; })) S.bs.reticle = null;
+      spark(p.x, p.y, perfect);
+      sfx(perfect ? 'clang' : 'punch');
+      addShake(perfect ? 12 : 6);
+      if (perfect) S.freeze = Math.max(S.freeze, 0.07);
+      comic(p.x, p.y - 46, perfect ? '完美格挡' : '格挡', perfect ? '#ffd76a' : '#9fe0ff');
+      updateHud();
+      return true;
+    }
+    return false;
+  }
+
+  function spark(x, y, perfect){
+    fxPush({ type:'burst', x:x, y:y, r: perfect ? 70 : 46, life:.16 });
+    fxPush({ type:'ring', x:x, y:y, r1: perfect ? 130 : 90, w: perfect ? 8 : 6, life:.35 });
+    var n = perfect ? 12 : 7;
+    for (var i = 0; i < n; i++) fxPush({ type:'ink', x:x, y:y, ang: rnd(0,6.28), spd: rnd(100,280),
+      r0: rnd(3,8), r1: 1.5, life: rnd(.18,.36), seed: rnd(0,999), dark: false, a:.7 });
+  }
+
+  function updateBoss(dt){
+    var b = S.bs;
+    if (S.ended) return;
+    if (b.anim){
+      var cfg2 = BOSS_ANIM[b.anim];
+      b.animT += dt;
+      var idx2 = Math.floor(b.animT * (b.animFps || (cfg2 ? cfg2.fps : 24)));
+      if (cfg2 && !cfg2.loop && idx2 >= cfg2.n - 1){ b.frame = cfg2.n - 1; }
+      else b.frame = idx2 % (cfg2 ? cfg2.n : 1);
+    }
+    b.atkCd = Math.max(0, b.atkCd - dt);
+    b.blkCd = Math.max(0, b.blkCd - dt);
+    b.tpCd = Math.max(0, b.tpCd - dt);
+    if (b.immune > 0) b.immune -= dt;
+    if (b.hurtCd > 0) b.hurtCd -= dt;
+
+    if (b.state === 'walk'){
+      var dx = b.tx - S.pos.x;
+      var step = 280 * dt;
+      b.walkT = (b.walkT || 0) + dt;
+      if (Math.abs(dx) <= step || b.walkT > 2.2){
+        if (Math.abs(dx) <= step) S.pos.x = b.tx;
+        bossSet('idle', rnd(0.35, 0.95));
+      } else {
+        S.pos.x += Math.sign(dx) * step;
+        b.dustT = (b.dustT || 0) - dt;
+        if (b.dustT <= 0){
+          b.dustT = 0.26;
+          fxPush({ type:'dust', x: S.pos.x + W*0.5, y: S.pos.y + H*0.93, life:.45, seed: rnd(0,99) });
+        }
+      }
+      return;
+    }
+    if (b.state === 'tel'){
+      if (b.reticle) b.reticle.t += dt;
+      b.t -= dt;
+      if (b.t <= 0){ bossFire(); }
+      return;
+    }
+    if (b.state === 'attack'){
+      b.t -= dt;
+      if (b.t <= 0) bossSet('idle', rnd(0.3, 0.7));
+      return;
+    }
+    if (b.state === 'block'){
+      b.t -= dt;
+      if (b.t <= 0) bossSet('idle', rnd(0.3, 0.7));
+      return;
+    }
+    if (b.state === 'hurt'){
+      b.t -= dt;
+      if (b.t <= 0) bossSet('idle', rnd(0.25, 0.6));
+      return;
+    }
+    if (b.state === 'idle'){
+      b.t -= dt;
+      if (b.t <= 0) bossDecide();
+    }
+  }
+
+  function drawTelGlow(){
+    if (S.bs.state !== 'tel') return;
+    var cx = S.pos.x + W * 0.5, cy = S.pos.y + H * 0.5;
+    var t = performance.now() / 1000;
+    g2.save();
+    g2.translate(cx, cy);
+    g2.globalAlpha = .45 + .35 * Math.sin(t * 22);
+    g2.strokeStyle = '#ff5a3c';
+    g2.lineWidth = 5;
+    g2.beginPath(); g2.arc(0, 0, W * 0.42, 0, Math.PI * 2); g2.stroke();
+    g2.restore();
+  }
+
+  function drawGuard(){
+    if (S.bs.state !== 'block') return;
+    var cx = S.pos.x + W * 0.5, cy = S.pos.y + H * 0.48;
+    var t = performance.now() / 1000;
+    g2.save();
+    g2.translate(cx, cy);
+    g2.globalAlpha = .30 + .10 * Math.sin(t * 9);
+    var grd = g2.createRadialGradient(0, 0, W * 0.22, 0, 0, W * 0.38);
+    grd.addColorStop(0, 'rgba(110,180,255,0)');
+    grd.addColorStop(.75, 'rgba(120,190,255,.55)');
+    grd.addColorStop(1, 'rgba(80,130,255,0)');
+    g2.fillStyle = grd;
+    g2.beginPath(); g2.arc(0, 0, W * 0.38, 0, Math.PI * 2); g2.fill();
+    g2.globalAlpha = .55 + .15 * Math.sin(t * 9);
+    g2.strokeStyle = 'rgba(160,215,255,.9)';
+    g2.lineWidth = 3;
+    g2.beginPath(); g2.arc(0, 0, W * 0.30, -2.3, 0.9); g2.stroke();
+    g2.restore();
+  }
+
+  function drawReticle(){
+    var b = S.bs, r = b.reticle;
+    if (!r) return;
+    var p = Math.min(1, r.t / r.life);
+    g2.save();
+    g2.translate(r.x, r.y);
+    // 收缩的倒计时环
+    g2.globalAlpha = .9;
+    g2.strokeStyle = 'rgba(255,86,64,.95)';
+    g2.lineWidth = 3;
+    g2.beginPath(); g2.arc(0, 0, r.r, 0, Math.PI * 2); g2.stroke();
+    g2.globalAlpha = .55 + .35 * Math.sin(r.t * 30);
+    g2.strokeStyle = '#ff5a3c';
+    g2.lineWidth = 5;
+    g2.beginPath(); g2.arc(0, 0, r.r * (1 - p * 0.55), 0, Math.PI * 2); g2.stroke();
+    // 十字准星
+    g2.globalAlpha = .85;
+    g2.lineWidth = 2;
+    g2.beginPath();
+    g2.moveTo(-r.r - 10, 0); g2.lineTo(-r.r + 6, 0);
+    g2.moveTo(r.r - 6, 0); g2.lineTo(r.r + 10, 0);
+    g2.moveTo(0, -r.r - 10); g2.lineTo(0, -r.r + 6);
+    g2.moveTo(0, r.r - 6); g2.lineTo(0, r.r + 10);
+    g2.stroke();
+    g2.restore();
+  }
+
+  function drawProjectiles(){
+    for (var i = 0; i < S.proj.length; i++){
+      var p = S.proj[i];
+      // 高速拖影
+      for (var g = 2; g >= 1; g--){
+        var tx = p.x - p.vx * 0.012 * g, ty = p.y - p.vy * 0.012 * g;
+        g2.save();
+        g2.globalAlpha = 0.18 * (3 - g);
+        g2.translate(tx, ty); g2.rotate(p.rot);
+        var im0 = FOOD[p.kind];
+        if (im0) g2.drawImage(im0, -30, -30, 60, 60);
+        g2.restore();
+      }
+      if (p.mode === 'throw' && p.target){
+        var tt = performance.now() / 1000;
+        g2.save();
+        g2.globalAlpha = .55 + .3 * Math.sin(tt * 18);
+        g2.strokeStyle = '#ff5a3c';
+        g2.lineWidth = 2;
+        g2.beginPath(); g2.arc(p.target.x, p.target.y, 26, 0, Math.PI * 2); g2.stroke();
+        g2.restore();
+      }
+      g2.save();
+      g2.translate(p.x, p.y); g2.rotate(p.rot);
+      var img = FOOD[p.kind];
+      if (img){
+        var sz = p.mode === 'back' ? 60 : 66;
+        g2.shadowColor = 'rgba(0,0,0,.4)'; g2.shadowBlur = 12; g2.shadowOffsetY = 5;
+        g2.drawImage(img, -sz/2, -sz/2, sz, sz);
+      } else {
+        g2.fillStyle = '#f2c14e'; g2.strokeStyle = '#8a6a1f'; g2.lineWidth = 2;
+        g2.beginPath(); g2.arc(0, 0, p.r * 0.6, 0, Math.PI * 2); g2.fill(); g2.stroke();
+      }
+      g2.restore();
+    }
+  }
+
   function startTeleport(){
     if (S.ended || S.tpWind > 0 || S.invuln > 0) return;
     S.tpWind = 0.32;
-    pigTo('smug', 1200);
+    bossSet('teleport', 0.32);
     clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
     clipsEl.style.transform = '';
     clipsEl.animate([
@@ -1249,7 +1595,6 @@
   function teleport(){
     if (S.ended) return;
     S.invuln = 0.95;
-    pigTo('smug', 1200);
     clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
     clipsEl.animate([
       { transform: 'translateY(0) scale(1,1)', opacity: 1 },
@@ -1262,8 +1607,8 @@
     sfx('whoosh');
     later(300, function(){
       if (S.ended) return;
-      S.pos.x = rnd(innerWidth*0.10, innerWidth*0.70);
-      S.pos.y = rnd(innerHeight*0.03, innerHeight*0.28);
+      S.pos.x = rnd(innerWidth*0.06, innerWidth*0.62);
+      S.pos.y = rnd(innerHeight*0.03, innerHeight*0.24);
       S.home.x = S.pos.x; S.home.y = S.pos.y;
       render();
       clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
@@ -1278,20 +1623,19 @@
         r0:rnd(6,14), r1:2, life:rnd(.3,.5), seed:rnd(0,999), dark:true, a:.6 });
       fxPush({ type:'ring', x:nx, y:ny, r1:210, w:8, life:.42 });
       sfx('ding');
-      later(180, function(){ if (!S.ended) spawnThrow(); });
-      later(430, function(){ if (!S.ended) spawnThrow(); });
+      S.bs.tpCd = 7;
+      bossSet('idle', 0.5);
     });
   }
 
-  // 每波随机事件
   function rollEvent(){
     var r = Math.random();
-    if (r < 0.28){
+    if (r < 0.30){
       S.hearts = Math.min((S.mods && S.mods.maxHearts) || 3, S.hearts + 1);
       banner('加 餐');
       spawnDmg(S.pos.x + W*0.5, S.pos.y + H*0.1, '+1 ♥', '#9fe0a0', 34);
       sfx('ding');
-    } else if (r < 0.56){
+    } else if (r < 0.58){
       S.dmgBoostT = 8;
       banner('双 倍');
       sfx('ding');
@@ -1301,104 +1645,18 @@
       sfx('clang');
     } else {
       banner('食 材 雨');
-      for (var i=0;i<3;i++) later(i*240, spawnThrow);
+      for (var i=0;i<2;i++) later(i*260, function(){
+        if (S.ended) return;
+        var c = bossCenter();
+        var r2 = pickReticle();
+        var ang = Math.atan2(r2.y - c.y, r2.x - c.x);
+        var sp = 1100;
+        S.proj.push({ mode:'throw', kind: foodKind(S.wave), x:c.x, y:c.y,
+          vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp, r:32, t:0, life:2,
+          d0: Math.hypot(r2.x-c.x, r2.y-c.y), target:{x:r2.x,y:r2.y}, rot:0, spin:rnd(-8,8) });
+      });
     }
     updateHud();
-  }
-
-  function spawnThrow(){
-    var cx = S.pos.x + W*0.5, cy = S.pos.y + H*0.42;
-    var tx = innerWidth*0.34 + rnd(-140, 140), ty = innerHeight*0.58 + rnd(-120, 120);
-    var ang = Math.atan2(ty - cy, tx - cx);
-    var sp = power().speed + S.wave * 30 + rnd(0, 40);
-    var kind = THROW_KINDS[Math.floor(Math.random() * THROW_KINDS.length)];
-    S.proj.push({ x: cx, y: cy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-                  r: 36, life: 2.4, t: 0, kind: kind, rot: rnd(-0.4, 0.4), spin: rnd(-3, 3) });
-    squash(1.1, .9);
-    say(pick(['看镖！','接着！','吃我一记！']), 700);
-    fxPush({ type:'ink', x:cx, y:cy, ang:ang, spd:120, r0:10, r1:4, life:.3, seed:rnd(0,999), dark:true, a:.5 });
-    sfx('whoosh');
-  }
-
-  function updateProjectiles(dt){
-    for (var i = S.proj.length - 1; i >= 0; i--){
-      var p = S.proj[i];
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      p.t += dt; p.rot += p.spin * dt;
-      var off = p.x < -80 || p.x > innerWidth + 80 || p.y < -80 || p.y > innerHeight + 80;
-      if (p.t > p.life || off){
-        S.proj.splice(i, 1);
-        hurtPlayer();
-      }
-    }
-  }
-
-  function hurtPlayer(){
-    if (S.ended) return;
-    S.hearts--;
-    addShake(26);
-    flashred.style.opacity = '1';
-    setTimeout(function(){ flashred.style.opacity = '0'; }, 180);
-    sfx('ko');
-    spawnDmg(innerWidth*0.34, innerHeight*0.5, '-1 ♥', '#ff6b6b', 40);
-    updateHud();
-    if (S.hearts <= 0) loseRun();
-  }
-
-  function deflectAt(x, y){
-    for (var i = S.proj.length - 1; i >= 0; i--){
-      var p = S.proj[i];
-      if (Math.hypot(x - p.x, y - p.y) < p.r + 26){
-        S.proj.splice(i, 1);
-        S.deflects++;
-        S.score += 30;
-        sfx('clang');
-        addShake(8);
-        fxPush({ type:'burst', x:p.x, y:p.y, r:44, life:.16 });
-        fxPush({ type:'ring', x:p.x, y:p.y, r1:90, w:6, life:.35 });
-        for (var k=0;k<6;k++) fxPush({ type:'ink', x:p.x, y:p.y, ang:rnd(0,6.28), spd:rnd(80,220),
-          r0:rnd(4,9), r1:2, life:rnd(.2,.4), seed:rnd(0,999), dark:true, a:.6 });
-        spawnDmg(p.x, p.y - 20, '格挡 +30', '#9fe0ff', 24);
-        var md = S.mods || baseMods();
-        if (md.deflectDmg){
-          S.dmg = Math.min(S.winDmg, S.dmg + md.deflectDmg);
-          spawnDmg(p.x, p.y + 30, '+' + md.deflectDmg, '#ffd76a', 22);
-        }
-        if (md.deflectStack){
-          S.deflectStacks = (S.deflectStacks || 0) + 1;
-          if (S.deflectStacks % 5 === 0){
-            md.dmg *= (1 + md.deflectStack);
-            spawnDmg(p.x, p.y - 50, '暴食 +8%', '#9fe0a0', 22);
-          }
-        }
-        if (md.healEvery && S.deflects % md.healEvery === 0 && S.hearts < md.maxHearts){
-          S.hearts++;
-          spawnDmg(S.pos.x + W*0.5, S.pos.y + H*0.1, '+1 ♥', '#9fe0a0', 28);
-        }
-        if (S.dmg >= S.winDmg) { winRun(); return true; }
-        updateHud();
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function drawProjectiles(){
-    for (var i=0;i<S.proj.length;i++){
-      var p = S.proj[i];
-      g2.save();
-      g2.translate(p.x, p.y); g2.rotate(p.rot);
-      var img = FOOD[p.kind];
-      if (img){
-        var sz = 66;
-        g2.shadowColor = 'rgba(0,0,0,.35)'; g2.shadowBlur = 10; g2.shadowOffsetY = 4;
-        g2.drawImage(img, -sz/2, -sz/2, sz, sz);
-      } else {
-        g2.fillStyle = '#f2c14e'; g2.strokeStyle = '#8a6a1f'; g2.lineWidth = 2;
-        g2.beginPath(); g2.arc(0, 0, p.r * 0.6, 0, Math.PI * 2); g2.fill(); g2.stroke();
-      }
-      g2.restore();
-    }
   }
 
   function winRun(){
@@ -1412,6 +1670,9 @@
     S.ended = true;
     S.won = false;
     S.proj.length = 0;
+    S.bs.state = 'ko';
+    S.bs.anim = null;
+    clipsEl.style.opacity = '';
     pigTo('smug', 999999);
     banner('倒 下');
     sfx('ding');
@@ -1421,7 +1682,7 @@
 
   function runScore(){
     return S.mode === 'fist'
-      ? Math.round((Math.round(S.dmg) + S.deflects * 30 + (S.breaks || 0) * 60 + (S.won ? S.wave * 100 : 0)) * (S.scoreMul || 1) * ((S.mods && S.mods.stake) || 1))
+      ? Math.round((Math.round(S.dmg) + S.deflects * 30 + (S.breaks || 0) * 60 + (S.won ? S.wave * 100 : 0)) * (S.scoreMul || 1))
       : Math.round(S.score);
   }
 
@@ -1469,28 +1730,23 @@
       return;
     }
 
-    if (S.pig === 'iron') {
+    // 格挡：被打会弹开，连打 3 下直接破防
+    if (S.bs.state === 'block') {
       fxPunch(px, py, S.side, false, function(){
-        sfx('clang'); addShake(22);
-        flashred.style.opacity = '1'; setTimeout(function(){ flashred.style.opacity = '0'; }, 130);
-        spawnDmg(px, py, '手疼', '#ff8a8a', 30);
-        comic(px, py - 40, '铛！', '#9fd0ff');
-        say(pick(['哈哈哈','就这？','挠痒痒呢']), 900);
-        squash(0.9, 1.06);
+        sfx('clang'); addShake(8);
+        spark(px, py, false);
+        spawnDmg(px, py, '被挡', '#9fd0ff', 26);
+        squash(0.97, 1.03);
       });
+      S.bs.guard = (S.bs.guard || 0) + 1;
       S.combo = 0; updateCombo();
-      S.dmg = Math.max(0, S.dmg - 15);
-      return;
-    }
-    if (S.pig === 'beg') {
-      fxPunch(px, py, S.side, false, function(){
-        sfx('clang');
-        spawnDmg(px, py, '-40 没品', '#ff8a8a', 26);
-        comic(px, py - 40, '啧', '#c9c9c9');
-        squash(1.05, 0.95);
-      });
-      S.combo = 0; updateCombo();
-      S.dmg = Math.max(0, S.dmg - 40);
+      if (S.bs.guard >= 3){
+        comic(px, py - 70, '破防！', '#ffd76a');
+        startStagger();
+      } else {
+        say(pick(['挡住了！','没用！','再来']), 700);
+      }
+      updateHud();
       return;
     }
 
@@ -1501,16 +1757,36 @@
     S.hits++;
     var heavy = S.combo % 7 === 0;
     var stag = S.staggering;
+    // 打断前摇：在出拳这一刻判定，不受命中特效延迟影响
+    if (S.bs.state === 'tel' && heavy){
+      S.bs.reticle = null;
+      bossSet('hurt', animReady('hurt') ? 0.6 : 0.3);
+      S.breaks = (S.breaks || 0) + 1;
+      S.dmg += 60;
+      addPosture(24);
+      comic(px, py - 88, '打断出招！', '#ffd76a');
+      addShake(14);
+      sfx('heavy');
+    }
     var mult = 1 + Math.min(0.6, S.combo * 0.06);
     var md = S.mods || baseMods();
     var raw = (10 + rnd(0, 4)) * mult * (S.dmgBoostT > 0 ? 2 : 1);
-    if (md.comboBoost && S.combo >= 10) raw *= (1 + md.comboBoost);
     if (stag) raw *= (md.staggerDmg || 2);
-    var crit = md.critChance > 0 && Math.random() < md.critChance;
-    if (crit) raw *= 2;
     var dmg = Math.max(1, Math.round(raw * (md.dmg || 1)));
     S.dmg += dmg;
-    if (!stag) addPosture(heavy ? 12 : 8);
+    if (!stag && heavy) addPosture(8);
+    if (!S.staggering && S.bs.state !== 'attack' && S.bs.state !== 'tel' && S.bs.state !== 'ko'){
+      if (stag){ /* 破防演完再谈受击 */ }
+      else if (heavy){
+        bossSet('hurt', animReady('hurt') ? 0.6 : 0.3);
+      } else if ((S.bs.hurtCd || 0) <= 0){
+        S.bs.hurtCd = 2.2;
+        bossSet('hurt', animReady('hurt') ? 0.5 : 0.25);
+      } else {
+        flashBoss();
+      }
+      squash(1.10, .9);
+    }
 
     fxPunch(px, py, S.side, heavy, function(){
       sfx(heavy ? 'heavy' : 'punch');
@@ -1521,17 +1797,12 @@
       if (heavy) comic(px, py - 52, pick(['啪！','咚！','砰！']), '#ffd76a');
       if (S.tpWind > 0){
         S.tpWind = 0;
-        S.tpT = Math.max(S.tpT, 2.5);
         S.breaks = (S.breaks || 0) + 1;
-        comic(px, py - 88, '打断！', '#ffd76a');
+        comic(px, py - 88, '打断瞬移！', '#ffd76a');
         addShake(12);
         sfx('heavy');
       }
       if (S.dmg >= S.winDmg) { winRun(); return; }
-      if (!S.staggering && S.pig === 'idle' && S.dmg > 70) {
-        if (Math.random() < 0.14) pigTo('iron', 720);
-        else if (S.dmg > 300 && Math.random() < 0.09) pigTo('beg', 1700);
-      }
     });
 
     if (S.dmg >= S.winDmg) winRun();   // 判定提前：不等命中特效回调，避免「打够了却先被打倒」
@@ -1542,6 +1813,10 @@
 
   function finishKo(){
     S.ended = true;
+    S.bs.state = 'ko'; S.bs.reticle = null;
+    S.bs.anim = null;                 // 先摘掉帧动画，否则 KO 视频被 opacity:0 藏住
+    clipsEl.style.opacity = '';
+    clipsEl.style.filter = '';
     S.proj.length = 0;
     S.staggering = false; S.staggerT = 0; S.posture = 0;
     pigTo('ko', 9999999);
@@ -1695,24 +1970,16 @@
 
     // 开打之后猪才开始还手
     if (S.mode === 'fist' && S.playing && !S.ended && S.hits > 0) {
-      S.spawnT -= dt;
-      var pw = power();
-      if (S.spawnT <= 0 && pw.iv > 0){
-        spawnThrow();
-        var iv = Math.max(1.3, pw.iv - S.wave * 0.30) * ((S.mods && S.mods.throwSlow) || 1);
-        S.spawnT = S.frenzyT > 0 ? iv * 0.5 : iv;
-      }
+      updateBoss(dt);
+      updateProj(dt);
       S.waveT += dt;
       if (S.waveT > 16 && S.wave < 9){
         S.wave++; S.waveT = 0;
-        openDraft('wave');
+        banner('第 ' + S.wave + ' 波');
+        if (Math.random() < 0.45) rollEvent();
       }
       if (S.dmgBoostT > 0) S.dmgBoostT -= dt;
       if (S.frenzyT > 0) S.frenzyT -= dt;
-      if (power().tp && S.pig !== 'ko' && S.pig !== 'stagger' && S.tpWind <= 0 && S.invuln <= 0){
-        S.tpT -= dt;
-        if (S.tpT <= 0){ startTeleport(); S.tpT = 6.5; }
-      }
       updateHud();
     }
 
@@ -1722,31 +1989,20 @@
       if (S.tpWind <= 0){ S.tpWind = 0; teleport(); }
     }
 
-    if (S.freeze > 0) { S.freeze -= dt; render(); return; }
-
-    if (S.proj.length) updateProjectiles(dt);
-
-    if (S.stateT > 0 && S.pig !== 'ko' && S.pig !== 'stagger') {
-      S.stateT -= dt;
-      if (S.stateT <= 0) {
-        if (S.pig === 'beg') {
-          S.dmg += 120;
-          spawnDmg(S.pos.x + W*0.5, S.pos.y + H*0.25, '给面子 +120', '#9fe0a0', 26);
-          sfx('ding');
-        }
-        pigTo('idle');
-        updateHud();
-      }
-    }
-
+    // 破防/架势计时必须在 hit-stop 之前，否则连打会把破防拖长
     // 架势自然回落 / 破防倒计时
     if (S.staggering) {
       S.staggerT -= dt;
       if (S.staggerT <= 0) endStagger();
     } else if (S.posture > 0) {
-      S.posture = Math.max(0, S.posture - dt * 5);
+      S.posture = Math.max(0, S.posture - dt * 6);
     }
     postureFill.style.width = (S.staggering ? 100 : S.posture).toFixed(0) + '%';
+
+    if (S.freeze > 0) { S.freeze -= dt; render(); return; }
+
+
+
 
 
 
@@ -1847,10 +2103,9 @@
     $('c-rank').className = 'r ' + (win ? r[0].toLowerCase() : 'c');
     $('c-title').textContent = (win && newRecord ? '新纪录 · ' : '') + (win ? (isFist ? '打倒它了' : r[1]) : '你被打倒了');
     $('c-mode').textContent = (isFist ? '老七拳' : '乐恩脚')
-      + (isFist && S.buildName ? ' · ' + S.buildName : '')
-      + (isFist && S.upgrades.length ? ' +' + S.upgrades.length + ' 强化' : '');
+;
     var rows = isFist
-      ? [['伤害', Math.round(S.dmg)], ['波次', 'W' + S.wave], ['格挡/打断', S.deflects + ' / ' + (S.breaks || 0)], ['流派', (S.buildName || '无') + (S.upgrades.length ? ' · ' + S.upgrades.join('/') : '') + (S.mods.stake > 1 ? ' · 加注×' + S.mods.stake.toFixed(1) : '')], ['状态', power().name + ' ×' + S.scoreMul], ['本局得分', score], ['历史最高', S.best]]
+      ? [['伤害', Math.round(S.dmg)], ['波次', 'W' + S.wave], ['格挡/打断', S.deflects + ' / ' + (S.breaks || 0)], ['状态', power().name + ' ×' + S.scoreMul], ['本局得分', score], ['历史最高', S.best]]
       : [['得分', Math.round(S.score)], ['踢飞', S.kicks + ' 次'], ['撞墙', S.bounces], ['滞空合计', S.airTotal.toFixed(1) + 's'], ['历史最高', S.best]];
     $('c-rows').innerHTML = rows.map(function(x){
       return '<div class="row"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>';
@@ -1883,7 +2138,11 @@
     // 规则重置 + 本局词条
     S.posture = 0; S.staggering = false; S.staggerT = 0; S.staggerCount = 0;
     S.comboWindow = 950;
-    S.hearts = 3; S.wave = 1; S.spawnT = 3.2; S.waveT = 0; S.breaks = 0;
+    S.hearts = 3; S.wave = 1; S.waveT = 0; S.breaks = 0;
+    S.parryPerfect = 0;
+    clipsEl.style.filter = '';
+    clipsEl.style.opacity = '';
+    S.bs = { state: 'idle', t: 0, dir: 1, tx: 0, guard: 0, atkCd: 1.0, blkCd: 4, tpCd: 6, reticle: null };
     S.proj.length = 0; S.deflects = 0; S.won = false;
     // 开局读一次外部状态 → 定死这一局的强度，之后不再变
     var hEl = $('hunger'), tEl = $('thirst');
@@ -1894,16 +2153,10 @@
     S.winDmg = S.runPower.win;
     S.scoreMul = S.runPower.mul;
     S.fainted = (S.runMood === 'faint');
-    S.tpT = 5; S.invuln = 0; S.dmgBoostT = 0; S.frenzyT = 0; S.tpWind = 0;
+    S.invuln = 0; S.dmgBoostT = 0; S.frenzyT = 0; S.tpWind = 0;
     S.mods = baseMods();
-    S.buildName = '';
-    S.upgrades = [];
-    S.stakeCount = 0;
-    S.deflectStacks = 0;
-    S.paused = false; S.draftOpen = false;
-    $('draft').classList.remove('on');
+    S.paused = false;
     S.best = loadBest();
-    renderMods();
     $('hud-posture').style.display = mode === 'fist' ? '' : 'none';
     clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
     clipsEl.style.transform = '';
@@ -1939,16 +2192,15 @@
     updateHud();
     hintEl.style.opacity = '1';
     hintEl.innerHTML = mode === 'fist'
-      ? '点它出拳，<b>点掉飞来的东西</b>，打晕它——别被砸中'
+      ? '点它出拳；<b>红圈出现就盯住飞来的东西</b>，点到 = 格挡，快贴上时点 = 完美'
       : '按住 = <b>力度表来回摆</b>，拉方向瞄准，松手 <b>踢飞</b>；停在金色区 = <b>完美</b>';
-    if (mode === 'fist') openDraft('start');
   }
 
   // ── 输入 ────────────────────────────────────────────────
   // 点掉飞过来的东西（先于出拳判定）
   window.addEventListener('pointerdown', function(ev){
     if (!S.proj.length || S.ended || S.paused) return;
-    if (deflectAt(ev.clientX, ev.clientY)){
+    if (parryAt(ev.clientX, ev.clientY)){
       ev.stopPropagation();
       ev.preventDefault();
     }
@@ -2016,8 +2268,9 @@
   $('c-switch').onclick = function(){ startRound(S.mode === 'fist' ? 'kick' : 'fist'); };
 
   // 调试/自动化钩子（给验收脚本用，正常玩不受影响）
-  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, chooseDraft: chooseDraft, openDraft: openDraft };
+  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger };
 
+  loadBossAnim();
   sizeCvs();
   startRound('fist');
   requestAnimationFrame(tick);

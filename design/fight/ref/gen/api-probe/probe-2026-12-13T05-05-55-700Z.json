@@ -1,0 +1,474 @@
+{
+  "model": "doubao-seedance-2-5-260628",
+  "keyFrom": "D:/pet/.ark-image-key",
+  "wait": 2,
+  "results": [
+    {
+      "id": "duration-6",
+      "desc": "duration 6",
+      "patch": {
+        "duration": 6
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130424-o7fmu",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138269773ae6318468bf21c205ef1b6073bcf128ece9972",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "duration-8",
+      "desc": "duration 8",
+      "patch": {
+        "duration": 8
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130431-xltln",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 409,
+          "body": {
+            "error": {
+              "code": "InvalidAction.RunningTaskDeletion",
+              "message": "Cannot delete task `cgt-20261213130431-xltln` because it is currently running. Request id: 021797138277112ae6318468bf21c205ef1b6073bcf128e639a47",
+              "param": "",
+              "type": "Conflict"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138277172ae6318468bf21c205ef1b6073bcf128ee628b4",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "running",
+      "note": null
+    },
+    {
+      "id": "duration-12",
+      "desc": "duration 12",
+      "patch": {
+        "duration": 12
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130439-abh1v",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138285047ae6318468bf21c205ef1b6073bcf128ed32795",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "duration-20",
+      "desc": "duration 20",
+      "patch": {
+        "duration": 20
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130447-kq1a0",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138292582ae6318468bf21c205ef1b6073bcf128e655fb4",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "ratio-1-1",
+      "desc": "ratio 1:1",
+      "patch": {
+        "ratio": "1:1"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130454-73e24",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138300089ae6318468bf21c205ef1b6073bcf128e6094eb",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "ratio-9-16",
+      "desc": "ratio 9:16",
+      "patch": {
+        "ratio": "9:16"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130502-0m8sd",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138307487ae6318468bf21c205ef1b6073bcf128e6a01e7",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "ratio-21-9",
+      "desc": "ratio 21:9",
+      "patch": {
+        "ratio": "21:9"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130509-knc56",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138314904ae6318468bf21c205ef1b6073bcf128ec3ee80",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "resolution-1080p",
+      "desc": "resolution 1080p",
+      "patch": {
+        "resolution": "1080p"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130517-yht2n",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138322305ae6318468bf21c205ef1b6073bcf128ef4f64b",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "seed",
+      "desc": "seed 字段",
+      "patch": {
+        "seed": 401
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130524-z3cni",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138329708ae6318468bf21c205ef1b6073bcf128e30e2bf",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "role-first-frame",
+      "desc": "role 'first_frame'（不带 ratio）",
+      "patch": {},
+      "roles": [
+        "first_frame"
+      ],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130532-zrcr5",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 409,
+          "body": {
+            "error": {
+              "code": "InvalidAction.RunningTaskDeletion",
+              "message": "Cannot delete task `cgt-20261213130532-zrcr5` because it is currently running. Request id: 021797138337326ae6318468bf21c205ef1b6073bcf128e9f2958",
+              "param": "",
+              "type": "Conflict"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138337393ae6318468bf21c205ef1b6073bcf128ef41510",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "running",
+      "note": null
+    },
+    {
+      "id": "role-first-frame-with-ratio",
+      "desc": "role 'first_frame' + ratio（验证是否必须省略 ratio）",
+      "patch": {},
+      "roles": [
+        "first_frame"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter.TaskTypeConstraint",
+        "type": "BadRequest",
+        "message": "The parameter ratio specified in the request is not valid. For first-frame or first-last-frame generation, the output ratio follows the first-frame image. Request id: 021797138339519ae6318468bf21c205ef1b6073bcf128e8ca6c4"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "role-last-frame",
+      "desc": "role 'last_frame' 单独用（不带 ratio）",
+      "patch": {},
+      "roles": [
+        "last_frame"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter",
+        "type": "BadRequest",
+        "message": "The parameter `content` specified in the request is not valid: last frame image content cannot be mixed with first frame or reference image content. Request id: 021797138339829ae6318468bf21c205ef1b6073bcf128eea78a1"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "role-first-and-last",
+      "desc": "first_frame + last_frame（不带 ratio）",
+      "patch": {},
+      "roles": [
+        "first_frame",
+        "last_frame"
+      ],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130540-1bs1d",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138345986ae6318468bf21c205ef1b6073bcf128e5f1393",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "role-ref-and-first",
+      "desc": "reference_image + first_frame（不带 ratio）",
+      "patch": {},
+      "roles": [
+        "reference_image",
+        "first_frame"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter",
+        "type": "BadRequest",
+        "message": "The parameter `content` specified in the request is not valid: first/last frame content cannot be mixed with reference media content. Request id: 021797138348114ae6318468bf21c205ef1b6073bcf128e1ad247"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "no-image",
+      "desc": "纯文生（不带任何图）",
+      "patch": {},
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130548-1b7he",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138353687ae6318468bf21c205ef1b6073bcf128ed9675f",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    }
+  ]
+}

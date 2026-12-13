@@ -1,0 +1,23 @@
+{
+  "source": "D:\\pet\\dsh-pet-games\\pet\\鲨猪-animation\\待机.webm",
+  "sourceName": "待机.webm",
+  "frames": 1,
+  "width": 640,
+  "height": 361,
+  "videoWidth": 640,
+  "videoHeight": 361,
+  "duration": 10.042,
+  "fps": null,
+  "from": 0,
+  "to": 10.042,
+  "scale": 1,
+  "prefix": "idle",
+  "frameTimes": [
+    0.001
+  ],
+  "uniqueFrames": 1,
+  "duplicateFrames": 0,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "warnings": [],
+  "generatedAt": "2026-12-13T05:14:31.039Z"
+}

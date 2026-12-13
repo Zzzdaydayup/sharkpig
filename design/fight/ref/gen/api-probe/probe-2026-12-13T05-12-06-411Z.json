@@ -1,0 +1,40 @@
+{
+  "model": "doubao-seedance-2-5-260628",
+  "keyFrom": "D:/pet/.ark-image-key",
+  "wait": 1,
+  "results": [
+    {
+      "id": "duration-10",
+      "desc": "duration 10",
+      "patch": {
+        "duration": 10
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213131200-t32mt",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138725392a533505569151c62316b6d24910b3c57e23ba4",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    }
+  ]
+}

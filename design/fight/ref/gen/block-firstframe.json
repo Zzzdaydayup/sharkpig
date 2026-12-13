@@ -1,0 +1,36 @@
+{
+  "kind": "block",
+  "out": "D:\\pet\\dsh-pet-games\\design\\fight\\ref\\gen\\block-firstframe.mp4",
+  "taskId": "cgt-20261213130620-ryycs",
+  "model": "doubao-seedance-2-5-260628",
+  "prompt": "【角色一致性·最高优先级】画面里的角色必须与参考图是同一只：圆滚滚的粉色小胖猪，戴灰色鲨鱼连帽头套——头套正面一圈白色三角锯齿牙、头顶有小圆眼和背鳍、两侧有胸鳍；粉色圆脸、两团腮红、小圆鼻、短手短脚、小尾巴；2D 平面卡通插画，平涂色块 + 深色描边，赛璐璐上色，扁平无光影；不要写实、不要 3D、不要毛绒质感、不要换色、不要改变体型比例、不要增加或减少配件。【画面】只有这一只角色，全身完整入画、水平居中；从头到尾角色的大小和位置保持一致。【背景】纯绿色 #00FF00 绿幕，纯色均匀；无阴影、无渐变、无地面、无其他物体、无文字、无边框、无光效、无粒子特效。【镜头】完全固定机位，不推近、不拉远、不平移、不旋转、不缩放。【动作】只改动作，其余一律不动：双臂交叉护在胸前，缩起脖子，身体微微前倾下蹲、重心压低的防守姿态，保持这个姿势轻微发抖。",
+  "action": "双臂交叉护在胸前，缩起脖子，身体微微前倾下蹲、重心压低的防守姿态，保持这个姿势轻微发抖。",
+  "params": {
+    "ratio": "16:9",
+    "duration": 5,
+    "resolution": "720p",
+    "seed": null,
+    "watermark": false,
+    "generate_audio": false
+  },
+  "referenceImages": [
+    {
+      "role": "first_frame",
+      "file": "design\\fight\\ref\\idle.png",
+      "bytes": 74152
+    }
+  ],
+  "status": "succeeded",
+  "usage": {
+    "completion_tokens": 108729,
+    "total_tokens": 108729
+  },
+  "bytes": 5079437,
+  "polls": 51,
+  "pollFailures": 0,
+  "createSeconds": 5.7,
+  "totalSeconds": 265.8,
+  "downloadSeconds": 0.4,
+  "createdAt": "2026-12-13T05:10:45.732Z",
+  "videoUrl": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/doubao-seedance-2-5/2133656697/Video/scyyr-02603131216202-tgc_c16c3c373251caffff00000000000000000000562683831797120/cgt-20261213130620-ryycs.mp4"
+}

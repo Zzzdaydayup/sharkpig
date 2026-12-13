@@ -1,0 +1,183 @@
+{
+  "model": "doubao-seedance-2-5-260628",
+  "keyFrom": "D:/pet/.ark-image-key",
+  "wait": 40,
+  "results": [
+    {
+      "id": "duration-4",
+      "desc": "duration 4 是否被接受",
+      "patch": {
+        "duration": 4
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130141-8y3cu",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138106877c608d9356934edb4372dee7c8702e468c079c4",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "duration-3",
+      "desc": "duration 3 是否被接受",
+      "patch": {
+        "duration": 3
+      },
+      "roles": [],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter",
+        "type": "BadRequest",
+        "message": "the parameter duration specified in the request is not valid for model doubao-seedance-2-5 in t2v; received: \"3\" Request id: 021797138147088259c2bb718a0f70c90536daeeff9eb9eb4839b"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "ratio-4-3",
+      "desc": "ratio 4:3 是否被接受",
+      "patch": {
+        "ratio": "4:3"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130227-zm5fl",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138152977259c2bb718a0f70c90536daeeff9eb9e9560c9",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "resolution-480p",
+      "desc": "resolution 480p 是否被接受",
+      "patch": {
+        "resolution": "480p"
+      },
+      "roles": [],
+      "httpStatus": 200,
+      "accepted": true,
+      "taskId": "cgt-20261213130313-xoufz",
+      "error": null,
+      "cancel": [
+        {
+          "method": "DELETE",
+          "status": 200,
+          "body": {}
+        },
+        {
+          "method": "POST",
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "InvalidParameter",
+              "message": "we could not parse the JSON body of your request Request id: 021797138198604fd2bd636d0b0065d7569a1f9cc0e9b82d5258c",
+              "param": "",
+              "type": "Bad Request"
+            }
+          }
+        }
+      ],
+      "finalStatus": "cancelled",
+      "note": null
+    },
+    {
+      "id": "role-last-frame",
+      "desc": "role 'last_frame' 是否被接受",
+      "patch": {},
+      "roles": [
+        "last_frame"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter",
+        "type": "BadRequest",
+        "message": "The parameter `content` specified in the request is not valid: last frame image content cannot be mixed with first frame or reference image content. Request id: 021797138238754f00ab3c91cce5b216816087670abe71c220f3e"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "role-first-and-last",
+      "desc": "first_frame + last_frame 同时给",
+      "patch": {},
+      "roles": [
+        "first_frame",
+        "last_frame"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter.TaskTypeConstraint",
+        "type": "BadRequest",
+        "message": "The parameter ratio specified in the request is not valid. For first-frame or first-last-frame generation, the output ratio follows the first-frame image. Request id: 021797138239047f00ab3c91cce5b216816087670abe71c7c220c"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    },
+    {
+      "id": "role-bogus",
+      "desc": "非法 role 'foo' 的错误码",
+      "patch": {},
+      "roles": [
+        "foo"
+      ],
+      "httpStatus": 400,
+      "accepted": false,
+      "taskId": null,
+      "error": {
+        "code": "InvalidParameter",
+        "type": "BadRequest",
+        "message": "The parameter `content` specified in the request is not valid: invalid role specified for image content; received: \"foo\". Request id: 021797138239223f00ab3c91cce5b216816087670abe71c1f65ca"
+      },
+      "cancel": null,
+      "finalStatus": null,
+      "note": null
+    }
+  ]
+}

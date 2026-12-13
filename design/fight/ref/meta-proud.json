@@ -1,0 +1,23 @@
+{
+  "source": "D:\\pet\\dsh-pet-games\\pet\\鲨猪-animation\\工作状态-挺胸得意.webm",
+  "sourceName": "工作状态-挺胸得意.webm",
+  "frames": 1,
+  "width": 641,
+  "height": 360,
+  "videoWidth": 641,
+  "videoHeight": 360,
+  "duration": 10.042,
+  "fps": null,
+  "from": 4,
+  "to": 10.042,
+  "scale": 1,
+  "prefix": "proud",
+  "frameTimes": [
+    4.001
+  ],
+  "uniqueFrames": 1,
+  "duplicateFrames": 0,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "warnings": [],
+  "generatedAt": "2026-12-13T05:14:28.778Z"
+}
