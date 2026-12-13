@@ -1157,11 +1157,24 @@
       }
       if (!img) return false;
     }
+    var k = Math.max(0, S.bs.hitT || 0) / 0.18;
+    var ox = k > 0 ? k * 11 * (S.bs.hitDir || 1) : 0;
+    var oy = k > 0 ? -k * 3 : 0;
     g2.save();
-    g2.translate(S.pos.x, S.pos.y);
+    g2.translate(S.pos.x + ox, S.pos.y + oy);
     if (S.bs.dir < 0) { g2.translate(W, 0); g2.scale(-1, 1); }
     // 帧序列的脚底在 96%，webm 待机在 92.2%，这里对齐，换状态不跳
     g2.drawImage(img, 0, -9, W, H);
+    if (k > 0.02){
+      // 白闪：把这一帧染白后叠上去，帧动画也能看见被打
+      flashG.clearRect(0, 0, W, H);
+      flashG.drawImage(img, 0, 0, W, H);
+      flashG.globalCompositeOperation = 'source-atop';
+      flashG.fillStyle = 'rgba(255,255,255,' + (0.8 * k).toFixed(3) + ')';
+      flashG.fillRect(0, 0, W, H);
+      flashG.globalCompositeOperation = 'source-over';
+      g2.drawImage(flashCv, 0, -9, W, H);
+    }
     g2.restore();
     return true;
   }
@@ -1182,6 +1195,16 @@
       y: innerHeight * (0.40 + Math.random() * 0.26),
       r: 62, t: 0, life: 0.62, hit: false
     };
+  }
+
+  var flashCv = document.createElement('canvas');
+  flashCv.width = W; flashCv.height = H;
+  var flashG = flashCv.getContext('2d');
+
+  function hitFeedback(dir){
+    S.bs.hitT = 0.18;
+    S.bs.hitDir = dir || 1;
+    flashBoss();
   }
 
   function flashBoss(){
@@ -1232,11 +1255,16 @@
     if (b.atkCd <= 0 && r < 0.55) return bossTelegraph();
     if (b.blkCd <= 0 && S.combo >= 5 && r < 0.62) return bossBlock();
     if (power().tp && b.tpCd <= 0 && r < 0.74) return startTeleport();
-    return bossWalkTo(innerWidth * (0.06 + Math.random() * 0.62));
+    return bossWalkTo();
   }
 
-  function bossWalkTo(x){
+  function bossWalkTo(){
     var b = S.bs;
+    // 永远往屏幕另一头走，形成长距离横穿，逼玩家追
+    var far = S.pos.x + W * 0.5 > innerWidth * 0.5;
+    var x = far
+      ? innerWidth * (0.02 + Math.random() * 0.16)          // 去左边
+      : innerWidth * (0.60 + Math.random() * 0.34);         // 去右边
     b.tx = Math.max(W * 0.02, Math.min(innerWidth - W * 1.02, x));
     b.dir = b.tx >= S.pos.x ? 1 : -1;
     clipsEl.classList.toggle('flip', b.dir < 0);
@@ -1428,12 +1456,13 @@
     b.tpCd = Math.max(0, b.tpCd - dt);
     if (b.immune > 0) b.immune -= dt;
     if (b.hurtCd > 0) b.hurtCd -= dt;
+    if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
 
     if (b.state === 'walk'){
       var dx = b.tx - S.pos.x;
-      var step = 280 * dt;
+      var step = 360 * dt;
       b.walkT = (b.walkT || 0) + dt;
-      if (Math.abs(dx) <= step || b.walkT > 2.2){
+      if (Math.abs(dx) <= step || b.walkT > 4.2){
         if (Math.abs(dx) <= step) S.pos.x = b.tx;
         bossSet('idle', rnd(0.35, 0.95));
       } else {
@@ -1780,12 +1809,13 @@
       else if (heavy){
         bossSet('hurt', animReady('hurt') ? 0.4 : 0.28);
       } else if ((S.bs.hurtCd || 0) <= 0){
-        S.bs.hurtCd = 1.6;
+        S.bs.hurtCd = 0.9;
         bossSet('hurt', animReady('hurt') ? 0.32 : 0.22);
       } else {
         flashBoss();
       }
       squash(1.10, .9);
+      hitFeedback((S.side > 0 ? 1 : -1));
     }
 
     fxPunch(px, py, S.side, heavy, function(){
@@ -2063,6 +2093,8 @@
   function render(){
     var p = S.pos;
     var t = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
+    var kk = Math.max(0, S.bs.hitT || 0) / 0.18;
+    if (kk > 0) t += ' translate(' + (kk * 11 * (S.bs.hitDir || 1)).toFixed(1) + 'px,' + (-kk * 4).toFixed(1) + 'px)';
     if (p.rot) t += ' rotate(' + (p.rot * 0.35).toFixed(2) + 'deg)';
     petbox.style.transform = t;
     if (S.shake > 0.2) {
@@ -2268,7 +2300,7 @@
   $('c-switch').onclick = function(){ startRound(S.mode === 'fist' ? 'kick' : 'fist'); };
 
   // 调试/自动化钩子（给验收脚本用，正常玩不受影响）
-  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger };
+  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback };
 
   loadBossAnim();
   sizeCvs();
