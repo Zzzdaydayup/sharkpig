@@ -47,6 +47,16 @@ test('/state 带 100 城/160 卡/四属性/护照投影', async () => {
   assert.equal(s.travel.trip.garden.ripe, 0);
 });
 
+test('/travel/photo 只服务合法文件名，越界与坏后缀一律 404', async () => {
+  const ok = await fetch(host.url + '/sharkpig-games/travel/photo/chengdu.jpg');
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('content-type') || '', /image\/jpeg/);
+  for (const bad of ['../state', 'chengdu.png', 'no-such.jpg']) {
+    const r = await fetch(host.url + '/sharkpig-games/travel/photo/' + encodeURIComponent(bad));
+    assert.equal(r.status, 404, '应拒绝：' + bad);
+  }
+});
+
 test('/travel/water 打满一瓶就拒绝，苹果没熟也拒绝', async () => {
   const first = await post('/sharkpig-games/travel/water', {});
   assert.equal(first.status, 200);

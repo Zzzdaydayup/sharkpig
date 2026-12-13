@@ -28,6 +28,22 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
       return json(res, 404, { ok: false, reason: 'not-found' }), true;
     }
   }
+  // 城市照片（100 城各自一张）：只认 assets/travel/photos/<id>.jpg，文件名必须是安全字符。
+  if (rest.startsWith('/travel/photo/') && req.method === 'GET') {
+    const raw = rest.slice('/travel/photo/'.length);
+    let name = '';
+    try { name = decodeURIComponent(raw); } catch { name = ''; }
+    if (!/^[a-z0-9][a-z0-9-]*\.jpg$/.test(name)) return json(res, 404, { ok: false, reason: 'not-found' }), true;
+    try {
+      const buf = await readFile(new URL('../../assets/travel/photos/' + name, import.meta.url));
+      res.statusCode = 200;
+      res.setHeader('content-type', 'image/jpeg');
+      res.setHeader('cache-control', 'public, max-age=86400');
+      return res.end(buf), true;
+    } catch {
+      return json(res, 404, { ok: false, reason: 'not-found' }), true;
+    }
+  }
   // 院子：池塘打水 / 树上摘苹果。两者都只动 travel.garden，和食堂库存完全隔离。
   if (rest === '/travel/water' && req.method === 'POST') {
     const r = fillWater(state, { now: nowMs() });

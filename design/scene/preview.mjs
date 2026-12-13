@@ -274,6 +274,34 @@ window.h = React.createElement;
 })();
 </script></body></html>`;
 
+
+const ALBUM_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>album</title>
+<style>html,body{margin:0;background:#2b2118;font-family:"Microsoft YaHei UI",sans-serif}
+.board{width:680px;margin:12px auto;background:#fffdf6;padding:16px;border-radius:16px}</style>
+</head><body><div class="board spg-tg" id="board"></div>
+<script src="/react.js"></script><script src="/react-dom.js"></script>
+<script src="/parts/30-css.js"></script>
+<script>document.head.appendChild(Object.assign(document.createElement('style'), { textContent: PANEL_CSS }));</script>
+<script>var API='';</script>
+<script src="/parts/81e-travel-scenes.js"></script>
+<script src="/parts/81b-travel-v2.js"></script>
+<script>window.h = React.createElement;</script>
+<script>
+(async () => {
+  const data = await (await fetch('/cities.json')).json();
+  const qs = new URLSearchParams(location.search);
+  const ids = (qs.get('ids') || 'chengdu,kyoto,shanghai').split(',');
+  const photos = ids.map((id, i) => ({ id: 'p' + i, cityId: id, rarity: i === 0 ? 'unique' : 'normal', title: (data.cities.find((c) => c.id === id) || {}).name }));
+  const App = () => h('div', { className: 'tg-album', style: { width: '100%' } },
+    h(TravelPhotoGrid, { photos, cities: data.cities, onOpen: function () {} }));
+  ReactDOM.createRoot(document.getElementById('board')).render(h(App));
+  setTimeout(function () {
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('.spg-v2-photo-art img'));
+    document.title = JSON.stringify({ imgs: imgs.length, ok: imgs.filter(function (i) { return i.naturalWidth > 0; }).length, h: imgs[0] ? imgs[0].naturalHeight : null });
+  }, 2500);
+})();
+</script></body></html>`;
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const path = decodeURIComponent(url.pathname);
@@ -285,6 +313,7 @@ const server = createServer(async (req, res) => {
     if (path === '/' || path === '/index.html') return send(PAGE, TYPES['.html']);
     if (path === '/mount') return send(MOUNT, TYPES['.html']);
     if (path === '/map') return send(MAP_PAGE, TYPES['.html']);
+    if (path === '/album') return send(ALBUM_PAGE, TYPES['.html']);
     if (path === '/cities.json') {
       const citiesMod = await import(pathToFileURL(join(root, 'core/cities.js')).href);
       const geo = await import(pathToFileURL(join(root, 'core/city-geo.js')).href);
@@ -303,6 +332,10 @@ const server = createServer(async (req, res) => {
     if (path.startsWith('/runtime/atlas/')) {
       const name = path.slice('/runtime/atlas/'.length);
       return send(await readFile(join(root, 'assets/pet/atlas', name)), name.endsWith('.json') ? TYPES['.json'] : TYPES['.webp']);
+    }
+    if (path.startsWith('/travel/photo/')) {
+      const name = path.slice('/travel/photo/'.length);
+      return send(await readFile(join(root, 'assets/travel/photos', name)), TYPES['.jpg']);
     }
     if (path.startsWith('/travel/art/')) {
       const name = path.slice('/travel/art/'.length);
