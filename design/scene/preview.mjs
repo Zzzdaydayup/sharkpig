@@ -291,9 +291,9 @@ const ALBUM_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>albu
   const data = await (await fetch('/cities.json')).json();
   const qs = new URLSearchParams(location.search);
   const ids = (qs.get('ids') || 'chengdu,kyoto,shanghai').split(',');
-  const photos = ids.map((id, i) => ({ id: 'p' + i, cityId: id, rarity: i === 0 ? 'unique' : 'normal', title: (data.cities.find((c) => c.id === id) || {}).name }));
+  const photos = qs.get('empty') === '1' ? [] : ids.map((id, i) => ({ id: 'p' + i, cityId: id, rarity: i === 0 ? 'unique' : 'normal', title: (data.cities.find((c) => c.id === id) || {}).name }));
   const App = () => h('div', { className: 'tg-album', style: { width: '100%' } },
-    h(TravelPhotoGrid, { photos, cities: data.cities, onOpen: function () {} }));
+    h(TravelPhotoGrid, { photos, cities: data.cities, onOpen: function () {}, onPlan: function () {} }));
   ReactDOM.createRoot(document.getElementById('board')).render(h(App));
   setTimeout(function () {
     var imgs = Array.prototype.slice.call(document.querySelectorAll('.spg-v2-photo-art img'));
