@@ -37,7 +37,7 @@ import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/l
 import { askChat, askWhisper } from './chat-llm.js';
 import { MEME_NAMES } from '../../core/memes.js';
 import { settingsPatch } from '../../core/settings.js';
-import { handleTravelRoutes } from './travel-routes.js';
+import { handleTravelRoutes } from './travel-routes.js'; import { markActivity } from '../../core/travel.js';
 import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
 import { BACKUP_DIR, BACKUP_KEEP, DIARY_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
@@ -655,7 +655,7 @@ export function createRouteHandler(deps) {
           // 用户点了宠物身体（由本插件客户端上报）：dsh-pet 的点击动作是纯客户端播放，
           // 宿主 /state 看不到，所以这里开一个「用户动作窗口」，让姿态引擎彻底让路。
           if (rest === '/click' && req.method === 'POST') {
-            questEvent('pet.click', null);
+            questEvent('pet.click', null); state.travel = markActivity(state.travel, { now: nowMs(), kind: 'touch' });
             // dsh-pet 自己的点击回应已关（animations.clicks: []）：改由编排器播一段 user-touch 演出，
             // 这样"点一下猪"仍然有反馈，但换哪段片由我们决定（不再绕过编排器）。
             if (Array.isArray(CLICK_ANIMS) && CLICK_ANIMS.length) {
@@ -962,7 +962,7 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
 
             // 先扣库存（避免连点重复投喂），数值等它真的开口吃再涨
             state.inventory[key] = (state.inventory[key] ?? 0) - 1;
-            if (state.inventory[key] <= 0) delete state.inventory[key];
+            if (state.inventory[key] <= 0) delete state.inventory[key]; state.travel = markActivity(state.travel, { now: nowMs(), kind: 'feed' });
 
             const val = FEED_VALUE[item.rarity] ?? 18;
             const gainFood = item.kind === 'snack' ? val : 3;

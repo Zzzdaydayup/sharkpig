@@ -11,8 +11,9 @@ import {
 } from './cities.js';
 import { choiceDef } from './travel-brief.js';
 import { isSeasonOpen } from './season.js';
-import { planRoute, simulateRoute } from './travel-route.js';
-import { planTrip, tripDaysOf, tripMsOf, TRIP_RULES, rollFail } from './travel-plan.js';
+import { planRoute, simulateRoute, ROUTE_HOME } from './travel-route.js';
+import { planTrip, tripDaysOf, tripMsOf, TRIP_RULES, rollFail, autoPickDestination } from './travel-plan.js';
+import { WANDER, wanderDue, wanderNote, wanderCount7d } from './travel-wander.js';
 
 /** 旧版单一离屏时长（45 分钟）。只用于给没有 `planMs` 的老存档兜底，不再作为规则。 */
 export const MIN_AWAY_MS = 45 * 60 * 1000;
@@ -216,6 +217,14 @@ export function emptyTravel() {
     restUntil: 0,
     // 旅途过半寄回的一张明信片（只放最新一张；面板里看"它现在在哪儿"）。
     mid: null,
+    // 自发出行（S4）用的活动时间戳：上次喂食 / 上次摸它。
+    // 放在 travel 里是因为它随存档一起归一化，不会像临时字段那样丢掉。
+    lastFedAt: 0,
+    lastTouchAt: 0,
+    origin: '',
+    wanderReason: '',
+    note: '',
+    wanderLog: [],
     settledAt: 0,
     cardId: '',
     cardNew: false,
@@ -341,12 +350,20 @@ export function normalizeTravel(raw) {
     const n = Math.floor(Number(src[k]));
     t[k] = Number.isFinite(n) && n > 0 ? n : 0;
   }
-  for (const k of ['planMs', 'planDays', 'foodNeed', 'hungry', 'restUntil']) {
+  for (const k of ['planMs', 'planDays', 'foodNeed', 'hungry', 'restUntil', 'lastFedAt', 'lastTouchAt']) {
     const n = Math.floor(Number(src[k]));
     t[k] = Number.isFinite(n) && n > 0 ? n : 0;
   }
   t.failChance = Math.max(0, Math.min(1, Number(src.failChance) || 0));
   t.mid = normalizeMid(src.mid);
+  // 自发出行（S4）：来源 / 理由 / 便条 / 7 天记录
+  t.origin = src.origin === 'self' ? 'self' : '';
+  t.wanderReason = ['forage', 'tired', 'bored'].includes(src.wanderReason) ? src.wanderReason : '';
+  t.note = typeof src.note === 'string' ? Array.from(src.note.replace(/\s+/g, ' ').trim()).slice(0, 60).join('') : '';
+  t.wanderLog = (Array.isArray(src.wanderLog) ? src.wanderLog : [])
+    .map((n) => Math.floor(Number(n)))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .slice(-6);
   t.cardId = typeof src.cardId === 'string' ? src.cardId.slice(0, 60) : '';
   t.cardNew = !!src.cardNew;
   t.dup = Math.max(0, Math.floor(Number(src.dup) || 0));
@@ -490,6 +507,80 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   return { ok: true, inventory: consume(s.inventory, check.need), travel: next };
 }
 
+/**
+ * 记一次"用户在照顾它"：喂食或摸它。
+ * 自发出行的三条触发线全靠这两个时间戳，所以任何喂食/点击路径都必须经过这里，
+ * 否则会出现"明明刚喂过，它还是说饿了 48 小时"。
+ */
+export function markActivity(travel, { now, kind } = {}) {
+  const t = normalizeTravel(travel);
+  const at = Number(now) || Date.now();
+  if (kind === 'feed') return { ...t, lastFedAt: at };
+  if (kind === 'touch') return { ...t, lastTouchAt: at };
+  return t;
+}
+
+/**
+ * 它自己出门（S4）。判定与文案在 core/travel-wander.js，这里只把它变成一趟真的旅行：
+ * 不带干粮、不掷失败、走 1 天，origin: 'self' 让结算走「没有卡」的分支。
+ * @returns {{ok:true, travel:object}|{ok:false, reason:string}}
+ */
+export function startWander(state, { now, seed, focusMs } = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const t = normalizeTravel(s.travel);
+  const at = Number(now) || Date.now();
+  const due = wanderDue({ travel: t, canteen: s.canteen, focusMs: Number(focusMs) || 0, now: at, seed: seed || String(at) });
+  if (!due.ok) return due;
+  const attrs = normalizeAttrs(s.attrs);
+  const tier = travelTier(attrs, uniqueStamps(s.destinations));
+  const seen = s.destinations && s.destinations.seen && typeof s.destinations.seen === 'object' ? s.destinations.seen : {};
+  const cityId = autoPickDestination({ cities: CITY_LIST, tier, seen, seed: String(seed || at) });
+  if (!cityId) return { ok: false, reason: 'no-city' };
+  const city = cityById(cityId);
+  if (!city) return { ok: false, reason: 'no-city' };
+  const log = (Array.isArray(t.wanderLog) ? t.wanderLog : []).filter((ts) => Number(ts) > 0).slice(-6);
+  return {
+    ok: true,
+    reason: due.reason,
+    travel: {
+      ...t,
+      status: 'away',
+      origin: 'self',
+      wanderReason: due.reason,
+      note: wanderNote(due.reason, city, at),
+      dest: city.id,
+      slots: [],
+      via: [],
+      route: { nodeIds: [ROUTE_HOME, city.id], names: ['家', city.name], legs: 1, distance: 0 },
+      stamina: 100,
+      events: [],
+      photos: [],
+      weather: 'clear',
+      totalMin: 0,
+      journal: '',
+      style: 'wander',
+      leftAt: at,
+      awayMs: 0,
+      planMs: WANDER.durationMs,
+      planDays: 1,
+      foodNeed: 0,
+      hungry: 0,
+      failChance: 0,
+      restUntil: 0,
+      settledAt: 0,
+      cardId: '',
+      cardNew: false,
+      dup: 0,
+      readAt: 0,
+      collectedAt: 0,
+      premise: '',
+      choice: '',
+      choiceLabel: '',
+      wanderLog: [...log, at],
+    },
+  };
+}
+
 export function uniqueStamps(destinations) {
   const seen = destinations && destinations.seen && typeof destinations.seen === 'object' ? destinations.seen : {};
   return Object.keys(seen).filter((id) => cityById(id)).length;
@@ -578,6 +669,54 @@ export function settleTrip(state, { now } = {}) {
       memory: null,
     };
   }
+  // 自发出行：没有卡、没有失败、只带回照片（或觅食带回来的吃的），但要盖章（用户要求算集城）。
+  if (t.origin === 'self') {
+    const destinations = {
+      ...(s.destinations && typeof s.destinations === 'object' ? s.destinations : emptyDestinations()),
+      seen: { ...(s.destinations && s.destinations.seen && typeof s.destinations.seen === 'object' ? s.destinations.seen : {}) },
+      pages: { ...(s.destinations && s.destinations.pages && typeof s.destinations.pages === 'object' ? s.destinations.pages : {}) },
+    };
+    const firstVisit = !destinations.seen[city.id];
+    if (firstVisit) destinations.seen[city.id] = at;
+    const attrs = normalizeAttrs(s.attrs);
+    const gains = {};
+    if (firstVisit) {
+      const r = gainOnce(attrs, 'insight', 3, 'dest:' + city.id);
+      attrs.insight = r.attrs.insight;
+      attrs.claimed = r.attrs.claimed;
+      if (r.gained) gains.insight = r.gained;
+    }
+    const why = t.wanderReason === 'tired' ? 2 : t.wanderReason === 'bored' ? 1 : 0;
+    const selfPhotos = [];
+    for (let i = 0; i < why; i++) {
+      selfPhotos.push({ id: 'ph-' + t.leftAt + '-s' + i, at, cityId: city.id, cardId: '', sceneKey: 'photo', rarity: 'normal', title: city.name, line: '' });
+    }
+    let inventory = null;
+    if (t.wanderReason === 'forage') {
+      const foods = Object.keys(CATALOG).filter((k) => CATALOG[k] && CATALOG[k].kind === 'snack');
+      const pickKey = foods[hash32(city.id + ':' + t.leftAt) % Math.max(1, foods.length)] || '';
+      if (pickKey) inventory = { [pickKey]: 1 };
+    }
+    const postcards = {
+      ...(s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards()),
+      photos: [...(Array.isArray(s.postcards && s.postcards.photos) ? s.postcards.photos : []), ...selfPhotos].slice(-200),
+    };
+    const next = {
+      ...t,
+      status: 'home',
+      origin: '',
+      awayMs: away,
+      settledAt: at,
+      cardId: '',
+      cardNew: false,
+      photos: selfPhotos,
+      events: [],
+      journal: t.note || '它自己出去转了一圈。',
+      restUntil: at + 6 * 60 * 60 * 1000,
+    };
+    return { ok: true, self: true, travel: next, attrs, postcards, destinations, souvenirs: s.souvenirs && typeof s.souvenirs === 'object' ? s.souvenirs : emptySouvenirs(), gains, card: null, memory: null, inventory };
+  }
+
   const owned = s.postcards && s.postcards.owned && typeof s.postcards.owned === 'object' ? s.postcards.owned : {};
   const card = pickCard(city, owned, city.id + ':' + t.leftAt + ':' + t.style, at);
   const cd = choiceDef(t.choice);

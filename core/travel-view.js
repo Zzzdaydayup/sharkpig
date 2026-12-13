@@ -181,6 +181,10 @@ export function travelView(state, now) {
       // 玩家只看到"第几天"和"它寄回来的那张"，永远不看到归期。
       day: dayOf(t, now),
       mid: t.mid || null,
+      // 自发出行（S4）：这一趟是它自己走的，便条写着为什么。
+      origin: t.origin,
+      wanderReason: t.wanderReason,
+      note: t.note,
       card: card ? postcardView(card, city, t.style, s.attrs || {}) : null,
       cardNew: !!t.cardNew,
       dup: t.dup,
