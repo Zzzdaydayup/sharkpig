@@ -360,6 +360,7 @@ const server = createServer(async (req, res) => {
       return send(JSON.stringify({ travel: v, catalog: state.catalog, inventory: state.inventory, attrs: state.attrs, scene }), TYPES['.json']);
     }
     if (path === '/panel') return send(PANEL, TYPES['.html']);
+    if (path === '/sign.html') return send(await readFile(join(root, 'design/scene/sign.html'), 'utf8'), TYPES['.html']);
     if (path === '/cities.json') {
       const citiesMod = await import(pathToFileURL(join(root, 'core/cities.js')).href);
       const geo = await import(pathToFileURL(join(root, 'core/city-geo.js')).href);
