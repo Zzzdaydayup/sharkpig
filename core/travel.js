@@ -422,7 +422,27 @@ export function normalizeTravel(raw) {
   // 失败归来是"home 但没有卡"，这不是坏档：退回 idle 但**保留休息窗口**，
   // 否则那趟白跑的 24 小时休息会被抹掉，玩家立刻又能出发。
   if (t.status === 'home' && (!t.cardId || !t.dest || !cityById(t.dest))) {
-    return { ...emptyTravel(), lastCard: t.lastCard, lastAt: t.lastAt, restUntil: t.restUntil };
+    // 失败/自发归来没有卡，但不是坏档：把"它自己的生活"那套记账一并带过去，
+    // 否则 wanderLog / settledAt / lastFedAt / lastTouchAt 会被清空，
+    // "7 天最多 2 次""24h 静默""48h 没喂过"三个规则同时失效。
+    return {
+      ...emptyTravel(),
+      lastCard: t.lastCard,
+      lastAt: t.lastAt,
+      restUntil: t.restUntil,
+      dest: t.dest,
+      failed: !!t.failed,
+      journal: t.journal,
+      journalSource: t.journalSource,
+      hungry: t.hungry,
+      wanderLog: t.wanderLog,
+      settledAt: t.settledAt,
+      origin: t.origin,
+      note: t.note,
+      wanderReason: t.wanderReason,
+      lastFedAt: t.lastFedAt,
+      lastTouchAt: t.lastTouchAt,
+    };
   }
   return t;
 }
@@ -477,11 +497,14 @@ export function remainMs(travel, now) {
 }
 
 /** 归来休息还剩多久（0 表示可以再出发）。 */
+export const MAX_REST_MS = 48 * 60 * 60 * 1000;
+
 export function restRemainMs(travel, now) {
   const t = normalizeTravel(travel);
   const until = Number(t.restUntil) || 0;
   if (!until) return 0;
-  return Math.max(0, until - Number(now));
+  // 脏档 / 系统时钟前跳可能把 restUntil 写到很远的未来，不能因此把出发锁死几个月。
+  return Math.max(0, Math.min(MAX_REST_MS, until - Number(now)));
 }
 
 export function unlockedCity(city, attrs, stamps) {
@@ -499,7 +522,8 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   if (t.status === 'away') return { ok: false, reason: 'already-away' };
   // 休息优先于"卡未收"：它还在睡觉，先如实说在休息。
   const restAt = Number(now) || Date.now();
-  if ((Number(t.restUntil) || 0) > restAt) return { ok: false, reason: 'resting', remainMs: (Number(t.restUntil) || 0) - restAt };
+  const restLeft = Math.min(MAX_REST_MS, (Number(t.restUntil) || 0) - restAt);
+  if (restLeft > 0) return { ok: false, reason: 'resting', remainMs: restLeft };
   if (t.status === 'home') return { ok: false, reason: 'card-pending' };
   const city = cityById(dest);
   if (!city) return { ok: false, reason: 'bad-dest' };
@@ -687,6 +711,7 @@ export function settleTrip(state, { now } = {}) {
   const s = state && typeof state === 'object' ? state : {};
   const t = normalizeTravel(s.travel);
   if (t.status !== 'away') return { ok: false, reason: 'not-away' };
+  if (!Number.isFinite(Number(now)) || Number(now) <= 0) return { ok: false, reason: 'bad-now' };
   const elapsed = Number(now) - t.leftAt;
   if (t.planDays > 0 ? Number(now) < dueAt(t) : elapsed < planMsOf(t)) return { ok: false, reason: 'too-early' };
   const city = cityById(t.dest);
@@ -872,6 +897,10 @@ export function settleTrip(state, { now } = {}) {
       add('insight', 1, 'souvenir:' + sv.id);
     }
   }
+  // 旅行风格：前端 styleGain() 一直在承诺"赶路 +体力 / 串门 +知识"，但结算从没兑现过。
+  // 这是纯旅行玩家唯一能涨体力的途径（否则永远卡在 T1）。
+  const styleBonus = styleGain(t.style);
+  if (styleBonus && styleBonus.key) add(styleBonus.key, styleBonus.n || 1, 'style:' + t.leftAt);
   // 导演选项：用户选择本身给 1 点属性；同一趟只加一次（来源用 leftAt）。
   if (cd) add(cd.attr, 1, 'choice:' + t.leftAt);
   // 路线事件只做少量“这一趟发生过”的加成，避免把四属性刷成数值表。
@@ -893,6 +922,7 @@ export function settleTrip(state, { now } = {}) {
     awayMs: away,
     settledAt: at,
     restUntil: at + TRIP_RULES.restMs,
+    pending: null,
     cardId: card.id,
     cardNew: isNew,
     dup: isNew ? 0 : postcards.dup,
@@ -907,6 +937,13 @@ export function settleTrip(state, { now } = {}) {
     journal: shortText(sim.journal, 160),
   };
   return { ok: true, travel: next, attrs, postcards, destinations, souvenirs, gains, card, memory };
+}
+
+/** 玩家确认"这趟没走完"之后清掉失败标记（休息窗口不动）。 */
+export function ackFail(travel) {
+  const t = normalizeTravel(travel);
+  if (!t.failed) return t;
+  return { ...t, failed: false, journal: '', journalSource: '' };
 }
 
 export function readCard(state, { now } = {}) {

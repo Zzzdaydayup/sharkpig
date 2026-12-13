@@ -1,0 +1,20 @@
+﻿<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#1b2340;color:#fff;font-family:sans-serif}
+.wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px}
+figure{margin:0;background:#0d1220;border-radius:8px;overflow:hidden}
+video{width:100%;display:block;background:#0d1220}
+figcaption{font-size:14px;padding:4px 8px}
+</style></head><body><div class="wrap"></div>
+<script>
+const clips=['待机','悬空','状态-昏迷-循环','工作状态-摇头叹气','工作状态-挺胸得意'];
+const wrap=document.querySelector('.wrap');
+clips.forEach(n=>{
+  const f=document.createElement('figure');
+  const v=document.createElement('video');
+  v.src='../pet/鲨猪-animation/'+encodeURIComponent(n+'.webm');
+  v.muted=true; v.playsInline=true; v.preload='auto';
+  v.addEventListener('loadeddata',()=>{ v.currentTime=1.0; });
+  const c=document.createElement('figcaption'); c.textContent=n;
+  f.appendChild(v); f.appendChild(c); wrap.appendChild(f);
+});
+</script></body></html>

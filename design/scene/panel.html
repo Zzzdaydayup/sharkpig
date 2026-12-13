@@ -55,6 +55,26 @@ window.addEventListener('unhandledrejection', function (e) {
       window.__clicked = [Math.round(cx), Math.round(cy)];
     }, 1800);
   }
+  // ?flow=map：点「地图」→ 点一个针脚 → 点「去这里」，验证选城链路真的通
+  if (qs.get('flow') === 'map') {
+    const clickByText = (sel, text) => {
+      const list = Array.prototype.slice.call(document.querySelectorAll(sel));
+      const hit = list.find((x) => (x.textContent || '').indexOf(text) >= 0);
+      if (hit) hit.click();
+      return !!hit;
+    };
+    setTimeout(() => { clickByText('.tg-tool', '地图'); }, 1500);
+    setTimeout(() => {
+      const pins = document.querySelectorAll('.tgm-pin');
+      if (pins.length) pins[Math.min(3, pins.length - 1)].click();
+      window.__pins = pins.length;
+    }, 2100);
+    setTimeout(() => { window.__goClicked = clickByText('.tgm-actions .tg-tag', '去这里'); }, 2500);
+    setTimeout(() => {
+      const sheet = document.querySelector('.tg-sheet');
+      window.__flow = { pins: window.__pins, goClicked: window.__goClicked, sheet: sheet ? sheet.className : null, speech: (document.querySelector('.tg-speech') || {}).textContent };
+    }, 3100);
+  }
   setTimeout(function () {
     const cv = document.querySelector('.tg-stage-canvas');
     const hots = document.querySelectorAll('.tg-hot');
@@ -70,6 +90,7 @@ window.addEventListener('unhandledrejection', function (e) {
       speech: speech ? speech.textContent : null,
       clicked: window.__clicked || null,
       acts: window.__acts || [],
+      flow: window.__flow || null,
       errs: window.__errs,
     });
   }, 2600);

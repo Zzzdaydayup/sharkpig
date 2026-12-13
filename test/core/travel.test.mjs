@@ -127,7 +127,8 @@ test('标准城市一卡即页满：城市页 +2；重复卡给 dup', () => {
   let r = settleTrip(s, { now: t0 + planMs + 1 });
   assert.equal(r.ok, true);
   assert.equal(Object.keys(r.destinations.pages).length, 1);
-  assert.equal(r.attrs.insight, 6); // 新城市 3 + 新卡 1 + 页满 2
+  // 新城市 3 + 新卡 1 + 页满 2 + 风格（闲逛 +1 见识）= 7
+  assert.equal(r.attrs.insight, 7);
   // 把上海卡全塞满，再来一次就是重复
   s.travel = emptyTravel();
   s.postcards = r.postcards;
@@ -494,4 +495,76 @@ test('休息窗口要熬过"收卡"和"失败归来"（否则 24 小时休息形
   assert.ok(restRemainMs(norm, t0 + 2 * DAY + 5000) > 0);
   const blocked2 = packTrip({ ...f, travel: norm }, { dest: 'kyoto', slots: [], now: t0 + 2 * DAY + 5000 });
   assert.equal(blocked2.reason, 'resting');
+});
+
+test('风格加成进结算：赶路给体力、串门给知识（前端一直这么承诺）', async () => {
+  const { styleGain } = await import('../../core/travel.js');
+  assert.deepEqual(styleGain('rush'), { key: 'vitality', n: 1 });
+  assert.deepEqual(styleGain('visit'), { key: 'knowledge', n: 1 });
+  // 体力是纯旅行玩家唯一的层级来源：跑一趟赶路，必须真的涨 1 点体力
+  const s = base({ 'snack.hotpot': 4 });
+  const p = packTrip(s, { dest: 'shanghai', slots: ['snack.hotpot'], now: t0 });
+  assert.equal(p.ok, true);
+  assert.equal(p.travel.style, 'rush', '火锅（辣）应该判成赶路');
+  s.travel = p.travel;
+  const r = settleTrip(s, { now: t0 + p.travel.planMs + 1 });
+  assert.equal(r.ok, true);
+  assert.ok(r.attrs.vitality >= 1, '赶路归来必须涨体力，否则纯旅行玩家永远进不了 T2');
+  assert.ok(Object.keys(r.attrs.claimed).some((k) => k.startsWith('style:')), '来源要记成 style:<leftAt>');
+});
+
+test('自发出行：同一天内任意毫秒的决策必须一致（不能每秒重掷）', async () => {
+  const { startWander } = await import('../../core/travel.js');
+  const canteen = { satiety: 0 };
+  const baseTravel = { ...emptyTravel(), status: 'idle', lastFedAt: t0 - 50 * 3600000, lastTouchAt: t0 - 50 * 3600000 };
+  // 同一天里取 600 个不同毫秒：要么全走、要么全不走，不能随 now 变化
+  const decisions = new Set();
+  for (let i = 0; i < 600; i++) {
+    const s = { ...base(), travel: baseTravel, canteen };
+    decisions.add(startWander(s, { now: t0 + i * 1000 }).ok ? 'yes' : 'no');
+  }
+  assert.equal(decisions.size, 1, '同一天的骰子必须固定，实测出现两种结果：' + [...decisions]);
+
+  // 换 300 天：通过率应该在 20% 附近（而不是"几秒内必走"）
+  let yes = 0;
+  for (let d = 0; d < 300; d++) {
+    const s = { ...base(), travel: baseTravel, canteen };
+    if (startWander(s, { now: t0 + d * 86400000 + 3600000 }).ok) yes++;
+  }
+  const rate = yes / 300;
+  assert.ok(rate > 0.1 && rate < 0.3, '每天通过率应在 20% 附近，实测 ' + rate);
+});
+
+test('归来后活动记账不被清空：7 天 2 次 / 24h 静默仍生效', async () => {
+  const { startWander, settleTrip, normalizeTravel } = await import('../../core/travel.js');
+  const HOUR = 3600000;
+  const DAY2 = 86400000;
+  const t = { ...emptyTravel(), status: 'idle', lastFedAt: t0 - 50 * HOUR, lastTouchAt: t0 - 50 * HOUR };
+  const s = { ...base(), travel: t, canteen: { satiety: 0 } };
+  let seed = '';
+  for (let i = 0; i < 5000; i++) { if (startWander(s, { now: t0, seed: 'k' + i }).ok) { seed = 'k' + i; break; } }
+  const w = startWander(s, { now: t0, seed });
+  assert.equal(w.ok, true);
+  s.travel = w.travel;
+  const r = settleTrip(s, { now: t0 + 2 * DAY2 });
+  const n = normalizeTravel(r.travel);
+  assert.equal(n.wanderLog.length, 1, '归来后 wanderLog 不能丢（否则 7 天 2 次失效）');
+  assert.ok(n.settledAt > 0, 'settledAt 不能丢（否则 24h 静默失效）');
+  assert.equal(n.lastFedAt, t0 - 50 * HOUR, 'lastFedAt 不能丢');
+  assert.equal(n.lastTouchAt, t0 - 50 * HOUR, 'lastTouchAt 不能丢');
+});
+
+test('失败归来：failed/journal 要活到投影，客户端才有失败面板', async () => {
+  const { packTrip, settleTrip } = await import('../../core/travel.js');
+  const { travelView } = await import('../../core/travel-view.js');
+  const s = base({});
+  const p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  assert.equal(p.ok, true);
+  s.travel = { ...p.travel, failChance: 1 };
+  const r = settleTrip(s, { now: t0 + p.travel.planMs + 1 });
+  assert.equal(r.failed, true);
+  const v = travelView({ ...s, travel: r.travel }, t0 + p.travel.planMs + 2);
+  assert.equal(v.trip.failed, true, '投影必须告诉客户端这趟失败了');
+  assert.ok(v.trip.journal && v.trip.journal.length > 0, '要有"为什么没走完"');
+  assert.equal(v.trip.card, null);
 });

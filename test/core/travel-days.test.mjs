@@ -62,9 +62,17 @@ test('advanceDays：落后多天会一次补齐（离线后回来）', () => {
   assert.equal(r.travel.pending.day, 3);
 });
 
-test('advanceDays：最后一天不再给选择', () => {
-  const r = advanceDays(away(2), t0 + 2 * DAY);
-  assert.equal(r.travel.pending, null, '马上要结算了，再选没意义');
+test('advanceDays：出发当天不提问，过完一天才给选择', () => {
+  const first = advanceDays(away(2), t0 + 1000);
+  assert.equal(first.travel.pending, null, '刚出发就问"多留一天"没有意义');
+  const later = advanceDays(away(2), t0 + DAY + 1000);
+  assert.ok(later.travel.pending, '过完一天要给一次选择（最后一天也给，用来"多留一天"）');
+});
+
+test('advanceDays：一天的行程永远不需要选', () => {
+  const r = advanceDays(away(1), t0 + 1000);
+  assert.equal(r.travel.pending, null);
+  assert.equal(r.travel.segments.length, 1);
 });
 
 test('applyDayChoice：多留/抄近道改天数，寄吃的降风险，且只能选一次', () => {

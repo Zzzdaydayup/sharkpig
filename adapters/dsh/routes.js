@@ -655,7 +655,7 @@ export function createRouteHandler(deps) {
           // 用户点了宠物身体（由本插件客户端上报）：dsh-pet 的点击动作是纯客户端播放，
           // 宿主 /state 看不到，所以这里开一个「用户动作窗口」，让姿态引擎彻底让路。
           if (rest === '/click' && req.method === 'POST') {
-            questEvent('pet.click', null); state.travel = markActivity(state.travel, { now: nowMs(), kind: 'touch' });
+            questEvent('pet.click', null); state.travel = markActivity(state.travel, { now: nowMs(), kind: 'touch' }); persist();
             // dsh-pet 自己的点击回应已关（animations.clicks: []）：改由编排器播一段 user-touch 演出，
             // 这样"点一下猪"仍然有反馈，但换哪段片由我们决定（不再绕过编排器）。
             if (Array.isArray(CLICK_ANIMS) && CLICK_ANIMS.length) {

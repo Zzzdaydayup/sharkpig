@@ -110,7 +110,11 @@ export function wanderDue({ travel, canteen, focusMs, now, seed } = {}) {
   // 一天只掷一次骰子：多条触发线同时成立时，用**同一个** 20% 决定走不走，
   // 否则三线独立掷骰会把"每天大约 20%"变成 50%（实测 37%），变成骚扰。
   const day = Math.floor(at / DAY);
-  const roll = wanderRoll(String(seed || '') + ':' + day);
+  // 关键：seed 里**只允许出现"天"**。以前调用方会把毫秒级的 now 传进来，
+  // 于是调度器每秒一拍就重掷一次 20%，全新存档平均 4 秒就自己走了。
+  // 这里把 seed 统一压成"天"，即使调用方传了 now 也不会变成每秒一掷。
+  const seedKey = String(seed || '').replace(/\d{13,}/g, (m) => 'd' + Math.floor(Number(m) / DAY));
+  const roll = wanderRoll(seedKey + ':' + day);
   if (roll >= WANDER.chance) return { ok: false, reason: 'no-trigger' };
   return { ok: true, reason: eligible[0] };
 }

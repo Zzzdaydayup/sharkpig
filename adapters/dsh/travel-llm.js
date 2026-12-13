@@ -10,13 +10,16 @@ import { normalizeBrief } from '../../core/travel-brief.js';
 const TIMEOUT_MS = 2000;
 const MAX_CHARS = 22;
 
-function cleanLine(raw) {
+function cleanLine(raw, maxChars = MAX_CHARS) {
   let s = String(raw || '').replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^(PS|ps|附言|又及)\s*[:：]\s*/, '');
   s = s.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
-  if (!s || Array.from(s).length > MAX_CHARS) return '';
+  if (!s || Array.from(s).length > maxChars) return '';
   if (/[\r\n]/.test(s)) return '';
-  if (/你应该|建议|一定要|必须|其实|因为|所以/.test(s)) return '';
+  // 只拦「说教/建议」句式；以前连「因为/所以/其实」都拦，会把正常场景句误杀。
+  if (/你应该|建议你|一定要|必须|赶紧/.test(s)) return '';
+  // 产品不变量：界面永不显示归期，模型也不许自己造一个。
+  if (/回来|回家|还有.{0,3}天|几点|小时后/.test(s)) return '';
   return s;
 }
 
@@ -75,7 +78,7 @@ export async function composeTravelPs(ctx, input = {}) {
     return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
   }
   if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
-  const ps = cleanLine(text);
+  const ps = cleanLine(text, MAX_CHARS);
   if (!ps) return { ok: false, reason: 'bad-line' };
   return { ok: true, ps };
 }
@@ -197,7 +200,7 @@ export async function composeMidLine(ctx, input = {}) {
     return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
   }
   if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
-  const line = cleanLine(text);
+  const line = cleanLine(text, 28);
   if (!line) return { ok: false, reason: 'bad-line' };
   return { ok: true, text: line };
 }
@@ -243,7 +246,7 @@ export async function composeWanderNote(ctx, input = {}) {
     return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
   }
   if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
-  const line = cleanLine(text);
+  const line = cleanLine(text, 30);
   if (!line) return { ok: false, reason: 'bad-line' };
   return { ok: true, text: line };
 }
@@ -291,7 +294,7 @@ export async function composeFailLine(ctx, input = {}) {
     return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
   }
   if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
-  const line = cleanLine(text);
+  const line = cleanLine(text, 34);
   if (!line) return { ok: false, reason: 'bad-line' };
   return { ok: true, text: line };
 }

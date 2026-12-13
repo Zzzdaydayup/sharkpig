@@ -18,7 +18,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export const MAX_EXTRA_DAYS = 3;
 export const MIN_TOTAL_DAYS = 1;
-export const MAX_TOTAL_DAYS = 9;
+export const MAX_TOTAL_DAYS = 6;   // 与 core/travel.js 的 MAX_AWAY_MS(6 天) 对齐
 
 export const DAY_CHOICES = Object.freeze({
   stay: { label: '多留一天', days: 1, photos: 1, stamina: -10 },
@@ -104,8 +104,9 @@ export function advanceDays(travel, now) {
     mailed.push(seg);
   }
   const next = { ...t, lastDay: day, segments };
-  // 最后一天不再给选择（马上要结算了）；否则给当天三选一
-  if (day < total) {
+  // 出发当天不提问（玩家刚决定过）；过完一天、进入第 2 天及以后才给选择。
+  // 最后一天也给：这正是"多留一天 / 抄近道"能生效的地方（到点才结算）。
+  if (day >= 2 && day <= total) {
     next.pending = { day, at, expiresAt: at + DAY, options: ['stay', 'shortcut', 'feed'] };
   } else {
     next.pending = null;
@@ -121,8 +122,15 @@ export function applyDayChoice(travel, { kind, now } = {}) {
   const t = travel && typeof travel === 'object' ? travel : {};
   const def = DAY_CHOICES[kind];
   if (!def) return { travel: t, applied: false };
+  const at = Number(now) || 0;
+  // 守卫：只有在路上、选择属于当天、没过期、并且在给出的选项里才生效。
+  // 以前 home 上的残留 pending 也能选，会在归来后扣库存。
+  if (t.status !== 'away') return { travel: t, applied: false };
   const pending = t.pending && typeof t.pending === 'object' ? t.pending : null;
   if (!pending) return { travel: t, applied: false };
+  if (at && Number(pending.expiresAt) > 0 && at > Number(pending.expiresAt)) return { travel: t, applied: false };
+  const opts = Array.isArray(pending.options) && pending.options.length ? pending.options : ['stay', 'shortcut', 'feed'];
+  if (opts.indexOf(kind) < 0) return { travel: t, applied: false };
   const log = (Array.isArray(t.choiceLog) ? t.choiceLog : []).slice(-12);
   const extra = Math.floor(Number(t.extraDays) || 0) + (def.days || 0);
   const next = {

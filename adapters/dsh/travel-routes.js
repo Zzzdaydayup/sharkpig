@@ -5,7 +5,7 @@
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
 import { readFile, stat } from 'node:fs/promises';
-import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel } from '../../core/travel.js';
+import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel, ackFail } from '../../core/travel.js';
 import { applyDayChoice } from '../../core/travel-days.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
@@ -18,7 +18,10 @@ import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine, c
 export async function handleTravelRoutes(req, res, rest, ctx) {
   const { state, persist, nowMs, snapshot, json, readJsonBody, llmCtx } = ctx;
   if (rest.startsWith('/travel/art/') && req.method === 'GET') {
-    const name = decodeURIComponent(rest.slice('/travel/art/'.length)).replace(/[^A-Za-z0-9._-]/g, '');
+    let raw = '';
+    try { raw = decodeURIComponent(rest.slice('/travel/art/'.length)); } catch { return json(res, 404, { ok: false, reason: 'not-found' }), true; }
+    if (!/^[a-z0-9][a-z0-9._-]*\.(jpg|png)$/.test(raw)) return json(res, 404, { ok: false, reason: 'not-found' }), true;
+    const name = raw;
     try {
       const file = new URL('../../assets/travel/' + name, import.meta.url);
       const st = await stat(file);
@@ -89,10 +92,16 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     if (!city) return json(res, 400, { ok: false, reason: 'bad-dest' }), true;
     const stamps = uniqueStamps(state.destinations);
     if (!unlockedCity(city, state.attrs, stamps)) return json(res, 400, { ok: false, reason: 'locked' }), true;
-    const via = (Array.isArray(body.via) ? body.via : [])
-      .filter((x) => typeof x === 'string' && x !== city.id && cityById(x))
-      .filter((x, i, a) => a.indexOf(x) === i)
-      .slice(0, 2);
+    const stamps0 = uniqueStamps(state.destinations);
+    const rawVia = Array.isArray(body.via) ? body.via.filter((x) => typeof x === 'string') : [];
+    const via = rawVia.filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
+    // 与 pack 完全同一套规则：不存在的 / 非深度 / 未解锁 / 等于目的地 → bad-via
+    for (const id of via) {
+      const c = cityById(id);
+      if (!c || !c.deep || id === city.id || !unlockedCity(c, state.attrs, stamps0)) {
+        return json(res, 400, { ok: false, reason: 'bad-via' }), true;
+      }
+    }
     const r = planRoute({ dest: city.id, via });
     if (!r || r.ok === false) return json(res, 400, { ok: false, reason: (r && r.reason) || 'bad-route' }), true;
     return json(res, 200, { ok: true, route: r.route }), true;
@@ -100,6 +109,9 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   if (rest === '/travel/pack' && req.method === 'POST') {
     const body = await readJsonBody(req);
     if (!body) return json(res, 400, { ok: false, reason: 'bad-request' }), true;
+    // slots 必须是数组；未知 key 直接拒绝——否则客户端 typo 会静默变成"空手硬闯"
+    if (body.slots !== undefined && !Array.isArray(body.slots)) return json(res, 400, { ok: false, reason: 'bad-slots' }), true;
+    if (Array.isArray(body.slots) && body.slots.some((k) => typeof k !== 'string')) return json(res, 400, { ok: false, reason: 'bad-slots' }), true;
     const r = packTrip(state, {
       dest: body.dest, slots: body.slots, now: nowMs(),
       premise: body.premise, choice: body.choice, via: body.via,
@@ -107,6 +119,12 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     if (!r.ok) return json(res, 400, { ok: false, reason: r.reason, key: r.key || '' }), true;
     state.inventory = r.inventory;
     state.travel = r.travel;
+    persist();
+    return json(res, 200, snapshot()), true;
+  }
+  // 玩家确认失败结果后清掉标记（否则每次刷新都弹一次"没走完"）
+  if (rest === '/travel/ack' && req.method === 'POST') {
+    state.travel = ackFail(state.travel);
     persist();
     return json(res, 200, snapshot()), true;
   }
@@ -133,13 +151,20 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   if (rest === '/travel/note' && req.method === 'POST') {
     const body = await readJsonBody(req);
     const kind = body && (body.kind === 'fail' || body.kind === 'wander') ? body.kind : 'mid';
-    const t = normalizeTravel(state.travel);
+    let t = normalizeTravel(state.travel);
+    const tripKey = t.leftAt + ':' + t.dest;
     const city = cityById(t.dest);
     if (!city) return json(res, 200, snapshot()), true;   // 闲时调用是空操作，不该 400
     if (kind === 'wander') {
       if (t.origin !== 'self' || !t.note || t.noteSource === 'model') return json(res, 200, snapshot()), true;
       const r = await composeWanderNote(llmCtx, { city, reason: t.wanderReason });
-      if (r.ok && r.text) { state.travel = { ...t, note: r.text, noteSource: 'model' }; persist(); }
+      if (r.ok && r.text) {
+        const now = normalizeTravel(state.travel);
+        if (now.leftAt === t.leftAt && now.dest === t.dest && now.origin === 'self' && now.note) {
+          state.travel = { ...now, note: r.text, noteSource: 'model' };
+          persist();
+        }
+      }
       return json(res, 200, snapshot()), true;
     }
     if (kind === 'mid') {
@@ -155,8 +180,11 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     if (!t.failed || t.journalSource === 'model') return json(res, 200, snapshot()), true;
     const r = await composeFailLine(llmCtx, { city, hungry: t.hungry });
     if (r.ok && r.text) {
-      state.travel = { ...t, journal: r.text, journalSource: 'model' };
-      persist();
+      const now = normalizeTravel(state.travel);
+      if (now.failed && now.journal) {
+        state.travel = { ...now, journal: r.text, journalSource: 'model' };
+        persist();
+      }
     }
     return json(res, 200, snapshot()), true;
   }
@@ -168,6 +196,11 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     state.postcards = r.postcards;
     state.destinations = r.destinations;
     state.souvenirs = r.souvenirs;
+    if (r.inventory && typeof r.inventory === 'object') {
+      const inv = { ...(state.inventory && typeof state.inventory === 'object' ? state.inventory : {}) };
+      for (const [k, n] of Object.entries(r.inventory)) inv[k] = Math.max(0, (Number(inv[k]) || 0) + (Number(n) || 0));
+      state.inventory = inv;
+    }
     persist();
     return json(res, 200, snapshot()), true;
   }
@@ -181,6 +214,15 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     return json(res, 200, snapshot()), true;
   }
   if (rest === '/travel/collect' && req.method === 'POST') {
+    // 先收后读会软锁：status 停在 home 却不再有读卡入口，休息结束后 pack 永远 card-pending。
+    {
+      const pre = normalizeTravel(state.travel);
+      const owned = (state.postcards && state.postcards.owned) || {};
+      const rec = pre.cardId ? owned[pre.cardId] : null;
+      if (pre.status === 'home' && pre.cardId && rec && !rec.readAt) {
+        return json(res, 400, { ok: false, reason: 'not-read' }), true;
+      }
+    }
     const r = collectCard(state, { now: nowMs() });
     if (!r.ok) return json(res, 400, { ok: false, reason: r.reason }), true;
     state.travel = r.travel;
