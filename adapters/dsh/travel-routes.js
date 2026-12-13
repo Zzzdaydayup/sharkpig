@@ -48,10 +48,20 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     try { name = decodeURIComponent(raw); } catch { name = ''; }
     if (!/^[a-z0-9][a-z0-9-]*\.jpg$/.test(name)) return json(res, 404, { ok: false, reason: 'not-found' }), true;
     try {
-      const buf = await readFile(new URL('../../assets/travel/photos/' + name, import.meta.url));
+      const file = new URL('../../assets/travel/photos/' + name, import.meta.url);
+      const st = await stat(file);
+      const etag = '"p' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304;
+        res.setHeader('etag', etag);
+        res.setHeader('cache-control', 'no-cache');
+        return res.end(), true;
+      }
+      const buf = await readFile(file);
       res.statusCode = 200;
       res.setHeader('content-type', 'image/jpeg');
-      res.setHeader('cache-control', 'public, max-age=86400');
+      res.setHeader('cache-control', 'no-cache');
+      res.setHeader('etag', etag);
       return res.end(buf), true;
     } catch {
       return json(res, 404, { ok: false, reason: 'not-found' }), true;
