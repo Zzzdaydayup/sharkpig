@@ -429,7 +429,10 @@
 | walk | `walk/` | 12 | 原地走路循环（脚交替 + 身体摇） |
 | block | `block/` | 12 | 双臂交叉抱胸、缩脖下蹲 |
 | hurt | `hit/` | 10 | 被正面打中后仰、双臂张开（不倒地） |
-| attack | `attack/` | 12 | 举拳蓄力 → 直拳前冲 |
+| attack | `throw/` | 12 | **抡起右前肢 → 甩出去**（原来是出拳，和扔食物对不上） |
+| windup | `windup/` | 12 | 举拳到耳后、眯眼后仰蓄力（前摇专用，不再借出拳帧） |
+| tumble | `tumble/` | 12 | 缩成球空中翻滚（打飞阶段，按 93% 锚定避免裁切） |
+| getup | `getup/` | 12 | 趴地 → 双手撑起 → 站直（落地爬起） |
 | stagger | `break/` | 12 | 交叉双臂被撞开、张嘴惊愕 |
 | shell | `shell/` | 12 | 整只缩成一个鲨鱼头套包住的球，微微发抖（124×125px，约站高 72%） |
 | peek | `peek/` | 10 | 只露一颗脑袋，10fps 循环，上下 5px 起伏 + ±3% 挤压；`headBox {144,88,134,124}` |
@@ -438,6 +441,7 @@
 - demo 里 `BOSS_ANIM` 注册表驱动，切到这些状态时隐藏 `<video>`、用 canvas 画帧，**缺帧自动回退 webm**；
 - 帧的脚底在 96%、webm 待机在 92.2%，绘制时上移 9px 对齐，换状态不跳；
 - 生成链：`seedance-2-5` + `first_frame` 参考 `design/fight/ref/idle.png` → `tools/build-anim.mjs` 抽帧/抠绿/归一化。
+- 状态→素材：`tel→windup`、`attack→throw`、`launched/blurred→tumble`（带旋转）、`downed→getup`；缺素材自动回退 webm。
 
 > 已知取舍：`hit` 的「回弹站稳」、`break` 的「后退半步」、`attack` 的「收回原位」都需要 2–3 秒才装得下，
 > 现在按 1 秒切片，只保留了最有力的那一段。

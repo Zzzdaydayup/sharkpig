@@ -1147,10 +1147,13 @@
     walk:   { n: 12, fps: 12, loop: true },
     block:  { n: 12, fps: 12, loop: true },
     hurt:   { n: 10, fps: 26, loop: false, dir: 'hit' },
-    attack: { n: 12, fps: 12, loop: false },
+    attack: { n: 12, fps: 12, loop: false, dir: 'throw' },
     break:  { n: 12, fps: 12, loop: false },
     stagger:{ n: 12, fps: 10, loop: false, dir: 'break' },
-    shell:  { n: 12, fps: 12, loop: true, dir: 'shell' }
+    shell:  { n: 12, fps: 12, loop: true, dir: 'shell' },
+    windup: { n: 12, fps: 12, loop: false, dir: 'windup' },
+    tumble: { n: 12, fps: 14, loop: true, dir: 'tumble' },
+    getup:  { n: 12, fps: 12, loop: false, dir: 'getup' }
   };           // 由 design/fight/tools/build-anim.mjs 产出，420x236 归一化
   var animImgs = {};            // { state: [Image, ...] }
   var PEEK_FRAMES = [];          // 打地鼠：只露一颗脑袋（10 帧循环）
@@ -1207,6 +1210,11 @@
     var oy = k > 0 ? -k * 3 : 0;
     g2.save();
     g2.translate(S.pos.x + ox, S.pos.y + oy);
+    if (S.pos.rot){
+      g2.translate(W*0.5, H*0.5);
+      g2.rotate(S.pos.rot);
+      g2.translate(-W*0.5, -H*0.5);
+    }
     if (S.bs.dir < 0) { g2.translate(W, 0); g2.scale(-1, 1); }
     // 帧序列的脚底在 96%，webm 待机在 92.2%，这里对齐，换状态不跳
     g2.drawImage(img, 0, -9, W, H);
@@ -1370,7 +1378,10 @@
     b.reticle.t = 0;
     b.lastAct = 'attack';
     bossSet('tel', 0.62);
-    if (BOSS_ANIM.attack && animReady('attack')){
+    if (BOSS_ANIM.windup && animReady('windup')){
+      S.bs.anim = 'windup'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 9;
+      clipsEl.style.opacity = '0';
+    } else if (BOSS_ANIM.attack && animReady('attack')){
       S.bs.anim = 'attack'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 5;
       clipsEl.style.opacity = '0';
     }
@@ -1393,7 +1404,7 @@
       r: 32, t: 0, life: 2.2, d0: Math.hypot(r.x - c.x, r.y - c.y),
       target: { x: r.x, y: r.y }, rot: rnd(-.3, .3), spin: rnd(-8, 8)
     });
-    if (S.bs.anim === 'attack'){ S.bs.animFps = 12; }
+    S.bs.anim = null;
     bossSet('attack', animReady('attack') ? 1.0 : 0.42);
     squash(1.12, .88);
     sfx('whoosh');
@@ -1601,11 +1612,15 @@
     S.bouncing = null; S.pos.rot = 0;
     S.pos.x = clamp(S.pos.x, 0, innerWidth - W);
     S.pos.y = clamp(S.pos.y, 0, innerHeight - H - 40);
-    setClip('faintIn', true);
+    if (BOSS_ANIM.getup && animReady('getup')){
+      S.bs.anim = 'getup'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 0;
+      clipsEl.style.opacity = '0';
+    } else setClip('faintIn', true);
     S.bs.state = 'downed'; S.bs.t = 1.2;
     S.chaseHits = 0;
     later(1200, function(){
       if (S.ended) return;
+      S.bs.anim = null;
       setClip('idle', true);
       S.bs.state = 'idle'; S.bs.t = 1.0;
       S.bs.immune = 1.5;
@@ -1618,7 +1633,10 @@
     S.bs.anim = null;
     clipsEl.style.opacity = '';
     clipsEl.style.filter = '';
-    setClip('air', true);
+    if (BOSS_ANIM.tumble && animReady('tumble')){
+      S.bs.anim = 'tumble'; S.bs.frame = 0; S.bs.animT = 0; S.bs.animFps = 0;
+      clipsEl.style.opacity = '0';
+    } else setClip('air', true);
     var dir = S.pos.x + W*0.5 > innerWidth*0.5 ? -1 : 1;
     S.bouncing = { vx: dir * rnd(620, 820), vy: -rnd(380, 560), bounces: 0, t: 0 };
     S.chaseHits = 0; S.chaseLast = 0;
