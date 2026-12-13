@@ -346,7 +346,10 @@ const server = createServer(async (req, res) => {
         lastDay: scene === 'idle' ? 0 : 1,
         pending: scene === 'self' ? { day: 1, at: now, expiresAt: now + DAY, options: ['stay', 'shortcut', 'feed'] } : null,
       };
-      if (scene === 'due') { travel.leftAt = now - 2 * DAY - 1000; }
+      // 多日旅程的"到达"判定：前 35% 在路上，之后算到达（城市场景）
+      const stayElapsed = { stay: 1.2, staydue: 2.1, due: 3 }[scene];
+      if (stayElapsed) travel.leftAt = now - Math.round(stayElapsed * DAY);
+      if (scene === 'staydue') travel.planDays = 1;
       const state = {
         attrs: attrsMod.emptyAttrs(),
         travel,
