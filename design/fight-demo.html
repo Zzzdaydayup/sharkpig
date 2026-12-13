@@ -1568,9 +1568,12 @@
 
   function bossShell(){
     S.bs.reticle = null;
-    bossSet('shell', 2.6);
+    bossSet('shell', 6.5);
+    S.bs.shellPhase = 'closed';
+    S.bs.shellT = 0.85;
+    S.bs.shellCycles = 0;
     hintEl.style.opacity = '1';
-    hintEl.innerHTML = '它缩壳了！<b>按住鼠标蓄力</b>，松手破壳';
+    hintEl.innerHTML = '它缩壳了！<b>按住蓄力</b>，等缝张开（白光）再松手';
     say(pick(['缩起来！','打不动吧？','铁壁！']), 900);
     fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:190, w:6, life:.4 });
     sfx('clang');
@@ -1599,20 +1602,21 @@
       return;
     }
     var shell = (S.bs.state === 'shell');
+    var open = shell && S.bs.shellPhase === 'open';
     var dmg = Math.round(48 + c * 90 + (perfect ? 70 : 0));
-    var inShellMiss = shell && !perfect && c < 0.55;
+    var inShellMiss = shell && (!open || c < 0.15);
 
     S.charge = 0; S.holdCharging = false;
     S.side = -S.side;
     fxPunch(px, py, S.side, true, function(){
       if (inShellMiss){
         spawnDmg(px, py, '叮', '#9fd0ff', 30);
-        comic(px, py - 40, '不够重', '#9fd0ff');
+        comic(px, py - 40, open ? '不够重' : '缝没开', '#9fd0ff');
         sfx('clang');
         addShake(6);
         return;
       }
-      if (shell){
+      if (shell && open){
         breakShell();
         return;
       }
@@ -1750,10 +1754,24 @@
     }
     if (b.state === 'shell'){
       b.t -= dt;
-      if (b.t <= 0){
-        bossSet('idle', 0.5);
-        fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:150, w:4, life:.3 });
+      b.shellT -= dt;
+      if (b.shellT <= 0){
+        if (b.shellPhase === 'closed'){
+          b.shellPhase = 'open'; b.shellT = 0.8;
+          sfx('ding');
+          fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:150, w:6, life:.3 });
+        } else {
+          b.shellPhase = 'closed'; b.shellT = 0.9; b.shellCycles++;
+          if (b.shellCycles >= 3){
+            // 三次都没破：它自己张开，露出破绽
+            bossSet('idle', 0.4);
+            S.bs.immune = 0;
+            comic(S.pos.x + W*0.5, S.pos.y + H*0.1, '没破开…', '#9aa4b2');
+            fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:150, w:4, life:.3 });
+          }
+        }
       }
+      if (b.t <= 0) bossSet('idle', 0.5);
       return;
     }
     if (b.state === 'block'){
@@ -1811,6 +1829,7 @@
 
   function drawShellAura(){
     if (S.bs.state !== 'shell') return;
+    var open = S.bs.shellPhase === 'open';
     var cx = S.pos.x + W*0.5, cy = S.pos.y + H*0.48;
     var t = performance.now() / 1000;
     g2.save();
@@ -1822,10 +1841,33 @@
     grd.addColorStop(1,'rgba(255,180,40,0)');
     g2.fillStyle = grd;
     g2.beginPath(); g2.arc(0,0,W*0.40,0,Math.PI*2); g2.fill();
-    g2.globalAlpha = .7;
-    g2.strokeStyle = 'rgba(255,226,140,.95)';
-    g2.lineWidth = 4;
+    g2.globalAlpha = open ? .95 : .7;
+    g2.strokeStyle = open ? 'rgba(255,255,255,.98)' : 'rgba(255,226,140,.95)';
+    g2.lineWidth = open ? 8 : 4;
     g2.beginPath(); g2.arc(0,0,W*0.34, t*1.2, t*1.2 + 4.4); g2.stroke();
+    if (open){
+      // 开缝：中间一道粗白光 + 两侧亮边 + 光晕，明确"现在能打进去"
+      g2.globalAlpha = .45 + .2*Math.sin(t*26);
+      var gd3 = g2.createRadialGradient(0,0,10,0,0,W*0.34);
+      gd3.addColorStop(0,'rgba(255,255,255,.85)');
+      gd3.addColorStop(1,'rgba(255,255,255,0)');
+      g2.fillStyle = gd3;
+      g2.beginPath(); g2.arc(0,0,W*0.34,0,Math.PI*2); g2.fill();
+      g2.globalAlpha = .9 + .1*Math.sin(t*30);
+      var grd2 = g2.createLinearGradient(-30, 0, 30, 0);
+      grd2.addColorStop(0, 'rgba(255,255,255,0)');
+      grd2.addColorStop(.35, 'rgba(255,255,255,.35)');
+      grd2.addColorStop(.5, 'rgba(255,255,255,1)');
+      grd2.addColorStop(.65, 'rgba(255,255,255,.35)');
+      grd2.addColorStop(1, 'rgba(255,255,255,0)');
+      g2.fillStyle = grd2;
+      g2.fillRect(-34, -W*0.34, 68, W*0.68);
+      g2.globalAlpha = .95;
+      g2.strokeStyle = 'rgba(255,255,255,.95)';
+      g2.lineWidth = 3;
+      g2.beginPath(); g2.moveTo(-22, -W*0.26); g2.lineTo(-22, W*0.26); g2.stroke();
+      g2.beginPath(); g2.moveTo(22, -W*0.26); g2.lineTo(22, W*0.26); g2.stroke();
+    }
     g2.restore();
   }
 
@@ -2372,7 +2414,7 @@
     }
 
     // 蓄力推进（不受"是否已开打"限制）
-    if (S.mode === 'fist' && S.playing && !S.ended && S.holdCharging && performance.now() - S.holdStart > 260){
+    if (S.mode === 'fist' && S.playing && !S.ended && S.holdCharging && performance.now() - S.holdStart > 120){
       S.charge = Math.min(1.25, S.charge + dt);
     }
     if (S.mode === 'fist' && S.bouncing && !S.ended){
@@ -2649,7 +2691,7 @@
   });
   petbox.addEventListener('pointerup', function(ev){
     if (S.mode === 'fist') {
-      if (S.holdCharging && S.charge >= 0.35) releaseCharge(S.charge);
+      if (S.holdCharging && S.charge >= 0.15) releaseCharge(S.charge);
       S.holdCharging = false; S.charge = 0;
       downAt = null;
     } else {
