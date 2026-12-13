@@ -4,7 +4,7 @@
  * 只做 body → core 纯函数 → 写回 deps.state → persist → 返回投影。
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel } from '../../core/travel.js';
 import { applyDayChoice } from '../../core/travel-days.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
@@ -20,10 +20,22 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   if (rest.startsWith('/travel/art/') && req.method === 'GET') {
     const name = decodeURIComponent(rest.slice('/travel/art/'.length)).replace(/[^A-Za-z0-9._-]/g, '');
     try {
-      const buf = await readFile(new URL('../../assets/travel/' + name, import.meta.url));
+      const file = new URL('../../assets/travel/' + name, import.meta.url);
+      const st = await stat(file);
+      // 素材会被替换（改了图但文件名不变）：只靠长缓存会让浏览器一直用旧图。
+      // 用「大小 + mtime」当 ETag：没变就 304，换了图下次请求立刻生效。
+      const etag = '"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304;
+        res.setHeader('etag', etag);
+        res.setHeader('cache-control', 'no-cache');
+        return res.end(), true;
+      }
+      const buf = await readFile(file);
       res.statusCode = 200;
       res.setHeader('content-type', name.endsWith('.png') ? 'image/png' : 'image/jpeg');
-      res.setHeader('cache-control', 'public, max-age=86400');
+      res.setHeader('cache-control', 'no-cache');
+      res.setHeader('etag', etag);
       return res.end(buf), true;
     } catch {
       return json(res, 404, { ok: false, reason: 'not-found' }), true;
