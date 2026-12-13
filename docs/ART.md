@@ -190,3 +190,21 @@ scale = sqrt(目标面积 / 当前面积) = sqrt(50274 / 91242) = 0.742
 > 坑：`pad=640:360:(ow-iw)/2:(oh-ih)/2` 这种表达式会被 ffmpeg 的 filtergraph 解析吃掉，
 > 报 `Invalid argument` 而且**不会覆盖旧文件**（容易误以为已生效）。脚本里改成在 PowerShell
 > 算好整数字面量再传。
+---
+
+## 6. 旅行素材管线（2026-12-13）
+
+旅行用的图分三类，全部有脚本、可复现，换美术不用改代码：
+
+| 产物 | 生成脚本 | 源 | 约束 |
+|---|---|---|---|
+| 三张场景底图 `assets/travel/{yard,room,train}.jpg` | `design/scene/*.html` → headless Chrome 截图（1520×1120） | 手写 SVG 设计稿 | 改完在 `design/scene/preview.mjs` 里出图比对；热区坐标要按 `grid-*.png` 重新标定 |
+| 100 张城市照片 `assets/travel/photos/<cityId>.jpg` | `design/scene/gen-city-photos.mjs`（Seedream 5 Pro）+ `shrink-photos.mjs` | `core/cities.js` 的城市名/标签 | API 最小出图面积 921600px，只能出 1280×800；统一压到 640×400（31MB → 5.4MB） |
+| 世界地图 `assets/travel/map-world.jpg` | `design/scene/build-world-map.mjs` | Natural Earth 50m land（公共领域，TopoJSON） | 投影参数必须与 `core/city-geo.js` 的 `MAP_PROJ` 一致，否则针脚和海岸线错位 |
+
+规则：
+
+1. **改投影要两边一起改**：`build-world-map.mjs` 的 `LNG_MIN/LAT_MAX/...` 与 `core/city-geo.js` 的 `MAP_PROJ`。
+2. 城市照片缺图/加载失败会自动回退到程序化小图，所以新增城市**不必**先出图也不会破版。
+3. 生成用的 key 放在仓库外（`D:/pet/.ark-image-key`），脚本只读环境变量或该文件，不进版本库。
+4. 图片体积是门禁关注点：场景底图 ≤2MB、城市照片 ≤120KB、地图 ≤400KB。

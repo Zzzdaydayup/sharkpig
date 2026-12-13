@@ -102,33 +102,33 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | 卡片/纪念品 | 160 张卡、36 件纪念品、12 种世界小吃（只收藏不喂食） |
 | 四属性 | 见识/知识/手艺/体力；L1–L5；只升不降、不花费、无加点 |
 | 旅行层级 | T1 近处 / T2 区域 / T3 跨洲 / T4 远行；属性 + 城市章数共同解锁 |
-| 旅行循环 | 装饭（3 槽）+ 经由（0–2 深度城）→ 图上路线（12 深度 + 88 标准）→ 离屏 ≥45 分钟 → 路线事件/体力/照片结算 → 读卡 → 收进护照 |
+| 旅行循环 | 装行囊（3 槽：食堂食材 + 院子水/苹果）+ 经由（0–2 深度城）→ 图上路线（12 深度 + 88 标准）→ 离屏 ≥45 分钟 → 路线事件/体力/照片结算 → 读卡 → 收进护照 |
 | 旅行 V2 | 路线事件引擎：Dijkstra、经由、体力/休息/野宿、近道/遭遇/照片；事件时间线 + 照片相册；`core/travel-route.js` 纯函数 |
-| 照片 | 每趟 0–4 张；普通/道具/唯一；`postcards.photos` 最多 200；相册可按城市/时间看大图；照片事件 `val=1/2/3` |
+| 照片 | 每趟 0–4 张；普通/道具/唯一；`postcards.photos` 最多 200；相册可按城市/时间看大图；照片事件 `val=1/2/3`；**每城一张专属插画**（`assets/travel/photos/<cityId>.jpg`，640×400，加载失败回退程序化小图） |
 | 事件 | `depart/leg/shortcut/encounter/rest/camp/photo/arrive`；每趟最多 24 条；`trip.events` 投影给 UI |
 | 经由 | 0–2 个深度城市；服务端 `POST /travel/route` 预览，`pack` 带 `via` 落 route；`bad-via` 明确拒绝 |
 | 属性来源 | 新城市 +3 / 新卡 +1 / 城市页 +2 / 纪念品 +1；读卡知识 +1；专注每日体力 +1 |
 | 护照 | 四属性章、100 城市章、160 卡、称号、六洲/十二章节/环球旅行家 |
-| 客户端 | 右键菜单「🍀 旅行」独立 460 手账：**庭院 / 小屋 / 火车 / 归来**四套场景；主角为原创矢量鲨猪（鲨鱼帽/猪脸/围巾/背包，非图集原图、无逐帧抽动）；门=进屋/出门，地图桌=选城/经由，行囊=装饭，相框=相册，护照=盖章，邮箱=行程，信封=收照片；热区透明、统一 46px |
+| 客户端 | 右键菜单「🍀 旅行」独立 **720 宽 Canvas 舞台**：庭院 / 小屋 / 火车 三套预渲染插画底图 + 归来态；主角用真实图集 idle 60 帧 @24fps；门=进屋/出门，院门=出发，池塘=打水，大树=摘苹果（熟了才可点），地图桌=世界地图选城/经由，行囊=装饭，照片墙=相册，护照=盖章，信封=结算；**热区不可见**——命中在画布内做，物件自身发光（裁像素 + 椭圆羽化 + lighter） |
 | AI 边注 | 明信片 PS 走 `POST /travel/ps`；模型只写 ≤22 字 PS；失败/无卡/超时用人工 `下次带你去。` |
 | AI 导演 | `POST /travel/brief`：模型只写前提 + 两个选项文案；选项 id/属性/奖励固定（follow→知识，detour→手艺），失败回退城市前提 |
 | 旅行记忆 | `postcards.memories` 每趟一条（城市/卡/前提/选择）；护照显示末尾 8 条；AI PS 可读到末尾记忆，但不改规则 |
 | 季节卡 | 深度城市季节卡只在本地春季进池（北 3–5 月 / 南 9–11 月）；`core/season.js` 纯规则 |
-| 640 Atlas | 地图页「打开 640 大图」：640×480 羊皮纸覆盖层，6 洲分区 + 100 个可点图钉；亮=已盖章，暗=待开；明示“聚合示意，不是地理边界” |
-| 插画 | 原创 SVG 箱庭插画：草地/树/小屋/池塘/三叶草/背包小猪；按洲换色，按卡场景加雨/日落/集市；不下载、不反编译、不复用《旅行青蛙》素材 |
-| 路由 | `/travel/route` `/travel/pack` `/travel/settle` `/travel/read` `/travel/collect` `/travel/ps` `/travel/brief` |
-| 存档 | `attrs` / `travel`（via/route/events/photos/stamina/weather/journal）/ `postcards`（含 photos）/ `destinations` / `souvenirs` / `cardPs`，全部旧档缺省即默认 |
+| 地图 | 真实经纬度（`core/city-geo.js`）投影到烘焙底图（`assets/travel/map-world.jpg`，Natural Earth 50m，含经纬网/大洲大洋标注/比例尺）；六个洲按钮做洲级缩放；100 个城市针脚按真实位置落点，深度/未解锁/目的地/经由/已盖章各有样式；选中出「去这里 / 经由 / 合上地图」，经由→目的地画虚线航线 |
+| 插画 | 院/屋/车三张 Seedream 生成的平涂插画（`design/scene/*.html` 是设计源，`assets/travel/*.jpg` 是产物）；树上苹果、氛围粒子、物件高亮由画布实时画；不下载、不反编译、不复用《旅行青蛙》素材 |
+| 路由 | `/travel/route` `/travel/pack` `/travel/settle` `/travel/read` `/travel/collect` `/travel/ps` `/travel/brief` `/travel/water` `/travel/apple`，静态 `/travel/art/<name>` `/travel/photo/<cityId>.jpg` |
+| 存档 | `attrs` / `travel`（via/route/events/photos/stamina/weather/journal/**garden**）/ `postcards`（含 photos）/ `destinations` / `souvenirs` / `cardPs`，全部旧档缺省即默认 |
 
 ### 7.2 验证
 
 | 项 | 结果 |
 |---|---|
-| `npm test` | **629 / 629**（新增旅行路线 12 条 + 路线/照片集成） |
+| `npm test` | **641 / 641**（含旅行路线、院子储备、城市照片路由与城市经纬度覆盖） |
 | `test/harness` | 食堂 3 页签；前端 **162 / 162** |
 | 客户端 | `test/client` **48 / 48** |
-| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460 场景；无页签；staging 截图 `design/travel-game-yard.png`、`travel-game-room.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-train.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png`、`travel-game-passport.png` |
+| 独立入口 | 右键菜单「🍀 旅行」→ `.spg-travelpanel` 460 场景；无页签；staging 截图 `design/scene/mount-{yard,room,train}.png`、`map-preview{,-europe}.png`、`album-preview.png`、`sheet-passport.png` |
 | `test/run.ps1` 宿主 114 | 本次 staging **107 / 114**：失败集中在旧 director 的站岗锁/循环（与用户 3080 共用 dsh-pet 锁）和 3 条 405/404 级联；旅行链路不经过这些用例，另由 4 条集成测试覆盖。 |
-| staging UI | 场景化交互真实渲染；截图 `design/travel-game-yard.png`、`travel-game-room.png`、`travel-game-map-world.png`、`travel-game-map-region.png`、`travel-game-bag.png`、`travel-game-train.png`、`travel-game-home.png`、`travel-game-result.png`、`travel-game-album.png`、`travel-game-passport.png` |
+| staging UI | 场景化交互真实渲染；截图见 `design/scene/`（`mount-*.png` 为真 CSS + 真热区） |
 | Travel V2 规格 | [TRAVEL-V2-SPEC.md](TRAVEL-V2-SPEC.md)；逆向依据 [REVERSE-ENGINEERING-TABIKAERU.md](REVERSE-ENGINEERING-TABIKAERU.md) |
 | 640 Atlas | staging 实测：**100 个图钉 / 6 个洲分区 / 覆盖层 640×480**；截图 `design/travel-ui-atlas-640.png` |
 | 结算链路 | 集成测试把 `leftAt` 拨到 46 分钟 → `/reload` → tick 自动结算 → 读卡/收卡 → `idle` |
