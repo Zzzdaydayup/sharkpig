@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost } from '../../standalone/create-host.mjs';
 
-// 一个进程一个宿主；旅行集成只验路由/快照/拒绝，45 分钟结算在 core 测。
+// 一个进程一个宿主；旅行集成只验路由/快照/拒绝，结算时长（planMs）在 core 测。
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-travel-'));
 const host = await createHost({ port: 0, dataHome, runtime: 'off' });
 
@@ -107,8 +107,9 @@ test('/travel/route 预览图路线；via 按 home→经由→目的地', async 
 test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', async () => {
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2 });
   assert.equal(g.status, 200);
+  // 成都深度城要 2 份干粮；带够才不会在结算时按 failChance 掷骰（测试不能靠运气）。
   const packed = await post('/sharkpig-games/travel/pack', {
-    dest: 'chengdu', slots: ['snack.corn'], via: ['kyoto'],
+    dest: 'chengdu', slots: ['snack.corn', 'snack.corn'], via: ['kyoto'],
     premise: '雨把巷子洗亮了。', choice: 'follow',
   });
   assert.equal(packed.status, 200);
@@ -118,6 +119,9 @@ test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', as
   assert.equal(packed.body.travel.trip.style, 'wander');
   assert.equal(packed.body.travel.trip.premise, '雨把巷子洗亮了。');
   assert.equal(packed.body.travel.trip.choice, 'follow');
+  assert.equal(packed.body.travel.trip.foodNeed, 2);
+  assert.equal(packed.body.travel.trip.hungry, 0);
+  assert.equal(packed.body.travel.trip.planDays, 2);
   assert.deepEqual(packed.body.travel.trip.via, ['kyoto']);
   assert.equal(packed.body.travel.trip.route.names[0], '家');
   assert.ok(packed.body.travel.trip.route.names.includes('京都'));
@@ -134,14 +138,21 @@ test('/travel/pack 扣料出门；重复出门/未到点/无卡读都被拒', as
   assert.equal(read.status, 400);
   assert.equal(read.body.reason, 'no-card');
 
-  // 把离屏时间拨到 46 分钟：重载后 tick 自动结算 → 读卡 → 收进护照。
+  // 把离屏时间拨到 planMs 之后：重载后 tick 自动结算 → 读卡 → 收进护照。
   const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
   const saved = JSON.parse(readFileSync(savePath, 'utf8'));
-  saved.travel.leftAt = Date.now() - 46 * 60 * 1000;
+  const planMs = Number(saved.travel.planMs);
+  assert.ok(planMs > 0, '新规则下出发必须把 planMs 写进存档');
+  saved.travel.leftAt = Date.now() - planMs - 60 * 1000;
   writeFileSync(savePath, JSON.stringify(saved));
   await post('/sharkpig-games/reload', {});
-  await sleep(1600);
-  const home = await get('/sharkpig-games/state');
+  // tick 可能先用一拍寄"半路明信片"、下一拍才结算（mid 先于 settle 判定），
+  // 所以轮询到 home 为止，别赌固定睡眠时长。
+  let home = await get('/sharkpig-games/state');
+  for (let i = 0; i < 12 && home.travel.trip.status !== 'home'; i += 1) {
+    await sleep(500);
+    home = await get('/sharkpig-games/state');
+  }
   assert.equal(home.travel.trip.status, 'home');
   assert.ok(home.travel.trip.card && home.travel.trip.card.id);
   assert.equal(home.travel.trip.premise, '雨把巷子洗亮了。');

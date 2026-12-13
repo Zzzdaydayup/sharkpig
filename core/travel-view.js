@@ -11,9 +11,10 @@ import {
 } from './cities.js';
 import { cityPoint } from './city-geo.js';
 import {
-  STYLE_LABEL, normalizeTravel, remainMs, due, uniqueStamps, styleGain, tasteOf, gardenRipe, GARDEN,
+  STYLE_LABEL, normalizeTravel, remainMs, due, restRemainMs, uniqueStamps, styleGain, tasteOf, gardenRipe, GARDEN,
 } from './travel.js';
 import { CATALOG } from './economy.js';
+import { dayOf } from './travel-mid.js';
 import { isSeasonOpen, seasonLabel } from './season.js';
 
 const STYLE_TEXT = Object.freeze({
@@ -169,6 +170,17 @@ export function travelView(state, now) {
       awayMs: t.awayMs,
       remainMs: remainMs(t, now),
       due: due(t, now),
+      // 这一趟的"账"与归来休息：客户端据此显示"第 N 天 / 在休息"，不再暴露精确归期。
+      planDays: t.planDays,
+      planMs: t.planMs,
+      foodNeed: t.foodNeed,
+      failChance: t.failChance,
+      hungry: t.hungry,
+      restRemainMs: restRemainMs(t, now),
+      resting: restRemainMs(t, now) > 0,
+      // 玩家只看到"第几天"和"它寄回来的那张"，永远不看到归期。
+      day: dayOf(t, now),
+      mid: t.mid || null,
       card: card ? postcardView(card, city, t.style, s.attrs || {}) : null,
       cardNew: !!t.cardNew,
       dup: t.dup,

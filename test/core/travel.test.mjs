@@ -4,9 +4,11 @@ import {
   packTrip, settleTrip, readCard, collectCard, emptyTravel, emptyPostcards,
   emptyDestinations, emptySouvenirs, styleFromSlots, MIN_AWAY_MS, MAX_SLOTS, normalizeTravel,
   emptyGarden, normalizeGarden, gardenRipe, fillWater, pickApples, GARDEN,
+  planMsOf, restRemainMs,
 } from '../../core/travel.js';
 import { emptyAttrs } from '../../core/attributes.js';
 import { cityById } from '../../core/cities.js';
+import { foodNeedOf, TRIP_RULES } from '../../core/travel-plan.js';
 
 function base(inventory = { 'snack.corn': 3, 'drink.tea': 2, 'snack.chips': 1 }) {
   return {
@@ -19,8 +21,25 @@ function base(inventory = { 'snack.corn': 3, 'drink.tea': 2, 'snack.chips': 1 })
   };
 }
 const t0 = 1_700_000_000_000;
+const DAY = 24 * 60 * 60 * 1000;
 
-test('装饭：扣料、风格、状态；最多三槽', () => {
+/**
+ * 带够干粮再出发。
+ *
+ * 新规则按"槽位里有几份"折算干粮，带不够就会写进 `failChance`，结算时按确定性哈希掷骰。
+ * 这些用例要验的是状态机/奖励，不该由一次哈希决定成败——所以先补足食堂库存，
+ * 把干粮塞到 `foodNeed` 份，保证出发时 `failChance === 0`。
+ * 需要测失败路径时不要靠掷骰：直接把 `travel.failChance` 钉成 1。
+ */
+function packEnough(s, dest, opts = {}) {
+  const need = foodNeedOf(cityById(dest));
+  s.inventory = { ...s.inventory };
+  s.inventory['snack.corn'] = (Number(s.inventory['snack.corn']) || 0) + need;
+  const slots = Array.from({ length: need }, () => 'snack.corn');
+  return packTrip(s, { dest, slots, now: t0, ...opts });
+}
+
+test('装饭：扣料、风格、状态；槽位总上限是 5', () => {
   const s = base();
   const r = packTrip(s, { dest: 'chengdu', slots: ['snack.corn', 'drink.tea'], now: t0 });
   assert.equal(r.ok, true);
@@ -30,7 +49,8 @@ test('装饭：扣料、风格、状态；最多三槽', () => {
   assert.equal(r.inventory['drink.tea'], 1);
   assert.equal(r.travel.style, 'wander'); // 甜 + 苦 → 闲逛胜出
   assert.equal(styleFromSlots([]), 'fair');
-  assert.equal(MAX_SLOTS, 3);
+  // MAX_SLOTS 是 normalizeSlots 的硬上限；实际槽位按层级收紧（T1 3 / T2 4 / T3 4 / T4 5）。
+  assert.equal(MAX_SLOTS, 5);
 });
 
 test('装饭：库存不足、锁城、已出门、卡未收', () => {
@@ -55,14 +75,17 @@ test('装饭：库存不足、锁城、已出门、卡未收', () => {
   assert.equal(r.reason, 'card-pending');
 });
 
-test('结算：45 分钟前不结算；到点带回卡、城市章、属性', () => {
+test('结算：到 planMs 才结算；到点带回卡、城市章、属性', () => {
   const s = base();
-  const p = packTrip(s, { dest: 'chengdu', slots: ['snack.corn'], now: t0 });
+  const p = packEnough(s, 'chengdu');
   s.travel = p.travel; s.inventory = p.inventory;
-  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS - 1 });
+  // 成都 = T1 深度城：基础 1 天 + 深度 1 天。45 分钟只剩老存档兜底，不再是规则。
+  assert.equal(p.travel.planDays, 2);
+  const planMs = p.travel.planMs;
+  let r = settleTrip(s, { now: t0 + planMs - 1 });
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'too-early');
-  r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  r = settleTrip(s, { now: t0 + planMs + 1 });
   assert.equal(r.ok, true);
   assert.equal(r.travel.status, 'home');
   assert.equal(r.travel.cardId, r.card.id);
@@ -75,20 +98,21 @@ test('结算：45 分钟前不结算；到点带回卡、城市章、属性', ()
 
 test('读卡/收卡：各一次；都完成后回到 idle；知识只加一次', () => {
   const s = base();
-  let p = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  let p = packEnough(s, 'chengdu');
   s.travel = p.travel;
-  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  const planMs = p.travel.planMs;
+  let r = settleTrip(s, { now: t0 + planMs + 1 });
   Object.assign(s, { travel: r.travel, attrs: r.attrs, postcards: r.postcards, destinations: r.destinations, souvenirs: r.souvenirs });
   const k0 = s.attrs.knowledge;
-  r = readCard(s, { now: t0 + MIN_AWAY_MS + 2 });
+  r = readCard(s, { now: t0 + planMs + 2 });
   assert.equal(r.ok, true);
   assert.equal(r.gained, 1);
   assert.equal(r.travel.readAt > 0, true);
   Object.assign(s, { travel: r.travel, attrs: r.attrs, postcards: r.postcards });
-  const readAgain = readCard(s, { now: t0 + MIN_AWAY_MS + 3 });
+  const readAgain = readCard(s, { now: t0 + planMs + 3 });
   assert.equal(readAgain.ok, false);
   assert.equal(readAgain.reason, 'already-read');
-  r = collectCard(s, { now: t0 + MIN_AWAY_MS + 4 });
+  r = collectCard(s, { now: t0 + planMs + 4 });
   assert.equal(r.ok, true);
   assert.equal(r.travel.status, 'idle');
   assert.equal(r.travel.lastCard, s.travel.cardId || r.travel.lastCard);
@@ -97,9 +121,10 @@ test('读卡/收卡：各一次；都完成后回到 idle；知识只加一次',
 
 test('标准城市一卡即页满：城市页 +2；重复卡给 dup', () => {
   const s = base();
-  let p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  let p = packEnough(s, 'shanghai');
   s.travel = p.travel;
-  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  const planMs = p.travel.planMs;
+  let r = settleTrip(s, { now: t0 + planMs + 1 });
   assert.equal(r.ok, true);
   assert.equal(Object.keys(r.destinations.pages).length, 1);
   assert.equal(r.attrs.insight, 6); // 新城市 3 + 新卡 1 + 页满 2
@@ -108,9 +133,9 @@ test('标准城市一卡即页满：城市页 +2；重复卡给 dup', () => {
   s.postcards = r.postcards;
   s.destinations = r.destinations;
   s.attrs = r.attrs;
-  p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 + 10 });
+  p = packEnough(s, 'shanghai', { now: t0 + 10 });
   s.travel = p.travel;
-  r = settleTrip(s, { now: t0 + 10 + MIN_AWAY_MS + 1 });
+  r = settleTrip(s, { now: t0 + 10 + planMs + 1 });
   assert.equal(r.ok, true);
   assert.equal(r.travel.cardNew, false);
   assert.ok(r.travel.dup >= 1);
@@ -122,9 +147,9 @@ test('深度城市第 2 张卡给第一件纪念品', () => {
   s.postcards.owned[c.cards[0].id] = { at: 1, readAt: 1, collectedAt: 1 };
   s.destinations.seen.chengdu = 1;
   s.attrs.insight = 3;
-  const p = packTrip(s, { dest: 'chengdu', slots: [], now: t0 });
+  const p = packEnough(s, 'chengdu');
   s.travel = p.travel;
-  const r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  const r = settleTrip(s, { now: t0 + p.travel.planMs + 1 });
   assert.equal(r.ok, true);
   assert.ok(Object.keys(r.souvenirs.owned).length >= 1);
   assert.ok(r.attrs.insight >= 4);
@@ -136,15 +161,15 @@ test('导演选择：属性 +1 且只加一次；记忆落进护照', () => {
   s.attrs.insight = 0;
   s.attrs.knowledge = 0;
   s.attrs.craft = 0;
-  const p = packTrip(s, {
-    dest: 'chengdu', slots: [], now: spring,
+  const p = packEnough(s, 'chengdu', {
+    now: spring,
     premise: '雨把巷子洗亮了。', choice: 'follow',
   });
   assert.equal(p.ok, true);
   assert.equal(p.travel.choice, 'follow');
   assert.equal(p.travel.choiceLabel, '跟着本地人走');
   s.travel = p.travel;
-  const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
+  const r = settleTrip(s, { now: spring + p.travel.planMs + 1 });
   assert.equal(r.ok, true);
   // 导演选项保底 1 点；路线遭遇/照片事件可能再给知识/见识。
   assert.ok(r.attrs.knowledge >= 1);
@@ -156,7 +181,7 @@ test('导演选择：属性 +1 且只加一次；记忆落进护照', () => {
   assert.equal(r.memory.choice, 'follow');
 
   // 同一趟再结算一次不会重复加
-  const again = settleTrip(r, { now: spring + MIN_AWAY_MS + 2 });
+  const again = settleTrip(r, { now: spring + p.travel.planMs + 2 });
   assert.equal(again.ok, false);
   assert.equal(again.reason, 'not-away');
 });
@@ -164,19 +189,166 @@ test('导演选择：属性 +1 且只加一次；记忆落进护照', () => {
 test('导演选择 detour 给手艺；缺省时没有选择增益', () => {
   const spring = Date.UTC(2026, 2, 20, 12);
   const s = base();
-  const p = packTrip(s, { dest: 'chengdu', slots: [], now: spring, choice: 'detour' });
+  const p = packEnough(s, 'chengdu', { now: spring, choice: 'detour' });
   s.travel = p.travel;
-  const r = settleTrip(s, { now: spring + MIN_AWAY_MS + 1 });
+  const r = settleTrip(s, { now: spring + p.travel.planMs + 1 });
   assert.ok(r.attrs.craft >= 1);
   assert.equal(r.travel.choice, 'detour');
 
   const s2 = base();
-  const p2 = packTrip(s2, { dest: 'chengdu', slots: [], now: spring });
+  const p2 = packEnough(s2, 'chengdu', { now: spring });
   s2.travel = p2.travel;
-  const r2 = settleTrip(s2, { now: spring + MIN_AWAY_MS + 1 });
+  const r2 = settleTrip(s2, { now: spring + p2.travel.planMs + 1 });
   assert.equal(r2.travel.choice, '');
   // 没有选“跟着走/绕路”时，不应该出现 choice 来源的属性；路线遭遇仍可给知识。
   assert.equal(Object.keys(r2.attrs.claimed || {}).some((k) => k.startsWith('choice:')), false);
+});
+
+// ── S1 新规则：出发写账 / 干粮风险 / 失败归来 / 24 小时休息 ──
+
+test('出发写账：T1 一天，深度城多一天；带够饭 failChance=0', () => {
+  const s = base();
+  const p = packEnough(s, 'shanghai');
+  assert.equal(p.ok, true);
+  assert.equal(p.travel.planDays, 1);
+  assert.equal(p.travel.planMs, DAY);
+  assert.equal(p.travel.foodNeed, 1);
+  assert.equal(p.travel.hungry, 0);
+  assert.equal(p.travel.failChance, 0);
+
+  // 成都是 T1 深度城：多出来的那 1 天是内容（6 张卡 + 3 件纪念品），不是难度。
+  const s2 = base();
+  const d = packEnough(s2, 'chengdu');
+  assert.equal(d.travel.planDays, 2);
+  assert.equal(d.travel.planMs, 2 * DAY);
+  assert.equal(d.travel.foodNeed, 2);
+  assert.equal(d.travel.hungry, 0);
+  assert.equal(d.travel.failChance, 0);
+});
+
+test('干粮不够也能出发：hungry>0 带风险；带够就归零', () => {
+  // 新规则不在这里拒绝硬闯——代价留到结算时兑现。
+  const s = base();
+  const r = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.hungry, 1);
+  assert.equal(r.travel.failChance, 0.15);
+  assert.ok(r.travel.failChance > 0);
+
+  const enough = packEnough(base(), 'shanghai');
+  assert.equal(enough.travel.hungry, 0);
+  assert.equal(enough.travel.failChance, 0, '带了够吃的饭就不该再赌运气');
+});
+
+test('失败结算：半路折返——不盖章、不给卡、不涨属性', () => {
+  const s = base();
+  // 没带饭 → hungry>0；再把概率钉成 1，让"这一趟必失败"不取决于哈希。
+  const p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  s.travel = { ...p.travel, failChance: 1 };
+  s.inventory = p.inventory;
+  const r = settleTrip(s, { now: t0 + p.travel.planMs + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.failed, true);
+  assert.equal(r.card, null);
+  assert.equal(r.memory, null);
+  assert.deepEqual(r.gains, {});
+  assert.equal(r.travel.status, 'home');
+  assert.equal(r.travel.cardId, '');
+  assert.equal(r.travel.photos.length, 0);
+  assert.equal(r.postcards.stamps, 0);
+  assert.deepEqual(r.destinations.seen, {});
+  assert.equal(r.attrs.insight, 0);
+  assert.ok(r.travel.restUntil > 0, '失败了也要休息');
+  assert.ok(r.travel.journal.length > 0, '要留下一段"为什么没走完"');
+});
+
+test('成功后休息 24 小时：休息中不能出发，休息完可以', () => {
+  const s = base();
+  const p = packEnough(s, 'shanghai');
+  s.travel = p.travel; s.inventory = p.inventory;
+  const at = t0 + p.travel.planMs + 1;
+  const r = settleTrip(s, { now: at });
+  assert.equal(r.ok, true);
+  assert.equal(r.failed, undefined);
+  assert.equal(r.travel.restUntil, r.travel.settledAt + DAY);
+  assert.equal(r.travel.restUntil, at + TRIP_RULES.restMs);
+  assert.equal(restRemainMs(r.travel, at), TRIP_RULES.restMs);
+  assert.equal(restRemainMs(r.travel, at + 1000), TRIP_RULES.restMs - 1000);
+
+  // 结算后是 home（卡还没读），packTrip 会先报 card-pending；这里把这一趟收成 idle、
+  // 只留下 restUntil，单独验"休息门"本身（读卡/收卡由上面的用例覆盖）。
+  const idle = { ...emptyTravel(), dest: 'shanghai', restUntil: r.travel.restUntil };
+  const resting = packTrip({ ...s, travel: idle }, { dest: 'shanghai', slots: [], now: at + 1000 });
+  assert.equal(resting.ok, false);
+  assert.equal(resting.reason, 'resting');
+  assert.equal(resting.remainMs, r.travel.restUntil - (at + 1000));
+
+  // 24 小时一过，同一份状态就能再出发
+  const later = packTrip({ ...s, travel: idle }, { dest: 'shanghai', slots: [], now: r.travel.restUntil + 1 });
+  assert.equal(later.ok, true);
+  assert.equal(later.travel.status, 'away');
+});
+
+test('老存档兼容：没有 planMs 的在途旅行仍按 45 分钟结算', () => {
+  const s = base();
+  // 这一轮之前出发的存档没有 planMs；升级不能让玩家在路上突然多等两天。
+  s.travel = normalizeTravel({
+    status: 'away', dest: 'chengdu', leftAt: t0, failChance: 0,
+    slots: ['snack.corn', 'snack.corn'],
+  });
+  assert.equal(s.travel.planMs, 0);
+  assert.equal(planMsOf(s.travel), MIN_AWAY_MS);
+  let r = settleTrip(s, { now: t0 + MIN_AWAY_MS - 1 });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'too-early');
+  r = settleTrip(s, { now: t0 + MIN_AWAY_MS + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.travel.status, 'home');
+  assert.ok(r.travel.cardId);
+});
+
+test('超槽位：T1 只有 3 槽，带 4 份被拒', () => {
+  const s = base();
+  const r = packTrip(s, {
+    dest: 'shanghai',
+    slots: ['snack.corn', 'snack.corn', 'snack.corn', 'drink.tea'],
+    now: t0,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'too-many-slots');
+  assert.equal(r.overflow, 1);
+});
+
+test('饿着回来但成功：照片少 2 张、见识 -1', () => {
+  // t0+1 出发的上海线会走满 2 张照片（确定性种子），砍 2 张正好落到 0，能验到边界。
+  const at = t0 + 1;
+  const s = base();
+  const p = packEnough(s, 'shanghai', { now: at });
+  const settleAt = at + p.travel.planMs + 1;
+  const full = settleTrip({ ...s, travel: p.travel, inventory: p.inventory }, { now: settleAt });
+  // 同一趟只改"饿了几份"：路线种子（城市/时刻/风格/行李）完全一样，差异只来自结算惩罚。
+  const hungry = settleTrip(
+    { ...s, travel: { ...p.travel, hungry: 1, failChance: 0 }, inventory: p.inventory },
+    { now: settleAt },
+  );
+  assert.equal(full.ok, true);
+  assert.equal(hungry.ok, true);
+  assert.equal(hungry.failed, undefined);
+  assert.ok(full.travel.photos.length >= 2, '正常这趟至少 2 张照片，否则"砍 2 张"验不出来');
+  assert.equal(hungry.travel.photos.length, full.travel.photos.length - 2);
+  assert.equal(hungry.attrs.insight, Math.max(0, full.attrs.insight - 1));
+});
+
+test('失败归来没有卡：读卡/收卡都以 no-card 拒绝', () => {
+  const s = base();
+  const p = packTrip(s, { dest: 'shanghai', slots: [], now: t0 });
+  s.travel = { ...p.travel, failChance: 1 };
+  s.inventory = p.inventory;
+  const r = settleTrip(s, { now: t0 + p.travel.planMs + 1 });
+  assert.equal(r.failed, true);
+  const state = { ...s, travel: r.travel };
+  assert.equal(readCard(state, { now: t0 + p.travel.planMs + 2 }).reason, 'no-card');
+  assert.equal(collectCard(state, { now: t0 + p.travel.planMs + 3 }).reason, 'no-card');
 });
 
 test('normalizeTravel V2：via/route/events/photos/体力 清洗，坏值不把旧档带崩', () => {
@@ -285,4 +457,41 @@ test('水/苹果也能决定旅行风格', () => {
   assert.equal(styleFromSlots(['garden.water']), 'wander');
   assert.equal(styleFromSlots(['garden.apple']), 'wander');
   assert.equal(styleFromSlots(['garden.water', 'snack.hotpot']), 'rush');
+});
+
+test('休息窗口要熬过"收卡"和"失败归来"（否则 24 小时休息形同虚设）', async () => {
+  const { readCard, collectCard, restRemainMs } = await import('../../core/travel.js');
+  const DAY = 24 * 60 * 60 * 1000;
+  const s = base({ 'snack.corn': 4 });
+  s.travel = { ...emptyTravel(), status: 'away', dest: 'chengdu', leftAt: t0, planMs: 2 * DAY, planDays: 2, foodNeed: 2, hungry: 0, failChance: 0 };
+  const settled = settleTrip(s, { now: t0 + 2 * DAY });
+  assert.equal(settled.ok, true);
+  s.travel = settled.travel;
+  s.attrs = settled.attrs;
+  s.postcards = settled.postcards;
+  s.destinations = settled.destinations;
+  s.souvenirs = settled.souvenirs;
+
+  // 读卡 → 收卡：休息窗口必须还在
+  const read = readCard(s, { now: t0 + 2 * DAY + 1000 });
+  s.travel = read.travel;
+  const collected = collectCard(s, { now: t0 + 2 * DAY + 2000 });
+  s.travel = collected.travel;
+  assert.equal(s.travel.status, 'idle');
+  assert.equal(restRemainMs(s.travel, t0 + 2 * DAY + 2000), DAY - 2000);
+  const blocked = packTrip(s, { dest: 'kyoto', slots: [], now: t0 + 2 * DAY + 3000 });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'resting');
+
+  // 失败归来（没有卡）：也不是坏档，休息窗口同样要保住
+  const f = base({});
+  f.travel = { ...emptyTravel(), status: 'away', dest: 'chengdu', leftAt: t0, planMs: 2 * DAY, planDays: 2, foodNeed: 2, hungry: 3, failChance: 1 };
+  const failed = settleTrip(f, { now: t0 + 2 * DAY });
+  assert.equal(failed.failed, true);
+  f.travel = failed.travel;
+  const norm = normalizeTravel(f.travel);
+  assert.equal(norm.status, 'idle');
+  assert.ok(restRemainMs(norm, t0 + 2 * DAY + 5000) > 0);
+  const blocked2 = packTrip({ ...f, travel: norm }, { dest: 'kyoto', slots: [], now: t0 + 2 * DAY + 5000 });
+  assert.equal(blocked2.reason, 'resting');
 });

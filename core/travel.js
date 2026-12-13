@@ -12,10 +12,14 @@ import {
 import { choiceDef } from './travel-brief.js';
 import { isSeasonOpen } from './season.js';
 import { planRoute, simulateRoute } from './travel-route.js';
+import { planTrip, tripDaysOf, tripMsOf, TRIP_RULES, rollFail } from './travel-plan.js';
 
+/** 旧版单一离屏时长（45 分钟）。只用于给没有 `planMs` 的老存档兜底，不再作为规则。 */
 export const MIN_AWAY_MS = 45 * 60 * 1000;
-export const MAX_AWAY_MS = 12 * 60 * 60 * 1000;
-export const MAX_SLOTS = 3;
+/** 单趟上限：最远 4 天 + 深度城 1 天 = 5 天，留一天余量给时钟漂移。 */
+export const MAX_AWAY_MS = 6 * 24 * 60 * 60 * 1000;
+/** 槽位上限按旅行层级给（T1=3 / T2=4 / T3=4 / T4=5），这里取最大值。 */
+export const MAX_SLOTS = 5;
 export const SOUVENIR_NEEDS = Object.freeze([2, 3, 5]);
 
 // 院子里的两口"自己的储备"：不出现在食堂图鉴/背包里，只作为出门的干粮。
@@ -201,6 +205,17 @@ export function emptyTravel() {
     style: '',
     leftAt: 0,
     awayMs: 0,
+    // 这一趟的"账"：走几天、要几份干粮、饿了多少、失败概率。
+    // 出发时算一次写进存档，结算时照账走——行程中途改规则不会让在途的旅行变形。
+    planMs: 0,
+    planDays: 0,
+    foodNeed: 0,
+    hungry: 0,
+    failChance: 0,
+    // 归来休息到这里为止；期间不能出发（桌宠在家睡觉）。
+    restUntil: 0,
+    // 旅途过半寄回的一张明信片（只放最新一张；面板里看"它现在在哪儿"）。
+    mid: null,
     settledAt: 0,
     cardId: '',
     cardNew: false,
@@ -289,6 +304,22 @@ function normalizePhoto(raw) {
 }
 
 
+/** 中途明信片：只保留能安全渲染的字段，文本限长。 */
+function normalizeMid(raw) {
+  const m = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  if (!m || !Number(m.at)) return null;
+  const text = typeof m.text === 'string' ? Array.from(m.text.replace(/\s+/g, ' ').trim()).slice(0, 80).join('') : '';
+  if (!text) return null;
+  return {
+    at: Math.floor(Number(m.at)) || 0,
+    cityId: typeof m.cityId === 'string' ? m.cityId.slice(0, 40) : '',
+    day: Math.max(1, Math.floor(Number(m.day) || 1)),
+    scene: typeof m.scene === 'string' ? m.scene.slice(0, 12) : '',
+    text,
+    textSource: m.textSource === 'model' ? 'model' : 'template',
+  };
+}
+
 export function normalizeTravel(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const t = emptyTravel();
@@ -310,6 +341,12 @@ export function normalizeTravel(raw) {
     const n = Math.floor(Number(src[k]));
     t[k] = Number.isFinite(n) && n > 0 ? n : 0;
   }
+  for (const k of ['planMs', 'planDays', 'foodNeed', 'hungry', 'restUntil']) {
+    const n = Math.floor(Number(src[k]));
+    t[k] = Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  t.failChance = Math.max(0, Math.min(1, Number(src.failChance) || 0));
+  t.mid = normalizeMid(src.mid);
   t.cardId = typeof src.cardId === 'string' ? src.cardId.slice(0, 60) : '';
   t.cardNew = !!src.cardNew;
   t.dup = Math.max(0, Math.floor(Number(src.dup) || 0));
@@ -321,7 +358,11 @@ export function normalizeTravel(raw) {
   if (t.status === 'away' && (!t.dest || !cityById(t.dest))) {
     return emptyTravel();
   }
-  if (t.status === 'home' && (!t.cardId || !t.dest || !cityById(t.dest))) return emptyTravel();
+  // 失败归来是"home 但没有卡"，这不是坏档：退回 idle 但**保留休息窗口**，
+  // 否则那趟白跑的 24 小时休息会被抹掉，玩家立刻又能出发。
+  if (t.status === 'home' && (!t.cardId || !t.dest || !cityById(t.dest))) {
+    return { ...emptyTravel(), lastCard: t.lastCard, lastAt: t.lastAt, restUntil: t.restUntil };
+  }
   return t;
 }
 
@@ -337,10 +378,20 @@ export function emptySouvenirs() {
   return { owned: {} };
 }
 
+/**
+ * 这趟要离开多久。新存档都有 `planMs`；老存档（这轮之前出发的）没有，按旧版 45 分钟兜底，
+ * 保证升级时在路上的那一趟能正常结算，不会突然要多等两天。
+ */
+export function planMsOf(travel) {
+  const t = travel && typeof travel === 'object' ? travel : {};
+  const ms = Math.floor(Number(t.planMs));
+  return Number.isFinite(ms) && ms > 0 ? Math.min(MAX_AWAY_MS, ms) : MIN_AWAY_MS;
+}
+
 export function due(travel, now) {
   const t = normalizeTravel(travel);
   if (t.status !== 'away') return false;
-  return Number(now) - t.leftAt >= MIN_AWAY_MS;
+  return Number(now) - t.leftAt >= planMsOf(t);
 }
 
 export function awayMs(travel, now) {
@@ -352,7 +403,15 @@ export function awayMs(travel, now) {
 export function remainMs(travel, now) {
   const t = normalizeTravel(travel);
   if (t.status !== 'away') return 0;
-  return Math.max(0, MIN_AWAY_MS - (Number(now) - t.leftAt));
+  return Math.max(0, planMsOf(t) - (Number(now) - t.leftAt));
+}
+
+/** 归来休息还剩多久（0 表示可以再出发）。 */
+export function restRemainMs(travel, now) {
+  const t = normalizeTravel(travel);
+  const until = Number(t.restUntil) || 0;
+  if (!until) return 0;
+  return Math.max(0, until - Number(now));
 }
 
 export function unlockedCity(city, attrs, stamps) {
@@ -368,6 +427,9 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   const s = state && typeof state === 'object' ? state : {};
   const t = normalizeTravel(s.travel);
   if (t.status === 'away') return { ok: false, reason: 'already-away' };
+  // 休息优先于"卡未收"：它还在睡觉，先如实说在休息。
+  const restAt = Number(now) || Date.now();
+  if ((Number(t.restUntil) || 0) > restAt) return { ok: false, reason: 'resting', remainMs: (Number(t.restUntil) || 0) - restAt };
   if (t.status === 'home') return { ok: false, reason: 'card-pending' };
   const city = cityById(dest);
   if (!city) return { ok: false, reason: 'bad-dest' };
@@ -386,6 +448,12 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
   }
   const plan = planRoute({ dest: city.id, via: viaIds });
   if (!plan || plan.ok === false) return { ok: false, reason: (plan && plan.reason) || 'bad-route' };
+  // 难度账：走几天、要几份干粮、带不够就有饿肚子失败的风险。
+  // 这里不做"干粮不够就拒绝"——玩家可以硬闯，代价在结算时兑现。
+  const at = Number(now) || Date.now();
+  const diff = planTrip({ city, slots: picked, tier: travelTier(attrs, stamps) });
+  if (!diff.ok) return { ok: false, reason: diff.reason || 'bad-plan' };
+  if (diff.overflow > 0) return { ok: false, reason: 'too-many-slots', overflow: diff.overflow };
   const choiceOk = choiceDef(choice);
   const next = {
     ...t,
@@ -402,8 +470,13 @@ export function packTrip(state, { dest, slots, now, premise, choice, via } = {})
     totalMin: 0,
     journal: '',
     style: styleFromSlots(picked),
-    leftAt: Number(now) || Date.now(),
+    leftAt: at,
     awayMs: 0,
+    planMs: diff.ms,
+    planDays: diff.days,
+    foodNeed: diff.foodNeed,
+    hungry: diff.hungry,
+    failChance: diff.failChance,
     settledAt: 0,
     cardId: '',
     cardNew: false,
@@ -431,6 +504,22 @@ function hash32(str) {
   return h >>> 0;
 }
 
+/**
+ * 半路折返时的"为什么没走完"。
+ * 现在用确定性模板（同一趟永远同一句），S5 会换成模型生成 + 这里兜底。
+ */
+const FAIL_LINES = Object.freeze([
+  '半路上干粮就见了底，它在路边坐了很久，最后还是往回走了。',
+  '走到一半开始下雨，兜里没有能填肚子的东西，它掉头回来了。',
+  '它在车站把最后一块饼分给了等车的野猫，自己饿着走回来的。',
+  '路比想象中远，它数着剩下的干粮，走了一天就打道回府了。',
+]);
+
+function failLine(hungry, city) {
+  const salt = (city && city.id ? city.id : '') + ':' + (Number(hungry) || 0);
+  return FAIL_LINES[hash32(salt) % FAIL_LINES.length];
+}
+
 export function availableCards(city, now) {
   if (!city) return [];
   const open = isSeasonOpen(city, now);
@@ -455,12 +544,41 @@ export function settleTrip(state, { now } = {}) {
   const t = normalizeTravel(s.travel);
   if (t.status !== 'away') return { ok: false, reason: 'not-away' };
   const elapsed = Number(now) - t.leftAt;
-  if (elapsed < MIN_AWAY_MS) return { ok: false, reason: 'too-early' };
+  if (elapsed < planMsOf(t)) return { ok: false, reason: 'too-early' };
   const city = cityById(t.dest);
   if (!city) return { ok: false, reason: 'bad-dest' };
   const away = Math.min(MAX_AWAY_MS, elapsed);
-  const owned = s.postcards && s.postcards.owned && typeof s.postcards.owned === 'object' ? s.postcards.owned : {};
   const at = Number(now) || Date.now();
+  // 饿肚子硬闯的后果：按出发时算好的概率掷一次。失败 = 半路折返，
+  // 这趟什么也不带回来（没有卡、没有章、没有属性），只留一段"为什么没走完"。
+  // 掷骰用确定性哈希（城市+出发时刻），同一趟不会因为重开面板而改变结果。
+  if (rollFail(city.id + ':' + t.leftAt + ':' + t.style, Number(t.failChance) || 0)) {
+    const nextFail = {
+      ...t,
+      status: 'home',
+      awayMs: away,
+      settledAt: at,
+      cardId: '',
+      cardNew: false,
+      photos: [],
+      events: [],
+      journal: failLine(t.hungry, city),
+      restUntil: at + TRIP_RULES.restMs,
+    };
+    return {
+      ok: true,
+      failed: true,
+      travel: nextFail,
+      attrs: normalizeAttrs(s.attrs),
+      postcards: s.postcards && typeof s.postcards === 'object' ? s.postcards : emptyPostcards(),
+      destinations: s.destinations && typeof s.destinations === 'object' ? s.destinations : emptyDestinations(),
+      souvenirs: s.souvenirs && typeof s.souvenirs === 'object' ? s.souvenirs : emptySouvenirs(),
+      gains: {},
+      card: null,
+      memory: null,
+    };
+  }
+  const owned = s.postcards && s.postcards.owned && typeof s.postcards.owned === 'object' ? s.postcards.owned : {};
   const card = pickCard(city, owned, city.id + ':' + t.leftAt + ':' + t.style, at);
   const cd = choiceDef(t.choice);
   const isNew = !owned[card.id];
@@ -570,11 +688,17 @@ export function settleTrip(state, { now } = {}) {
   if (codes.has('shortcut')) add('craft', 1, 'shortcut:' + t.leftAt);
   if (topPhoto === 'unique') add('insight', 1, 'photo:' + t.leftAt);
 
+  // 饿着回来但成功：照片少两张、见识 -1。硬闯不是零成本，但也不至于白跑。
+  const hungry = Math.max(0, Math.floor(Number(t.hungry) || 0));
+  if (hungry > 0 && photos.length) photos.splice(Math.max(0, photos.length - 2), 2);
+  if (hungry > 0) attrs.insight = Math.max(0, attrs.insight - 1);
+
   const next = {
     ...t,
     status: 'home',
     awayMs: away,
     settledAt: at,
+    restUntil: at + TRIP_RULES.restMs,
     cardId: card.id,
     cardNew: isNew,
     dup: isNew ? 0 : postcards.dup,
@@ -601,7 +725,7 @@ export function readCard(state, { now } = {}) {
   const cardOwned = owned[t.cardId] || { at, readAt: 0, collectedAt: 0 };
   // 重复卡已经读过：不再加知识，但允许把这一趟收尾（否则会卡在 home）。
   if (cardOwned.readAt) {
-    const travel = t.collectedAt ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at } : { ...t, readAt: at };
+    const travel = t.collectedAt ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at, restUntil: t.restUntil } : { ...t, readAt: at };
     return { ok: true, travel, postcards: s.postcards || emptyPostcards(), gained: 0 };
   }
   const attrs = normalizeAttrs(s.attrs);
@@ -611,7 +735,7 @@ export function readCard(state, { now } = {}) {
     owned: { ...owned, [t.cardId]: { ...cardOwned, readAt: cardOwned.readAt || at } },
   };
   const travel = t.collectedAt
-    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at }
+    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at, restUntil: t.restUntil }
     : { ...t, readAt: at };
   return { ok: true, travel, attrs: r.attrs, postcards, gained: r.gained };
 }
@@ -632,7 +756,7 @@ export function collectCard(state, { now } = {}) {
   // 只有“读过 + 收进护照”都完成，才算这一趟结束；重复卡已经读过，也直接收尾。
   const finished = !!(done.readAt || cardOwned.readAt);
   const travel = finished
-    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at }
+    ? { ...emptyTravel(), lastCard: t.cardId, lastAt: at, restUntil: t.restUntil }
     : done;
   return { ok: true, travel, postcards };
 }

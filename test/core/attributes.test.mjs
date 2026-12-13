@@ -34,14 +34,15 @@ test('旅行层级：T1 开局，T2/T3/T4 由属性+章数共同决定', () => {
   const a = emptyAttrs();
   assert.equal(travelTier(a, 0), 1);
   a.insight = 18; a.vitality = 30;
-  assert.equal(travelTier(a, 9), 1);
-  assert.equal(travelTier(a, 10), 2);
+  // 章数门槛 8/28/50：T1+T2+T3 一共只有 60 座城，旧的 70 章永远达不到（已修）。
+  assert.equal(travelTier(a, 7), 1);
+  assert.equal(travelTier(a, 8), 2);
   a.insight = 38; a.vitality = 65;
-  assert.equal(travelTier(a, 39), 2);
-  assert.equal(travelTier(a, 40), 3);
+  assert.equal(travelTier(a, 27), 2);
+  assert.equal(travelTier(a, 28), 3);
   a.insight = 65; a.vitality = 100;
-  assert.equal(travelTier(a, 69), 3);
-  assert.equal(travelTier(a, 70), 4);
+  assert.equal(travelTier(a, 49), 3);
+  assert.equal(travelTier(a, 50), 4);
 });
 
 test('称号：只返回已达成的，且不产生重复 id', () => {

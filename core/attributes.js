@@ -32,9 +32,11 @@ export const LEVEL_NAMES = Object.freeze({
 /** 旅行层级：T1 近处 / T2 区域 / T3 跨洲 / T4 远行 */
 export const TRAVEL_TIERS = Object.freeze([
   { n: 1, name: '近处', gate: null },
-  { n: 2, name: '区域', gate: { insight: 2, vitality: 2, stamps: 10 } },
-  { n: 3, name: '跨洲', gate: { insight: 3, vitality: 3, stamps: 40 } },
-  { n: 4, name: '远行', gate: { insight: 4, vitality: 4, stamps: 70 } },
+  // 章数门槛曾经是 10/40/70 —— 但 T1+T2+T3 一共只有 60 座城，70 章永远达不到，
+  // 40 座远行城市因此永久锁死。改成 8/28/50，并给「顺路打卡」留出缓冲。
+  { n: 2, name: '区域', gate: { insight: 2, vitality: 2, stamps: 8 } },
+  { n: 3, name: '跨洲', gate: { insight: 3, vitality: 3, stamps: 28 } },
+  { n: 4, name: '远行', gate: { insight: 4, vitality: 4, stamps: 50 } },
 ]);
 
 const MAX_POINTS = 9999;
