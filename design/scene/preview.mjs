@@ -361,6 +361,8 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/panel') return send(PANEL, TYPES['.html']);
     if (path === '/sign.html') return send(await readFile(join(root, 'design/scene/sign.html'), 'utf8'), TYPES['.html']);
+    if (path === '/headref.html') return send(await readFile(join(root, 'design/scene/headref.html'), 'utf8'), TYPES['.html']);
+    if (path.startsWith('/pet-atlas/')) return send(await readFile(join(root, 'assets/pet/atlas', path.slice('/pet-atlas/'.length))), TYPES['.webp']);
     if (path === '/cities.json') {
       const citiesMod = await import(pathToFileURL(join(root, 'core/cities.js')).href);
       const geo = await import(pathToFileURL(join(root, 'core/city-geo.js')).href);

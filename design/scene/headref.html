@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>headref</title>
+<style>html,body{margin:0;background:#fff;overflow:hidden}
+#wrap{position:relative;overflow:hidden}
+#atl{position:absolute;image-rendering:auto;transform-origin:0 0}</style>
+</head><body>
+<div id="wrap"><img id="atl" src="/pet-atlas/atlas-0.webp?v=1" alt=""></div>
+<script>
+// 用窗口当取景框：只显示图集里某一帧的头部，用来给生图模型当参考图。
+const qs = new URLSearchParams(location.search);
+const x = Number(qs.get('x') || 409);
+const y = Number(qs.get('y') || 1365);
+const w = Number(qs.get('w') || 201);
+const h = Number(qs.get('h') || 150);
+const k = Number(qs.get('k') || 3);
+const img = document.getElementById('atl');
+const wrap = document.getElementById('wrap');
+wrap.style.width = '100vw';
+wrap.style.height = '100vh';
+img.style.width = (2048 * k) + 'px';
+img.style.height = (2048 * k) + 'px';
+img.style.left = (-x * k) + 'px';
+img.style.top = (-y * k) + 'px';
+document.title = 'crop ' + [x, y, w, h, k].join(',');
+</script>
+</body></html>
