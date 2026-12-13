@@ -1464,24 +1464,41 @@
     m.x = rnd(innerWidth * 0.08, innerWidth * 0.78);
     m.y = rnd(innerHeight * 0.16, innerHeight * 0.72);
     m.t = 0;
-    fxPush({ type:'dust', x:m.x, y:m.y + 46, life:.45, seed:rnd(0,99) });
+    fxPush({ type:'dust', x:m.x, y:m.y + 30, life:.45, seed:rnd(0,99) });
+    fxPush({ type:'dust', x:m.x + rnd(-20,20), y:m.y + 26, life:.4, seed:rnd(0,99) });
+    sfx('whoosh');
+  }
+
+  function poof(x, y, big){
+    fxPush({ type:'flash', life:.18, a: big ? .22 : .14 });
+    fxPush({ type:'ring', x:x, y:y, r1: big ? 230 : 150, w: big ? 9 : 6, life:.38 });
+    var n = big ? 16 : 9;
+    for (var i=0;i<n;i++) fxPush({ type:'dust', x:x + rnd(-40,40), y:y + rnd(-26,26), life: rnd(.35,.65), seed: rnd(0,99) });
+    for (var j=0;j<(big?10:6);j++) fxPush({ type:'ink', x:x, y:y, ang: rnd(0,6.28), spd: rnd(90,260),
+      r0: rnd(6,15), r1: 2, life: rnd(.3,.6), seed: rnd(0,999), dark: Math.random()<.5 });
     sfx('whoosh');
   }
 
   function bossMole(){
     S.bs.reticle = null;
-    S.bs.state = 'mole';
-    S.bs.t = 0;
-    S.bs.anim = null;          // 别让上一个状态的帧留在画布上
-    clipsEl.style.opacity = '0';
-    petbox.style.visibility = 'hidden';   // 整只猪彻底消失，只剩脑袋
-    S.mole = { x:0, y:0, t:0, hits:0, until:6.5 };
-    molePop();
-    say('来抓我啊！', 1200);
-    hintEl.style.opacity = '1';
-    hintEl.innerHTML = '地鼠模式：<b>快速点头</b>，露头就打';
-    banner('打 地 鼠');
-    sfx('ding');
+    S.bs.state = 'morph';
+    S.bs.t = 0.5;
+    poof(S.pos.x + W*0.5, S.pos.y + H*0.45, true);   // 变身：一团烟
+    var beast = S.pos;
+    later(90, function(){ petbox.style.visibility = 'hidden'; });
+    later(240, function(){
+      if (S.ended) return;
+      S.bs.anim = null;
+      clipsEl.style.opacity = '0';
+      S.bs.state = 'mole'; S.bs.t = 0;
+      S.mole = { x:0, y:0, t:0, hits:0, until:6.5 };
+      molePop();
+      say('来抓我啊！', 1200);
+      hintEl.style.opacity = '1';
+      hintEl.innerHTML = '地鼠模式：<b>快速点头</b>，露头就打';
+      banner('打 地 鼠');
+      sfx('ding');
+    });
   }
 
   function moleHit(x, y){
@@ -1509,6 +1526,21 @@
     return true;
   }
 
+  function landBoss(){
+    S.bouncing = null; S.pos.rot = 0;
+    S.pos.x = clamp(S.pos.x, 0, innerWidth - W);
+    S.pos.y = clamp(S.pos.y, 0, innerHeight - H - 40);
+    setClip('faintIn', true);
+    S.bs.state = 'downed'; S.bs.t = 1.2;
+    S.chaseHits = 0;
+    later(1200, function(){
+      if (S.ended) return;
+      setClip('idle', true);
+      S.bs.state = 'idle'; S.bs.t = 1.0;
+      S.bs.immune = 1.5;
+    });
+  }
+
   function launchBoss(){
     S.staggering = false; S.staggerT = 0;
     S.bs.state = 'launched';
@@ -1518,11 +1550,14 @@
     setClip('air', true);
     var dir = S.pos.x + W*0.5 > innerWidth*0.5 ? -1 : 1;
     S.bouncing = { vx: dir * rnd(1500, 1900), vy: -rnd(800, 1200), bounces: 0, t: 0 };
+    S.chaseHits = 0; S.chaseLast = 0;
     banner('打 飞 了');
     sfx('heavy');
     addShake(26);
     fxPush({ type:'flash', life:.2, a:.2 });
     spawnDmg(S.pos.x + W*0.5, S.pos.y, '飞了！', '#ffd76a', 46);
+    hintEl.style.opacity = '1';
+    hintEl.innerHTML = '追着点！<b>连打越多它飞得越快</b>';
   }
 
   function bossShell(){
@@ -1553,6 +1588,10 @@
     if (!S.playing || S.ended || !S.playing) return;
     var perfect = (c >= 0.6 && c <= 0.9);
     var px = S.pos.x + W*0.52 + rnd(-14,14), py = S.pos.y + H*0.34 + rnd(-10,10);
+    if (S.bs.state === 'tel' || S.bs.state === 'attack'){
+      comic(S.pos.x + W*0.5, S.pos.y + H*0.1, '打空了', '#9aa4b2');
+      return;
+    }
     var shell = (S.bs.state === 'shell');
     var dmg = Math.round(48 + c * 90 + (perfect ? 70 : 0));
     var inShellMiss = shell && !perfect && c < 0.55;
@@ -1586,6 +1625,39 @@
       updateHud();
     });
     updateCombo();
+  }
+
+  function chaseHit(px, py){
+    var now = performance.now();
+    if (now - (S.chaseLast || 0) < 110) return;
+    S.chaseLast = now;
+    S.chaseHits = (S.chaseHits || 0) + 1;
+    var dmg = 10 + Math.min(20, S.chaseHits * 2);
+    S.dmg += dmg;
+    S.combo++;
+    S.maxCombo = Math.max(S.maxCombo, S.combo);
+    S.hits++;
+    S.lastHit = now;
+    if (S.bouncing){
+      S.bouncing.vx *= 1.14;
+      S.bouncing.vy *= 1.1;
+    }
+    spawnDmg(px, py - 40, '+' + dmg, '#ffd76a', 28);
+    comic(px, py - 74, '连打 ×' + S.chaseHits, '#ffd76a');
+    spark(px, py, false);
+    addShake(6);
+    sfx('punch');
+    updateHud();
+    if (S.dmg >= S.winDmg) winRun();
+    // 打到一定次数 / 速度太快 → 进入"点不到"的弹飞
+    if (S.chaseHits >= 8 || (S.bouncing && Math.hypot(S.bouncing.vx, S.bouncing.vy) > 3400)){
+      S.bs.state = 'blurred';
+      S.bs.t = 0.9;
+      if (S.bouncing){ S.bouncing.vx *= 1.9; S.bouncing.vy *= 1.9; }
+      comic(S.pos.x + W*0.5, S.pos.y + H*0.2, '追不上了！', '#ff8a5a');
+      addShake(16);
+      sfx('whoosh');
+    }
   }
 
   function updateBoss(dt){
@@ -1638,13 +1710,19 @@
       if (!m){ bossSet('idle', 0.3); return; }
       m.t += dt; m.until -= dt;
       if (m.until <= 0 || m.hits >= 8){
+        var hx = m.x, hy = m.y;
         S.mole = null;
-        S.pos.x = rnd(innerWidth*0.45, innerWidth*0.7); S.pos.y = rnd(innerHeight*0.05, innerHeight*0.2);
-        S.bs.state = 'idle'; S.bs.t = 0.5;
-        clipsEl.style.opacity = '';
-        petbox.style.visibility = '';
-        setClip('idle', true);
-        fxPush({ type:'dust', x:S.pos.x+W*0.5, y:S.pos.y+H*0.9, life:.6, seed:rnd(0,99) });
+        S.bs.state = 'morph'; S.bs.t = 0.6;
+        poof(hx, hy, false);
+        later(220, function(){
+          if (S.ended) return;
+          S.pos.x = rnd(innerWidth*0.45, innerWidth*0.7); S.pos.y = rnd(innerHeight*0.05, innerHeight*0.2);
+          clipsEl.style.opacity = '';
+          petbox.style.visibility = '';
+          setClip('idle', true);
+          poof(S.pos.x + W*0.5, S.pos.y + H*0.45, true);
+          S.bs.state = 'idle'; S.bs.t = 0.6;
+        });
         return;
       }
       if (m.t > 1.05) molePop();
@@ -1652,6 +1730,12 @@
     }
     if (b.state === 'launched'){
       return;   // 飞行物理在 tick 里
+    }
+    if (b.state === 'morph'){ b.t -= dt; return; }
+    if (b.state === 'blurred'){
+      b.t -= dt;
+      if (b.t <= 0){ landBoss(); }
+      return;
     }
     if (b.state === 'shell'){
       b.t -= dt;
@@ -1999,7 +2083,11 @@
     var py = S.pos.y + H*0.34 + rnd(-18, 18);
     S.side = -S.side;
 
-    if (S.bs.state === 'launched'){ comic(px, py, '打飞了', '#9aa4b2'); return; }
+    // 出招期间无敌：连拳头特效都不出，让玩家专心看飞来的东西
+    if (S.bs.state === 'tel' || S.bs.state === 'attack') return;
+    if (S.bs.state === 'blurred') { comic(px, py, '追不上！', '#9aa4b2'); return; }
+    if (S.bs.state === 'downed') return;   // 落地爬起期间也打不到
+    if (S.bs.state === 'launched'){ chaseHit(px, py); return; }
     if (S.invuln > 0){
       comic(px, py, '扑空', '#9aa4b2');
       sfx('whoosh');
@@ -2044,17 +2132,6 @@
     S.hits++;
     var heavy = S.combo % 7 === 0;
     var stag = S.staggering;
-    // 打断前摇：在出拳这一刻判定，不受命中特效延迟影响
-    if (S.bs.state === 'tel' && heavy){
-      S.bs.reticle = null;
-      bossSet('hurt', animReady('hurt') ? 0.6 : 0.3);
-      S.breaks = (S.breaks || 0) + 1;
-      S.dmg += 60;
-      addPosture(24);
-      comic(px, py - 88, '打断出招！', '#ffd76a');
-      addShake(14);
-      sfx('heavy');
-    }
     var mult = 1 + Math.min(0.6, S.combo * 0.06);
     var md = S.mods || baseMods();
     var raw = (10 + rnd(0, 4)) * mult * (S.dmgBoostT > 0 ? 2 : 1);
@@ -2302,17 +2379,7 @@
       if (S.pos.y > bd.floor){ S.pos.y = bd.floor; bo.vy = -Math.abs(bo.vy) * 0.72; bump(); }
       if (Math.abs(bo.vx) < 900) bo.vx = (bo.vx < 0 ? -1 : 1) * 900;
       S.pos.rot = (S.pos.rot || 0) + bo.vx * dt * 0.045;
-      if (bo.bounces >= 4 || bo.t > 3.2){
-        S.bouncing = null; S.pos.rot = 0;
-        setClip('faintIn', true);
-        S.bs.state = 'downed'; S.bs.t = 1.2;
-        later(1200, function(){
-          if (S.ended) return;
-          setClip('idle', true);
-          S.bs.state = 'idle'; S.bs.t = 1.0;
-          S.bs.immune = 1.5;
-        });
-      }
+      if (bo.bounces >= 6 || bo.t > 5.5){ landBoss(); }
     }
     if (S.invuln > 0) S.invuln = Math.max(0, S.invuln - dt);
     if (S.tpWind > 0){
@@ -2610,7 +2677,7 @@
   $('c-switch').onclick = function(){ startRound(S.mode === 'fist' ? 'kick' : 'fist'); };
 
   // 调试/自动化钩子（给验收脚本用，正常玩不受影响）
-  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback, bossShell: bossShell, releaseCharge: releaseCharge, breakShell: breakShell, bossMole: bossMole, moleHit: moleHit, launchBoss: launchBoss, molePop: molePop };
+  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback, bossShell: bossShell, releaseCharge: releaseCharge, breakShell: breakShell, bossMole: bossMole, moleHit: moleHit, launchBoss: launchBoss, molePop: molePop, chaseHit: chaseHit, poof: poof };
 
   loadBossAnim();
   sizeCvs();
