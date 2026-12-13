@@ -1113,7 +1113,7 @@
   var BOSS_ANIM = {
     walk:   { n: 12, fps: 12, loop: true },
     block:  { n: 12, fps: 12, loop: true },
-    hurt:   { n: 10, fps: 20, loop: false, dir: 'hit' },
+    hurt:   { n: 10, fps: 26, loop: false, dir: 'hit' },
     attack: { n: 12, fps: 12, loop: false },
     break:  { n: 12, fps: 12, loop: false },
     stagger:{ n: 12, fps: 10, loop: false, dir: 'break' }
@@ -1370,7 +1370,7 @@
     addShake(p.perfect ? 18 : 10);
     sfx(p.perfect ? 'heavy' : 'punch');
     squash(1.16, .84);
-    if (!S.staggering) bossSet('hurt', animReady('hurt') ? 0.7 : 0.38);
+    if (!S.staggering) bossSet('hurt', animReady('hurt') ? 0.45 : 0.3);
     if (S.dmg >= S.winDmg) winRun();
   }
 
@@ -1464,7 +1464,7 @@
     }
     if (b.state === 'hurt'){
       b.t -= dt;
-      if (b.t <= 0) bossSet('idle', rnd(0.25, 0.6));
+      if (b.t <= 0) bossSet('idle', 0.15);
       return;
     }
     if (b.state === 'idle'){
@@ -1778,10 +1778,10 @@
     if (!S.staggering && S.bs.state !== 'attack' && S.bs.state !== 'tel' && S.bs.state !== 'ko'){
       if (stag){ /* 破防演完再谈受击 */ }
       else if (heavy){
-        bossSet('hurt', animReady('hurt') ? 0.6 : 0.3);
+        bossSet('hurt', animReady('hurt') ? 0.4 : 0.28);
       } else if ((S.bs.hurtCd || 0) <= 0){
-        S.bs.hurtCd = 2.2;
-        bossSet('hurt', animReady('hurt') ? 0.5 : 0.25);
+        S.bs.hurtCd = 1.6;
+        bossSet('hurt', animReady('hurt') ? 0.32 : 0.22);
       } else {
         flashBoss();
       }
