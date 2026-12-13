@@ -747,8 +747,8 @@
       var x = o.x0 + (o.x1 - o.x0) * k;
       var alpha = p < .08 ? p / .08 : (p < .62 ? 1 : 1 - (p - .62) / .38);
       var rot = o.side > 0 ? 0 : Math.PI;
-      if (ART.fist) drawArt(ART.fist, x, o.y, rot, alpha, o.heavy ? 215 : 196, 0.90);
-      else drawSprite(SPR.fist, x, o.y, rot, alpha, o.heavy ? 1.08 : 1);
+      if (ART.fist) drawArt(ART.fist, x, o.y, rot, alpha, (o.heavy ? 215 : 196) * FXS, 0.90);
+      else drawSprite(SPR.fist, x, o.y, rot, alpha, (o.heavy ? 1.08 : 1) * FXS);
       return;
     }
     if (o.type === 'foot'){
@@ -768,7 +768,7 @@
       return;
     }
     if (o.type === 'echo'){
-      var es = 1 + 0.22 * eo(p);
+      var es = (1 + 0.22 * eo(p)) * FXS;
       drawSprite(SPR.fistGold, o.x, o.y, o.rot, (1 - p) * (o.heavy ? 0.42 : 0.3), es, 'lighter');
       return;
     }
@@ -965,12 +965,14 @@
   }
 
   // ── 武侠演出：拳 ────────────────────────────────────────
+  var FXS = 0.7;   // 老七拳特效整体缩放（用户反馈太大，缩 30%）
+
   function fxPunch(x, y, side, heavy, onHit){
     fxPush({ type:'fist', x0: x - side * 620, x1: x, y: y, side: side,
              life: heavy ? 0.44 : 0.36, heavy: heavy });
     // 破空
-    fxPush({ type:'streak', x:x, y:y, ang: side > 0 ? Math.PI : 0, len: 340, w: 7, life:.24 });
-    fxPush({ type:'streak', x:x, y:y, ang: side > 0 ? Math.PI - 0.12 : 0.12, len: 260, w: 3, life:.2 });
+    fxPush({ type:'streak', x:x, y:y, ang: side > 0 ? Math.PI : 0, len: 340*FXS, w: 7*FXS, life:.24 });
+    fxPush({ type:'streak', x:x, y:y, ang: side > 0 ? Math.PI - 0.12 : 0.12, len: 260*FXS, w: 3*FXS, life:.2 });
     var delay = heavy ? 176 : 144;
     later(delay, function(){
       fxImpact(x, y, heavy ? 1.65 : 1, heavy);
@@ -981,17 +983,17 @@
 
   function fxImpact(x, y, power, heavy){
     fxPush({ type:'flash', life:.15, a: heavy ? .22 : .12 });
-    fxPush({ type:'burst', x:x, y:y, r: 40 + 40 * power, life:.16 });
-    fxPush({ type:'ring', x:x, y:y, r1: 120 + 110 * power, w: 11, life:.55 });
+    fxPush({ type:'burst', x:x, y:y, r: (40 + 40 * power) * FXS, life:.16 });
+    fxPush({ type:'ring', x:x, y:y, r1: (120 + 110 * power) * FXS, w: 11 * FXS, life:.55 });
     var n = Math.round(8 + 7 * power);
     for (var i=0;i<n;i++){
       fxPush({ type:'ink', x:x, y:y, ang: rnd(0, Math.PI*2), spd: rnd(80, 380) * power,
-               r0: rnd(14, 34) * power, r1: rnd(4, 10), life: rnd(.45, .9),
+               r0: rnd(14, 34) * power * FXS, r1: rnd(4, 10) * FXS, life: rnd(.45, .9),
                seed: rnd(0, 999), dark: Math.random() < .22 });
     }
     for (var j=0;j<9;j++){
       fxPush({ type:'streak', x:x, y:y, ang: rnd(0, Math.PI*2),
-               len: rnd(90, 240) * power, w: rnd(2, 6), life: rnd(.15, .32) });
+               len: rnd(90, 240) * power * FXS, w: rnd(2, 6) * FXS, life: rnd(.15, .32) });
     }
     fxPush({ type:'arc', x:x, y:y, r: 70 * power, a0: rnd(0, 6.28), a1: rnd(0, 6.28) + 2.2, w: 8, life:.28 });
     S.freeze = Math.max(S.freeze, heavy ? 0.09 : 0.055);
@@ -1507,12 +1509,16 @@
     var dx = x - m.x, dy = y - m.y;
     if (Math.hypot(dx, dy) > 52) return false;
     m.hits++;
-    S.combo++;
-    S.maxCombo = Math.max(S.maxCombo, S.combo);
-    S.hits++;
     var dmg = 26 + Math.min(24, S.combo);
-    S.dmg += dmg;
-    S.lastHit = performance.now();
+    var sideM = (m.x > innerWidth * 0.5) ? 1 : -1;
+    fxPunch(m.x, m.y, sideM, false, function(){
+      S.dmg += dmg;
+      S.combo++;
+      S.maxCombo = Math.max(S.maxCombo, S.combo);
+      S.hits++;
+      S.lastHit = performance.now();
+      if (S.dmg >= S.winDmg) winRun();
+    });
     spawnDmg(m.x, m.y - 96, '+' + dmg, '#ffd76a', 30);
     comic(m.x, m.y - 130, pick(['咚！','啪！','bop']), '#ffd76a');
     spark(m.x, m.y, false);
@@ -1549,7 +1555,7 @@
     clipsEl.style.filter = '';
     setClip('air', true);
     var dir = S.pos.x + W*0.5 > innerWidth*0.5 ? -1 : 1;
-    S.bouncing = { vx: dir * rnd(1500, 1900), vy: -rnd(800, 1200), bounces: 0, t: 0 };
+    S.bouncing = { vx: dir * rnd(620, 820), vy: -rnd(380, 560), bounces: 0, t: 0 };
     S.chaseHits = 0; S.chaseLast = 0;
     banner('打 飞 了');
     sfx('heavy');
@@ -1633,14 +1639,19 @@
     S.chaseLast = now;
     S.chaseHits = (S.chaseHits || 0) + 1;
     var dmg = 10 + Math.min(20, S.chaseHits * 2);
-    S.dmg += dmg;
-    S.combo++;
-    S.maxCombo = Math.max(S.maxCombo, S.combo);
-    S.hits++;
-    S.lastHit = now;
+    var sideC = (px > innerWidth * 0.5) ? 1 : -1;
+    fxPunch(px, py, sideC, false, function(){
+      S.dmg += dmg;
+      S.combo++;
+      S.maxCombo = Math.max(S.maxCombo, S.combo);
+      S.hits++;
+      S.lastHit = performance.now();
+      if (S.dmg >= S.winDmg) winRun();
+    });
+    S.chaseLast = now;
     if (S.bouncing){
-      S.bouncing.vx *= 1.14;
-      S.bouncing.vy *= 1.1;
+      S.bouncing.vx *= 1.20;
+      S.bouncing.vy *= 1.14;
     }
     spawnDmg(px, py - 40, '+' + dmg, '#ffd76a', 28);
     comic(px, py - 74, '连打 ×' + S.chaseHits, '#ffd76a');
@@ -1650,7 +1661,7 @@
     updateHud();
     if (S.dmg >= S.winDmg) winRun();
     // 打到一定次数 / 速度太快 → 进入"点不到"的弹飞
-    if (S.chaseHits >= 8 || (S.bouncing && Math.hypot(S.bouncing.vx, S.bouncing.vy) > 3400)){
+    if (S.chaseHits >= 8 || (S.bouncing && Math.hypot(S.bouncing.vx, S.bouncing.vy) > 3000)){
       S.bs.state = 'blurred';
       S.bs.t = 0.9;
       if (S.bouncing){ S.bouncing.vx *= 1.9; S.bouncing.vy *= 1.9; }
@@ -2377,7 +2388,7 @@
       if (S.pos.x > bd.right){ S.pos.x = bd.right; bo.vx = -Math.abs(bo.vx) * 0.92; bump(); }
       if (S.pos.y < 0){ S.pos.y = 0; bo.vy = Math.abs(bo.vy) * 0.9; bump(); }
       if (S.pos.y > bd.floor){ S.pos.y = bd.floor; bo.vy = -Math.abs(bo.vy) * 0.72; bump(); }
-      if (Math.abs(bo.vx) < 900) bo.vx = (bo.vx < 0 ? -1 : 1) * 900;
+      if (Math.abs(bo.vx) < 420) bo.vx = (bo.vx < 0 ? -1 : 1) * 420;
       S.pos.rot = (S.pos.rot || 0) + bo.vx * dt * 0.045;
       if (bo.bounces >= 6 || bo.t > 5.5){ landBoss(); }
     }
