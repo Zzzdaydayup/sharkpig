@@ -5,11 +5,11 @@
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
 import { readFile } from 'node:fs/promises';
-import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples } from '../../core/travel.js';
+import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel } from '../../core/travel.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
 import { planRoute } from '../../core/travel-route.js';
-import { composeTravelPs, composeTravelBrief } from './travel-llm.js';
+import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine } from './travel-llm.js';
 
 /**
  * @returns {Promise<boolean>} 是否已处理（false = 不是旅行路由）
@@ -85,6 +85,32 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     state.inventory = r.inventory;
     state.travel = r.travel;
     persist();
+    return json(res, 200, snapshot()), true;
+  }
+  // 模型文案（S5）：明信片"此刻" / 失败自述。只在玩家真的打开时才调，每趟最多两次。
+  // 模型不可用、超时、写得不合格 → 原样返回（模板文本保持 textSource: template），绝不空转。
+  if (rest === '/travel/note' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const kind = body && body.kind === 'fail' ? 'fail' : 'mid';
+    const t = normalizeTravel(state.travel);
+    const city = cityById(t.dest);
+    if (!city) return json(res, 200, snapshot()), true;   // 闲时调用是空操作，不该 400
+    if (kind === 'mid') {
+      if (!t.mid || t.mid.textSource === 'model') return json(res, 200, snapshot()), true;
+      const r = await composeMidLine(llmCtx, { city, scene: t.mid.scene, day: t.mid.day });
+      if (r.ok && r.text) {
+        state.travel = { ...t, mid: { ...t.mid, text: r.text, textSource: 'model' } };
+        persist();
+      }
+      return json(res, 200, snapshot()), true;
+    }
+    // fail：只有失败归来才有"为什么没走完"
+    if (!t.failed || t.journalSource === 'model') return json(res, 200, snapshot()), true;
+    const r = await composeFailLine(llmCtx, { city, hungry: t.hungry });
+    if (r.ok && r.text) {
+      state.travel = { ...t, journal: r.text, journalSource: 'model' };
+      persist();
+    }
     return json(res, 200, snapshot()), true;
   }
   if (rest === '/travel/settle' && req.method === 'POST') {

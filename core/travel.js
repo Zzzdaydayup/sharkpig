@@ -215,6 +215,10 @@ export function emptyTravel() {
     failChance: 0,
     // 归来休息到这里为止；期间不能出发（桌宠在家睡觉）。
     restUntil: 0,
+    // 上一趟是不是半路折返（结算后仍然保留，结果面板据此写"为什么没走完"）。
+    failed: false,
+    // 失败自述是不是已经由模型写过（每趟只调一次模型）。
+    journalSource: '',
     // 旅途过半寄回的一张明信片（只放最新一张；面板里看"它现在在哪儿"）。
     mid: null,
     // 自发出行（S4）用的活动时间戳：上次喂食 / 上次摸它。
@@ -355,6 +359,8 @@ export function normalizeTravel(raw) {
     t[k] = Number.isFinite(n) && n > 0 ? n : 0;
   }
   t.failChance = Math.max(0, Math.min(1, Number(src.failChance) || 0));
+  t.failed = !!src.failed;
+  t.journalSource = src.journalSource === 'model' ? 'model' : '';
   t.mid = normalizeMid(src.mid);
   // 自发出行（S4）：来源 / 理由 / 便条 / 7 天记录
   t.origin = src.origin === 'self' ? 'self' : '';
@@ -646,6 +652,7 @@ export function settleTrip(state, { now } = {}) {
   if (rollFail(city.id + ':' + t.leftAt + ':' + t.style, Number(t.failChance) || 0)) {
     const nextFail = {
       ...t,
+      failed: true,
       status: 'home',
       awayMs: away,
       settledAt: at,
@@ -834,6 +841,7 @@ export function settleTrip(state, { now } = {}) {
 
   const next = {
     ...t,
+    failed: false,
     status: 'home',
     awayMs: away,
     settledAt: at,

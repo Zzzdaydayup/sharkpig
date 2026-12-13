@@ -147,3 +147,109 @@ export async function composeTravelBrief(ctx, input = {}) {
   if (!parsed) return { ok: false, reason: 'bad-json' };
   return { ok: true, brief: normalizeBrief(parsed, city) };
 }
+
+/**
+ * 旅途过半那句"此刻"（代替模板）。
+ * 只写一句、不提归期、不写新地名/人物/数字；不合格就回退模板（调用方保留 template 文案）。
+ * @returns {Promise<{ok:boolean, text?:string, reason?:string}>}
+ */
+export async function composeMidLine(ctx, input = {}) {
+  const llm = readLlm(ctx);
+  const selection = readSelection(ctx);
+  if (!llm || !selection || !selection.model) return { ok: false, reason: 'no-model' };
+  const city = input.city || {};
+  const { effort, maxTokens } = await resolveEffort(llm, selection);
+  const options = {
+    provider: selection.provider,
+    model: selection.model,
+    system: [
+      '你在写桌宠鲨猪旅途中寄回的明信片背面。',
+      '只写它此刻看到/正在做的一件小事；不提什么时候回来，不承诺结果。',
+      '只用给到的城市与场景；不发明新地名、人物、数字；不说教、不解释。',
+      '一句话，最多 28 个汉字，像铅笔写在纸上。只输出这一句。',
+    ].join('\n'),
+    messages: [{
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: [
+          '城市：' + String(city.name || ''),
+          '它到第几天：' + String(input.day || 1),
+          '场景：' + String(input.scene || '街'),
+          '写一句。',
+        ].join('\n'),
+      }],
+    }],
+    maxTokens: Math.min(128, Math.max(64, maxTokens || 96)),
+    temperature: 0.9,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  };
+  if (effort) options.reasoningEffort = effort;
+  let text = '';
+  let finish = null;
+  try {
+    for await (const chunk of llm.stream(options)) {
+      if (!chunk || typeof chunk !== 'object') continue;
+      if (chunk.type === 'text-delta') text += String(chunk.text || '');
+      else if (chunk.type === 'finish') finish = chunk.reason || null;
+    }
+  } catch (err) {
+    return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
+  }
+  if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
+  const line = cleanLine(text);
+  if (!line) return { ok: false, reason: 'bad-line' };
+  return { ok: true, text: line };
+}
+
+/**
+ * 半路折返的那段"为什么没走完"（代替模板）。
+ * 允许一点自嘲，但不许说教、不许写数字、不许提具体时间。
+ */
+export async function composeFailLine(ctx, input = {}) {
+  const llm = readLlm(ctx);
+  const selection = readSelection(ctx);
+  if (!llm || !selection || !selection.model) return { ok: false, reason: 'no-model' };
+  const city = input.city || {};
+  const { effort, maxTokens } = await resolveEffort(llm, selection);
+  const options = {
+    provider: selection.provider,
+    model: selection.model,
+    system: [
+      '你在写桌宠鲨猪半路折返后的一句自述。',
+      '只写它为什么没走完：饿了、让出了吃的、累了，任选一个合理原因。',
+      '只用给到的城市；不发明新地名、人物、数字；不说教、不解释、不抱怨用户。',
+      '一句话，最多 34 个汉字。只输出这一句。',
+    ].join('\n'),
+    messages: [{
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: [
+          '城市：' + String(city.name || ''),
+          '它饿了几份干粮：' + String(input.hungry || 0),
+          '写一句。',
+        ].join('\n'),
+      }],
+    }],
+    maxTokens: Math.min(128, Math.max(64, maxTokens || 96)),
+    temperature: 0.85,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  };
+  if (effort) options.reasoningEffort = effort;
+  let text = '';
+  let finish = null;
+  try {
+    for await (const chunk of llm.stream(options)) {
+      if (!chunk || typeof chunk !== 'object') continue;
+      if (chunk.type === 'text-delta') text += String(chunk.text || '');
+      else if (chunk.type === 'finish') finish = chunk.reason || null;
+    }
+  } catch (err) {
+    return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
+  }
+  if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
+  const line = cleanLine(text);
+  if (!line) return { ok: false, reason: 'bad-line' };
+  return { ok: true, text: line };
+}

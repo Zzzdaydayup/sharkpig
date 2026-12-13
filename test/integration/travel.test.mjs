@@ -47,6 +47,19 @@ test('/state 带 100 城/160 卡/四属性/护照投影', async () => {
   assert.equal(s.travel.trip.garden.ripe, 0);
 });
 
+test('/travel/note 在没有模型时是安全的空操作', async () => {
+  // 测试宿主没有接模型：路由必须返回 200 + 原样快照，不能 500，也不能把模板文案清掉。
+  const mid = await post('/sharkpig-games/travel/note', { kind: 'mid' });
+  assert.equal(mid.status, 200);
+  assert.equal(mid.body.ok, true);
+  const fail = await post('/sharkpig-games/travel/note', { kind: 'fail' });
+  assert.equal(fail.status, 200);
+  assert.equal(fail.body.ok, true);
+  // 不认识 kind 时按 mid 处理，同样不能炸
+  const junk = await post('/sharkpig-games/travel/note', { kind: 'nope' });
+  assert.equal(junk.status, 200);
+});
+
 test('/travel/photo 只服务合法文件名，越界与坏后缀一律 404', async () => {
   const ok = await fetch(host.url + '/sharkpig-games/travel/photo/chengdu.jpg');
   assert.equal(ok.status, 200);
