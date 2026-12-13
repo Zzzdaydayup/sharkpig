@@ -314,7 +314,8 @@
     hearts: 3, wave: 1, spawnT: 3.2, proj: [], deflects: 0, won: false, waveT: 0,
     satiety: 55, thirst: 55, scoreMul: 1, fainted: false, runMood: 'ok', runPower: null,
     paused: false, mods: null, winDmg: 1700, invuln: 0, dmgBoostT: 0, frenzyT: 0, tpWind: 0,
-    parryPerfect: 0,
+    parryPerfect: 0, holdCharging: false, holdStart: 0, charge: 0, nextShell: 9,
+    nextMole: 16, mole: null, staggerDmg: 0, bouncing: null,
     bs: { state: 'idle', t: 0, dir: 1, tx: 0, guard: 0, atkCd: 0, blkCd: 0, tpCd: 0, reticle: null },
     comboWindow: 950, ironMul: 1, roundTime: 30, best: 0,
     staggering: false
@@ -361,6 +362,7 @@
     S.staggering = true;
     S.posture = 0;
     S.staggerT = (S.mods && S.mods.staggerDur) || 2.2;
+    S.staggerDmg = 0;
     S.pig = 'stagger';
     setClip('sigh', true);
     // 跪地：压扁 + 下沉 + 微倾
@@ -720,9 +722,12 @@
     if (S.fxHold) now = S.fxHold;      // 调试用：冻结特效时钟，便于截帧
     g2.clearRect(0, 0, innerWidth, innerHeight);
     drawBossAnim();
+    drawMole();
     drawTelGlow();
     drawBruises();
     drawGuard();
+    drawShellAura();
+    drawCharge();
     drawReticle();
     drawProjectiles();
     for (var i = FX.length - 1; i >= 0; i--){
@@ -1116,9 +1121,21 @@
     hurt:   { n: 10, fps: 26, loop: false, dir: 'hit' },
     attack: { n: 12, fps: 12, loop: false },
     break:  { n: 12, fps: 12, loop: false },
-    stagger:{ n: 12, fps: 10, loop: false, dir: 'break' }
+    stagger:{ n: 12, fps: 10, loop: false, dir: 'break' },
+    shell:  { n: 12, fps: 12, loop: true, dir: 'shell' }
   };           // 由 design/fight/tools/build-anim.mjs 产出，420x236 归一化
   var animImgs = {};            // { state: [Image, ...] }
+  var PEEK_FRAMES = [];          // 打地鼠：只露一颗脑袋（10 帧循环）
+  var PEEK = null;
+  (function(){
+    for (var i = 0; i < 10; i++){
+      (function(idx){
+        var im = new Image();
+        im.onload = function(){ PEEK_FRAMES[idx] = im; if (!PEEK) PEEK = im; };
+        im.src = 'fight/anim/peek/f' + String(idx).padStart(2, '0') + '.png';
+      })(i);
+    }
+  })();
 
   function loadBossAnim(){
     Object.keys(BOSS_ANIM).forEach(function(st){
@@ -1441,6 +1458,135 @@
       r0: rnd(3,8), r1: 1.5, life: rnd(.18,.36), seed: rnd(0,999), dark: false, a:.7 });
   }
 
+  function molePop(){
+    var m = S.mole;
+    if (!m) return;
+    m.x = rnd(innerWidth * 0.08, innerWidth * 0.78);
+    m.y = rnd(innerHeight * 0.16, innerHeight * 0.72);
+    m.t = 0;
+    fxPush({ type:'dust', x:m.x, y:m.y + 46, life:.45, seed:rnd(0,99) });
+    sfx('whoosh');
+  }
+
+  function bossMole(){
+    S.bs.reticle = null;
+    S.bs.state = 'mole';
+    S.bs.t = 0;
+    S.bs.anim = null;          // 别让上一个状态的帧留在画布上
+    clipsEl.style.opacity = '0';
+    S.mole = { x:0, y:0, t:0, hits:0, until:6.5 };
+    molePop();
+    say('来抓我啊！', 1200);
+    hintEl.style.opacity = '1';
+    hintEl.innerHTML = '地鼠模式：<b>快速点头</b>，露头就打';
+    banner('打 地 鼠');
+    sfx('ding');
+  }
+
+  function moleHit(x, y){
+    var m = S.mole;
+    if (!m) return false;
+    var dx = x - m.x, dy = y - m.y;
+    if (Math.hypot(dx, dy) > 74) return false;
+    m.hits++;
+    S.combo++;
+    S.maxCombo = Math.max(S.maxCombo, S.combo);
+    S.hits++;
+    var dmg = 26 + Math.min(24, S.combo);
+    S.dmg += dmg;
+    S.lastHit = performance.now();
+    spawnDmg(m.x, m.y - 96, '+' + dmg, '#ffd76a', 30);
+    comic(m.x, m.y - 130, pick(['咚！','啪！','bop']), '#ffd76a');
+    spark(m.x, m.y, false);
+    addShake(7);
+    sfx('punch');
+    hitFeedback(S.pos.x < m.x ? 1 : -1);
+    squash(1.1, .9);
+    molePop();
+    updateHud();
+    if (S.dmg >= S.winDmg) winRun();
+    return true;
+  }
+
+  function launchBoss(){
+    S.staggering = false; S.staggerT = 0;
+    S.bs.state = 'launched';
+    S.bs.anim = null;
+    clipsEl.style.opacity = '';
+    clipsEl.style.filter = '';
+    setClip('air', true);
+    var dir = S.pos.x + W*0.5 > innerWidth*0.5 ? -1 : 1;
+    S.bouncing = { vx: dir * rnd(1500, 1900), vy: -rnd(800, 1200), bounces: 0, t: 0 };
+    banner('打 飞 了');
+    sfx('heavy');
+    addShake(26);
+    fxPush({ type:'flash', life:.2, a:.2 });
+    spawnDmg(S.pos.x + W*0.5, S.pos.y, '飞了！', '#ffd76a', 46);
+  }
+
+  function bossShell(){
+    S.bs.reticle = null;
+    bossSet('shell', 2.6);
+    hintEl.style.opacity = '1';
+    hintEl.innerHTML = '它缩壳了！<b>按住鼠标蓄力</b>，松手破壳';
+    say(pick(['缩起来！','打不动吧？','铁壁！']), 900);
+    fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:190, w:6, life:.4 });
+    sfx('clang');
+  }
+
+  function breakShell(){
+    S.dmg = Math.min(S.winDmg, S.dmg + 360);
+    spawnDmg(S.pos.x + W*0.5, S.pos.y + H*0.05, '破壳 +360', '#ffd76a', 40);
+    comic(S.pos.x + W*0.5, S.pos.y + H*0.2, '破 壳', '#ffd76a');
+    addShake(26);
+    sfx('heavy');
+    S.freeze = Math.max(S.freeze, 0.1);
+    fxPush({ type:'flash', life:.25, a:.22 });
+    for (var i=0;i<18;i++) fxPush({ type:'ink', x:S.pos.x+W*0.5, y:S.pos.y+H*0.4, ang:rnd(0,6.28),
+      spd:rnd(120,380), r0:rnd(6,16), r1:2, life:rnd(.3,.7), seed:rnd(0,999), dark:Math.random()<.5 });
+    startStagger();
+  }
+
+  // 松开蓄力：完美区 0.6–0.9s
+  function releaseCharge(c){
+    if (!S.playing || S.ended || !S.playing) return;
+    var perfect = (c >= 0.6 && c <= 0.9);
+    var px = S.pos.x + W*0.52 + rnd(-14,14), py = S.pos.y + H*0.34 + rnd(-10,10);
+    var shell = (S.bs.state === 'shell');
+    var dmg = Math.round(48 + c * 90 + (perfect ? 70 : 0));
+    var inShellMiss = shell && !perfect && c < 0.55;
+
+    S.charge = 0; S.holdCharging = false;
+    S.side = -S.side;
+    fxPunch(px, py, S.side, true, function(){
+      if (inShellMiss){
+        spawnDmg(px, py, '叮', '#9fd0ff', 30);
+        comic(px, py - 40, '不够重', '#9fd0ff');
+        sfx('clang');
+        addShake(6);
+        return;
+      }
+      if (shell){
+        breakShell();
+        return;
+      }
+      S.combo++;
+      S.maxCombo = Math.max(S.maxCombo, S.combo);
+      S.hits++;
+      S.dmg += dmg;
+      addPosture(10);
+      spawnDmg(px - 92, py - 46, (perfect ? '完美 ' : '') + '+' + dmg, perfect ? '#ffe08a' : '#ffd76a', perfect ? 46 : 38);
+      comic(px, py - 60, perfect ? '寸劲！' : '重拳！', '#ffd76a');
+      squash(1.2, .8);
+      addShake(perfect ? 22 : 12);
+      hitFeedback((S.side > 0 ? 1 : -1));
+      if (perfect) S.freeze = Math.max(S.freeze, 0.1);
+      if (S.dmg >= S.winDmg) winRun();
+      updateHud();
+    });
+    updateCombo();
+  }
+
   function updateBoss(dt){
     var b = S.bs;
     if (S.ended) return;
@@ -1486,6 +1632,33 @@
       if (b.t <= 0) bossSet('idle', rnd(0.3, 0.7));
       return;
     }
+    if (b.state === 'mole'){
+      var m = S.mole;
+      if (!m){ bossSet('idle', 0.3); return; }
+      m.t += dt; m.until -= dt;
+      if (m.until <= 0 || m.hits >= 8){
+        S.mole = null;
+        S.pos.x = rnd(innerWidth*0.45, innerWidth*0.7); S.pos.y = rnd(innerHeight*0.05, innerHeight*0.2);
+        S.bs.state = 'idle'; S.bs.t = 0.5;
+        clipsEl.style.opacity = '';
+        setClip('idle', true);
+        fxPush({ type:'dust', x:S.pos.x+W*0.5, y:S.pos.y+H*0.9, life:.6, seed:rnd(0,99) });
+        return;
+      }
+      if (m.t > 1.05) molePop();
+      return;
+    }
+    if (b.state === 'launched'){
+      return;   // 飞行物理在 tick 里
+    }
+    if (b.state === 'shell'){
+      b.t -= dt;
+      if (b.t <= 0){
+        bossSet('idle', 0.5);
+        fxPush({ type:'ring', x:S.pos.x+W*0.5, y:S.pos.y+H*0.45, r1:150, w:4, life:.3 });
+      }
+      return;
+    }
     if (b.state === 'block'){
       b.t -= dt;
       if (b.t <= 0) bossSet('idle', rnd(0.3, 0.7));
@@ -1512,6 +1685,72 @@
     g2.strokeStyle = '#ff5a3c';
     g2.lineWidth = 5;
     g2.beginPath(); g2.arc(0, 0, W * 0.42, 0, Math.PI * 2); g2.stroke();
+    g2.restore();
+  }
+
+  function drawMole(){
+    var m = S.mole;
+    if (!m || !PEEK) return;
+    var idx = Math.floor(m.t * 10) % 10;
+    var img = PEEK_FRAMES[idx] || PEEK;
+    if (!img) return;
+    var pop = Math.min(1, m.t / 0.14);
+    var sc = 0.55 + 0.45 * pop;
+    var k = 1.05 * sc;                 // 420×236 帧的缩放
+    var fw = 420 * k, fh = 236 * k;
+    var hx = 211 * k, hy = 150 * k;    // headBox 中心在帧内的大致位置
+    g2.save();
+    g2.globalAlpha = 0.25;
+    g2.fillStyle = '#000';
+    g2.beginPath(); g2.ellipse(m.x, m.y + 58 * k, 62 * k, 14 * k, 0, 0, Math.PI*2); g2.fill();
+    g2.globalAlpha = 1;
+    g2.drawImage(img, m.x - hx, m.y - hy, fw, fh);
+    g2.restore();
+  }
+
+  function drawShellAura(){
+    if (S.bs.state !== 'shell') return;
+    var cx = S.pos.x + W*0.5, cy = S.pos.y + H*0.48;
+    var t = performance.now() / 1000;
+    g2.save();
+    g2.translate(cx, cy);
+    g2.globalAlpha = .35 + .12 * Math.sin(t * 7);
+    var grd = g2.createRadialGradient(0,0,W*0.18,0,0,W*0.40);
+    grd.addColorStop(0,'rgba(255,214,120,0)');
+    grd.addColorStop(.8,'rgba(255,206,90,.65)');
+    grd.addColorStop(1,'rgba(255,180,40,0)');
+    g2.fillStyle = grd;
+    g2.beginPath(); g2.arc(0,0,W*0.40,0,Math.PI*2); g2.fill();
+    g2.globalAlpha = .7;
+    g2.strokeStyle = 'rgba(255,226,140,.95)';
+    g2.lineWidth = 4;
+    g2.beginPath(); g2.arc(0,0,W*0.34, t*1.2, t*1.2 + 4.4); g2.stroke();
+    g2.restore();
+  }
+
+  function drawCharge(){
+    if (!S.holdCharging || S.charge <= 0.02) return;
+    var cx = S.pos.x + W*0.5, cy = S.pos.y + H*0.5;
+    var p = Math.min(1, S.charge / 1.25);
+    var sweet = S.charge >= 0.6 && S.charge <= 0.9;
+    var r = W * 0.46;
+    g2.save();
+    g2.translate(cx, cy);
+    g2.globalAlpha = .35;
+    g2.strokeStyle = '#2a2118';
+    g2.lineWidth = 10;
+    g2.beginPath(); g2.arc(0,0,r,0,Math.PI*2); g2.stroke();
+    g2.globalAlpha = 1;
+    g2.strokeStyle = sweet ? '#ffd76a' : 'rgba(160,200,255,.9)';
+    g2.lineWidth = 8;
+    g2.lineCap = 'round';
+    g2.beginPath(); g2.arc(0,0,r,-Math.PI/2,-Math.PI/2 + Math.PI*2*p); g2.stroke();
+    if (sweet){
+      g2.globalAlpha = .55 + .3*Math.sin(performance.now()/60);
+      g2.lineWidth = 16;
+      g2.strokeStyle = 'rgba(255,215,106,.5)';
+      g2.beginPath(); g2.arc(0,0,r,0,Math.PI*2); g2.stroke();
+    }
     g2.restore();
   }
 
@@ -1753,12 +1992,24 @@
     var py = S.pos.y + H*0.34 + rnd(-18, 18);
     S.side = -S.side;
 
+    if (S.bs.state === 'launched'){ comic(px, py, '打飞了', '#9aa4b2'); return; }
     if (S.invuln > 0){
       comic(px, py, '扑空', '#9aa4b2');
       sfx('whoosh');
       return;
     }
 
+    // 缩壳：普通拳打不动，必须蓄力
+    if (S.bs.state === 'shell') {
+      fxPunch(px, py, S.side, false, function(){
+        sfx('clang'); addShake(5);
+        spark(px, py, false);
+        spawnDmg(px, py, '叮', '#9fd0ff', 24);
+        squash(0.98, 1.02);
+      });
+      S.combo = 0; updateCombo();
+      return;
+    }
     // 格挡：被打会弹开，连打 3 下直接破防
     if (S.bs.state === 'block') {
       fxPunch(px, py, S.side, false, function(){
@@ -1804,6 +2055,7 @@
     var dmg = Math.max(1, Math.round(raw * (md.dmg || 1)));
     S.dmg += dmg;
     if (!stag && heavy) addPosture(8);
+    if (stag) S.staggerDmg = (S.staggerDmg || 0) + dmg;
     if (!S.staggering && S.bs.state !== 'attack' && S.bs.state !== 'tel' && S.bs.state !== 'ko'){
       if (stag){ /* 破防演完再谈受击 */ }
       else if (heavy){
@@ -2002,6 +2254,16 @@
     if (S.mode === 'fist' && S.playing && !S.ended && S.hits > 0) {
       updateBoss(dt);
       updateProj(dt);
+      S.nextMole -= dt;
+      if (S.nextMole <= 0 && PEEK && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
+        S.nextMole = 20 + Math.random() * 6;
+        bossMole();
+      }
+      S.nextShell -= dt;
+      if (S.nextShell <= 0 && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
+        S.nextShell = 13 + Math.random() * 4;
+        bossShell();
+      }
       S.waveT += dt;
       if (S.waveT > 16 && S.wave < 9){
         S.wave++; S.waveT = 0;
@@ -2013,6 +2275,37 @@
       updateHud();
     }
 
+    // 蓄力推进（不受"是否已开打"限制）
+    if (S.mode === 'fist' && S.playing && !S.ended && S.holdCharging && performance.now() - S.holdStart > 260){
+      S.charge = Math.min(1.25, S.charge + dt);
+    }
+    if (S.mode === 'fist' && S.bouncing && !S.ended){
+      var bo = S.bouncing;
+      bo.t += dt;
+      S.pos.x += bo.vx * dt;
+      S.pos.y += bo.vy * dt;
+      bo.vy += 1900 * dt;
+      var bd = bounds();
+      function bump(){ bo.bounces++; addShake(12); sfx('clang');
+        fxPush({ type:'dust', x:S.pos.x+W*0.5, y:S.pos.y+H*0.85, life:.5, seed:rnd(0,99) }); }
+      if (S.pos.x < bd.left){ S.pos.x = bd.left; bo.vx = Math.abs(bo.vx) * 0.92; bump(); }
+      if (S.pos.x > bd.right){ S.pos.x = bd.right; bo.vx = -Math.abs(bo.vx) * 0.92; bump(); }
+      if (S.pos.y < 0){ S.pos.y = 0; bo.vy = Math.abs(bo.vy) * 0.9; bump(); }
+      if (S.pos.y > bd.floor){ S.pos.y = bd.floor; bo.vy = -Math.abs(bo.vy) * 0.72; bump(); }
+      if (Math.abs(bo.vx) < 900) bo.vx = (bo.vx < 0 ? -1 : 1) * 900;
+      S.pos.rot = (S.pos.rot || 0) + bo.vx * dt * 0.045;
+      if (bo.bounces >= 4 || bo.t > 3.2){
+        S.bouncing = null; S.pos.rot = 0;
+        setClip('faintIn', true);
+        S.bs.state = 'downed'; S.bs.t = 1.2;
+        later(1200, function(){
+          if (S.ended) return;
+          setClip('idle', true);
+          S.bs.state = 'idle'; S.bs.t = 1.0;
+          S.bs.immune = 1.5;
+        });
+      }
+    }
     if (S.invuln > 0) S.invuln = Math.max(0, S.invuln - dt);
     if (S.tpWind > 0){
       S.tpWind -= dt;
@@ -2023,7 +2316,7 @@
     // 架势自然回落 / 破防倒计时
     if (S.staggering) {
       S.staggerT -= dt;
-      if (S.staggerT <= 0) endStagger();
+      if (S.staggerT <= 0 || (S.staggerDmg || 0) >= 450) launchBoss();
     } else if (S.posture > 0) {
       S.posture = Math.max(0, S.posture - dt * 6);
     }
@@ -2224,11 +2517,19 @@
     updateHud();
     hintEl.style.opacity = '1';
     hintEl.innerHTML = mode === 'fist'
-      ? '点它出拳；<b>红圈出现就盯住飞来的东西</b>，点到 = 格挡，快贴上时点 = 完美'
+      ? '点它出拳；<b>红圈出现就盯住飞来的东西</b>，点到 = 格挡；它缩壳时<b>按住蓄力</b>再松手破壳'
       : '按住 = <b>力度表来回摆</b>，拉方向瞄准，松手 <b>踢飞</b>；停在金色区 = <b>完美</b>';
   }
 
   // ── 输入 ────────────────────────────────────────────────
+  // 打地鼠：单独一个监听，不受"有没有投掷物"限制
+  window.addEventListener('pointerdown', function(ev){
+    if (!S.mole || S.ended) return;
+    if (moleHit(ev.clientX, ev.clientY)){
+      ev.stopPropagation(); ev.preventDefault();
+    }
+  }, true);
+
   // 点掉飞过来的东西（先于出拳判定）
   window.addEventListener('pointerdown', function(ev){
     if (!S.proj.length || S.ended || S.paused) return;
@@ -2253,7 +2554,7 @@
   var downAt = null;
   petbox.addEventListener('pointerdown', function(ev){
     ev.preventDefault();
-    if (S.mode === 'fist') downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() };
+    if (S.mode === 'fist') { downAt = { x: ev.clientX, y: ev.clientY, t: performance.now() }; punch(); S.holdStart = performance.now(); S.holdCharging = true; S.charge = 0; }
     else { kickStart(ev); }
   });
   petbox.addEventListener('pointermove', function(ev){
@@ -2261,8 +2562,8 @@
   });
   petbox.addEventListener('pointerup', function(ev){
     if (S.mode === 'fist') {
-      var moved = downAt ? Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) : 99;
-      if (downAt && moved < 12 && performance.now() - downAt.t < 420) punch();
+      if (S.holdCharging && S.charge >= 0.35) releaseCharge(S.charge);
+      S.holdCharging = false; S.charge = 0;
       downAt = null;
     } else {
       kickRelease(ev);
@@ -2300,7 +2601,7 @@
   $('c-switch').onclick = function(){ startRound(S.mode === 'fist' ? 'kick' : 'fist'); };
 
   // 调试/自动化钩子（给验收脚本用，正常玩不受影响）
-  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback };
+  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback, bossShell: bossShell, releaseCharge: releaseCharge, breakShell: breakShell, bossMole: bossMole, moleHit: moleHit, launchBoss: launchBoss, molePop: molePop };
 
   loadBossAnim();
   sizeCvs();

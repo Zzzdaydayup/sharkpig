@@ -284,6 +284,8 @@ node build-anim.mjs --state block --mp4 design/fight/ref/gen/block-v2.mp4 --from
 | `--out` | 输出目录，默认 `design/fight/anim/<state>` |
 | `--canvas` | 默认 `420x236` |
 | `--anchor` | 猪「底边中点」在画布的位置，默认 `0.5,0.96` |
+| `--camera-ref <s>` | 用另一时刻的包围盒定缩放/站位（取段本身不变）。**缩壳球必须用**：否则球会被按站立身高 174px 放大，比站着还大 |
+| `--scale <n>` | 直接指定缩放，站位仍按取段首帧（用于「这一坨东西按原样放到地上」） |
 | `--idle` | 量猪身高的参照图，默认 `ref/idle.png` |
 | `--deye` / `--no-deye` | 清头套上的深色圆点，默认**开** |
 | `--key-shadow` | 额外把低饱和灰白也当绿幕（`key2.py` 那套，**会吃掉灰色头套**，默认关） |
@@ -326,6 +328,30 @@ node build-anim.mjs --state block --mp4 design/fight/ref/gen/block-v2.mp4 --from
 「低彩度（chroma<22）+ 中高亮度」的灰布；是就用环的均值色填掉。猪脸/腮红（chroma≥40）
 和鼻孔不会命中。
 
+### 10.1 `build-peek.py` —— 地鼠头（`peek`）B 方案
+
+`peek` 要求「只有一颗脑袋、背景透明、`headBox` 精确」，生成模型对「脖子以下消失/缩进桌子」
+很容易画成全身，`headBox` 也会逐帧漂，所以直接裁 `ref/idle.png`（确定性、零成本）：
+
+```powershell
+python design/fight/tools/build-peek.py
+# → design/fight/anim/peek/f00..f09.png + meta.json
+```
+
+- 用和 `build-anim` 同一套映射（idle 身高 266px → 画布 174px），**头部尺寸和 idle 里的头一致**；
+- 裁到猪身高 **68%** 处（帽子灰边下沿、脖子最窄处），切口是平口 —— 摆位时压在地鼠洞口/桌沿下；
+- 10 帧 @10fps：上下 5px + ±3% 挤压（底部中心为轴），另加 1.5px 横向摆动，只是为了打破
+  纯上下对称造成的重复帧；
+- `meta.json`：`headBox` 是**全帧并集**（当命中框安全），`headBoxRest` 是 f00，`headPivot`
+  是静息帧脖子切口的中点（把这里对准冒出来的洞）。
+
+验收图（三格同画布、同猪高）：
+
+```powershell
+python design/fight/tools/make-compare.py --state peek --frames f00.png,f05.png `
+  --labels "首帧（静息/最低）","中段（冒到最高）"
+```
+
 ---
 
 ## 11. 目录
@@ -335,17 +361,19 @@ design/fight/tools/
   clip-frames.mjs     抽帧（headless Chrome + CDP，零依赖）
   gen-clip.mjs        Seedance 视频生成（固定风格前缀 + 单一动作）
   build-anim.mjs      归一化：抠绿 + deye + 固定相机对齐 420×236
+  build-peek.py       peek 的 B 方案：裁 idle 的头 + 程序化起伏/挤压（PIL）
+  make-compare.py     生成 compare-<state>.png（idle / 首帧 / 中段，同画布同猪高）
   probe-api.mjs       参数字段实测（接受后自动 DELETE 取消，成本≈0）
   README.md           本文件
 design/fight/anim/                     ← 游戏直接吃的帧
-  <state>/f00.png…fNN.png + meta.json  5 套：walk / block / hit / attack / break
+  <state>/f00.png…fNN.png + meta.json  7 套：walk / block / hit / attack / break / shell / peek
   compare-<state>.png                  idle 与首帧/中段并排（人眼验收）
 design/fight/ref/
   idle.png            待机首帧（640×361，RGBA，t=0）
   walk.png            移动-摇摆走 第 3 s（640×361，RGBA）
   proud.png           工作状态-挺胸得意 第 4 s（641×360，RGBA）
   meta-idle.json / meta-walk.json / meta-proud.json   三张图的抽取记录（含每帧时间戳）
-  gen/*.mp4           A/B 方案实测与 5 条动作母片（walk/block-v2/hit/attack/break）
+  gen/*.mp4           动作母片（walk/block-v2/hit/attack/break/shell/shell2）
   gen/*.json          每次的 task id / 参数 / 耗时 / 字节数（签名 URL 已剥掉）
   gen/frames/…        绿幕原帧 + 经 key2.py 抠好的样张
   gen/api-probe/      probe-api.mjs 的原始结果

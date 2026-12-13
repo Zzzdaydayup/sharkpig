@@ -1,0 +1,31 @@
+{
+  "source": "D:\\pet\\dsh-pet-games\\design\\fight\\ref\\gen\\shell.mp4",
+  "sourceName": "shell.mp4",
+  "frames": 9,
+  "width": 480,
+  "height": 270,
+  "videoWidth": 1278,
+  "videoHeight": 720,
+  "duration": 5.0417,
+  "fps": null,
+  "from": 0,
+  "to": 5.0417,
+  "scale": 0.3756,
+  "prefix": "frame",
+  "frameTimes": [
+    0.001,
+    0.601,
+    1.201,
+    1.801,
+    2.401,
+    3.001,
+    3.601,
+    4.201,
+    4.801
+  ],
+  "uniqueFrames": 9,
+  "duplicateFrames": 0,
+  "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "warnings": [],
+  "generatedAt": "2026-12-13T15:32:51.203Z"
+}

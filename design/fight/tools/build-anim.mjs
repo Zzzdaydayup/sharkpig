@@ -23,6 +23,11 @@
  *   --out <dir>        输出目录，默认 design/fight/anim/<state>
  *   --canvas <WxH>     目标画布，默认 420x236
  *   --anchor <x,y>     猪「底边中点」在画布上的相对位置，默认 0.5,0.96
+ *   --camera-ref <s>   用另一时刻（如 0）的包围盒定缩放和站位；取段本身不变。
+ *                      缩壳/抱团这类「首帧已经不是站立姿态」的片子必须用：否则球会被
+ *                      按站立身高放大到 174px，比站着还大，和别的 state 对不上。
+ *   --scale <n>        直接指定缩放（与 --camera-ref 二选一；给了 --scale 时仍按
+ *                      取段首帧的包围盒站位，即把这一坨东西「按原样放到地上」）
  *   --idle <png>       量"猪身高"的参照图，默认 design/fight/ref/idle.png
  *   --deye / --no-deye 是否清掉头套上的深色圆点（默认开）
  *   --deye-report      只统计会被清掉的点数，不写文件
@@ -67,6 +72,8 @@ if (!CW || !CH) die('--canvas 要写成 420x236');
 const [ANCHOR_X, ANCHOR_Y] = String(arg('--anchor', '0.5,0.96')).split(',').map(Number);
 if (!(ANCHOR_X >= 0 && ANCHOR_X <= 1 && ANCHOR_Y >= 0 && ANCHOR_Y <= 1)) die('--anchor 要写成 0.5,0.96');
 const IDLE = String(arg('--idle', 'design/fight/ref/idle.png'));
+const CAMERA_REF = num('--camera-ref', undefined);
+const SCALE_OVERRIDE = num('--scale', undefined);
 const DEYE = !has('--no-deye');
 const DEYE_REPORT = has('--deye-report');
 const BIAS = has('--no-bias') ? 0 : 0.001;
@@ -441,11 +448,22 @@ async function main() {
       die(`首帧绿幕占比只有 ${(probe.bgFrac * 100).toFixed(1)}%（正常 60–95%），像是淡入/白闪/非绿幕帧；` +
           `把 --from 往后挪 0.2–0.5 s 再跑（这一帧会决定整套的缩放和位置）`);
     }
-    const scale = targetH / probe.bbox.h;
+    // 相机参照帧：默认就是取段首帧。但缩壳/抱团这种「首帧已经不是站立姿态」的片子，
+    // 用首帧包围盒会把球按站立身高 174px 放大 —— 球比站着还大，和别的 state 对不上。
+    // 这时用 --camera-ref 0：缩放和站位仍以站立帧为准，只是取段从 --from 开始。
+    let cam = probe;
+    if (CAMERA_REF !== undefined) {
+      cam = await cdp.eval(`window.__anim.probe(${CAMERA_REF}, ${BIAS}, ${DEYE})`);
+      if (!cam.bbox) die(`相机参照 ${CAMERA_REF}s 抠完是空的`);
+      if (cam.bgFrac < 0.4) die(`相机参照 ${CAMERA_REF}s 绿幕占比只有 ${(cam.bgFrac * 100).toFixed(1)}%，不适合当相机基准`);
+      log(`相机参照 ${CAMERA_REF}s: 包围盒 ${cam.bbox.w}x${cam.bbox.h} @ (${cam.bbox.x},${cam.bbox.y})`);
+    }
+    const scale = SCALE_OVERRIDE !== undefined && SCALE_OVERRIDE > 0 ? SCALE_OVERRIDE : targetH / cam.bbox.h;
+    if (SCALE_OVERRIDE !== undefined && SCALE_OVERRIDE > 0) log(`缩放用 --scale 指定: ${scale.toFixed(5)}（站位仍按 ${CAMERA_REF !== undefined ? '相机参照' : '首帧'}包围盒）`);
     const win = {
       w: CW / scale, h: CH / scale,
-      x: (probe.bbox.x + probe.bbox.w / 2) - (CW * ANCHOR_X) / scale,
-      y: (probe.bbox.y + probe.bbox.h) - (CH * ANCHOR_Y) / scale,
+      x: (cam.bbox.x + cam.bbox.w / 2) - (CW * ANCHOR_X) / scale,
+      y: (cam.bbox.y + cam.bbox.h) - (CH * ANCHOR_Y) / scale,
     };
     log(`固定相机: scale=${scale.toFixed(4)} 窗口=${win.w.toFixed(1)}x${win.h.toFixed(1)} @ (${win.x.toFixed(1)},${win.y.toFixed(1)})  绿底≈rgb(${probe.bg.join(',')})`);
 
@@ -503,7 +521,7 @@ async function main() {
       pigBBox,
       firstFramePigBBox: files[0]?.bbox ?? null,
       canvas: { w: CW, h: CH, anchor: [ANCHOR_X, ANCHOR_Y], targetPigHeight: targetH },
-      camera: { scale: Number(scale.toFixed(5)), window: { x: Number(win.x.toFixed(2)), y: Number(win.y.toFixed(2)), w: Number(win.w.toFixed(2)), h: Number(win.h.toFixed(2)) } },
+      camera: { scale: Number(scale.toFixed(5)), window: { x: Number(win.x.toFixed(2)), y: Number(win.y.toFixed(2)), w: Number(win.w.toFixed(2)), h: Number(win.h.toFixed(2)) }, refSeconds: CAMERA_REF ?? null, scaleOverride: SCALE_OVERRIDE ?? null, refBBox: cam.bbox },
       idle: { file: path.resolve(IDLE), w: idle.w, h: idle.h, pigBBox: idle.bbox },
       greenScreen: `rgb(${probe.bg.join(',')})`,
       deye: { enabled: DEYE, removedPerFrame: deyePerFrame, totalRemoved: deyePerFrame.reduce((a, b) => a + b, 0) },
