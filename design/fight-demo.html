@@ -1474,6 +1474,7 @@
     S.bs.t = 0;
     S.bs.anim = null;          // 别让上一个状态的帧留在画布上
     clipsEl.style.opacity = '0';
+    petbox.style.visibility = 'hidden';   // 整只猪彻底消失，只剩脑袋
     S.mole = { x:0, y:0, t:0, hits:0, until:6.5 };
     molePop();
     say('来抓我啊！', 1200);
@@ -1487,7 +1488,7 @@
     var m = S.mole;
     if (!m) return false;
     var dx = x - m.x, dy = y - m.y;
-    if (Math.hypot(dx, dy) > 74) return false;
+    if (Math.hypot(dx, dy) > 52) return false;
     m.hits++;
     S.combo++;
     S.maxCombo = Math.max(S.maxCombo, S.combo);
@@ -1641,6 +1642,7 @@
         S.pos.x = rnd(innerWidth*0.45, innerWidth*0.7); S.pos.y = rnd(innerHeight*0.05, innerHeight*0.2);
         S.bs.state = 'idle'; S.bs.t = 0.5;
         clipsEl.style.opacity = '';
+        petbox.style.visibility = '';
         setClip('idle', true);
         fxPush({ type:'dust', x:S.pos.x+W*0.5, y:S.pos.y+H*0.9, life:.6, seed:rnd(0,99) });
         return;
@@ -1695,14 +1697,18 @@
     var img = PEEK_FRAMES[idx] || PEEK;
     if (!img) return;
     var pop = Math.min(1, m.t / 0.14);
-    var sc = 0.55 + 0.45 * pop;
-    var k = 1.05 * sc;                 // 420×236 帧的缩放
+    var sc = 0.5 + 0.5 * pop;
+    var k = 0.62 * sc;                 // 只有猪头大小，不是整只猪
     var fw = 420 * k, fh = 236 * k;
     var hx = 211 * k, hy = 150 * k;    // headBox 中心在帧内的大致位置
     g2.save();
-    g2.globalAlpha = 0.25;
-    g2.fillStyle = '#000';
-    g2.beginPath(); g2.ellipse(m.x, m.y + 58 * k, 62 * k, 14 * k, 0, 0, Math.PI*2); g2.fill();
+    // 洞口：深色椭圆 + 亮边
+    g2.globalAlpha = .55;
+    g2.fillStyle = '#141a2a';
+    g2.beginPath(); g2.ellipse(m.x, m.y + 40 * k, 74 * k, 20 * k, 0, 0, Math.PI*2); g2.fill();
+    g2.globalAlpha = .35;
+    g2.strokeStyle = '#8fa6c8'; g2.lineWidth = 3;
+    g2.beginPath(); g2.ellipse(m.x, m.y + 40 * k, 74 * k, 20 * k, 0, 0, Math.PI*2); g2.stroke();
     g2.globalAlpha = 1;
     g2.drawImage(img, m.x - hx, m.y - hy, fw, fh);
     g2.restore();
@@ -1941,6 +1947,7 @@
     S.bs.state = 'ko';
     S.bs.anim = null;
     clipsEl.style.opacity = '';
+    petbox.style.visibility = '';
     pigTo('smug', 999999);
     banner('倒 下');
     sfx('ding');
@@ -2098,6 +2105,7 @@
     S.bs.state = 'ko'; S.bs.reticle = null;
     S.bs.anim = null;                 // 先摘掉帧动画，否则 KO 视频被 opacity:0 藏住
     clipsEl.style.opacity = '';
+    petbox.style.visibility = '';
     clipsEl.style.filter = '';
     S.proj.length = 0;
     S.staggering = false; S.staggerT = 0; S.posture = 0;
@@ -2467,6 +2475,7 @@
     S.parryPerfect = 0;
     clipsEl.style.filter = '';
     clipsEl.style.opacity = '';
+    petbox.style.visibility = '';
     S.bs = { state: 'idle', t: 0, dir: 1, tx: 0, guard: 0, atkCd: 1.0, blkCd: 4, tpCd: 6, reticle: null };
     S.proj.length = 0; S.deflects = 0; S.won = false;
     // 开局读一次外部状态 → 定死这一局的强度，之后不再变
