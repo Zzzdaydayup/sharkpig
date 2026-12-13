@@ -103,7 +103,7 @@ const continentLabels = CONTINENT_ORDER.map((key) => {
   const pts = ids.map((id) => CITY_LL[id]).filter(Boolean);
   const lat = pts.reduce((s, p) => s + p[0], 0) / (pts.length || 1);
   const lng = pts.reduce((s, p) => s + p[1], 0) / (pts.length || 1);
-  const fix = { europe: [52, 13], oceania: [-27, 134] }[key];
+  const fix = { europe: [62, 8], oceania: [-26, 134], asia: [47, 86], 'north-america': [50, -104] }[key];
   const [x, y] = fix ? proj(fix[1], fix[0]) : proj(lng, lat + 6);
   return { key, label: CONTINENTS[key], x, y };
 });
@@ -143,18 +143,18 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><title>world map<
   html,body{margin:0;background:#e9dfc6}
   svg{display:block;width:${W * 2}px;height:${H * 2}px}
   .grat{font:5px "Songti SC","SimSun",serif;fill:#7f968c;opacity:.55;letter-spacing:.02em}
-  .landlabel{font:600 13px "Songti SC","SimSun",serif;fill:#5d6f47;opacity:.5;letter-spacing:.14em}
-  .oceanlabel{font:6px "Songti SC","SimSun",serif;fill:#5f8285;opacity:.62;letter-spacing:.3em}
+  .landlabel{font:600 13px "Songti SC","SimSun",serif;fill:#4f6238;opacity:.62;letter-spacing:.14em}
+  .oceanlabel{font:6px "Songti SC","SimSun",serif;fill:#4c7074;opacity:.7;letter-spacing:.3em}
   .scale{font:5px "Songti SC","SimSun",serif;fill:#6b6a52;opacity:.8}
 </style>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W * 2}" height="${H * 2}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="sea" x1="0" y1="0" x2="0.15" y2="1">
-      <stop offset="0" stop-color="#dcebe4"/><stop offset="45%" stop-color="#cfe3dd"/><stop offset="100%" stop-color="#c2d9d4"/>
+      <stop offset="0" stop-color="#d6e9e2"/><stop offset="45%" stop-color="#c6ded8"/><stop offset="100%" stop-color="#b6d2cc"/>
     </linearGradient>
     <linearGradient id="landg" x1="0" y1="0" x2="0.25" y2="1">
-      <stop offset="0" stop-color="#dbe9bf"/><stop offset="55%" stop-color="#c9dea2"/><stop offset="100%" stop-color="#b7d18e"/>
+      <stop offset="0" stop-color="#d3e6ae"/><stop offset="55%" stop-color="#bfd894"/><stop offset="100%" stop-color="#a9c87c"/>
     </linearGradient>
     <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
       <circle cx="1" cy="1" r=".28" fill="#8b8a68" opacity=".5"/>
@@ -183,7 +183,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><title>world map<
   .prime{stroke:#8aa79a;stroke-width:.6;opacity:.55}</style>
 
   <g filter="url(#coast)">
-    <g fill="url(#landg)" stroke="#6f8857" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round">
+    <g fill="url(#landg)" stroke="#5d7a48" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
       ${paths.map((d) => `<path d="${d}"/>`).join('\n      ')}
     </g>
   </g>
