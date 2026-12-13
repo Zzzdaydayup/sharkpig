@@ -302,6 +302,10 @@ const ALBUM_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>albu
 })();
 </script></body></html>`;
 
+
+const PANEL = await readFile(new URL('./panel.html', import.meta.url), 'utf8');
+
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const path = decodeURIComponent(url.pathname);
@@ -314,6 +318,48 @@ const server = createServer(async (req, res) => {
     if (path === '/mount') return send(MOUNT, TYPES['.html']);
     if (path === '/map') return send(MAP_PAGE, TYPES['.html']);
     if (path === '/album') return send(ALBUM_PAGE, TYPES['.html']);
+
+    if (path === '/panel-state.json') {
+      const view = await import(pathToFileURL(join(root, 'core/travel-view.js')).href);
+      const attrsMod = await import(pathToFileURL(join(root, 'core/attributes.js')).href);
+      const travelMod = await import(pathToFileURL(join(root, 'core/travel.js')).href);
+      const now = Date.now();
+      const scene = url.searchParams.get('scene') || 'idle';
+      const DAY = 86400000;
+      const baseCity = scene === 'self' ? 'singapore' : 'kyoto';
+      const days = scene === 'idle' ? 0 : 2;
+      const travel = {
+        ...travelMod.emptyTravel(),
+        status: scene === 'idle' ? 'idle' : 'away',
+        dest: scene === 'idle' ? '' : baseCity,
+        leftAt: scene === 'idle' ? 0 : now - (scene === 'due' ? DAY * 3 : DAY * 0.2),
+        planDays: days,
+        planMs: days * DAY,
+        planMsFallback: 0,
+        lastFedAt: now - 3600000,
+        lastTouchAt: now - 3600000,
+        origin: scene === 'self' ? 'self' : '',
+        wanderReason: scene === 'self' ? 'forage' : '',
+        note: scene === 'self' ? '饿了，我去新加坡找吃的。' : '',
+        style: 'wander',
+        segments: scene === 'idle' ? [] : [{ day: 1, at: now - DAY, text: '它在路边坐了一会儿，说这里的风比家里软。', textSource: 'template' }],
+        lastDay: scene === 'idle' ? 0 : 1,
+        pending: scene === 'self' ? { day: 1, at: now, expiresAt: now + DAY, options: ['stay', 'shortcut', 'feed'] } : null,
+      };
+      if (scene === 'due') { travel.leftAt = now - 2 * DAY - 1000; }
+      const state = {
+        attrs: attrsMod.emptyAttrs(),
+        travel,
+        postcards: travelMod.emptyPostcards(),
+        destinations: { seen: { kyoto: now - DAY * 30, chengdu: now - DAY * 40 }, pages: {} },
+        souvenirs: travelMod.emptySouvenirs(),
+        inventory: { 'snack.corn': 2, 'drink.tea': 1 },
+        catalog: { 'snack.corn': { name: '玉米', emoji: '🌽', kind: 'snack' }, 'drink.tea': { name: '茶', emoji: '🍵', kind: 'drink' } },
+      };
+      const v = view.travelView(state, now);
+      return send(JSON.stringify({ travel: v, catalog: state.catalog, inventory: state.inventory, attrs: state.attrs, scene }), TYPES['.json']);
+    }
+    if (path === '/panel') return send(PANEL, TYPES['.html']);
     if (path === '/cities.json') {
       const citiesMod = await import(pathToFileURL(join(root, 'core/cities.js')).href);
       const geo = await import(pathToFileURL(join(root, 'core/city-geo.js')).href);

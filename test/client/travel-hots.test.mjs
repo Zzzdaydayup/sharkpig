@@ -39,3 +39,13 @@ test('发光与命中都经过 active 过滤（否则会出现"发光但点不�
   assert.ok(src.includes('tgHitTest(place, p.x, p.y, activeRef.current)'), '命中调用要传 activeRef');
   assert.ok(src.includes('tgDrawGlow(ctx, place, art, t, hoverId'), '绘制调用要存在');
 });
+
+test('tgPaint 是模块级函数：不许直接引用组件里的 activeRef', () => {
+  const src = readFileSync(join(root, '81f-travel-stage.js'), 'utf8');
+  const startPaint = src.indexOf('function tgPaint(');
+  const endPaint = src.indexOf('function TgStage(', startPaint);
+  const paint = src.slice(startPaint, endPaint > startPaint ? endPaint : startPaint + 4200);
+  assert.ok(!paint.includes('activeRef'), 'tgPaint 里引用 activeRef 会在每帧抛 ReferenceError（画布整块不画）');
+  assert.ok(paint.includes('active'), 'tgPaint 应以参数接收 active');
+  assert.ok(src.includes('applesRef.current, activeRef.current)'), '渲染循环要把 activeRef.current 传给 tgPaint');
+});

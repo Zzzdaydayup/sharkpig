@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>panel</title>
+<style>html,body{margin:0;background:#2b2118;font-family:"Microsoft YaHei UI",sans-serif}
+#board{width:740px;height:660px;margin:10px auto;background:#faf9f1;display:flex;flex-direction:column;border-radius:16px;overflow:hidden}
+#err{color:#b3382e;font:12px monospace;white-space:pre-wrap;padding:8px}</style>
+</head><body><div id="err"></div><div class="board" id="board"></div>
+<script src="/react.js"></script><script src="/react-dom.js"></script>
+<script src="/parts/30-css.js"></script>
+<script>document.head.appendChild(Object.assign(document.createElement('style'), { textContent: PANEL_CSS }));</script>
+<script>var API='';</script>
+<script src="/parts/81e-travel-scenes.js"></script>
+<script src="/parts/81b-travel-v2.js"></script>
+<script src="/parts/81f-travel-stage.js"></script>
+<script src="/parts/81g-travel-map.js"></script>
+<script src="/parts/81d-travel-game.js"></script>
+<script>window.h = React.createElement;</script>
+<script>
+window.__errs = [];
+window.addEventListener('error', function (e) {
+  window.__errs.push(String(e.message));
+  document.getElementById('err').textContent = window.__errs.join('\n');
+});
+window.addEventListener('unhandledrejection', function (e) {
+  window.__errs.push('rejection: ' + String(e.reason && e.reason.message || e.reason));
+  document.getElementById('err').textContent = window.__errs.join('\n');
+});
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = qs.get('scene') || 'idle';
+  const j = await (await fetch('/panel-state.json?scene=' + encodeURIComponent(scene))).json();
+  const st = { travel: j.travel, catalog: j.catalog, inventory: j.inventory, attrs: j.attrs };
+  const act = async function (p2, body) {
+    window.__acts = (window.__acts || []).concat([p2 + ':' + JSON.stringify(body || {})]);
+    return { ok: true };
+  };
+  const setToast = function () {};
+  const App = () => h(TravelGame, { st: st, act: act, setToast: setToast });
+  ReactDOM.createRoot(document.getElementById('board')).render(h(App));
+  setTimeout(function () {
+    const cv = document.querySelector('.tg-stage-canvas');
+    const hots = document.querySelectorAll('.tg-hot');
+    const speech = document.querySelector('.tg-speech');
+    document.title = JSON.stringify({
+      scene: scene,
+      canvas: !!cv,
+      canvasPx: cv ? [cv.width, cv.height] : null,
+      hots: Array.prototype.map.call(hots, function (x) { return x.className; }),
+      rootKids: (function () { var r = document.querySelector('.spg-tg'); return r ? Array.prototype.map.call(r.children, function (c) { return c.className; }) : null; })(),
+      wrap: (function () { var w = document.querySelector('.tg-stagewrap'); return w ? [w.clientWidth, w.clientHeight] : null; })(),
+      sceneKids: (function () { var s = document.querySelector('.tg-scene'); return s ? [s.clientWidth, s.clientHeight, s.children.length] : null; })(),
+      speech: speech ? speech.textContent : null,
+      errs: window.__errs,
+    });
+  }, 2600);
+})();
+</script></body></html>
