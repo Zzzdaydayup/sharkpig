@@ -2646,6 +2646,16 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 
 - 部署：2026-12-12 `deploy.ps1` 已推到 3080；build `5049e5a9…`，54/54 入口、38 项探针全过；强刷后生效。
 
+### 2026-12-14 R26 审计遗留三项：轻量 tick / 失败兜底 / 浮窗木牌
+
+- **`GET /travel/tick`**：只回 `{trip, dnd, serverNow}`（约 1KB），运行时与桌面浮窗改用它，
+  不再每 3–6 秒拉 184KB 的 `/state`（其中 41KB 是 100 城投影，运行时根本用不到）。
+- **`/state` 失败兜底**：轮询失败时 `travelView` 保持上一次已知值（不再被误判成"在家"），
+  连续失败只 warn 一次；超时用 `AbortSignal.timeout(6000)`，且对没有该 API 的环境做降级（vm/老浏览器）。
+- **桌面浮窗（PiP / Electron 置顶窗）也认 travel**：`assets/desktop/desktop.js` 每 4 秒问一次
+  `/travel/tick`，出门时隐藏浮窗里的宠物、显示木牌（含头像与"第 N 天"），回来恢复。
+- 验证：`npm test` 713/713、`test/client` 62/62、`build-client --check` 三绿；线上 `/travel/tick` 实测约 1KB。
+
 ### 2026-12-14 R25 旅行全量审计与 P0/P1 修复
 
 四路并行审计（core / 路由 / 面板 UI / 桌面运行时），共 40+ 条问题。本轮修掉的：

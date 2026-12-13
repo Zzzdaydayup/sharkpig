@@ -5,7 +5,7 @@
  * 拆出来是为了让 routes.js 不再继续变胖（架构棘轮 1550）。
  */
 import { readFile, stat } from 'node:fs/promises';
-import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel, ackFail } from '../../core/travel.js';
+import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel, ackFail, due, remainMs, restRemainMs } from '../../core/travel.js';
 import { applyDayChoice } from '../../core/travel-days.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
@@ -17,6 +17,31 @@ import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine, c
  */
 export async function handleTravelRoutes(req, res, rest, ctx) {
   const { state, persist, nowMs, snapshot, json, readJsonBody, llmCtx } = ctx;
+  // 运行时/桌面浮窗只需要"出没出门 + 勿扰"，不需要 100 城投影（/state 实测 184KB）。
+  // 这个端点只回几百字节，避免每 3 秒拉一份整状态。
+  if (rest === '/travel/tick' && req.method === 'GET') {
+    const trip = normalizeTravel(state.travel);
+    return json(res, 200, {
+      ok: true,
+      serverNow: nowMs(),
+      dnd: !!(state.settings && state.settings.dnd),
+      trip: {
+        status: trip.status,
+        dest: trip.dest,
+        city: (() => { const c = cityById(trip.dest); return c ? { id: c.id, name: c.name } : null; })(),
+        day: trip.lastDay || 1,
+        due: due(trip, nowMs()),
+        resting: restRemainMs(trip, nowMs()) > 0,
+        restRemainMs: restRemainMs(trip, nowMs()),
+        origin: trip.origin,
+        note: trip.note,
+        noteSource: trip.noteSource,
+        planDays: trip.planDays,
+        remainMs: remainMs(trip, nowMs()),
+        failed: !!(trip.failed && !trip.cardId),
+      },
+    }), true;
+  }
   if (rest.startsWith('/travel/art/') && req.method === 'GET') {
     let raw = '';
     try { raw = decodeURIComponent(rest.slice('/travel/art/'.length)); } catch { return json(res, 404, { ok: false, reason: 'not-found' }), true; }

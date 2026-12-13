@@ -304,6 +304,38 @@
     window.setInterval(async () => {
       try { apply(await (await fetch(API + '/runtime', { cache: 'no-store' })).json()); } catch { /* ignore */ }
     }, 100);
+
+    // ── 出门：浮窗里也要换成木牌 ────────────────────────────────────────
+    // 主页面有木牌，但置顶浮窗是另一套渲染（只吃 /runtime），以前 away 时浮窗里还是宠物。
+    const sign = document.createElement('div');
+    sign.id = 'spg-desk-sign';
+    sign.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;' +
+      'padding:10px 14px;border-radius:12px;background:linear-gradient(180deg,rgba(255,235,205,.16),rgba(0,0,0,.26)),repeating-linear-gradient(90deg,#5b3a22 0 16px,#543420 16px 22px,#603e26 22px 38px);' +
+      'border:3px solid #d9c49a;color:#f7ecd7;text-align:center;font:700 14px/1.4 "Microsoft YaHei UI",sans-serif;' +
+      'text-shadow:0 2px 0 rgba(0,0,0,.5);box-shadow:0 10px 22px rgba(0,0,0,.38);pointer-events:none;';
+    sign.innerHTML = '<div id="spg-desk-sign-head" style="width:34px;height:34px;margin:0 auto 4px;border-radius:50%;background:#f6ecd8 center/cover no-repeat;"></div>' +
+      '<div>出门啦</div><div id="spg-desk-sign-day" style="font-size:12px;color:#f0d9ae">第 1 天</div>';
+    stage.appendChild(sign);
+    const signHead = sign.querySelector('#spg-desk-sign-head');
+    const signDay = sign.querySelector('#spg-desk-sign-day');
+    try { signHead.style.backgroundImage = 'url(' + API + '/travel/art/desk-sign-head.jpg?v=4)'; } catch { /* ignore */ }
+
+    let awayNow = false;
+    window.setInterval(async () => {
+      try {
+        const r = await fetch(API + '/travel/tick', { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        const away = !!(j && j.trip && j.trip.status === 'away');
+        if (away !== awayNow) {
+          awayNow = away;
+          sign.style.display = away ? 'block' : 'none';
+          const cv = stage.querySelector('canvas');
+          if (cv) cv.style.display = away ? 'none' : '';
+        }
+        if (away) signDay.textContent = '第 ' + (Number(j.trip.day) || 1) + ' 天';
+      } catch { /* 读不到就保持现状 */ }
+    }, 4000);
   }
 
   function apply(snap) {

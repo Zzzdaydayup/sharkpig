@@ -759,6 +759,7 @@ function makeMountHarness(options = {}) {
     }
     if (u.endsWith('/runtime')) return resp({ ...snapshot, pose: { ...(snapshot.pose || {}) } });
     if (u.endsWith('/state')) return resp({ settings: { dnd } });
+    if (u.endsWith('/travel/tick')) return resp({ ok: true, dnd, trip: { status: 'idle' } });
     if (u.endsWith('/menu/action')) { menuPosts.push(body); return resp({ ok: true }); }
     return resp({ ok: true });
   };
