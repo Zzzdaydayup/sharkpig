@@ -60,6 +60,14 @@ test('/travel/note 在没有模型时是安全的空操作', async () => {
   assert.equal(junk.status, 200);
 });
 
+test('/travel/choice 闲时是 200 空操作，非法 kind 也不炸', async () => {
+  const idle = await post('/sharkpig-games/travel/choice', { kind: 'stay' });
+  assert.equal(idle.status, 200);
+  assert.equal(idle.body.ok, true);
+  const junk = await post('/sharkpig-games/travel/choice', { kind: 'nope' });
+  assert.equal(junk.status, 200);
+});
+
 test('/travel/photo 只服务合法文件名，越界与坏后缀一律 404', async () => {
   const ok = await fetch(host.url + '/sharkpig-games/travel/photo/chengdu.jpg');
   assert.equal(ok.status, 200);

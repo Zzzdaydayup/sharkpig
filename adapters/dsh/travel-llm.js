@@ -206,6 +206,48 @@ export async function composeMidLine(ctx, input = {}) {
  * 半路折返的那段"为什么没走完"（代替模板）。
  * 允许一点自嘲，但不许说教、不许写数字、不许提具体时间。
  */
+/**
+ * 自发出行的便条（代替模板）：只写"为什么自己走了"，不抱怨用户、不提归期。
+ */
+export async function composeWanderNote(ctx, input = {}) {
+  const llm = readLlm(ctx);
+  const selection = readSelection(ctx);
+  if (!llm || !selection || !selection.model) return { ok: false, reason: 'no-model' };
+  const city = input.city || {};
+  const { effort, maxTokens } = await resolveEffort(llm, selection);
+  const reasonText = input.reason === 'forage' ? '饿了，出去找吃的' : input.reason === 'tired' ? '陪人上班太久，累了' : '在家待太久，闷了';
+  const options = {
+    provider: selection.provider,
+    model: selection.model,
+    system: [
+      '你在写桌宠鲨猪自己出门前留的一张便条。',
+      '只写它为什么走、去了哪；不抱怨用户、不提什么时候回来、不说教。',
+      '只用给到的城市；不发明新地名、人物、数字。',
+      '一句话，最多 30 个汉字，像随手写在纸上。只输出这一句。',
+    ].join('\n'),
+    messages: [{ role: 'user', content: [{ type: 'text', text: ['它去了：' + String(city.name || ''), '原因：' + reasonText, '写一句。'].join('\n') }] }],
+    maxTokens: Math.min(128, Math.max(64, maxTokens || 96)),
+    temperature: 0.9,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  };
+  if (effort) options.reasoningEffort = effort;
+  let text = '';
+  let finish = null;
+  try {
+    for await (const chunk of llm.stream(options)) {
+      if (!chunk || typeof chunk !== 'object') continue;
+      if (chunk.type === 'text-delta') text += String(chunk.text || '');
+      else if (chunk.type === 'finish') finish = chunk.reason || null;
+    }
+  } catch (err) {
+    return { ok: false, reason: err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'stream' };
+  }
+  if (finish && finish.kind && finish.kind !== 'stop') return { ok: false, reason: 'finish:' + finish.kind };
+  const line = cleanLine(text);
+  if (!line) return { ok: false, reason: 'bad-line' };
+  return { ok: true, text: line };
+}
+
 export async function composeFailLine(ctx, input = {}) {
   const llm = readLlm(ctx);
   const selection = readSelection(ctx);

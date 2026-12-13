@@ -14,6 +14,7 @@ import { isSeasonOpen } from './season.js';
 import { planRoute, simulateRoute, ROUTE_HOME } from './travel-route.js';
 import { planTrip, tripDaysOf, tripMsOf, TRIP_RULES, rollFail, autoPickDestination } from './travel-plan.js';
 import { WANDER, wanderDue, wanderNote, wanderCount7d } from './travel-wander.js';
+import { advanceDays, applyDayChoice, dayIndexOf, dueAt } from './travel-days.js';
 
 /** 旧版单一离屏时长（45 分钟）。只用于给没有 `planMs` 的老存档兜底，不再作为规则。 */
 export const MIN_AWAY_MS = 45 * 60 * 1000;
@@ -219,7 +220,16 @@ export function emptyTravel() {
     failed: false,
     // 失败自述是不是已经由模型写过（每趟只调一次模型）。
     journalSource: '',
-    // 旅途过半寄回的一张明信片（只放最新一张；面板里看"它现在在哪儿"）。
+    // 逐日推进（S2）：每天一段明信片 + 当天一次小选择。
+    lastDay: 0,
+    extraDays: 0,
+    segments: [],
+    pending: null,
+    choiceLog: [],
+    dropFood: 0,
+    // 便条是不是模型写的（自发出行，每趟只调一次）。
+    noteSource: '',
+    // 旅途过半寄回的一张明信片（旧字段，保留兼容）。
     mid: null,
     // 自发出行（S4）用的活动时间戳：上次喂食 / 上次摸它。
     // 放在 travel 里是因为它随存档一起归一化，不会像临时字段那样丢掉。
@@ -360,6 +370,34 @@ export function normalizeTravel(raw) {
   }
   t.failChance = Math.max(0, Math.min(1, Number(src.failChance) || 0));
   t.failed = !!src.failed;
+  t.lastDay = Math.max(0, Math.floor(Number(src.lastDay) || 0));
+  t.extraDays = Math.max(-3, Math.min(3, Math.floor(Number(src.extraDays) || 0)));
+  t.dropFood = Math.max(0, Math.floor(Number(src.dropFood) || 0));
+  t.noteSource = src.noteSource === 'model' ? 'model' : '';
+  t.segments = (Array.isArray(src.segments) ? src.segments : [])
+    .map((s) => {
+      const seg = s && typeof s === 'object' ? s : null;
+      if (!seg || !Number(seg.day)) return null;
+      const text = typeof seg.text === 'string' ? Array.from(seg.text.replace(/\s+/g, ' ').trim()).slice(0, 60).join('') : '';
+      if (!text) return null;
+      return { day: Math.floor(Number(seg.day)) || 1, at: Math.floor(Number(seg.at)) || 0, text, textSource: seg.textSource === 'model' ? 'model' : 'template' };
+    })
+    .filter(Boolean)
+    .slice(-12);
+  t.pending = (() => {
+    const p = src.pending && typeof src.pending === 'object' ? src.pending : null;
+    if (!p || !Number(p.day)) return null;
+    return {
+      day: Math.floor(Number(p.day)) || 1,
+      at: Math.floor(Number(p.at)) || 0,
+      expiresAt: Math.floor(Number(p.expiresAt)) || 0,
+      options: (Array.isArray(p.options) ? p.options : ['stay', 'shortcut', 'feed']).filter((k) => k === 'stay' || k === 'shortcut' || k === 'feed'),
+    };
+  })();
+  t.choiceLog = (Array.isArray(src.choiceLog) ? src.choiceLog : [])
+    .map((c) => (c && typeof c === 'object' && typeof c.kind === 'string' && Number(c.day) > 0 ? { day: Math.floor(Number(c.day)), kind: c.kind.slice(0, 12), at: Math.floor(Number(c.at)) || 0 } : null))
+    .filter(Boolean)
+    .slice(-12);
   t.journalSource = src.journalSource === 'model' ? 'model' : '';
   t.mid = normalizeMid(src.mid);
   // 自发出行（S4）：来源 / 理由 / 便条 / 7 天记录
@@ -414,7 +452,16 @@ export function planMsOf(travel) {
 export function due(travel, now) {
   const t = normalizeTravel(travel);
   if (t.status !== 'away') return false;
+  // 多日旅程按"总天数"算到点；老存档没有 planDays，仍按 45 分钟兜底。
+  if (t.planDays > 0) return Number(now) >= dueAt(t);
   return Number(now) - t.leftAt >= planMsOf(t);
+}
+
+/** 结算/展示都用这个：真实归期（多日旅程会随"多留/抄近道"变化）。 */
+export function dueMsOf(travel, now) {
+  const t = normalizeTravel(travel);
+  if (t.status !== 'away') return 0;
+  return Math.max(0, (t.planDays > 0 ? dueAt(t) : t.leftAt + planMsOf(t)) - Number(now));
 }
 
 export function awayMs(travel, now) {
@@ -641,7 +688,7 @@ export function settleTrip(state, { now } = {}) {
   const t = normalizeTravel(s.travel);
   if (t.status !== 'away') return { ok: false, reason: 'not-away' };
   const elapsed = Number(now) - t.leftAt;
-  if (elapsed < planMsOf(t)) return { ok: false, reason: 'too-early' };
+  if (t.planDays > 0 ? Number(now) < dueAt(t) : elapsed < planMsOf(t)) return { ok: false, reason: 'too-early' };
   const city = cityById(t.dest);
   if (!city) return { ok: false, reason: 'bad-dest' };
   const away = Math.min(MAX_AWAY_MS, elapsed);

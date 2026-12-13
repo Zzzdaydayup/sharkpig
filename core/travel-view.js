@@ -181,6 +181,15 @@ export function travelView(state, now) {
       // 玩家只看到"第几天"和"它寄回来的那张"，永远不看到归期。
       day: dayOf(t, now),
       mid: t.mid || null,
+      // 逐日推进（S2）：每天一段明信片 + 当天一次三选一；segments 只给"已经寄出的"。
+      lastDay: t.lastDay,
+      segments: t.segments,
+      pending: t.pending,
+      extraDays: t.extraDays,
+      totalDays: (() => {
+        const base = Math.max(1, Number(t.planDays) || 1);
+        return Math.max(1, Math.min(9, base + (Number(t.extraDays) || 0)));
+      })(),
       // 自发出行（S4）：这一趟是它自己走的，便条写着为什么。
       origin: t.origin,
       wanderReason: t.wanderReason,

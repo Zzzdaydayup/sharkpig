@@ -6,10 +6,11 @@
  */
 import { readFile } from 'node:fs/promises';
 import { packTrip, settleTrip, readCard, collectCard, unlockedCity, uniqueStamps, fillWater, pickApples, normalizeTravel } from '../../core/travel.js';
+import { applyDayChoice } from '../../core/travel-days.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
 import { planRoute } from '../../core/travel-route.js';
-import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine } from './travel-llm.js';
+import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine, composeWanderNote } from './travel-llm.js';
 
 /**
  * @returns {Promise<boolean>} 是否已处理（false = 不是旅行路由）
@@ -89,12 +90,36 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   }
   // 模型文案（S5）：明信片"此刻" / 失败自述。只在玩家真的打开时才调，每趟最多两次。
   // 模型不可用、超时、写得不合格 → 原样返回（模板文本保持 textSource: template），绝不空转。
+  // 逐日选择（S2）：多留一天 / 抄近道 / 寄点吃的。不选也有默认（继续走）。
+  if (rest === '/travel/choice' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const r = applyDayChoice(normalizeTravel(state.travel), { kind: body && body.kind, now: nowMs() });
+    if (r.applied) {
+      const merged = { ...r.travel };
+      // 寄吃的：真的从库存扣一份（没有就退回选择，不让玩家白点）
+      if (r.effect && r.effect.food) {
+        const key = Object.keys(state.inventory || {}).find((k) => (Number(state.inventory[k]) || 0) > 0);
+        if (!key) return json(res, 200, { ...snapshot(), ok: false, reason: 'no-food' }), true;
+        state.inventory[key] = (Number(state.inventory[key]) || 0) - 1;
+        if (state.inventory[key] <= 0) delete state.inventory[key];
+      }
+      state.travel = merged;
+      persist();
+    }
+    return json(res, 200, snapshot()), true;
+  }
   if (rest === '/travel/note' && req.method === 'POST') {
     const body = await readJsonBody(req);
-    const kind = body && body.kind === 'fail' ? 'fail' : 'mid';
+    const kind = body && (body.kind === 'fail' || body.kind === 'wander') ? body.kind : 'mid';
     const t = normalizeTravel(state.travel);
     const city = cityById(t.dest);
     if (!city) return json(res, 200, snapshot()), true;   // 闲时调用是空操作，不该 400
+    if (kind === 'wander') {
+      if (t.origin !== 'self' || !t.note || t.noteSource === 'model') return json(res, 200, snapshot()), true;
+      const r = await composeWanderNote(llmCtx, { city, reason: t.wanderReason });
+      if (r.ok && r.text) { state.travel = { ...t, note: r.text, noteSource: 'model' }; persist(); }
+      return json(res, 200, snapshot()), true;
+    }
     if (kind === 'mid') {
       if (!t.mid || t.mid.textSource === 'model') return json(res, 200, snapshot()), true;
       const r = await composeMidLine(llmCtx, { city, scene: t.mid.scene, day: t.mid.day });
