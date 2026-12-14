@@ -21,6 +21,7 @@ import {
   emptySecondLife, tickSecondLife, addBasket, clearBasket,
   markReturnSeen, toggleShelf,
 } from '../../core/second-life.js';
+import { drawGacha } from '../../core/second-life-gacha.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -168,8 +169,9 @@ async function writeAndReadSnapshot(host, savePath, rawState, label) {
   return snap;
 }
 
-function pageOf(snapshot, auto) {
+function pageOf(snapshot, auto, gachaShot) {
   const st = JSON.stringify(snapshot).replace(/</g, '\\u003c');
+  const gs = JSON.stringify(gachaShot || null).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Travel V3 shot</title>
 <style>
@@ -183,20 +185,30 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(110% 9
 window.__state = ${st};
 window.__state.openPanel = 'travel';
 window.__state.openAt = 0;
+window.__shotGacha = ${gs};
 try { localStorage.setItem('sharkpig-games:seen-guide', '1'); } catch (e) {}
 const __resp = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
-window.fetch = (url, opts) => {
+function __lifeSeeMarkSeen() {
   // 预览只需要拆包这一步有真实宿主语义：see 会把归来标记为看过；否则组件会继续显示未拆包裹。
+  try {
+    const sl = window.__state && window.__state.secondLife;
+    if (!sl) return;
+    for (const r of (Array.isArray(sl.returns) ? sl.returns : [])) if (r && String(r.id) === window.__previewSeeId) r.seen = true;
+    if (sl.latestReturn && String(sl.latestReturn.id) === window.__previewSeeId) sl.latestReturn.seen = true;
+    if (typeof sl.unseenReturns === 'number') sl.unseenReturns = Math.max(0, sl.unseenReturns - 1);
+  } catch (e) { /* ignore */ }
+}
+window.fetch = (url, opts) => {
   if (String(url).endsWith('/life/see') && typeof opts?.body === 'string') {
-    try {
-      const id = String(JSON.parse(opts.body).id || '');
-      const sl = window.__state && window.__state.secondLife;
-      if (sl && id) {
-        for (const r of (Array.isArray(sl.returns) ? sl.returns : [])) if (r && String(r.id) === id) r.seen = true;
-        if (sl.latestReturn && String(sl.latestReturn.id) === id) sl.latestReturn.seen = true;
-        if (typeof sl.unseenReturns === 'number') sl.unseenReturns = Math.max(0, sl.unseenReturns - 1);
-      }
-    } catch (e) { /* ignore */ }
+    try { window.__previewSeeId = String(JSON.parse(opts.body).id || ''); } catch (e) { window.__previewSeeId = ''; }
+    __lifeSeeMarkSeen();
+    return __resp(window.__state);
+  }
+  if (String(url).endsWith('/life/gacha') && window.__shotGacha) {
+    // 结果由真实 core 预计算并嵌入；这里只把「抽完后的快照 + pull」交给 UI，行为与真实路由一致。
+    const after = Object.assign({}, window.__shotGacha.after, { openAt: window.__state.openAt || Date.now() });
+    window.__state = after;
+    return __resp(Object.assign({}, after, { pull: window.__shotGacha.pull }));
   }
   return __resp(window.__state);
 };
@@ -226,15 +238,47 @@ window.fetch = (url, opts) => {
     if (tries === 3) { window.__state.openAt = Date.now(); }
     if (tries > 40) clearInterval(opener);
   }, 200);
-  const autoMode = ${JSON.stringify(auto || '')};
-  if (autoMode) {
+  const autoSteps = ${JSON.stringify(String(auto || '').split(',').filter(Boolean))};
+  if (location.search.includes('probe')) {
+    setTimeout(function () {
+      try {
+        const o = {};
+        for (const n of ['.sl-post-feature-name', '.sl-post-feature-sub', '.sl-post-hero-veil', '.sl-post-hero-body', '.sl-post-hero-img']) {
+          const el = document.querySelector(n);
+          if (!el) continue;
+          const cs = getComputedStyle(el);
+          o[n] = { color: cs.color, zIndex: cs.zIndex, position: cs.position, opacity: cs.opacity, display: cs.display, filter: cs.filter };
+        }
+        const el = document.querySelector('.sl-post-feature-name');
+        if (el) {
+          const r = el.getBoundingClientRect();
+          o.rect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+          const top = document.elementFromPoint(r.x + 5, r.y + 5);
+          o.topAtTitle = top ? (top.className || top.tagName) : null;
+        }
+        document.body.setAttribute('data-probe', JSON.stringify(o));
+      } catch (err) { document.body.setAttribute('data-probe', 'err:' + err.message); }
+    }, 4500);
+  }
+  if (autoSteps.length) {
+    let step = 0;
+    const sel = {
+      unpack: '[data-sl-action="unpack"]',
+      more: '[data-sl-action="story-more"]',
+      memory: '[data-sl-tab="memory"]',
+      post: '[data-sl-tab="post"]',
+      ten: '[data-sl-action="gacha-ten"]',
+      one: '[data-sl-action="gacha-one"]',
+      album: '[data-sl-action="post-album"]',
+      rules: '[data-sl-action="post-rules"]',
+    };
     const timer = setInterval(function () {
-      let el = null;
-      if (autoMode === 'unpack') el = document.querySelector('[data-sl-action="unpack"]');
-      else if (autoMode === 'memory') el = document.querySelector('[data-sl-tab="memory"]');
-      if (el) { el.click(); clearInterval(timer); }
-    }, 150);
-    setTimeout(function () { clearInterval(timer); }, 9000);
+      if (step >= autoSteps.length) { clearInterval(timer); return; }
+      const query = sel[autoSteps[step]];
+      const el = query ? document.querySelector(query) : null;
+      if (el) { el.click(); step++; }
+    }, 200);
+    setTimeout(function () { clearInterval(timer); }, 9500);
   }
 })();
 </script>
@@ -315,13 +359,66 @@ async function main() {
     fixtures.away = await writeAndReadSnapshot(host, savePath, buildAway(raw), 'away');
     fixtures.return = await writeAndReadSnapshot(host, savePath, buildReturn(raw), 'return');
 
-    const scenes = [
+    // 邮局预览夹具：在真实 /state 投影上放 4 张已拥有卡 + 30 张邮票，便于截邮局/邮册。
+    // 十连结果由真实 core.second-life-gacha 的 drawGacha 预计算（同一 now、固定 seed），
+    // 页面 mock 只负责把「抽完后的快照 + pull」交回 UI，不重新掷骰。
+    // 选让邮册首屏能同时看到已拥有的远方/旅伴/纪念卡；抽卡时仍会有重复换邮票。
+    const owned = {
+      'city:chengdu': 1, 'city:kyoto': 1, 'city:lisbon': 1, 'city:newyork': 1,
+      'friend:grandma': 1, 'object:ticket': 1,
+    };
+    const gachaBase = JSON.parse(JSON.stringify(fixtures.home));
+    if (!gachaBase.secondLife || !gachaBase.secondLife.gacha) throw new Error('fixture 缺 secondLife.gacha，先跑 V3.1 核心测试');
+    Object.assign(gachaBase.secondLife.gacha, {
+      stamps: 30, pulls: 14, srPity: 3, ssrPity: 17, guaranteed: false,
+      owned, ownedCount: Object.keys(owned).length,
+    });
+    fixtures.gacha = gachaBase;
+    const gNow = Date.now();
+    const g0 = {
+      stamps: 30, pulls: 14, srPity: 3, ssrPity: 17, guaranteed: false,
+      cards: { ...owned },
+    };
+    let gachaTen = null;
+    for (let i = 0; i < 20000 && !gachaTen; i++) {
+      const r = drawGacha({ gacha: g0, count: 10, now: gNow, seed: 'preview-v31:' + i });
+      if (!r.ok) continue;
+      const ssr = r.pull.results.filter((x) => x.rarity === 'SSR').length;
+      const sr = r.pull.results.filter((x) => x.rarity === 'SR').length;
+      const feat = r.pull.results.some((x) => x.featured);
+      const someNew = r.pull.results.some((x) => x.isNew);
+      if (ssr >= 1 && sr >= 2 && r.pull.gained > 0 && someNew && (feat || i >= 800)) gachaTen = r;
+    }
+    if (!gachaTen) throw new Error('找不到合适的十连预览 seed');
+    const afterGacha = JSON.parse(JSON.stringify(gachaBase));
+    Object.assign(afterGacha.secondLife.gacha, {
+      stamps: gachaTen.gacha.stamps,
+      pulls: gachaTen.gacha.pulls,
+      srPity: gachaTen.gacha.srPity,
+      ssrPity: gachaTen.gacha.ssrPity,
+      guaranteed: gachaTen.gacha.guaranteed,
+      owned: gachaTen.gacha.cards,
+      ownedCount: Object.keys(gachaTen.gacha.cards).length,
+    });
+    const gachaShot = { after: afterGacha, pull: gachaTen.pull };
+
+    const allScenes = [
       { name: 'home', fixture: 'home', auto: '' },
       { name: 'away', fixture: 'away', auto: '' },
       { name: 'return', fixture: 'return', auto: '' },
       { name: 'story', fixture: 'return', auto: 'unpack' },
+      { name: 'story-open', fixture: 'return', auto: 'unpack,more' },
       { name: 'memory', fixture: 'home', auto: 'memory' },
+      { name: 'post', fixture: 'gacha', auto: 'post' },
+      { name: 'gacha-ten', fixture: 'gacha', auto: 'post,ten', gachaShot },
+      { name: 'post-album', fixture: 'gacha', auto: 'post,album' },
     ];
+    const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+    const only = onlyArg ? onlyArg.slice(7).split(',').map((s) => s.trim()).filter(Boolean) : null;
+    const scenes = only ? allScenes.filter((s) => only.includes(s.name)) : allScenes;
+    console.error('gacha ten preview: SSR=' + gachaTen.pull.results.filter((x) => x.rarity === 'SSR').length
+      + ' SR=' + gachaTen.pull.results.filter((x) => x.rarity === 'SR').length
+      + ' gained=' + gachaTen.pull.gained + ' new=' + gachaTen.pull.results.filter((x) => x.isNew).length);
 
     server = createServer(async (req, res) => {
       try {
@@ -329,14 +426,16 @@ async function main() {
         if (u.pathname === '/page' || u.pathname === '/') {
           const scene = scenes.find((x) => x.name === (u.searchParams.get('scene') || 'home')) || scenes[0];
           res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' });
-          return res.end(pageOf(fixtures[scene.fixture] || fixtures.home, scene.auto));
+          return res.end(pageOf(fixtures[scene.fixture] || fixtures.home, scene.auto, scene.gachaShot));
         }
-        if (u.pathname === '/client.js') return sendFile(res, join(ROOT, 'lib', 'client.js'));
+        // 默认用仓库当前构建；并发开发时可用 SPG_SHOT_CLIENT 指向一份私有构建，避免被别人重构建覆盖。
+        if (u.pathname === '/client.js') return sendFile(res, process.env.SPG_SHOT_CLIENT || join(ROOT, 'lib', 'client.js'));
         if (u.pathname === '/react.js') return sendFile(res, join(ROOT, 'test', 'harness', 'react.js'));
         if (u.pathname === '/react-dom.js') return sendFile(res, join(ROOT, 'test', 'harness', 'react-dom.js'));
         if (u.pathname.startsWith('/sharkpig-games/life/art/')) {
           const name = decodeURIComponent(u.pathname.slice('/sharkpig-games/life/art/'.length));
-          if (!/^[a-z0-9][a-z0-9-]*\.(jpg|jpeg|png)$/.test(name)) { res.writeHead(404); return res.end(); }
+          // 与真实 /life/art 路由一致：素材文件名允许下划线（friend-tram_cat.jpg / object-toy_cat.jpg）。
+          if (!/^[a-z0-9][a-z0-9_-]*\.(jpg|jpeg|png)$/i.test(name)) { res.writeHead(404); return res.end(); }
           return sendFile(res, join(ROOT, 'assets', 'travel', 'v3', name));
         }
         if (u.pathname.startsWith('/sharkpig-games/travel/photo/')) {
@@ -371,7 +470,7 @@ async function main() {
       const child = spawn(chrome, [
         '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
         '--virtual-time-budget=11000', '--user-data-dir=' + profile,
-        '--enable-logging=stderr', '--v=1', '--dump-dom', base + '/page?scene=' + encodeURIComponent(sceneArg),
+        '--enable-logging=stderr', '--v=1', '--dump-dom', base + '/page?scene=' + encodeURIComponent(sceneArg) + '&probe=1',
       ], { stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
       let err = '';
