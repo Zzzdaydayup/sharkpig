@@ -93,6 +93,9 @@
     check('食堂面板出现', !!one('.spg'));
     check('标题为猪猪食堂', text(one('.spg-title')).indexOf('猪猪食堂') >= 0, text(one('.spg-title')));
     check('两条状态条', all('.spg-stat').length === 2, String(all('.spg-stat').length));
+    check('主厨是厨师猪位图（不是鲨猪矢量）',
+      !!one('.spg-chef img.spg-chef-img') && !one('.spg-chef svg'),
+      one('.spg-chef-img') ? (one('.spg-chef-img').getAttribute('src') || '') + ' tags=' + all('.spg-chef *').map(function (e) { return e.tagName; }).join(',') : '无主厨');
     check('木牌只挂有货的（≤12 且窄牌一排）', all('.spg-sign').length > 0 && all('.spg-sign').length <= 12, String(all('.spg-sign').length));
     check('稀有度 class 齐全',
       all('.spg-sign.rare, .spg-sign.epic, .spg-sign.legendary').length > 0,

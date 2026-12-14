@@ -1,8 +1,11 @@
 # 猪猪食堂 V4 —— 内容外显升级（2026-12-14）
 
 > 一句话：把「猪猪食堂」从一张静态像素海报 + 12 块 19px 窄木牌，升级成
-> **会呼吸的手绘小店 + 全 12 道菜可翻看的菜单 + 会按心情表演的主厨 + 完整反馈的转盘**。
+> **会呼吸的手绘小店 + 站在柜台后卖东西的厨师猪 + 全 12 道菜可翻看的菜单 + 完整反馈的转盘**。
 > 不新增玩法、不改数值、不改存档、不改不可协商的 [SPEC](SPEC.md)；核心是**外显**。
+>
+> 2026-12-14 用户指定：**食材主视觉沿用旧 12 张实拍产品抠图**（`assets/food/*.png`，`/pic/`），
+> V4 手绘贴纸降为兜底；主厨改为**普通粉色小猪厨师**（不是鲨猪）。本文档已同步为 V4.1 口径。
 
 ![食堂 V4 改造前后](../design/canteen-v4/before-after-rich.png)
 
@@ -31,21 +34,25 @@
 
 - 底图：`assets/canteen/bg-dusk.jpg`（800×1000，121KB）——暖色黄昏小食堂：木梁、纸灯笼、木框窗、
   香料架、碗碟、干辣椒/蒜辫、空木柜台。没有人物/文字，人物位留给主厨。
-- 主厨：`CanteenChef`（`lib/client/parts/32-canteen-v4.js`）——原创矢量鲨猪，戴厨师帽、系围裙；
-  **鲨鱼帽 + 白牙 + 猪脸 + 背鳍**与旅行里的鲨猪同源，不再是一个跟角色无关的粉猪。
-- 分层：底图 → 暗角/光点 → 主厨 → **同图裁切的前景柜台**（盖住主厨下半身，真正「站在柜台后面」）→ 木牌。
+- 主厨：**厨师猪**（`CanteenChef`，`lib/client/parts/32-canteen-v4.js`）——一只普通、圆润的粉色小猪厨师：
+  高白厨师帽、米白围裙、暖橙领巾、木勺 + 一小盘热菜，站在柜台后热情招呼；**没有鲨鱼帽/背鳍/鲨鱼牙**，不是我们的鲨猪。
+  5 种心情各有一张手绘位图（`assets/canteen/chef/{ok,faint,hungry,thirsty,full}.webp`，485×600，带 alpha，单张 56~63KB），
+  同一角色/姿势/构图/共享裁切框，换表情不跳位；挂载时预加载，避免换心情闪一下。
+- 分层：底图 → 暗角/光点 → 厨师猪 → **同图裁切的前景柜台**（挡住脚，真正「站在柜台后面」）→ 木牌。
   前景不是新图，是同一张底图按 `--spg-counter-y` 二次裁切，所以换底图不用改对齐逻辑。
-- 主厨按可用高度缩放（`chefW` 由 `counterY` 推出），帽顶不会被 92px 顶栏切掉；`340~470` 高度都成立。
-- 氛围：5 颗微光粒子、主厨呼吸/眨眼、心情专属表情与配色、`prefers-reduced-motion` 全关。
+- 主厨按「顶栏下沿 → 柜台顶」的可用高度定高（`chefH = clamp(counterY - 98, 116, 196)`，宽高比 485/600），
+  帽顶/星星不会被 92px 顶栏切掉；`340~470` 高度都成立。空店时厨师猪退场（避免帽尖从空店卡上方露一截）。
+- 氛围：5 颗微光粒子 + 3 缕蒸汽 + 两侧灯光呼吸、厨师猪轻呼吸/摇摆、心情专属表情与场景调色、`prefers-reduced-motion` 全关。
 
 ### 2.2 全部 12 道菜可翻看：菜单/图鉴
 
 - 墙上常驻「菜单」木牌（`spg-allbtn`），空店卡里也有「先翻翻菜单」。
-- 打开是一本奶油纸册（`spg-allwrap` + `.spg-menubook`）：**12 道菜全渲染**，每格有手绘贴纸、
-  名称、状态、稀有度色点、库存数字；状态三档：`在架上` / `解锁了 · 吃完了` / `还没见过`（未见过的贴纸降饱和，但不藏图）。
+- 打开是一本奶油纸册（`spg-allwrap` + `.spg-menubook`）：**12 道菜全渲染**，每格有旧 12 张实拍产品抠图
+  （透明 PNG 放在奶油卡上，像小碟子）、名称、状态、稀有度色点、库存数字；状态三档：`在架上` / `解锁了 · 吃完了` / `还没见过`
+  （未见过的图降饱和，但不藏图）。
 - 点任一格 → 关菜单、开详情；点击遮罩/「合上」关闭；切走页签或关面板自动合上（`50-panels-core.js` 的 `which` 副作用）。
-- 12 块「有货木牌」仍在柜台正面：**只挂有货**的契约不变（测试与旧行为都保留），宽度 19 → 46/48px，
-  两行排字（4 字拆 2+2）、手绘小贴纸、数量角标、稀有度描边/底纹；12 块正好两排。
+- 12 块「有货木牌」仍在柜台正面：**只挂有货**的契约不变（测试与旧行为都保留），宽度 19 → 50px，
+  两行排字（4 字拆 2+2）、圆碟里的实拍小图、数量角标、稀有度描边/底纹；12 块正好两排。
 
 ### 2.3 详情卡：把一道菜讲清楚
 
@@ -56,24 +63,25 @@
 
 ### 2.4 心情：徽章只是入口，主厨才负责演
 
-| 心情 | 主厨 | 气泡 | 可点行为 |
+| 心情 | 厨师猪（`chef/<mood>.webp`） | 气泡 | 可点行为 |
 |---|---|---|---|
-| `ok` | 睁眼、眨眼、轻呼吸、微笑 | 无（保持安静） | — |
-| `faint` | X 眼、嘴角下垂、歪头、头顶星星、场景略降饱和 | 「饿…晕…了…」+「点一份吃的 ›」 | 选中一份有货零食（没有则饮料） |
-| `hungry` | 张嘴、流口水、汗滴 | 「肚子咕咕叫…」+「点一份吃的 ›」 | 同上 |
-| `thirsty` | 半睁眼、吐舌、汗滴 | 「好渴呀…」+「点一份喝的 ›」 | 优先选有货饮料 |
-| `full` | 眯眼笑、腮红加深、微微后仰 | 「嗝…吃不下啦」（不催、不拦，喂食照常） | — |
+| `ok` | 睁眼、张嘴笑、举木勺/端小盘菜、轻呼吸 | 无（保持安静） | — |
+| `faint` | X 眼、歪头、嘴角下垂、头顶小星星；场景略降饱和 | 「饿…晕…了…」+「点一份吃的 ›」 | 选中一份有货零食（没有则饮料） |
+| `hungry` | 眼巴巴、八字眉、张嘴流口水、盯着手里的菜 | 「肚子咕咕叫…」+「点一份吃的 ›」 | 同上 |
+| `thirsty` | 半睁眼、吐舌、冒汗滴、渴望 | 「好渴呀…」+「点一份喝的 ›」 | 优先选有货饮料 |
+| `full` | 眯眼笑、脸颊鼓鼓、圆肚子把围裙撑起、微微后仰 | 「嗝…吃不下啦」（不催、不拦，喂食照常） | — |
 
-`mood` 仍由服务端 `moodNow` 决定（客户端只读）；`.spg-mood` 徽章和 `.spg-chef.mood-*`、`spg-chefsay` 同时存在。
-点气泡只是调用既有的 `setSelected(key)`，不新增任何服务端动作。
+`mood` 仍由服务端 `moodNow` 决定（客户端只读）；`.spg-mood` 徽章、`.spg-chef.mood-*`、`spg-chefsay` 同时存在。
+点气泡只是调用既有的 `setSelected(key)`，不新增任何服务端动作。喂食飞行时 `.spg-chef.bite` 触发一次 0.42s 的
+「啊呜」缩放/前倾（图片仍是当前心情图）。
 
 ### 2.5 转盘与中奖
 
 - 保留 190px 盘面、65px 图标半径、指针/中心钮/分隔线几何（`wheelFaceSvg` 一行未改，几何断言全过）。
 - 新增：木牌抬头「今日吃点什么？/ 转盘正在转…/ 抽到啦」+ 副标题；转盘舞台暗场；木纹/四角铜钉/高光；中奖卡独立结构。
-- 中奖卡（`.spg-prize`）：放射光、抽到啦、86px 贴纸、名称、稀有度+效果胶囊、风味描述、**唯一**「收下」按钮；
+- 中奖卡（`.spg-prize`）：放射光、抽到啦、86px 实拍产品图、名称、稀有度+效果胶囊、风味描述、**唯一**「收下」按钮；
   收下只关弹窗、转盘留着、饭票数即时更新（`饭票 ×0` 断言保留）。
-- 12 道菜图标全部换成 V4 手绘贴纸；`foodImg` 三级降级：新素材 → 旧 `/pic/` 照片 → emoji。
+- 12 道菜图标全部使用旧 12 张实拍产品抠图；`foodImg` 三级降级：旧 `/pic/<key>.png` → V4 手绘贴纸（`/canteen/art/food/`）→ emoji。
 
 ### 2.6 空店与浮层
 
@@ -97,10 +105,10 @@
 | 线上真实档能看见的食材 | 3/12 | 12/12 | 4×；空店 0 → 12 |
 | 设计过的外显场景（24 项清单：木牌/详情/空店/转盘/中奖/合成/图鉴/未见过/吃完了/5 心情/饭票 0·有/喂食/传说确认/离线/引导/成就/里程碑/坏档/NEW） | 8/24（其余复用或不可见） | 24/24 | 3× |
 
-> 口径说明：3,500+ 是**设计可承载的组合数**，不是「用户看到了 6500 个界面」；它的意义是
+> 口径说明：6,500+ 是**设计可承载的组合数**，不是「用户看到了 6500 个界面」；它的意义是
 > 任何一道菜、任何一种状态、任何一种心情组合都已有对应视觉，不再靠临时贴样式。
 > 真实用户收益用另外四项硬指标衡量：可见内容 3→12、空店 0→12、合成按钮从不可见→可见、
-> 主场景 DOM 857→154、木牌点击宽 19→48px。
+> 主场景 DOM 857→109、木牌点击宽 19→50px。
 
 ## 4. 素材与可维护性：换美术不改逻辑
 
@@ -108,80 +116,90 @@
 
 | 产物 | 源 | 工具 | 约束 |
 |---|---|---|---|
-| `assets/canteen/bg-dusk.jpg` | `design/canteen/prompts/bg-dusk.txt` | `design/canteen/gen.mjs`（Seedream 5 Pro，参考 `assets/travel/room.jpg` 锁画风） | 800×1000、≤400KB |
-| `assets/canteen/food/<key>.jpg` ×12 | `design/canteen/foods.json` | `design/canteen/gen-foods.mjs`（并发 4，失败重试 2） | 256×256、单张 ≤60KB、真实 JPEG |
-| 裁切/压缩 | 上述生成图 | `design/canteen/build-assets.py`（PIL） | 可重复跑；`--contact-sheet` 出 12 宫格 |
+| **主视觉** `assets/food/<key>.png` ×12 | 旧实拍/参考（`dsh-pet-kit/refs/food` 10 张 + 玉米/火锅 prompt） | 2026-11-14 旧脚本 `food_art.py`/`food_gen.py`（已产出，本轮不重跑） | 256×256 RGBA 透明 PNG、99~179KB、带品牌包装；`/pic/` 路由 |
+| 底图 `assets/canteen/bg-dusk.jpg` | `design/canteen/prompts/bg-dusk.txt` | `design/canteen/gen.mjs`（Seedream 5 Pro，参考 `assets/travel/room.jpg` 锁画风） | 800×1000、≤400KB |
+| 厨师猪 `assets/canteen/chef/{ok,faint,hungry,thirsty,full}.webp` ×5 | `design/canteen/prompts/chef-pig*.txt` + `design/canteen/generated/chef-pig*.jpg`（参考首图只改表情） | `design/canteen/gen.mjs` → `design/canteen/build-chef.py`（品红抠图 + 共享裁切框 + WebP） | 485×600、带 alpha、单张 56~63KB；5 张共用裁切框 `(140,56,880,972)` |
+| 兜底贴纸 `assets/canteen/food/<key>.jpg` ×12 | `design/canteen/foods.json` | `design/canteen/gen-foods.mjs` → `design/canteen/build-assets.py` | 256×256、单张 ≤60KB；仅旧 `/pic/` 404 时用 |
 | 设计稿 | — | `design/canteen/mock.html`、`design/canteen/generated/contact-sheet.jpg` | 仅供评审，不进运行时 |
 
 - Key 只从环境变量 `ARK_IMAGE_KEY` 或仓库外 `D:/pet/.ark-image-key` 读取，不进版本库。
-- 新增一道菜：`core/economy.js` 加一行（含 `desc`）+ `design/canteen/foods.json` 加一条 + 跑生成/裁切 + 跑测试；
-  **不用再改** 木牌、转盘、详情、图鉴、奖品卡、飞食叠层的任何渲染代码。
-- 新增一种心情：`CANTEEN_MOOD_SAY` 加一条 + `CanteenChef` 里加一个表情分支 + `32-canteen-v4.js` 里加一条场景样式；
-  状态来源仍是 `core/mood.js`，不改业务。
-- 换底图：替换 `assets/canteen/bg-dusk.jpg`，柜台线比例在 `80-canteen.js` 的 `0.617` 一处；前景自动跟同图裁切。
+- 新增一道菜：`core/economy.js` 加一行（含 `desc`）+ 放一张 256×256 透明 PNG 到 `assets/food/<key>.png`（旧链路 `/pic/` 直接可用）；
+  想再加手绘兜底才需要 `design/canteen/foods.json` + 生成；**不用改** 木牌、菜单、详情、转盘、奖品卡、飞食叠层渲染。
+- 新增/更换一种心情：`design/canteen/prompts/chef-pig-<mood>.txt` + `gen.mjs --ref` + `build-chef.py` 生成对应 WebP，
+  在 `CANTEEN_CHEF_MOODS`/`canteenChefUrl` 与 `80-canteen.js` 的 `chefH` 处接入；状态来源仍是 `core/mood.js`。
+- 换底图：替换 `assets/canteen/bg-dusk.jpg`，柜台线比例在 `80-canteen.js` 的 `0.617` 一处；前景自动跟同图裁切；厨师猪高度由 `counterY` 自适应。
 
 ### 4.2 路由与降级
 
-- `GET /sharkpig-games/canteen/art/bg-dusk.jpg` 与 `.../food/<key>.jpg` 只认白名单（`adapters/dsh/canteen-art.js`）；
-  非法名/穿越/扩展名一律 404；`content-type: image/jpeg`、`cache-control: public, max-age=86400`。
-- 旧部署（没有新路由）或素材 404：`foodImg` 先回退旧 `/pic/<key>.png`，再失败回退 emoji；
-  底图加载失败时 `.spg-scene` 仍有暖木渐变兜底，主厨/木牌/详情/转盘照常可用。
+- 主视觉走既有 `GET /sharkpig-games/pic/<key>.png`（`assets/food/`，无新路由、不改旧链路）。
+- `GET /sharkpig-games/canteen/art/*` 只认三段白名单（`adapters/dsh/canteen-art.js`）：
+  `bg-dusk.jpg`、`chef/{ok,faint,hungry,thirsty,full}.webp`、`food/<key>.jpg`（兜底贴纸）；
+  非法名/穿越/扩展名一律 404；MIME 按扩展名（`image/jpeg` / `image/webp`）、`cache-control: public, max-age=86400`。
+- 降级链：`foodImg` 先取旧 `/pic/<key>.png` → 404 时取 `.../canteen/art/food/<key>.jpg` → 再失败才 emoji；
+  厨师猪加载失败回退 `ok.webp` 一次；底图失败时 `.spg-scene` 仍有暖木渐变兜底，木牌/详情/转盘照常可用。
 - 不引入任何运行时依赖；生成工具不随插件发布（`package.json` 的 `files` 不含 `design/`）。
 
-### 4.3 既有素材盘点（为什么保留旧 12 张、又新增 12 张）
+### 4.3 素材盘点与最终取舍（2026-12-14 用户指定：主视觉用旧 12 张）
 
-仓库里确实早就有 12 张食材图，而且它们**没有被删、也没有被覆盖**：
+仓库里确实早就有 12 张食材图，而且它们**没有被删、也没有被覆盖**；V4.1 按用户决定把主视觉切回旧 12 张：
 
-| 素材 | 位置 | 来历 | 形态 | V4 中的用途 |
+| 素材 | 位置 | 来历 | 形态 | 现在的用途 |
 |---|---|---|---|---|
-| 旧 12 张 | `assets/food/*.png`（99~179KB/张） | 2026-11-14 生成，commit `98666df`（0.2.0）；由 `dsh-pet-kit/scripts/food_art.py`、`food_gen.py` 从 `dsh-pet-kit/refs/food`（10 张参考照片，缺玉米/火锅）生成 | 实拍产品抠图：透明 PNG、带真实包装/品牌（乐事、老坛酸菜、怡宝、霸王茶姬、瑞幸、东方树叶……） | 旧 `/pic/` 路由原样保留；`foodImg` 第二级回退；旧版详情/其它模块继续可用 |
-| 新 12 张 | `assets/canteen/food/*.jpg`（8.9~15.8KB/张） | 2026-12-14 生成，commit `2a506e5`；源图在 `design/canteen/generated/`，脚本 `design/canteen/gen-foods.mjs` | 暖色手绘贴纸：去品牌、统一笔触、奶油纸底 | 场景木牌、12 格菜单、详情、转盘、中奖卡、飞食叠层 |
+| **旧 12 张（主视觉）** | `assets/food/*.png`（99~179KB/张） | 2026-11-14 生成，commit `98666df`（0.2.0）；由 `dsh-pet-kit/scripts/food_art.py`、`food_gen.py` 从 `dsh-pet-kit/refs/food`（10 张参考照片，缺玉米/火锅）生成 | 实拍产品抠图：256×256 透明 PNG、带真实包装/品牌（乐事、老坛酸菜、怡宝、霸王茶姬、瑞幸、东方树叶……） | **木牌、12 格菜单、详情、转盘、中奖卡、飞食叠层的主图**（`/pic/`） |
+| 新 12 张（兜底） | `assets/canteen/food/*.jpg`（8.9~15.8KB/张） | 2026-12-14 生成，commit `2a506e5`；源图 `design/canteen/generated/` | 暖色手绘贴纸：去品牌、统一笔触、奶油纸底 | 仅旧 `/pic/` 加载失败时作第二级兜底；保留但不主用 |
 | 旧中间产物 | `dsh-pet-kit/out/food-src/`、`out/food-magenta/` | 旧脚本的绿幕/品红原图目录 | 已不存在（只剩最终 `assets/food` 与脚本） | — |
 | 旧快照 | `deploy-clean2/assets/food/` | 2026-12-03 部署副本 | 与 `assets/food` 相同的 12 张 | — |
+| 厨师猪 5 表情 | `assets/canteen/chef/*.webp` | 2026-12-14 生成：`prompts/chef-pig*.txt` → Seedream 参考首图生成 5 张 → `build-chef.py` 品红抠图 | 485×600 透明 WebP，56~63KB/张 | 场景主厨（**普通粉色小猪厨师**，非鲨猪） |
 
 ![旧 12 张实拍抠图 vs 新 12 张手绘贴纸](../design/canteen-v4/food-old-vs-new.png)
 
-为什么 V4 没有直接拿旧 12 张当主视觉：旧图是**带真实品牌包装的产品照**，贴在暖木手绘小店/原创手绘鲨猪旁边会变成
-“商品贴纸拼盘”，与旅行 V3 的绘本语言也不一致；新 12 张保留同一批菜品/饮品的辨识特征（玉米、酱香饼、小火锅、
-油饭、椒麻鸡、方便面、薯片、矿泉水、霸王茶姬式纸杯、杨枝甘露、瑞幸式蓝杯、东方树叶式茶瓶），但统一成无品牌手绘。
-旧 12 张继续作为 `/pic/` 回退与旧链路素材，两者不是替换关系。
+![厨师猪 5 种心情：正常 / 昏迷 / 好饿 / 好渴 / 好饱](../design/canteen-v4/chef-pig-moods.png)
+
+**取舍变化**：V4 初版为了统一绘本语言曾用新 12 张手绘贴纸作主视觉；用户明确要求“我要用旧的”，
+V4.1 已把主视觉切回旧 12 张实拍产品抠图（更真实、品牌辨识度高，和“猪猪食堂”的日常感一致），
+新 12 张只保留为加载失败时的兜底，不删除、不浪费。旧 12 张的透明底在木牌/菜单/详情里有奶油碟/卡片承托，
+不会被当成生硬的产品海报。
 
 > 检索范围：`D:\pet` 全树、git 全历史（含删除记录）与 reflog、DSH profile、`refs/food`、`food-src`/`food-magenta` 输出目录、
 > 用户目录与 `%TEMP%`；除上述旧 12 张、新 12 张、10 张参考照及 `deploy-clean2` 副本外，没有发现另一组“以前生成的 12 张食堂插画”。
+> 旧脚本里 `food_art.py` 的绿幕卡通中间产物未落盘/未入库；仓库里落地的旧素材是 `food_gen.py` 的实拍产品抠图。
 
 ## 5. 代码地图
 
 | 文件 | 职责 |
 |---|---|
-| `lib/client/parts/32-canteen-v4.js` | V4 独立样式（`<style id="sharkpig-games-canteen-v4-css">`，晚于 `PANEL_CSS` 注入）+ `CanteenChef` + 文案/兜底表 + 名称折行 |
-| `lib/client/parts/80-canteen.js` | 场景/木牌/菜单/详情/气泡/空店/转盘节点；既有喂食、合成、传说确认、委托/日记分支不动 |
-| `lib/client/parts/20-build-core.js` | `foodPic` 指向 `/canteen/art/food/`；`foodImg` 三级降级 |
-| `lib/client/parts/50-panels-core.js` | 注入 V4 样式；离开食堂合上菜单；食堂 340、委托/日记 380、高度 340~500；`__wantMenu` 夹具钩子 |
-| `adapters/dsh/canteen-art.js` | 白名单静态图路由（从 `routes.js` 拆出） |
+| `lib/client/parts/32-canteen-v4.js` | V4 独立样式（`<style id="sharkpig-games-canteen-v4-css">`，晚于 `PANEL_CSS` 注入）+ `CanteenChef`（5 表情位图 + 预加载）+ `CANTEEN_CHEF_MOODS` + 文案/兜底表 + 名称折行 |
+| `lib/client/parts/80-canteen.js` | 场景/厨师猪/木牌/菜单/详情/气泡/空店/转盘节点；`chefH` 按柜台高度自适应；空店隐藏厨师猪；既有喂食、合成、传说确认、委托/日记分支不动 |
+| `lib/client/parts/20-build-core.js` | `foodPic` 主视觉走旧 `/pic/<key>.png`（夹具可 `__spgPicBase` 覆盖）；`foodFallbackPic` 走 V4 手绘贴纸；`foodImg` 三级降级 |
+| `lib/client/parts/50-panels-core.js` | 注入 V4 样式；离开食堂/切页签合上菜单与转盘；食堂 340、委托/日记 380、高度 340~500；`__wantMenu` 夹具钩子 |
+| `adapters/dsh/canteen-art.js` | 白名单静态图路由（从 `routes.js` 拆出）：底图 / 厨师猪 WebP / 兜底贴纸 |
 | `core/economy.js` | 12 道菜补 `desc`（随 `catalogView()` 自动投影到 `/state.catalog`，无需改 snapshot） |
-| `test/integration/canteen-assets.test.mjs` | 12 道菜都有描述/贴纸、底图预算、路由白名单/穿越/MIME |
-| `test/harness/test.js` | 新增 13 条前端外显断言（菜单 12 格、空店菜单、木牌尺寸、详情风味/图鉴、合成在详情内、昏迷/好饱主厨气泡、转盘抬头、中奖卡信息、喂食主厨张嘴） |
-| `design/canteen-v4/` | 基线 vs V4 真机截图（宽 660×高 920 @2x，含短屏/空店/详情/合成/转盘/中奖/菜单/昏迷/好饱） |
+| `test/integration/canteen-assets.test.mjs` | 6 项：旧 12 张主视觉、兜底贴纸、厨师猪 5 表情、底图预算、路由白名单/穿越/MIME、catalog 描述 |
+| `test/harness/test.js` | 新增 14 条前端外显断言（厨师猪位图非鲨猪、菜单 12 格、空店菜单、木牌尺寸、详情风味/图鉴、合成在详情内、昏迷/好饱主厨气泡、转盘抬头、中奖卡信息、喂食主厨张嘴） |
+| `design/canteen/generated/chef-pig*.jpg`、`design/canteen/prompts/chef-pig*.txt`、`design/canteen/build-chef.py` | 厨师猪 5 表情源图/提示词/可复现构建脚本 |
+| `design/canteen-v4/` | 基线/V4 真机截图（660×920 @2x）+ `before-after-rich.png`、`food-old-vs-new.png`、`chef-pig-moods.png` |
 
 ## 6. 验证记录（2026-12-14）
 
-- 前端真机 harness：**175/175** 通过（基线 162 + 新增 13；用无头 Chrome + 真 React，`test/harness/index.html`）。
+- 前端真机 harness：**176/176** 通过（基线 162 + 新增 14；用无头 Chrome + 真 React，`test/harness/index.html`）。
 - 核心单测：**592/592** 通过（`node --test --test-isolation=none "test/core/*.test.mjs"`）。
-- 素材/路由：**4/4** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
-- 全量 `npm test`：**779/779** 通过（干净提交 `529ff41`；含宿主接线、旅行集成、路由 fuzz 等）；
-  `test/client` **97/97** 通过（最终 `main`，含旅行面板源码守卫）。
-- 路由实测（standalone host）：`bg-dusk.jpg`/`food/snack.corn.jpg`/`food/drink.chagee.jpg` 均 200 + `image/jpeg`；
-  `bg-dusk.png`、`../secret`、编码穿越、未知 key 均 404。
-- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/canteen/art/bg-dusk.jpg` 200 `image/jpeg`（124472B）；
+- 素材/路由：**6/6** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
+- `test/client`：**97/97** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
+- 全量 `npm test`：见下方“最终验证”行（本轮修改后在干净 worktree 重跑）。
+- 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
+  `chef/{ok,faint,hungry,thirsty,full}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
+  未知 key、`chef/ok.png` 均 404。
+- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/canteen/art/bg-dusk.jpg` 与 `/canteen/art/chef/ok.webp` 200；
   `/state.catalog['snack.corn'].desc` 已带风味；live client hash 与仓库一致；用户真实存档保持（faint / 2 票 / 3 种库存）。
   浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
 - 真机截图（`design/canteen-v4/`）：
-  `before-after-rich.png`（并排对比）；
+  `before-after-rich.png`（并排对比）、`food-old-vs-new.png`（旧/新食材对比）、`chef-pig-moods.png`（5 表情）；
   `base-rich / base-empty / base-wheel / base-sel`（改造前）对比
-  `v4-rich / v4-empty / v4-sel / v4-exchange / v4-wheel / v4-prize / v4-menu / v4-live-faint / v4-full / v4-short / v4-short-menu / v4-short-empty`。
+  `v4-rich / v4-empty / v4-sel / v4-exchange / v4-wheel / v4-prize / v4-menu / v4-live-faint / v4-full / v4-hungry / v4-thirsty / v4-short / v4-short-menu / v4-short-empty`。
 - 实测对比（同 3080 状态夹具、同视口 1262×704、CDP 读取）：
-  - 面板：286×406 → 344×474；木牌宽 19 → 48；主场景 DOM 857 → 154（-82%）。
-  - 真实档可见：木牌 3 块、菜单可翻 12 道；基线 `.spg-slot=0`、`.spg-allwrap=false`。
+  - 面板：286×406 → 344×474；木牌宽 19 → 50；主场景 DOM 857 → 109（-87%，矢量主厨换位图后进一步减少）。
+  - 真实档可见：木牌 3 块、菜单可翻 12 道；旧主视觉加载 3/3（木牌）与 12/12（菜单）；基线 `.spg-slot=0`、`.spg-allwrap=false`。
+  - 主厨：`img.spg-chef-img`（485×600 WebP，无 SVG）；`faint` 时加载 `chef/faint.webp`；`.spg-chef svg` 不存在。
   - 合成：基线按钮 y=185（视觉上在标题/场景后面）→ 新 y=537（详情卡内）。
 - 待跑/未在本轮执行：`test/run.ps1` 宿主段 114（需要 staging 宿主与存档隔离，避免干扰并行的旅行 V3 工作）；
   本改动不碰宿主业务逻辑，宿主侧只新增静态图路由。
@@ -191,13 +209,15 @@
 - 不改 `core/canteen.js` 数值、`core/wheel.js` 规则、`/feed` `/meal` `/exchange` 请求与响应、存档结构。
 - 不改 `SPEC-A1~A7`：喂食任何相位都有演出、发奖先落状态、面板 ≤800ms 打开等。
 - 不改 `SPEC-C6`：`display.scale` 仍是唯一尺寸来源；食堂面板宽是 UI 容器，不是宠物尺寸。
-- 不引新依赖、不改 `dsh-pet` 本体、不碰用户存档；`/pic/` 旧路由保留兼容。
+- 不引新依赖、不改 `dsh-pet` 本体、不碰用户存档；`/pic/` 旧路由保留兼容，并恢复为食材主视觉。
 - 木牌只挂有货（`owned` 契约）；12 道菜只通过「菜单」和木牌出现，不再要求全部挤出场景。
+- 主厨是**普通粉色小猪厨师**（厨师帽/围裙/木勺/小盘菜），与旅行鲨猪无关；去掉了矢量鲨鱼帽/背鳍/鲨鱼牙。
 - 历史像素函数（`canteenArtSvg` / `canteenCounterSvg` / `bentoBoxSvg` 等）暂留作回退素材，后续可单独清理；
   本轮的 DOM 已不再引用它们。
 
 ## 8. 回滚
 
-- 纯前端外显：`lib/client/parts/32-canteen-v4.js`、`80-canteen.js`、`20-build-core.js`、`50-panels-core.js`、`test/harness/test.js`、`lib/client.js`、`lib/client-build.json`。
-- 新素材/路由：`assets/canteen/`、`adapters/dsh/canteen-art.js`、`routes.js` 的 1 行挂载。
-- 回滚后 `node scripts/build-client.mjs` 重建；`/pic/` 旧素材、旧木牌逻辑仍在，不会丢功能。
+- 纯前端外显：`lib/client/parts/32-canteen-v4.js`、`80-canteen.js`、`20-build-core.js`、`50-panels-core.js`、`test/harness/test.js`、`test/harness/shot.html`、`test/integration/canteen-assets.test.mjs`、`lib/client.js`、`lib/client-build.json`。
+- 新素材/路由：`assets/canteen/`（含 `chef/`、`food/`、`bg-dusk.jpg`）、`design/canteen/`（prompts/生成源图/build 脚本）、`adapters/dsh/canteen-art.js`。
+- 回滚后 `node scripts/build-client.mjs` 重建；`/pic/` 旧素材与旧木牌逻辑仍在，不会丢功能。
+- 若只想改回手绘贴纸主视觉：`20-build-core.js` 里把 `foodPic` 指向 `/canteen/art/food/`、`foodFallbackPic` 指向 `/pic/`，重建即可（两套素材都在）。

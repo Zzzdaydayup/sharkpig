@@ -1,9 +1,12 @@
 /**
  * 猪猪食堂 V4 素材与内容外显闸门
  *
- * 为什么要有：食堂 V4 的菜单/详情/转盘/喂食叠层全部依赖「catalog 里每一道菜都有
- * 一张手绘贴纸 + 一句风味描述」。以后加菜只改 core/economy.js 的话，UI 会静默退回
- * 旧照片/emoji——这个测试在提交前就把这种"半成品内容"拦下来。
+ * 素材分工（2026-12-14 用户指定）：
+ *   - 食材主视觉：旧 12 张实拍产品抠图 assets/food/<key>.png（256×256 透明 PNG，/pic/ 路由）
+ *   - 备用兜底：V4 手绘贴纸 assets/canteen/food/<key>.jpg（旧图 404 时才用）
+ *   - 厨师猪：assets/canteen/chef/{ok,faint,hungry,thirsty,full}.webp（5 表情同构图）
+ *   - 底图：assets/canteen/bg-dusk.jpg
+ * 以后加菜只改 core/economy.js 会静默退回 emoji——这个测试在提交前把半成品内容拦下来。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,8 +20,14 @@ import { createHost } from '../../standalone/create-host.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const artDir = join(root, 'assets', 'canteen');
 const foodDir = join(artDir, 'food');
+const oldFoodDir = join(root, 'assets', 'food');
+const chefDir = join(artDir, 'chef');
+const chefMoods = ['ok', 'faint', 'hungry', 'thirsty', 'full'];
 
 const jpegMagic = (buf) => buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+const pngMagic = (buf) => buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+const webpMagic = (buf) => buf.length > 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) });
 
 test('食堂 V4：12 道菜都有风味描述、有效稀有度与喂食数值', () => {
   const keys = Object.keys(CATALOG);
@@ -32,13 +41,38 @@ test('食堂 V4：12 道菜都有风味描述、有效稀有度与喂食数值',
   }
 });
 
-test('食堂 V4：每道菜都有手绘贴纸（assets/canteen/food/<key>.jpg，真实 JPEG）', () => {
+test('食堂主视觉：旧 12 张实拍抠图齐全（assets/food/<key>.png，256×256 透明 PNG）', () => {
+  for (const key of Object.keys(CATALOG)) {
+    const file = join(oldFoodDir, key + '.png');
+    assert.ok(existsSync(file), '缺主视觉：assets/food/' + key + '.png');
+    const size = statSync(file).size;
+    assert.ok(size > 50 * 1024 && size < 260 * 1024, key + '.png 体积异常：' + size + 'B');
+    const buf = readFileSync(file);
+    assert.ok(pngMagic(buf), key + '.png 不是 PNG');
+    const dim = pngSize(buf);
+    assert.equal(dim.w, 256, key + '.png 宽应为 256');
+    assert.equal(dim.h, 256, key + '.png 高应为 256');
+    assert.equal(buf[25], 6, key + '.png 应为 RGBA（透明底抠图）');
+  }
+});
+
+test('食堂兜底：每道菜仍有一张 V4 手绘贴纸（assets/canteen/food/<key>.jpg，真实 JPEG）', () => {
   for (const key of Object.keys(CATALOG)) {
     const file = join(foodDir, key + '.jpg');
     assert.ok(existsSync(file), '缺素材：assets/canteen/food/' + key + '.jpg');
     const size = statSync(file).size;
     assert.ok(size > 2048 && size < 80 * 1024, key + '.jpg 体积异常：' + size + 'B（目标 4~60KB）');
     assert.ok(jpegMagic(readFileSync(file)), key + '.jpg 不是 JPEG');
+  }
+});
+
+test('厨师猪：5 种心情表情 WebP 齐全（同角色、带 alpha、体积受控）', () => {
+  for (const mood of chefMoods) {
+    const file = join(chefDir, mood + '.webp');
+    assert.ok(existsSync(file), '缺厨师猪表情：assets/canteen/chef/' + mood + '.webp');
+    const size = statSync(file).size;
+    assert.ok(size > 20 * 1024 && size < 120 * 1024, mood + '.webp 体积异常：' + size + 'B（目标 20~120KB）');
+    assert.ok(webpMagic(readFileSync(file)), mood + '.webp 不是 WebP');
   }
 });
 
@@ -61,7 +95,14 @@ test('食堂 V4：/canteen/art 只放行白名单、拒绝穿越、MIME 正确',
       assert.equal(r.headers.get('content-type'), 'image/jpeg', name + ' MIME');
       assert.ok(jpegMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 JPEG');
     }
-    for (const name of ['bg-dusk.png', '../secret', 'food/%2e%2e/%2e%2e/package.json', 'food/unknown.jpg', 'food/snack.corn.svg']) {
+    for (const name of ['chef/ok.webp', 'chef/faint.webp', 'chef/hungry.webp', 'chef/thirsty.webp', 'chef/full.webp']) {
+      const r = await fetch(base + name);
+      assert.equal(r.status, 200, name + ' 应可访问');
+      assert.equal(r.headers.get('content-type'), 'image/webp', name + ' MIME');
+      assert.ok(webpMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 WebP');
+    }
+    // 用双重编码（%252e）避免 fetch 先把 .. 规范化掉；路由 decode 一次后必须拒绝穿越
+    for (const name of ['bg-dusk.png', '../secret', 'food/%252e%252e%252f%252e%252e%252fpackage.json', 'food/unknown.jpg', 'food/snack.corn.svg', 'chef/unknown.webp', 'chef/ok.png', 'chef/%252e%252e%252fbg-dusk.jpg']) {
       const r = await fetch(base + name);
       assert.equal(r.status, 404, name + ' 必须 404（白名单/防穿越）');
     }
