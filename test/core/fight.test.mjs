@@ -4,7 +4,7 @@ import {
   FIGHT_ACTIONS, FIGHT_CONFIG, FIGHT_EVENTS, FIGHT_NUMBERS,
   bestKey, bossActionPool, chargeDamage, chaseDamage, chooseBossAction,
   comboMultiplier, fightConfig, initialFightState, isPerfectCharge,
-  isPerfectParry, moleHitDamage, pickBossAction, punchDamage, rankFor,
+  isPerfectParry, moleHitDamage, pickBossAction, potBonus, punchDamage, rankFor,
   resetFightState, runScore,
 } from '../../core/fight.js';
 
@@ -15,8 +15,11 @@ test('模式配置：老七拳/乐恩脚 × 纯揍/BOSS 都有明确且不同的
   assert.equal(fightConfig('fist', 'boss').ai, true);
   assert.equal(fightConfig('fist', 'boss').target, 3800);
   assert.equal(fightConfig('kick', 'pure').kickMax, 3);
+  assert.equal(fightConfig('kick', 'pure').potGoal, 0, '纯揍版还是踢满 3 脚，不玩金锅');
   assert.equal(fightConfig('kick', 'boss').ai, true, '乐恩脚 BOSS 版必须有威胁，不能只是换个标题');
   assert.equal(fightConfig('kick', 'boss').threat, true);
+  assert.equal(fightConfig('kick', 'boss').kickMax, 0, '金锅模式不限踢击次数，踢空继续');
+  assert.equal(fightConfig('kick', 'boss').potGoal, 3, '进 3 锅上菜才算赢');
   assert.ok(fightConfig('kick', 'boss').scoreMul > fightConfig('kick', 'pure').scoreMul);
   assert.equal(fightConfig('???', '???').mode, 'fist', '坏参数回落，不让引擎崩');
 });
@@ -36,6 +39,15 @@ test('一局初值：BOSS 有心/倒计时；纯揍没有倒计时与威胁', ()
   assert.equal(pure.nextShell, Infinity);
   assert.equal(pure.winDmg, 2000);
   assert.equal(pure.scoreMul, 1);
+
+  const kickBoss = initialFightState({ mode: 'kick', variant: 'boss' });
+  assert.equal(kickBoss.hearts, 3);
+  assert.equal(kickBoss.kickMax, 0);
+  assert.equal(kickBoss.pot, null);
+  assert.equal(kickBoss.pots, 0);
+  assert.equal(kickBoss.potGoal, 3);
+  assert.equal(kickBoss.potMisses, 0);
+  assert.equal(kickBoss.kickPending, 0);
 });
 
 test('resetFightState：上一局的地鼠/弹飞/弹道/倒计时/蓄力全部清掉', () => {
@@ -59,6 +71,10 @@ test('resetFightState：上一局的地鼠/弹飞/弹道/倒计时/蓄力全部�
   s.score = 1200;
   s.ended = true;
   s.won = true;
+  s.pot = { x: 500, y: 800, r: 80 };
+  s.pots = 2;
+  s.potMisses = 1;
+  s.kickPending = 456;
 
   resetFightState(s, { mode: 'kick', variant: 'boss' });
 
@@ -75,7 +91,12 @@ test('resetFightState：上一局的地鼠/弹飞/弹道/倒计时/蓄力全部�
   assert.equal(s.ended, false);
   assert.equal(s.won, false);
   assert.equal(s.kicks, 0);
-  assert.equal(s.kickMax, 3);
+  assert.equal(s.kickMax, 0, '金锅模式没有踢击次数上限');
+  assert.equal(s.pot, null, '上一锅的目标必须清掉，不能带着旧锅开新局');
+  assert.equal(s.pots, 0);
+  assert.equal(s.potGoal, 3);
+  assert.equal(s.potMisses, 0);
+  assert.equal(s.kickPending, 0, '未结算的踢技分不能跨局泄漏');
   assert.equal(s.score, 0);
   assert.equal(s.pos.x, 0);
   assert.equal(s.pos.y, 0);
@@ -138,6 +159,24 @@ test('得分与评级：纯揍版打赢至少 B、蓄力收尾可 A/S；Boss 版
   // 乐恩脚的分数乘 BOSS 倍率；纯揍不乘
   assert.equal(runScore({ mode: 'kick', variant: 'boss', score: 1000 }), 1400);
   assert.equal(runScore({ mode: 'kick', variant: 'pure', score: 1000 }), 1000);
+  assert.equal(runScore({ mode: 'kick', variant: 'boss', score: 123.4 }), 173, '踢技小数先乘倍率再取整');
+  assert.equal(runScore({ mode: 'kick', variant: 'pure', score: 123.4 }), 123);
+  assert.ok(Number.isInteger(runScore({ mode: 'kick', variant: 'boss', score: 4886.1 })));
+
+  // 金锅大满贯的进锅奖励：底分 + 一杆上菜 + 不沾墙；评级 B/A/S 都用胜局可得区间
+  assert.equal(potBonus(false, false), 500);
+  assert.equal(potBonus(true, false), 800);
+  assert.equal(potBonus(false, true), 700);
+  assert.equal(potBonus(true, true), 1000);
+  for (const win of [2900, 5200, 7000]) {
+    assert.notEqual(rankFor('kick', 'boss', win), 'C', '金锅模式打赢不应掉到 C');
+  }
+  assert.equal(rankFor('kick', 'boss', 2899), 'C');
+  assert.equal(rankFor('kick', 'boss', 2900), 'B');
+  assert.equal(rankFor('kick', 'boss', 5199), 'B');
+  assert.equal(rankFor('kick', 'boss', 5200), 'A');
+  assert.equal(rankFor('kick', 'boss', 6999), 'A');
+  assert.equal(rankFor('kick', 'boss', 7000), 'S');
 
   const keys = new Set([
     bestKey('fist', 'pure'), bestKey('fist', 'boss'),

@@ -15,7 +15,7 @@
  *   就不会再出现“新加一个字段忘了清”的漏项（测试逐项断言）。
  */
 
-export const FIGHT_VERSION = 'fight-1';
+export const FIGHT_VERSION = 'fight-2';
 
 /** Boss 状态 → 图集动作名。图集里的动作都是普通帧序列，由 84-runtime 播放。 */
 export const FIGHT_ACTIONS = Object.freeze({
@@ -37,10 +37,9 @@ export const FIGHT_ACTIONS = Object.freeze({
 });
 
 /**
- * 一局的配置。经验值（kicks/target）是规则数据，不是表现层状态。
- * 注：乐恩脚 BOSS 版目前是未完成的实验版（3 心 + 投食 AI），用户 2026-12-15 反馈
- * “不算真正的 BOSS”，UI 入口已由 83-fight.js 的 KICK_BOSS_ENABLED=false 关闭；
- * 保留这里的规则配置与测试，等新玩法重做通过后再开放。
+ * 一局的配置。经验值（kicks/target/potGoal）是规则数据，不是表现层状态。
+ * 乐恩脚 BOSS 版 =「金锅大满贯」：不拼踢击次数，而是把猪踢进金锅 3 次上菜；
+ * 每进一锅 Boss 更急（投食变多/更快），3 心归零判负；纯揍版仍是 3 次踢击落地获胜。
  */
 export const FIGHT_CONFIG = Object.freeze({
   fist: {
@@ -58,12 +57,12 @@ export const FIGHT_CONFIG = Object.freeze({
   kick: {
     pure: Object.freeze({
       mode: 'kick', variant: 'pure', ai: false, threat: false,
-      target: 0, scoreMul: 1, hearts: 0, kickMax: 3, waves: false,
+      target: 0, scoreMul: 1, hearts: 0, kickMax: 3, potGoal: 0, waves: false,
       label: '纯揍版',
     }),
     boss: Object.freeze({
       mode: 'kick', variant: 'boss', ai: true, threat: true,
-      target: 0, scoreMul: 1.4, hearts: 3, kickMax: 3, waves: false,
+      target: 0, scoreMul: 1.4, hearts: 3, kickMax: 0, potGoal: 3, waves: false,
       label: 'BOSS版',
     }),
   },
@@ -82,7 +81,9 @@ export const FIGHT_RANKS = Object.freeze({
   }),
   kick: Object.freeze({
     pure: Object.freeze({ S: 1200, A: 850, B: 450 }),
-    boss: Object.freeze({ S: 1200, A: 850, B: 450 }),
+    // 金锅大满贯：进锅 + 踢技 + 一杆上菜/干净利落/完美/追踢/弹反累计，再乘 1.4。
+    // 三锅都“一杆+干净”且带一点飞行/完美/追踢才上 S；中途踢空或沾墙通常落在 A/B。
+    boss: Object.freeze({ S: 7000, A: 5200, B: 2900 }),
   }),
 });
 
@@ -96,7 +97,18 @@ export const FIGHT_SCORE = Object.freeze({
   chaseKick: 90,
   wall: 120,
   airPerSecond: 26,
+  // 金锅大满贯（只用于乐恩脚 BOSS 版；进锅那一刻结算本次踢技 + 以下奖励）
+  pot: 500,
+  potFirstTry: 300,
+  potClean: 200,
 });
+
+/** 进锅奖励：上菜底分 + 一杆上菜（本锅第一次踢就进）+ 不沾墙（本次踢没撞墙）。 */
+export function potBonus(firstTry, clean) {
+  return FIGHT_SCORE.pot
+    + (firstTry ? FIGHT_SCORE.potFirstTry : 0)
+    + (clean ? FIGHT_SCORE.potClean : 0);
+}
 
 /** 数值归一：战斗按真实时间推进，非法 dt 一律当 0。 */
 export function fightClamp(value, min, max) {
@@ -171,7 +183,8 @@ export function runScore(state) {
   if (!state || typeof state !== 'object') return 0;
   const cfg = fightConfig(state.mode, state.variant);
   if (state.mode === 'kick') {
-    return Math.max(0, Math.round(Number(state.score) || 0)) * cfg.scoreMul;
+    // 踢技里滞空/撞墙会带小数；乘倍率后再取整，结算/HUD 不出现 6840.4 这种写法。
+    return Math.round(Math.max(0, Number(state.score) || 0) * cfg.scoreMul);
   }
   const damage = Math.max(0, Number(state.dmg) || 0);
   const deflects = Math.max(0, Number(state.deflects) || 0);
@@ -283,6 +296,14 @@ export function initialFightState(options = {}) {
     score: 0,
     kicks: 0,
     kickMax: cfg.kickMax,
+    // 金锅大满贯：pot 是当前锅的目标（逻辑层只约定 null / {x, r}），
+    // pots 已上菜数，potGoal 目标数，potMisses 本锅已踢空次数（一杆上菜用），
+    // kickPending 是本次踢击待结算的踢技分（进锅才入账，踢空作废）。
+    pot: null,
+    pots: 0,
+    potGoal: cfg.potGoal || 0,
+    potMisses: 0,
+    kickPending: 0,
     bounces: 0,
     airTotal: 0,
     settleT: 0,
@@ -395,4 +416,6 @@ export const FIGHT_NUMBERS = Object.freeze({
   waveScorePerWave: 100,
   perfectChargeDamage: 70,
   perfectParryRatio: 0.32,
+  // 金锅落点判定半径（屏幕像素，猪中心到锅中心的水平距离）；引擎按它画锅。
+  potRadius: 80,
 });
