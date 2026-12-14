@@ -697,13 +697,13 @@
     var fbadge = one('.spg-mood');
     check('昏迷：食堂显示状态徽章', !!fbadge && text(fbadge).indexOf('昏迷') >= 0, fbadge ? fbadge.className + ' / ' + text(fbadge) : '无');
     check('昏迷徽章配色 class', !!fbadge && fbadge.className.indexOf('spg-mood-faint') >= 0, fbadge ? fbadge.className : '无');
-    check('昏迷：状态属于沙舟——厨师不跟着晕，只给沙舟提醒',
+    check('昏迷：状态属于鲨猪——厨师不跟着晕，只给鲨猪提醒',
       !!one('.spg-chef') && !one('.spg-chef.mood-faint')
-        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('沙舟') >= 0 && text(one('.spg-chefsay')).indexOf('饿') >= 0,
+        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('鲨猪') >= 0 && text(one('.spg-chefsay')).indexOf('饿') >= 0,
       'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
     var sayBtn = one('.spg-chefsay.act');
     if (sayBtn) { click(sayBtn); await wait(400); }
-    check('点沙舟状态气泡 → 直接给沙舟选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
+    check('点鲨猪状态气泡 → 直接给鲨猪选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
       'detail=' + !!one('.spg-detail') + ' name=' + text(one('.spg-name')));
     deselect();
     await wait(250);
@@ -722,9 +722,9 @@
     await wait(3000);
     var fullBadge = one('.spg-mood');
     check('好饱：徽章为橙色 class', !!fullBadge && fullBadge.className.indexOf('spg-mood-full') >= 0, fullBadge ? fullBadge.className + ' / ' + text(fullBadge) : '无');
-    check('好饱：厨师不跟着吃撑，只提醒「沙舟吃不下啦」',
+    check('好饱：厨师不跟着吃撑，只提醒「鲨猪吃不下啦」',
       !!one('.spg-chef') && !one('.spg-chef.mood-full')
-        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('沙舟') >= 0 && text(one('.spg-chefsay')).indexOf('吃不下') >= 0,
+        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('鲨猪') >= 0 && text(one('.spg-chefsay')).indexOf('吃不下') >= 0,
       'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
     if (!one('.spg-detail')) { var gsig = all('.spg-sign')[0]; if (gsig) { click(gsig); await wait(400); } }
     var fullBtn = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂给它') >= 0 && b.disabled !== true; })[0];
