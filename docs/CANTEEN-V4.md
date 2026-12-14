@@ -257,11 +257,12 @@
 - 核心单测：**618/618** 通过（含日记模板池 51/51；旅行 V3.1 与打鲨猪）。
 - 素材/路由：**6/6** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
 - `test/client`：**114/114** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
-- 全量 `npm test`：**813/813** 通过（V4.4 分支；含旅行 V3.1、打鲨猪、素材/路由 6 项）。
+- 全量 `npm test`：**813/813** 通过（V4.5 分支；含旅行 V3.1/V3.2、打鲨猪、素材/路由 6 项）。
 - 路由实测（旧进程，V4.4 未改服务端）：旧主视觉 `/pic/snack.corn.png` 200 `image/png`；`chef/{ok,faint,hungry,thirsty}.webp` 200 `image/webp`（旧名别名）；
   `clay/ink/flat/chibi.webp` 仍 404，客户端按样式回退；`/state.catalog['snack.corn'].desc` 已带风味。
-- 线上 3080（V4.4 客户端上线）：live client `5db71e3c…`（976503B，与仓库一致）；V4.4 只改客户端 + 日记模板/提示词，
-  服务端无需 reload；用户存档未动（faint / 1 票 / 0 饱食）。浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
+- 线上 3080（V4.5 客户端上线）：live client `d1ba5b31…`（980268B，与仓库一致）；V4.5 只删一段 CSS + 文档/截图
+  （V4.4 的客户端与日记模板改动在同一构建里），服务端无需 reload；用户存档未动（faint / 1 票 / 4 解锁 4 库存）。
+  浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
   待并行旅行/打鲨猪 WIP 提交后跑 `deploy.ps1` 即切到新白名单直连 `<style>.webp`（别名保留作兼容）。
 - 真机截图（`design/canteen-v4/`）：
   `before-after-rich.png`、`food-old-vs-new.png`、`naiwa-chef-styles.png`、`v4-signs-detail.png`、`v4-chef-{ink,flat,chibi}.png`（随机样式，`?chef=` 强制）、
