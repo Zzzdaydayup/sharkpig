@@ -66,7 +66,7 @@ test('食堂兜底：每道菜仍有一张 V4 手绘贴纸（assets/canteen/food
   }
 });
 
-test('奶蛙厨师：4 款样式 WebP 齐全（同画布、带 alpha、体积受控）', () => {
+test('奶蛙厨师：4 款样式 WebP 齐全（同画布、带 alpha、体积受控）+ 旧名 ok 兼容别名', () => {
   for (const style of chefStyles) {
     const file = join(chefDir, style + '.webp');
     assert.ok(existsSync(file), '缺奶蛙厨师样式：assets/canteen/chef/' + style + '.webp');
@@ -74,6 +74,10 @@ test('奶蛙厨师：4 款样式 WebP 齐全（同画布、带 alpha、体积受
     assert.ok(size > 20 * 1024 && size < 120 * 1024, style + '.webp 体积异常：' + size + 'B（目标 20~120KB）');
     assert.ok(webpMagic(readFileSync(file)), style + '.webp 不是 WebP');
   }
+  // 旧服务端白名单只认 chef/ok.webp；它必须是 clay 的字节级别名（老进程 + 新客户端不空白）
+  const ok = join(chefDir, 'ok.webp');
+  assert.ok(existsSync(ok), '缺兼容别名：assets/canteen/chef/ok.webp');
+  assert.ok(readFileSync(ok).equals(readFileSync(join(chefDir, 'clay.webp'))), 'ok.webp 应与 clay.webp 字节一致');
 });
 
 test('食堂 V4：小店底图存在、体积在预算内', () => {
@@ -95,14 +99,14 @@ test('食堂 V4：/canteen/art 只放行白名单、拒绝穿越、MIME 正确',
       assert.equal(r.headers.get('content-type'), 'image/jpeg', name + ' MIME');
       assert.ok(jpegMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 JPEG');
     }
-    for (const name of ['chef/clay.webp', 'chef/ink.webp', 'chef/flat.webp', 'chef/chibi.webp']) {
+    for (const name of ['chef/clay.webp', 'chef/ink.webp', 'chef/flat.webp', 'chef/chibi.webp', 'chef/ok.webp']) {
       const r = await fetch(base + name);
       assert.equal(r.status, 200, name + ' 应可访问');
       assert.equal(r.headers.get('content-type'), 'image/webp', name + ' MIME');
       assert.ok(webpMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 WebP');
     }
     // 用双重编码（%252e）避免 fetch 先把 .. 规范化掉；路由 decode 一次后必须拒绝穿越
-    for (const name of ['bg-dusk.png', '../secret', 'food/%252e%252e%252f%252e%252e%252fpackage.json', 'food/unknown.jpg', 'food/snack.corn.svg', 'chef/unknown.webp', 'chef/ok.webp', 'chef/clay.png', 'chef/%252e%252e%252fbg-dusk.jpg']) {
+    for (const name of ['bg-dusk.png', '../secret', 'food/%252e%252e%252f%252e%252e%252fpackage.json', 'food/unknown.jpg', 'food/snack.corn.svg', 'chef/unknown.webp', 'chef/old.webp', 'chef/clay.png', 'chef/%252e%252e%252fbg-dusk.jpg']) {
       const r = await fetch(base + name);
       assert.equal(r.status, 404, name + ' 必须 404（白名单/防穿越）');
     }

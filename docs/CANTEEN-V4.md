@@ -146,10 +146,12 @@
 
 - 主视觉走既有 `GET /sharkpig-games/pic/<key>.png`（`assets/food/`，无新路由、不改旧链路）。
 - `GET /sharkpig-games/canteen/art/*` 只认三段白名单（`adapters/dsh/canteen-art.js`）：
-  `bg-dusk.jpg`、`chef/{clay,ink,flat,chibi}.webp`、`food/<key>.jpg`（兜底贴纸）；
+  `bg-dusk.jpg`、`chef/{clay,ink,flat,chibi,ok}.webp`、`food/<key>.jpg`（兜底贴纸）；
   非法名/穿越/扩展名一律 404；MIME 按扩展名（`image/jpeg` / `image/webp`）、`cache-control: public, max-age=86400`。
+  其中 `chef/ok.webp` 是 clay 的**兼容别名**（字节一致）：V4.1 旧进程白名单只认 `ok.webp`。
 - 降级链：`foodImg` 先取旧 `/pic/<key>.png` → 404 时取 `.../canteen/art/food/<key>.jpg` → 再失败才 emoji；
-  奶蛙厨师加载失败回退 `clay.webp` 一次；底图失败时 `.spg-scene` 仍有暖木渐变兜底，木牌/详情/转盘照常可用。
+  奶蛙厨师先取当前样式 `<style>.webp` → 404 时退到 `ok.webp`（旧进程兼容）→ 再失败回 `clay.webp`；
+  底图失败时 `.spg-scene` 仍有暖木渐变兜底，木牌/详情/转盘照常可用。
 - 换装只写 `localStorage['sharkpig-games:chef-style']`（clay/ink/flat/chibi，默认 clay）；截图夹具用 `?chef=ink` / `window.__spgChefStyle` 强制。
 - 不引入任何运行时依赖；生成工具不随插件发布（`package.json` 的 `files` 不含 `design/`）。
 
@@ -204,8 +206,8 @@
 - `test/client`：**97/97** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
 - 全量 `npm test`：见 V4.2 提交后的最终记录（本轮改的是客户端与素材闸门，宿主业务未动）。
 - 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
-  `chef/{clay,ink,flat,chibi}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
-  未知 key、旧 `chef/ok.webp`、`chef/clay.png` 均 404。
+  `chef/{clay,ink,flat,chibi}.webp` 与兼容别名 `chef/ok.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
+  未知 key、`chef/old.webp`、`chef/clay.png` 均 404。
 - 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/pic/snack.corn.png` 200 `image/png`；
   `/canteen/art/chef/clay.webp` 等 4 款 200 `image/webp`；`/canteen/art/bg-dusk.jpg` 200 `image/jpeg`；
   `/state.catalog['snack.corn'].desc` 已带风味；live client hash 与仓库一致；部署不改用户存档。

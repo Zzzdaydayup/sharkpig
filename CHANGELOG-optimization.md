@@ -3073,7 +3073,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   `.spg-chef` 不再挂 `mood-*`；气泡 `aria-label` 为「状态提醒：…」，点气泡仍直接给沙舟选一份；喂食 `.bite` 保留。
 - 工具：`design/canteen/gen.mjs` 新增 `--plain`（不套 2D 手绘前缀，用于 3D/Q 版）；`build-chef.py` 重写为奶蛙 4 样式归一化构建。
 - 验证：harness **178/178**（+换装循环、厨师不跟着沙舟饿晕/吃撑）；素材/路由 **6/6**；核心 **592/592**；`test/client` **97/97**；
-  DOM 857→**112**；默认 `clay.webp` 加载 naturalWidth=520，换装切 `ink.webp`；截图新增 `naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png`。
+  全量 `npm test` **781/781**；DOM 857→**112**；默认 `clay.webp` 加载 naturalWidth=520，换装切 `ink.webp`；
+  截图新增 `naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png`。
+- 兼容：新增 `chef/ok.webp`（clay 字节别名）+ 客户端 404 回退 `ok.webp`；旧进程（V4.1 白名单只认 ok）在
+  「服务端未 reload、页面先刷新」时也能显示奶蛙，不会空白；`deploy.ps1` 后新白名单直接走 `<style>.webp`。
 
 ### 2026-12-14 旅行 V3：它不在家的时候（secondLife）
 
