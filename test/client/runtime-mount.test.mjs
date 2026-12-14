@@ -403,9 +403,9 @@ test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1',
   assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
 });
 
-test('menuItems：固定八项；旅行/对话/设置/碎碎念/勿扰/动作都在', () => {
-  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
-  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
+test('menuItems：固定九项；旅行/打鲨猪/对话/设置/碎碎念/勿扰/动作都在', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -729,6 +729,7 @@ function makeMountHarness(options = {}) {
       return renderer;
     },
   };
+  if (options.fightUI) sandbox.SPG_FIGHT_UI = options.fightUI;
   sandbox.createImageBitmap = (blob) => Promise.resolve({ width: 64, height: 32, blob });
   sandbox.fetch = (url, opts) => {
     const u = String(url);
@@ -791,6 +792,8 @@ function makeMountHarness(options = {}) {
     document,
     window,
     canvas,
+    renderer,
+    sandbox,
     hitCalls,
     flush,
     get reloads() { return reloads; },
@@ -1185,7 +1188,7 @@ test('T7 build 不匹配：恰好 reload 一次；第二次只 warn 一次且仍
   harness.cleanup();
 });
 
-test('P2a 右键菜单：八项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
+test('P2a 右键菜单：九项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
   harness.setDnd(true);
 
@@ -1194,11 +1197,11 @@ test('P2a 右键菜单：八项 / 从 /state 读 dnd / 点击 POST /menu/action 
 
   const menuEl = harness.shadow.querySelector('[data-spg-menu]');
   assert.ok(menuEl, '右键应弹出 shadow 内菜单');
-  assert.equal(menuEl.children.length, 8);
+  assert.equal(menuEl.children.length, 9);
   assert.deepEqual(
     Array.from(menuEl.children, (item) => item.textContent),
-    ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
-    '勿扰文案跟 /state.settings.dnd；旅行/对话/设置/碎碎念/动作都在',
+    ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
+    '勿扰文案跟 /state.settings.dnd；旅行/打鲨猪/对话/设置/碎碎念/动作都在',
   );
   const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
   assert.ok(styleEl && styleEl.textContent.includes('2147483000'), '菜单 z-index 必须足够高');
@@ -1214,6 +1217,61 @@ test('P2a 右键菜单：八项 / 从 /state 读 dnd / 点击 POST /menu/action 
   assert.equal(harness.menuPosts.length, 1);
   assert.equal(harness.menuPosts[0].label, '🍅 番茄钟');
   assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '点击菜单项后必须关闭');
+  harness.cleanup();
+});
+
+test('P2b 打鲨猪菜单：不 POST 宿主、同一 renderer 进入游戏；游戏态忽略宿主快照；退出恢复', async () => {
+  let layerOptions = null;
+  let destroyed = 0;
+  const fightUI = {
+    create(opts) {
+      layerOptions = opts;
+      return {
+        destroy() { destroyed += 1; },
+        debug() { return { probe: true }; },
+        isActive() { return true; },
+      };
+    },
+  };
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { fightUI });
+  const plays0 = harness.plays.length;
+  const poses0 = harness.poses.length;
+
+  harness.inputHandler({ type: 'contextmenu', x: 600, y: 400 });
+  await harness.flush();
+  const menuEl = harness.shadow.querySelector('[data-spg-menu]');
+  assert.ok(menuEl);
+  const fightItem = Array.from(menuEl.children).find((item) => item.textContent.includes('打鲨猪'));
+  assert.ok(fightItem, '菜单里必须有打鲨猪');
+  assert.equal(fightItem.getAttribute('data-spg-menu-item'), 'fight');
+  menuEl.dispatch('click', {
+    target: fightItem,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  await harness.flush();
+
+  assert.ok(layerOptions, '必须调用 SPG_FIGHT_UI.create');
+  assert.equal(harness.menuPosts.length, 0, '打鲨猪不能走 /menu/action');
+  assert.equal(typeof layerOptions.renderer.play, 'function', '必须把当前 renderer 交进去');
+  assert.equal(typeof layerOptions.renderer.setPose, 'function');
+  assert.equal(layerOptions.renderer, harness.renderer, '必须复用同一个 renderer，不复制一只猪');
+  assert.equal(layerOptions.basePose.scale, 1, '初始姿态的 scale 传给游戏');
+  assert.equal(harness.sandbox.__spgFight && harness.sandbox.__spgFight.isActive(), true, '全局诊断钩子应报告 active');
+
+  // 游戏态：新的宿主快照不得顶掉游戏控制的动作/姿态。
+  harness.setSnapshot(enabledSnapshot({ rev: 2, action: 'walk', at: 6200, mood: 'ok' }));
+  await harness.step(100);
+  assert.equal(harness.plays.length, plays0, '游戏态不应再 play 宿主动作');
+  assert.equal(harness.poses.length, poses0, '游戏态不应再 setPose 宿主姿态');
+
+  layerOptions.onExit();
+  await harness.flush();
+  assert.equal(destroyed, 1, '退出必须销毁游戏层');
+  assert.equal(harness.plays.length, plays0 + 1, '退出后补播最新宿主意图');
+  assert.equal(harness.plays.at(-1).action, 'walk');
+  assert.ok(harness.poses.length > poses0, '退出后恢复宿主姿态');
+  assert.equal(harness.sandbox.__spgFight, undefined, '退出后清掉诊断钩子');
   harness.cleanup();
 });
 
@@ -1290,8 +1348,8 @@ test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePro
 
   const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
   assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
-  assert.equal(menus[0].children.length, 8);
-  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.equal(menus[0].children.length, 9);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
   harness.cleanup();
 });
 

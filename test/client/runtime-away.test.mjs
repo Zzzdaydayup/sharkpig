@@ -119,47 +119,52 @@ test('menuItemsFor：出门期间恰好两项且顺序固定（不看 dnd）', (
   assert.deepEqual([...M.menuItemsFor(false, true)], away, '每次返回新数组，调用方改不动共享状态');
 });
 
-test('menuItemsFor：非 away 仍是八项；勿扰项跟随 dnd；旧调用 menuItems(dnd) 不变', () => {
-  const normal = ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作'];
-  const dndOn = ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'];
+test('menuItemsFor：非 away 是九项；勿扰项跟随 dnd；旧调用 menuItems(dnd) 不变', () => {
+  const normal = ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作'];
+  const dndOn = ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'];
 
   assert.deepEqual([...M.menuItemsFor(false, false)], normal);
   assert.deepEqual([...M.menuItemsFor(true, false)], dndOn);
   assert.deepEqual([...M.menuItemsFor(false)], normal, 'away 省略 = false，兼容旧调用');
   assert.deepEqual([...M.menuItems(false)], normal);
   assert.deepEqual([...M.menuItems(true)], dndOn);
-  assert.equal(M.menuItemsFor(false, false).length, 8);
+  assert.equal(M.menuItemsFor(false, false).length, 9);
+  assert.equal(M.menuItemKind('🥊 打鲨猪'), 'fight', '菜单项类型必须由文案推导出新加的 fight');
+  assert.equal(M.menuItemKind('🔔 勿扰：关'), 'dnd');
+  assert.equal(M.menuItemKind('🌀 碎碎念'), 'whisper');
+  assert.equal(M.menuItemKind('🎬 动作'), 'actions');
+  assert.equal(M.menuItemKind('🍅 番茄钟'), '');
 });
 
-test('菜单 label：全部是服务端/挂载层认识的 8 个之一，没有拼写漂移', () => {
+test('菜单 label：全部是服务端/挂载层认识的 9 个之一，没有拼写漂移', () => {
   const canonical = M.menuItems(false);
-  assert.equal(canonical.length, 8);
-  assert.equal(new Set(canonical).size, 8, '八项不能重复');
+  assert.equal(canonical.length, 9);
+  assert.equal(new Set(canonical).size, 9, '九项不能重复');
 
   // handleLabel（lib/index.js）按这些关键字分支；label 里少了关键字就等于点了没反应。
   for (const keyword of ['番茄钟', '猪猪食堂', '旅行', '对话', '设置', '勿扰']) {
     assert.ok(SERVER.includes(keyword), '服务端 handleLabel 应认识：' + keyword);
-    assert.ok(canonical.some((label) => label.includes(keyword)), '八项里缺少服务端关键字：' + keyword);
+    assert.ok(canonical.some((label) => label.includes(keyword)), '九项里缺少服务端关键字：' + keyword);
   }
-  // 碎碎念 / 动作是挂载层本地处理（whisper / 动作菜单），不进 /menu/action，但 label 仍固定。
-  for (const local of ['碎碎念', '动作']) {
+  // 碎碎念 / 动作 / 打鲨猪是挂载层本地处理（whisper / 动作菜单 / 本体游戏态），不进 /menu/action。
+  for (const local of ['碎碎念', '动作', '打鲨猪']) {
     assert.ok(SOURCE.includes(local), '挂载层应处理：' + local);
-    assert.ok(canonical.some((label) => label.includes(local)), '八项里缺少本地项：' + local);
+    assert.ok(canonical.some((label) => label.includes(local)), '九项里缺少本地项：' + local);
   }
 
-  // 两个状态产出的每个 label 都必须落在固定八项里（勿扰开/关两种文案都算合法）。
+  // 两个状态产出的每个 label 都必须落在固定九项里（勿扰开/关两种文案都算合法）。
   const pool = new Set([...canonical, ...M.menuItems(true)]);
   for (const list of [M.menuItemsFor(false, true), M.menuItemsFor(false, false), M.menuItemsFor(true, false)]) {
     for (const label of list) assert.ok(pool.has(label), '未知菜单 label：' + label);
   }
-  // away 的两项必须是「食堂 / 旅行」，且沿用八项里的原顺序（食堂在旅行前）。
+  // away 的两项必须是「食堂 / 旅行」，且沿用九项里的原顺序（食堂在旅行前）。
   assert.deepEqual([...M.menuItemsFor(false, true)], [canonical[1], canonical[2]]);
   assert.deepEqual({ ...M.awayView(withTrip({ ...IDLE_TRIP, status: 'idle' })) }, {
     away: false, sleeping: false, day: 0, cityName: '',
   });
 });
 
-test('awayView 与 menuItemsFor 组合：away → 两项；resting → 八项 + 💤', () => {
+test('awayView 与 menuItemsFor 组合：away → 两项；resting → 九项 + 💤', () => {
   const awayTrip = withTrip({ status: 'away', day: 4, city: { name: '里斯本' } });
   const view = M.awayView(awayTrip);
   assert.equal(view.away, true);
@@ -170,5 +175,5 @@ test('awayView 与 menuItemsFor 组合：away → 两项；resting → 八项 + 
   const rest = M.awayView(restTrip);
   assert.equal(rest.away, false);
   assert.equal(rest.sleeping, true);
-  assert.equal(M.menuItemsFor(false, rest.away).length, 8, '只是休息，不该收敛菜单');
+  assert.equal(M.menuItemsFor(false, rest.away).length, 9, '只是休息，不该收敛菜单');
 });

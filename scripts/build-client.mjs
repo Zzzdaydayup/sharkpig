@@ -73,7 +73,41 @@ const parts = names.map((name) => {
   return { name, text, lines: text.split('\n').length - 1 };
 });
 
-const src = parts.map((p) => p.text).join('');
+/**
+ * 把 core/fight.js（ESM 纯规则）转成 classic script 片段，注入客户端。
+ *
+ * 这些规则同时被 node --test 直接 import（test/core/fight.test.mjs），
+ * 这里只做一件事：把行首 `export function|const` 改成普通声明，再挂到
+ * globalThis.SPG_FIGHT。这样只有一份规则实现，浏览器/Node 不会漂移。
+ *
+ * 约定：core/fight.js 不 import、不 export default / export { ... }。
+ */
+function fightModuleSource() {
+  const file = join(root, 'core', 'fight.js');
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    fail('读不到 core/fight.js：' + file + '（' + err.message + '）');
+  }
+  const names = [];
+  text.replace(
+    /^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm,
+    (whole, name) => { names.push(name); return whole; },
+  );
+  const code = text.replace(/^export\s+/gm, '');
+  if (/^\s*(?:import|export)\b/m.test(code)) {
+    fail('core/fight.js 只能使用行首 export function/const（构建器无法转换 import、export default 或 export { ... }）');
+  }
+  if (!names.length) fail('core/fight.js 没有任何导出');
+  const unique = [...new Set(names)];
+  return '\n;(function () {\n' + code
+    + '\n;globalThis.SPG_FIGHT = Object.freeze({ ' + unique.map((n) => n + ': ' + n).join(', ') + ' });\n'
+    + '})();\n';
+}
+
+const fightPart = fightModuleSource();
+const src = fightPart + parts.map((p) => p.text).join('');
 const id = sha256(src);
 const bundle = withBuildId(src, id);
 
@@ -143,7 +177,7 @@ if (checkOnly) {
   }
 
   console.log(
-    '[build-client] ✓ 产物与 parts 一致（' + parts.length + ' 个片段，' + actualLines + ' 行，build ' + id + '）',
+    '[build-client] ✓ 产物与 parts + fight 规则一致（' + parts.length + ' 个片段，' + actualLines + ' 行，build ' + id + '）',
   );
   console.log('[build-client] ✓ client-build.json.fileSha256 == sha256(lib/client.js)');
   process.exit(0);
@@ -165,7 +199,7 @@ const meta = {
 };
 writeFileSync(buildFile, JSON.stringify(meta, null, 2) + '\n');
 
-console.log('[build-client] ✓ 已生成 lib/client.js ← ' + parts.length + ' 个片段');
+console.log('[build-client] ✓ 已生成 lib/client.js ← ' + parts.length + ' 个片段 + core/fight.js');
 for (const p of parts) console.log('    ' + p.name.padEnd(24) + String(p.lines).padStart(6) + ' 行');
 console.log('    ' + '合计'.padEnd(22) + String(src.split('\n').length).padStart(6) + ' 行');
 console.log('[build-client] ✓ 已写 lib/client-build.json（build ' + id + '，' + meta.bytes + ' bytes）');
