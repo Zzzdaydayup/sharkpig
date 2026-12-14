@@ -3162,3 +3162,5 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **验证**：harness **182/182**；素材/路由 **6/6**；核心 **618/618**；`test/client` **114/114**；`npm test` **813/813**；
   `elementFromPoint` 命中：菜单/换装/木牌/状态气泡全 `true`；DOM 857→112；截图新增 `v4-signs-detail.png`、`v4-quests{,-grow,-talk,-empty,-done}.png`、
   `v4-diary{,-empty}.png`、`v4-short-quests.png`、`v4-short-diary.png`，并重拍场景/换装/菜单/状态截图。
+- **上线**：live client `b7dca306…`（970739B）与仓库一致；V4.3 纯客户端（服务端无需 reload），旧进程仍走奶蛙旧名别名；
+  强刷后菜单/换装/状态气泡真实可点、木牌 `×N` + 大图、委托/日记手账化且三页同尺寸。用户存档未动（faint / 1 票 / 0 饱食）。
