@@ -7,7 +7,11 @@
 > 2026-12-14 用户指定：**食材主视觉沿用旧 12 张实拍产品抠图**（`assets/food/*.png`，`/pic/`），V4 手绘贴纸降为兜底。
 > 2026-12-15 用户指定：**主厨用「奶蛙」形象**（`design/canteen/refs/naiwa.png`，用户提供的 `奶蛙.png`），并纠正
 > **「饿晕/好饿/好渴/好饱」是鲨猪的状态，不应该画在厨师身上**——厨师只负责开开心心卖东西，鲨猪状态改为明确的“状态提醒”。
-> 本文档已同步为 V4.2 口径。
+>
+> 2026-12-15 V4.3（用户真机反馈）：① 菜单/换装/状态气泡的 `pointer-events` 被场景吞掉——真实点击没反应，已修复并加
+> `elementFromPoint` 命中回归；② 有货木牌重做：圆盘裁切 → 圆角小瓷盘 + 30px 大图、数量改清晰的 `×N` 药丸、菜单计数同步；
+> ③ **委托/日记全面升级**为 V4 手账风（布告栏纸条 / 对话纸 / 手账纸 / 空态 / 翻页），且 **食堂/委托/日记三页签同宽同高**（340 宽、同高，
+> 切页签面板不再横跳或拉长）。本文档已同步为 V4.3 口径。
 
 ![食堂 V4 改造前后](../design/canteen-v4/before-after-rich.png)
 
@@ -57,8 +61,12 @@
   （透明 PNG 放在奶油卡上，像小碟子）、名称、状态、稀有度色点、库存数字；状态三档：`在架上` / `解锁了 · 吃完了` / `还没见过`
   （未见过的图降饱和，但不藏图）。
 - 点任一格 → 关菜单、开详情；点击遮罩/「合上」关闭；切走页签或关面板自动合上（`50-panels-core.js` 的 `which` 副作用）。
-- 12 块「有货木牌」仍在柜台正面：**只挂有货**的契约不变（测试与旧行为都保留），宽度 19 → 50px，
-  两行排字（4 字拆 2+2）、圆碟里的实拍小图、数量角标、稀有度描边/底纹；12 块正好两排。
+- 12 块「有货木牌」仍在柜台正面：**只挂有货**的契约不变（测试与旧行为都保留），宽度 19 → 50px、高 60px，
+  两行排字（4 字拆 2+2）、**圆角小瓷盘（28px，不裁切包装）**里的实拍小图、**深色 `×N` 数量药丸**（不再是裸数字白块）、
+  NEW 角标、稀有度描边/底纹；12 块正好两排。菜单格的库存角标也统一成 `×N`。
+- 真实点击修复：`.spg-scene` 为 `pointer-events:none`，菜单（`.spg-allbtn`）、换装（`.spg-chefstyle`）、
+  状态气泡（`.spg-chefsay`）必须各自 `pointer-events:auto` 才能被真实鼠标命中；V4.2 漏了这三处（合成 click 的
+  harness 能过、真浏览器点不动）。V4.3 补上并加 `document.elementFromPoint` 命中回归。
 
 ### 2.3 详情卡：把一道菜讲清楚
 
@@ -100,6 +108,29 @@
   「食堂空空的」+「去赚第一份 →」（原有行为：切番茄钟）+「先翻翻菜单」（新）。
 - 离线/首次引导/成就/里程碑统一抬成顶栏下的奶油浮层（`z-index:32`），不再被场景压住；关闭/领取逻辑原样。
 
+### 2.7 委托 / 日记：V4 手账风 + 与食堂同宽同高
+
+**2026-12-15 用户要求**：委托和日记全面升级；两个页签的面板长度不要变来变去，和食堂首页一致。
+
+- **同宽同高**：`50-panels-core.js` 里食堂三页签统一 `340` 宽、同一个 `canteenH`（可用空间内 `340~500`，实测 344×470 含阴影边）；
+  委托/日记不再 380 宽、不再按内容 `auto` 高度。切「食堂 / 委托 / 日记」时面板尺寸完全不动，像同一间店的三块木牌。
+  三页共用同一条 V4 木梁（标题 + 饱食/水分 + 三枚页签），只换下方内容。
+- **委托**（`80-canteen.js` + 32 CSS）：木框布告栏 + 奶油纸条（和纸胶带、勾选框、进度/奖励/领取/去食堂/去专注、要动脑缎带、
+  已收下红章、doneLine 板底提示）+ 展开对话纸（`鲨猪想听你讲`、题面、左右气泡、思考态、`讲讲看` 输入、`戳醒/收下`、自动滚到最新）。
+  空态 / 全领完态有完整插画与「回食堂看看 ›」。`/quests/*` 请求、文案、完成/领取/对话状态机一行未改。
+- **日记**（`82-diary.js` + 32 CSS）：页眉（猪猪日记 / 星期 / 已写 N 篇）+ 手账纸（红色书签带、日期、竖线、圆角纸页、翻页圆钮、纸边翻页）；
+  正文按段渲染；空页只有日期和箭头（不写占位文案，`spg-diary-blank` 只用 CSS 画一支淡铅笔）；`它正在写…` 延迟/淡入/边界逻辑不变。
+  `已写 N 篇` 只数有正文的条目。
+- **测试**：旧行为断言全部保留，只更新尺寸/贴底契约（`委托页签 · 3` 改为与首页同宽同高；footer 断言改为固定高度下贴板底），
+  新增「委托/日记与食堂同宽同高」「真实点击可达」「×N 药丸 / 大图不裁切」等断言。
+
+### 2.8 真实点击审计（合成 click 测不出来的坑）
+
+- `.spg-scene` 整层 `pointer-events:none`（让木牌以外的场景不挡宠物/桌面），因此所有需要真实点击的场景内控件必须显式
+  `pointer-events:auto`：木牌、菜单、换装、状态气泡。V4.2 漏了后三者 → 用户真机点菜单/换装没反应；V4.3 修复。
+- harness 用 `document.elementFromPoint(中心点)` 断言「命中自身或子元素」：菜单、换装、木牌、状态气泡；并检查木牌 `×N`
+  与图片 `object-fit:contain`，避免「合成 click 全绿、真机点不动」再次发生。
+
 ## 3. 外显带宽：100× 口径
 
 把「外显能力」定义成可数的**外显带宽**：
@@ -115,7 +146,7 @@
 | 厨师样式（可换装） | 1（固定像素主厨） | 4（黏土 3D / 手绘绘本 / 扁平贴纸 / Q 版手绘） | 4× |
 | **合成外显带宽** | **≈ 53** | **≈ 432 × 15 = 6,480（不计换装）；含 4 款厨师 ≈ 25,920** | **按最保守口径（不计换装）也 >100×** |
 | 线上真实档能看见的食材 | 3/12 | 12/12 | 4×；空店 0 → 12 |
-| 设计过的外显场景（25 项清单：木牌/详情/空店/转盘/中奖/合成/图鉴/未见过/吃完了/5 鲨猪状态提醒/4 厨师样式/饭票 0·有/喂食/传说确认/离线/引导/成就/里程碑/坏档/NEW） | 8/25（其余复用或不可见） | 25/25 | 3.1× |
+| 设计过的外显场景（27 项清单：木牌/详情/空店/转盘/中奖/合成/图鉴/未见过/吃完了/5 鲨猪状态提醒/4 厨师样式/委托布告栏/日记手账/饭票 0·有/喂食/传说确认/离线/引导/成就/里程碑/坏档/NEW） | 8/27（其余复用或不可见） | 27/27 | 3.4× |
 
 > 口径说明：6,480+ 是**设计可承载的组合数**，不是「用户看到了 6480 个界面」；它的意义是
 > 任何一道菜、任何一种状态、任何一种鲨猪状态/厨师样式组合都已有对应视觉，不再靠临时贴样式。
@@ -177,6 +208,8 @@
 - V4 初版的主厨是矢量鲨猪，V4.1 是粉色小猪厨师；用户 2026-12-15 明确“要一只厨师猪，不是鲨猪”，随后提供 `奶蛙.png` 指定用奶蛙；
   V4.2 因此把主厨整体换成**奶蛙**，并做 4 款样式（默认黏土 3D，最接近原图；另有手绘绘本/扁平贴纸/Q 版），点「换装」可切换。
 - 同时纠正状态归属：**饿晕/好饿/好渴/好饱是鲨猪的**，不再画在厨师脸上；厨师保持正常营业，鲨猪状态只走徽章 + 写「鲨猪…」的气泡 + 场景调色。
+- V4.3（2026-12-15 真机反馈）：修好菜单/换装/状态气泡的真实点击；有货木牌改 28px 圆角小瓷盘 + `×N` 药丸（不再裁切/白块）；
+  委托/日记升级成 V4 手账风，并与食堂统一 340 宽、同高。
 
 > 检索范围：`D:\pet` 全树、git 全历史（含删除记录）与 reflog、DSH profile、`refs/food`、`food-src`/`food-magenta` 输出目录、
 > 用户目录与 `%TEMP%`；除上述旧 12 张、新 12 张、10 张参考照及 `deploy-clean2` 副本外，没有发现另一组“以前生成的 12 张食堂插画”。
@@ -186,25 +219,27 @@
 
 | 文件 | 职责 |
 |---|---|
-| `lib/client/parts/32-canteen-v4.js` | V4 独立样式（`<style id="sharkpig-games-canteen-v4-css">`，晚于 `PANEL_CSS` 注入）+ `CanteenChef`（奶蛙 4 样式位图 + 预加载）+ `CANTEEN_CHEF_STYLES` + `CANTEEN_MOOD_SAY`（鲨猪状态文案）+ 兜底表 + 名称折行 |
-| `lib/client/parts/80-canteen.js` | 场景/奶蛙厨师/换装按钮/木牌/菜单/详情/鲨猪状态气泡/空店/转盘节点；`chefH` 按柜台高度自适应；空店隐藏厨师；厨师不挂 `mood-*`；既有喂食、合成、传说确认、委托/日记分支不动 |
+| `lib/client/parts/32-canteen-v4.js` | V4 独立样式（`<style id="sharkpig-games-canteen-v4-css">`，晚于 `PANEL_CSS` 注入）+ `CanteenChef`（奶蛙 4 样式位图 + 预加载）+ `CANTEEN_CHEF_STYLES` + `CANTEEN_MOOD_SAY`（鲨猪状态文案）+ 木牌/菜单 `×N` 药丸 + **委托布告栏/对话纸/日记手账 V4.3 样式** + 兜底表 + 名称折行 |
+| `lib/client/parts/80-canteen.js` | 场景/奶蛙厨师/换装按钮/木牌/菜单/详情/鲨猪状态气泡/空店/转盘节点；**委托布告栏、纸条、对话纸、空态/全领完态**（V4.3 重排，行为与请求不变）；`chefH` 按柜台高度自适应；空店隐藏厨师；厨师不挂 `mood-*` |
+| `lib/client/parts/82-diary.js` | 日记页：一页一天 + 翻页/惰性生成契约；V4.3 加「猪猪日记 / 星期 / 已写 N 篇」页眉（放在纸外），纸面保持空页只有日期+箭头 |
 | `lib/client/parts/20-build-core.js` | `foodPic` 主视觉走旧 `/pic/<key>.png`（夹具可 `__spgPicBase` 覆盖）；`foodFallbackPic` 走 V4 手绘贴纸；`foodImg` 三级降级 |
-| `lib/client/parts/50-panels-core.js` | 注入 V4 样式；`chefStyle` 本地偏好（localStorage，`__spgChefStyle` 强制）；离开食堂/切页签合上菜单与转盘；食堂 340、委托/日记 380、高度 340~500；`__wantMenu` 夹具钩子 |
+| `lib/client/parts/50-panels-core.js` | 注入 V4 样式；`chefStyle` 本地偏好（localStorage，`__spgChefStyle` 强制）；离开食堂/切页签合上菜单与转盘；**食堂/委托/日记统一 340 宽 + 同一 `canteenH`**；对话自动滚到最新；`__wantMenu` / `__wantCanteenTab` 夹具钩子 |
 | `adapters/dsh/canteen-art.js` | 白名单静态图路由（从 `routes.js` 拆出）：底图 / 奶蛙 4 样式 WebP / 兜底贴纸 |
 | `core/economy.js` | 12 道菜补 `desc`（随 `catalogView()` 自动投影到 `/state.catalog`，无需改 snapshot） |
 | `test/integration/canteen-assets.test.mjs` | 6 项：旧 12 张主视觉、兜底贴纸、奶蛙 4 样式、底图预算、路由白名单/穿越/MIME、catalog 描述 |
-| `test/harness/test.js` | 新增 16 条前端外显断言（奶蛙位图非鲨猪、换装循环、厨师不跟着鲨猪饿晕/吃撑、菜单 12 格、空店菜单、木牌尺寸、详情风味/图鉴、合成在详情内、转盘抬头、中奖卡信息、喂食主厨张嘴） |
+| `test/harness/test.js` | 182 条：基线 162 + 新增 20（奶蛙位图非鲨猪、换装循环、厨师不跟着鲨猪饿晕/吃撑、菜单 12 格、空店菜单、木牌尺寸、详情风味/图鉴、合成在详情内、转盘抬头、中奖卡信息、喂食主厨张嘴、**真实点击命中**、`×N` 药丸/大图不裁切、**委托/日记与食堂同宽同高**、固定高度 footer 贴底） |
 | `design/canteen/refs/naiwa.png`、`generated/naiwa-*.jpg`、`prompts/chef-naiwa-*.txt`、`build-chef.py` | 奶蛙参考图 / 4 样式源图 / 提示词 / 可复现构建脚本 |
-| `design/canteen-v4/` | 基线/V4 真机截图（660×920 @2x）+ `before-after-rich.png`、`food-old-vs-new.png`、`naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png` |
+| `design/canteen-v4/` | 基线/V4 真机截图（660×920 @2x；短屏 500×640）+ `before-after-rich.png`、`food-old-vs-new.png`、`naiwa-chef-styles.png`、`v4-signs-detail.png`、`v4-chef-{ink,flat,chibi}.png`、`v4-quests{,-grow,-talk,-empty,-done}.png`、`v4-diary{,-empty}.png`、`v4-short-quests.png`、`v4-short-diary.png` |
 
 ## 6. 验证记录（2026-12-14 / V4.2 更新于 2026-12-15）
 
-- 前端真机 harness：**178/178** 通过（基线 162 + 新增 16；含「奶蛙位图非鲨猪」「换装 clay→ink→flat→chibi→clay」、
-  「厨师不跟着鲨猪饿晕/吃撑」；用无头 Chrome + 真 React，`test/harness/index.html`）。
-- 核心单测：**592/592** 通过（`node --test --test-isolation=none "test/core/*.test.mjs"`）。
+- 前端真机 harness：**182/182** 通过（基线 162 + 新增 20；含「奶蛙位图非鲨猪」「换装 clay→ink→flat→chibi→clay」、
+  「厨师不跟着鲨猪饿晕/吃撑」「真实点击可达」「×N 药丸/大图不裁切」「委托/日记与食堂同宽同高」「固定高度 footer 贴底」；
+  用无头 Chrome + 真 React，`test/harness/index.html`）。
+- 核心单测：**618/618** 通过（`node --test --test-isolation=none "test/core/*.test.mjs"`；含旅行 V3.1 与打鲨猪）。
 - 素材/路由：**6/6** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
-- `test/client`：**97/97** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
-- 全量 `npm test`：见 V4.2 提交后的最终记录（本轮改的是客户端与素材闸门，宿主业务未动）。
+- `test/client`：**114/114** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
+- 全量 `npm test`：**813/813** 通过（V4.3 分支；含旅行 V3.1、打鲨猪、素材/路由 6 项）。
 - 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
   `chef/{clay,ink,flat,chibi}.webp` 与兼容别名 `chef/{ok,faint,hungry,thirsty}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
   未知 key、`chef/full.webp`、`chef/old.webp`、`chef/clay.png` 均 404。
@@ -215,16 +250,21 @@
   待旅行 WIP 提交后跑 `deploy.ps1` 即切到新白名单直连 `<style>.webp`（别名保留作兼容）。
   浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
 - 真机截图（`design/canteen-v4/`）：
-  `before-after-rich.png`（并排对比）、`food-old-vs-new.png`（旧/新食材对比）、`naiwa-chef-styles.png`（4 款奶蛙厨师）、
+  `before-after-rich.png`（并排对比）、`food-old-vs-new.png`（旧/新食材对比）、`naiwa-chef-styles.png`（4 款奶蛙厨师）、`v4-signs-detail.png`（木牌近景：×N + 瓷盘大图）、
   `v4-chef-{ink,flat,chibi}.png`（场景内换装）；
+  `v4-quests / v4-quests-grow / v4-quests-talk / v4-quests-empty / v4-quests-done / v4-diary / v4-diary-empty`（委托/日记 V4.3 全状态）、
+  `v4-short-quests / v4-short-diary`（短屏）；
   `base-rich / base-empty / base-wheel / base-sel`（改造前）对比
   `v4-rich / v4-empty / v4-sel / v4-exchange / v4-wheel / v4-prize / v4-menu / v4-live-faint / v4-full / v4-hungry / v4-thirsty / v4-short / v4-short-menu / v4-short-empty`。
 - 实测对比（同 3080 状态夹具、同视口 1262×704、CDP 读取）：
-  - 面板：286×406 → 344×474；木牌宽 19 → 50；主场景 DOM 857 → 112（-87%，矢量主厨/像素 SVG 换位图后进一步减少）。
+  - 面板：286×406 → 344×470；木牌宽 19 → 50（高 60）；主场景 DOM 857 → 112（-87%，矢量主厨/像素 SVG 换位图后进一步减少）。
   - 真实档可见：木牌 3 块、菜单可翻 12 道；旧主视觉加载 3/3（木牌）与 12/12（菜单）；基线 `.spg-slot=0`、`.spg-allwrap=false`。
+  - 真实点击：`elementFromPoint` 命中菜单 `SPAN.`/换装 `SPAN.`/木牌 `IMG.`/状态气泡 `SPAN.spg-chefsay-t` 全为自身或子元素（`true`）；
+    木牌数量 `×1`、瓷盘 28px；紧凑 46×38（瓷盘 16px）；极小 44×33 只留文字。
   - 主厨：`img.spg-chef-img`（520×600 WebP，无 SVG）；默认 `data-chef-style=clay`、加载 `chef/clay.webp`（naturalWidth=520）；
     点换装后 `data-chef-style=ink`、图片切到 `chef/ink.webp`；`.spg-chef svg` 不存在。
   - 鲨猪状态：`faint` 时厨师仍 `spg-chef`（无 `mood-faint`），气泡「鲨猪饿晕了… / 点一份吃的 ›」；`full` 时气泡「鲨猪吃不下啦」。
+  - 三页同尺寸：食堂/委托/日记均 344×470；委托三张纸条在 470 高下完整可见、footer 贴板底；短屏三张纸条收进一屏（内部滚动兜底）。
   - 合成：基线按钮 y=185（视觉上在标题/场景后面）→ 新 y=537（详情卡内）。
 - 待跑/未在本轮执行：`test/run.ps1` 宿主段 114（需要 staging 宿主与存档隔离，避免干扰并行的旅行 V3 工作）；
   本改动不碰宿主业务逻辑，宿主侧只新增静态图路由。

@@ -128,12 +128,61 @@
   if (tokensQ !== null && Number(tokensQ) >= 0) window.__state.canteen.meal.tokens = Math.min(2, Math.round(Number(tokensQ) || 0));
   if (/[?&]corn3=1/.test(location.search)) window.__state.inventory['snack.corn'] = 3;
   if (/[?&]menu=1/.test(location.search)) window.__wantMenu = true;
+  var wantTab = /[?&]tab=(quests|diary)/.exec(location.search);
+  if (wantTab) { window.__wantCanteenTab = wantTab[1]; }
+  // 截图夹具：委托/日记真实内容（?quests=1|grow|done，?diary=1|blank）
+  function shotQuest(id, dim, text, how, where, reward, needs, extra) {
+    return Object.assign({ id: id, dim: dim, text: text, need: 1, prog: 0, reward: reward || 'common', done: false, claimed: false,
+      needs: needs || 'none', foot: '', how: how || '', where: where || 'none', doneLine: '' }, extra || {});
+  }
+  var qMode = q.get('quests');
+  if (qMode) {
+    var qList;
+    if (qMode === 'grow') {
+      qList = [
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common'),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common'),
+        shotQuest('q_teach', 'grow', '都江堰为什么还在用', '', 'none', { kind: 'knowledge' }, 'text', { foot: '讲讲看 ›', doneLine: '我记下了，讲得挺好' }),
+      ];
+    } else if (qMode === 'done') {
+      qList = [
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common', 'none', { done: true, claimed: true, doneLine: '你居然真凑齐了' }),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common', 'none', { done: true, claimed: true, doneLine: '你喝了吗，我当你喝了' }),
+        shotQuest('q_nogiveup', 'focus', '跑完一轮，中途不放弃', '', 'focus', 'ticket', 'none', { done: true, claimed: true, doneLine: '你没放弃，我记着' }),
+      ];
+    } else {
+      qList = [
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common'),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common', 'none', { done: true, doneLine: '你喝了吗，我当你喝了' }),
+        shotQuest('q_nogiveup', 'focus', '跑完一轮，中途不放弃', '', 'focus', 'ticket'),
+      ];
+    }
+    window.__state.quests = { day: '2026-12-15', allDone: qMode === 'done', claimable: qMode === 'done' ? 0 : 1, streakAll: 0, list: qList };
+  }
+  var dMode = q.get('diary');
+  if (dMode) {
+    var dEntries = dMode === 'blank'
+      ? [{ day: '2026-12-01', style: 'none', source: 'ai', text: '', at: 1 }]
+      : [
+          { day: '2026-11-30', style: 'log', source: 'ai', text: '上午十点来了，点了两下。\n中午吃饭去了四十分钟。', at: 1 },
+          { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。\n桌上的橘子少了一个，它说是风。\n\n它把今天记在了围裙口袋里。', at: 2 },
+        ];
+    window.__state.diary = { today: '2026-12-02', firstDay: '2026-11-30', entries: dEntries };
+  }
 
   window.fetch = (url, opts) => {
     const method = (opts && opts.method) || 'GET';
     let body = null;
     try { body = opts && opts.body ? JSON.parse(opts.body) : null; } catch { body = null; }
     if (String(url).endsWith('/state')) return resp(window.__state);
+    // 委托对话夹具：让截图能看到双方气泡 / 思考态 / 收下态
+    if (String(url).indexOf('/quests/teach') >= 0) {
+      return resp({ ok: true, line: '那它为什么不干脆修个大坝呢？', move: 'probe', close: false, closeReason: '', convo: { questId: body && body.id, turns: [], closeReason: '' } });
+    }
+    if (String(url).indexOf('/quests/chat') >= 0) {
+      if (body && body.close) return resp({ ok: true, close: true, closeReason: 'wrap', line: '今天就聊到这儿，我记下了。' });
+      return resp({ ok: true, line: '嗯，我在听，你接着说。', move: 'probe', close: false, closeReason: '' });
+    }
     return resp(window.__state);
   };
   try { localStorage.setItem('sharkpig-games:seen-guide', '1'); } catch (e) {}

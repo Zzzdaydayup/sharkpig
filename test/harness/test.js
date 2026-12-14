@@ -14,6 +14,15 @@
     });
     return true;
   }
+  // 真实命中测试：合成 click 会绕过 pointer-events/遮挡；elementFromPoint 才能发现「按钮点不动」。
+  function hitOk(sel) {
+    var e = one(sel);
+    if (!e) return false;
+    var b = e.getBoundingClientRect();
+    if (b.width < 1 || b.height < 1) return false;
+    var t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return !!t && (t === e || e.contains(t));
+  }
   function calls(path) { return window.__calls.filter(function (c) { return c.url.indexOf(path) >= 0; }); }
   function text(el) { return el ? String(el.textContent || '') : '无'; }
   function rotOf(t) {
@@ -113,6 +122,28 @@
     check('稀有度 class 齐全',
       all('.spg-sign.rare, .spg-sign.epic, .spg-sign.legendary').length > 0,
       'rare=' + all('.spg-sign.rare').length + ' epic=' + all('.spg-sign.epic').length + ' legendary=' + all('.spg-sign.legendary').length);
+    // 真实点击回归：V4.2 的 .spg-scene 是 pointer-events:none，菜单/换装/气泡必须自己重新打开命中，
+    // 否则 harness 的合成 click 能过、真浏览器却点不动（2026-12-15 用户反馈）。
+    check('真实点击可达：菜单 / 换装 / 木牌（命中自身，不被场景吞掉）',
+      hitOk('.spg-allbtn') && hitOk('.spg-chefstyle') && hitOk('.spg-sign'),
+      'menu=' + hitOk('.spg-allbtn') + ' style=' + hitOk('.spg-chefstyle') + ' sign=' + hitOk('.spg-sign'));
+    var signNs = all('.spg-sign-n').map(text);
+    var signPic = one('.spg-sign .spg-sign-pic');
+    var signImg = one('.spg-sign .spg-sign-pic img');
+    var signCompact = one('.spg') && one('.spg').className.indexOf('compact') >= 0;
+    check('木牌数量是清晰的 ×N 药丸（不是看不懂的裸数字/白块）',
+      signNs.length === all('.spg-sign').length && all('.spg-sign').every(function (s) {
+        var n = s.querySelector('.spg-sign-n');
+        return !!n && /^×\d+$/.test(text(n)) && /有 \d+ 份/.test(s.getAttribute('aria-label') || '');
+      }),
+      'n=' + signNs.join('/'));
+    check('木牌食物图：大号圆角盘 + contain（不裁切包装）',
+      !!signPic && !!signImg && signPic.getBoundingClientRect().width >= (signCompact ? 16 : 28)
+        && getComputedStyle(signPic).overflow !== 'hidden'
+        && getComputedStyle(signImg).objectFit === 'contain',
+      'picW=' + (signPic ? Math.round(signPic.getBoundingClientRect().width) : '-')
+        + ' overflow=' + (signPic ? getComputedStyle(signPic).overflow : '-')
+        + ' fit=' + (signImg ? getComputedStyle(signImg).objectFit : '-'));
     var noTokenBtn = all('.spg-actions .spg-btn')[0];
     check('无票时主按钮不可点', !!noTokenBtn && noTokenBtn.disabled === true, noTokenBtn ? text(noTokenBtn) : '无');
 
@@ -701,6 +732,8 @@
       !!one('.spg-chef') && !one('.spg-chef.mood-faint')
         && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('鲨猪') >= 0 && text(one('.spg-chefsay')).indexOf('饿') >= 0,
       'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
+    check('真实点击可达：鲨猪状态气泡（命中自身，不是 scene 吞掉）', hitOk('.spg-chefsay'),
+      'say=' + (one('.spg-chefsay') ? one('.spg-chefsay').className : '无') + ' hit=' + hitOk('.spg-chefsay'));
     var sayBtn = one('.spg-chefsay.act');
     if (sayBtn) { click(sayBtn); await wait(400); }
     check('点鲨猪状态气泡 → 直接给鲨猪选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
@@ -831,16 +864,21 @@
         && tabWMin > 40 && tabWMax - tabWMin <= 0.5,
       'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board')
         + ' widths=' + tabWidths.map(function (w) { return Math.round(w * 10) / 10; }).join('/'));
-    var sceneW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
+    var sceneBox = one('.spg') ? one('.spg').getBoundingClientRect() : null;
+    var sceneW = sceneBox ? sceneBox.width : 0;
+    var sceneH = sceneBox ? sceneBox.height : 0;
     var sceneSigns = all('.spg-sign').length;
     click(tabs0[1]);
     await wait(500);
     check('委托页签 · 2：切到委托后像素场景消失、三张纸条出现',
       !one('.spg-scene') && all('.spg-qnote').length === 3 && !!one('.spg-board'),
       'scene=' + !!one('.spg-scene') + ' notes=' + all('.spg-qnote').length + ' board=' + !!one('.spg-board'));
-    var questW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
-    check('委托页签 · 3：面板变宽（340 → 380）', questW > sceneW && questW >= 378 && sceneW >= 338,
-      'scene=' + Math.round(sceneW) + ' quests=' + Math.round(questW));
+    var questBox = one('.spg') ? one('.spg').getBoundingClientRect() : null;
+    var questW = questBox ? questBox.width : 0;
+    var questH = questBox ? questBox.height : 0;
+    check('委托页签 · 3：与食堂同宽同高（切页签面板不跳尺寸）',
+      Math.abs(questW - sceneW) <= 1 && Math.abs(questH - sceneH) <= 1 && questW >= 338,
+      'scene=' + Math.round(sceneW) + 'x' + Math.round(sceneH) + ' quests=' + Math.round(questW) + 'x' + Math.round(questH));
     var rewardTxt = all('.spg-reward').map(text).join('|');
     check('委托页签 · 奖励用真实 reward 字段（普通食材 / 饭票）',
       all('.spg-reward').length === 3
@@ -886,16 +924,21 @@
       'panel=' + (questPanelRect ? Math.round(questPanelRect.width) + 'x' + Math.round(questPanelRect.height) : '-')
         + ' scroll=' + (boardScroll ? boardScroll.clientHeight + '/' + boardScroll.scrollHeight : '-')
         + ' lastBottom=' + (lastNoteRect && boardScrollRect ? Math.round(lastNoteRect.bottom - boardScrollRect.bottom) : '-'));
-    // 还原成内容高度后：没有多余空白，footer 紧跟最后一张纸条（8~10px）
+    // 固定高度契约：纸条区不被内容拉长；内容超出时内部滚动；footer 永远贴板底（不再随内容高度跳动）。
     var footEl = one('.spg-board-foot');
     var lastNoteAfter = all('.spg-qnote').slice(-1)[0];
     var scrollAfter = one('.spg-board-scroll');
-    var noBlank = !!scrollAfter && !!footEl && !!lastNoteAfter
+    var boardAfter = one('.spg-board');
+    var footR = footEl ? footEl.getBoundingClientRect() : null;
+    var boardR = boardAfter ? boardAfter.getBoundingClientRect() : null;
+    var noBlank = !!scrollAfter && !!footEl && !!lastNoteAfter && !!boardR && !!footR
       && scrollAfter.scrollHeight - scrollAfter.clientHeight <= 4
-      && footEl.getBoundingClientRect().top - lastNoteAfter.getBoundingClientRect().bottom <= 16;
-    check('委托页签 · 纸条区没有多余空白，footer 紧跟最后一张',
+      && footR.bottom <= boardR.bottom + 1 && footR.bottom >= boardR.bottom - 2
+      && footR.top >= lastNoteAfter.getBoundingClientRect().bottom - 1;
+    check('委托页签 · 面板高度固定：纸条区不溢出，footer 贴板底（不再被内容拉长）',
       noBlank,
       'scroll=' + (scrollAfter ? scrollAfter.clientHeight + '/' + scrollAfter.scrollHeight : '-')
+        + ' footBottomGap=' + (footR && boardR ? Math.round(boardR.bottom - footR.bottom) : '-')
         + ' footGap=' + (footEl && lastNoteAfter ? Math.round(footEl.getBoundingClientRect().top - lastNoteAfter.getBoundingClientRect().bottom) : '-'));
 
     // where='canteen'：切回食堂页签
@@ -1205,17 +1248,24 @@
         && !!one('.spg-scene') && !one('.spg-diary-date'),
       'tabs=' + dTabs.map(text).join('/') + ' on=' + (dTabs[0] ? text(dTabs[0]) : '-') + ' scene=' + !!one('.spg-scene'));
 
-    // 2) 切到日记：场景消失、日期刻度出现
+    // 2) 切到日记：场景消失、日期刻度出现；面板与食堂首页同宽同高
+    var dSceneBox = one('.spg') ? one('.spg').getBoundingClientRect() : null;
+    var dSceneW = dSceneBox ? dSceneBox.width : 0;
+    var dSceneH = dSceneBox ? dSceneBox.height : 0;
     click(dTabs[2]);
     await wait(500);
     var dPanel = one('.spg');
-    var dPanelW = dPanel ? dPanel.getBoundingClientRect().width : 0;
+    var dPanelBox = dPanel ? dPanel.getBoundingClientRect() : null;
+    var dPanelW = dPanelBox ? dPanelBox.width : 0;
+    var dPanelH = dPanelBox ? dPanelBox.height : 0;
     var dTabsW = one('.spg-tabs') ? one('.spg-tabs').getBoundingClientRect().width : 0;
-    check('日记页签 · 2：切到日记后场景消失、出现日期刻度（320 宽，三枚木牌不挤）',
+    check('日记页签 · 2：切到日记后场景消失、出现日期刻度；与食堂同宽同高、三枚木牌不挤',
       !one('.spg-scene') && !!one('.spg-diary-date') && !!dPanel && dPanel.className.indexOf('spg-diary') >= 0
-        && dPanelW >= 318 && dTabsW > 0 && dTabsW <= dPanelW,
+        && Math.abs(dPanelW - dSceneW) <= 1 && Math.abs(dPanelH - dSceneH) <= 1 && dPanelW >= 338
+        && dTabsW > 0 && dTabsW <= dPanelW,
       'scene=' + !!one('.spg-scene') + ' date=' + text(one('.spg-diary-date'))
-        + ' panel=' + Math.round(dPanelW) + ' tabs=' + Math.round(dTabsW)
+        + ' sceneBox=' + Math.round(dSceneW) + 'x' + Math.round(dSceneH)
+        + ' diary=' + Math.round(dPanelW) + 'x' + Math.round(dPanelH) + ' tabs=' + Math.round(dTabsW)
         + ' 木牌宽=' + all('.spg-tab').map(function (t) { return Math.round(t.getBoundingClientRect().width * 10) / 10; }).join('/'));
 
     // 3) 默认就是昨天（今天还没过完，不写）
