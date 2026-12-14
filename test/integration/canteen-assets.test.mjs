@@ -4,7 +4,7 @@
  * 素材分工（2026-12-14 用户指定）：
  *   - 食材主视觉：旧 12 张实拍产品抠图 assets/food/<key>.png（256×256 透明 PNG，/pic/ 路由）
  *   - 备用兜底：V4 手绘贴纸 assets/canteen/food/<key>.jpg（旧图 404 时才用）
- *   - 厨师猪：assets/canteen/chef/{ok,faint,hungry,thirsty,full}.webp（5 表情同构图）
+ *   - 奶蛙厨师：assets/canteen/chef/{clay,ink,flat,chibi}.webp（4 款样式同画布；奶蛙不是鲨猪）
  *   - 底图：assets/canteen/bg-dusk.jpg
  * 以后加菜只改 core/economy.js 会静默退回 emoji——这个测试在提交前把半成品内容拦下来。
  */
@@ -22,7 +22,7 @@ const artDir = join(root, 'assets', 'canteen');
 const foodDir = join(artDir, 'food');
 const oldFoodDir = join(root, 'assets', 'food');
 const chefDir = join(artDir, 'chef');
-const chefMoods = ['ok', 'faint', 'hungry', 'thirsty', 'full'];
+const chefStyles = ['clay', 'ink', 'flat', 'chibi'];
 
 const jpegMagic = (buf) => buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
 const pngMagic = (buf) => buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -66,13 +66,13 @@ test('食堂兜底：每道菜仍有一张 V4 手绘贴纸（assets/canteen/food
   }
 });
 
-test('厨师猪：5 种心情表情 WebP 齐全（同角色、带 alpha、体积受控）', () => {
-  for (const mood of chefMoods) {
-    const file = join(chefDir, mood + '.webp');
-    assert.ok(existsSync(file), '缺厨师猪表情：assets/canteen/chef/' + mood + '.webp');
+test('奶蛙厨师：4 款样式 WebP 齐全（同画布、带 alpha、体积受控）', () => {
+  for (const style of chefStyles) {
+    const file = join(chefDir, style + '.webp');
+    assert.ok(existsSync(file), '缺奶蛙厨师样式：assets/canteen/chef/' + style + '.webp');
     const size = statSync(file).size;
-    assert.ok(size > 20 * 1024 && size < 120 * 1024, mood + '.webp 体积异常：' + size + 'B（目标 20~120KB）');
-    assert.ok(webpMagic(readFileSync(file)), mood + '.webp 不是 WebP');
+    assert.ok(size > 20 * 1024 && size < 120 * 1024, style + '.webp 体积异常：' + size + 'B（目标 20~120KB）');
+    assert.ok(webpMagic(readFileSync(file)), style + '.webp 不是 WebP');
   }
 });
 
@@ -95,14 +95,14 @@ test('食堂 V4：/canteen/art 只放行白名单、拒绝穿越、MIME 正确',
       assert.equal(r.headers.get('content-type'), 'image/jpeg', name + ' MIME');
       assert.ok(jpegMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 JPEG');
     }
-    for (const name of ['chef/ok.webp', 'chef/faint.webp', 'chef/hungry.webp', 'chef/thirsty.webp', 'chef/full.webp']) {
+    for (const name of ['chef/clay.webp', 'chef/ink.webp', 'chef/flat.webp', 'chef/chibi.webp']) {
       const r = await fetch(base + name);
       assert.equal(r.status, 200, name + ' 应可访问');
       assert.equal(r.headers.get('content-type'), 'image/webp', name + ' MIME');
       assert.ok(webpMagic(Buffer.from(await r.arrayBuffer())), name + ' 响应应为 WebP');
     }
     // 用双重编码（%252e）避免 fetch 先把 .. 规范化掉；路由 decode 一次后必须拒绝穿越
-    for (const name of ['bg-dusk.png', '../secret', 'food/%252e%252e%252f%252e%252e%252fpackage.json', 'food/unknown.jpg', 'food/snack.corn.svg', 'chef/unknown.webp', 'chef/ok.png', 'chef/%252e%252e%252fbg-dusk.jpg']) {
+    for (const name of ['bg-dusk.png', '../secret', 'food/%252e%252e%252f%252e%252e%252fpackage.json', 'food/unknown.jpg', 'food/snack.corn.svg', 'chef/unknown.webp', 'chef/ok.webp', 'chef/clay.png', 'chef/%252e%252e%252fbg-dusk.jpg']) {
       const r = await fetch(base + name);
       assert.equal(r.status, 404, name + ' 必须 404（白名单/防穿越）');
     }

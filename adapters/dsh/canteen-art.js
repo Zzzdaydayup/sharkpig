@@ -1,6 +1,6 @@
 /**
  * 猪猪食堂 V4 插画路由（从 routes.js 拆出，保持路由棘轮不涨）。
- * 只服务 assets/canteen 下的三段白名单：底图 / 厨师猪 5 表情 / 备用食材贴纸；不接受任意路径。
+ * 只服务 assets/canteen 下的三段白名单：底图 / 奶蛙厨师 4 样式 / 备用食材贴纸；不接受任意路径。
  * 食材主视觉是旧 /pic/<key>.png，不走这里。
  */
 import { readFile } from 'node:fs/promises';
@@ -11,7 +11,7 @@ export async function handleCanteenArtRoute(req, res, rest, json) {
   if (!rest.startsWith('/canteen/art/') || req.method !== 'GET') return false;
   let name = '';
   try { name = decodeURIComponent(rest.slice('/canteen/art/'.length)); } catch { name = ''; }
-  if (!/^(?:bg-dusk\.jpg|food\/(?:snack|drink)\.[a-z]+\.jpg|chef\/(?:ok|faint|hungry|thirsty|full)\.webp)$/.test(name)) {
+  if (!/^(?:bg-dusk\.jpg|food\/(?:snack|drink)\.[a-z]+\.jpg|chef\/(?:clay|ink|flat|chibi)\.webp)$/.test(name)) {
     json(res, 404, { ok: false, error: 'not found' });
     return true;
   }

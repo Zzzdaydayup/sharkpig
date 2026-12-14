@@ -93,9 +93,22 @@
     check('食堂面板出现', !!one('.spg'));
     check('标题为猪猪食堂', text(one('.spg-title')).indexOf('猪猪食堂') >= 0, text(one('.spg-title')));
     check('两条状态条', all('.spg-stat').length === 2, String(all('.spg-stat').length));
-    check('主厨是厨师猪位图（不是鲨猪矢量）',
-      !!one('.spg-chef img.spg-chef-img') && !one('.spg-chef svg'),
-      one('.spg-chef-img') ? (one('.spg-chef-img').getAttribute('src') || '') + ' tags=' + all('.spg-chef *').map(function (e) { return e.tagName; }).join(',') : '无主厨');
+    check('主厨是奶蛙厨师位图（不是鲨猪矢量，默认黏土 3D）',
+      !!one('.spg-chef img.spg-chef-img') && !one('.spg-chef svg')
+        && one('.spg-chef').getAttribute('data-chef-style') === 'clay',
+      one('.spg-chef-img') ? (one('.spg-chef-img').getAttribute('src') || '') + ' style=' + (one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '') : '无主厨');
+    var styleBtn = one('.spg-chefstyle');
+    check('厨师有换装入口（4 款样式）', !!styleBtn && text(styleBtn).indexOf('换装') >= 0, styleBtn ? text(styleBtn) + ' / ' + styleBtn.getAttribute('title') : '无');
+    var styleSeq = [];
+    for (var sc = 0; sc < 4; sc++) {
+      if (styleBtn) { click(styleBtn); await wait(150); }
+      var scEl = one('.spg-chef');
+      styleSeq.push(scEl ? scEl.getAttribute('data-chef-style') : '?');
+      styleBtn = one('.spg-chefstyle');
+    }
+    check('换装按 clay→ink→flat→chibi→clay 循环（不碰业务状态）',
+      styleSeq.join('>') === 'ink>flat>chibi>clay' && one('.spg-chef').getAttribute('data-chef-style') === 'clay',
+      'seq=' + styleSeq.join('>'));
     check('木牌只挂有货的（≤12 且窄牌一排）', all('.spg-sign').length > 0 && all('.spg-sign').length <= 12, String(all('.spg-sign').length));
     check('稀有度 class 齐全',
       all('.spg-sign.rare, .spg-sign.epic, .spg-sign.legendary').length > 0,
@@ -684,12 +697,13 @@
     var fbadge = one('.spg-mood');
     check('昏迷：食堂显示状态徽章', !!fbadge && text(fbadge).indexOf('昏迷') >= 0, fbadge ? fbadge.className + ' / ' + text(fbadge) : '无');
     check('昏迷徽章配色 class', !!fbadge && fbadge.className.indexOf('spg-mood-faint') >= 0, fbadge ? fbadge.className : '无');
-    check('昏迷时主厨有专属表情 + 关心气泡',
-      !!one('.spg-chef.mood-faint') && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('饿') >= 0,
+    check('昏迷：状态属于沙舟——厨师不跟着晕，只给沙舟提醒',
+      !!one('.spg-chef') && !one('.spg-chef.mood-faint')
+        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('沙舟') >= 0 && text(one('.spg-chefsay')).indexOf('饿') >= 0,
       'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
     var sayBtn = one('.spg-chefsay.act');
     if (sayBtn) { click(sayBtn); await wait(400); }
-    check('点关心气泡 → 直接选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
+    check('点沙舟状态气泡 → 直接给沙舟选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
       'detail=' + !!one('.spg-detail') + ' name=' + text(one('.spg-name')));
     deselect();
     await wait(250);
@@ -708,8 +722,9 @@
     await wait(3000);
     var fullBadge = one('.spg-mood');
     check('好饱：徽章为橙色 class', !!fullBadge && fullBadge.className.indexOf('spg-mood-full') >= 0, fullBadge ? fullBadge.className + ' / ' + text(fullBadge) : '无');
-    check('好饱：主厨开心眯眼 + 一句「吃不下啦」',
-      !!one('.spg-chef.mood-full') && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('吃不下') >= 0,
+    check('好饱：厨师不跟着吃撑，只提醒「沙舟吃不下啦」',
+      !!one('.spg-chef') && !one('.spg-chef.mood-full')
+        && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('沙舟') >= 0 && text(one('.spg-chefsay')).indexOf('吃不下') >= 0,
       'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
     if (!one('.spg-detail')) { var gsig = all('.spg-sign')[0]; if (gsig) { click(gsig); await wait(400); } }
     var fullBtn = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂给它') >= 0 && b.disabled !== true; })[0];

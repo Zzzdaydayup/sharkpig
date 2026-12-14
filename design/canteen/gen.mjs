@@ -34,6 +34,8 @@ const size = argOf('size', '1024x1024');
 const refPath = argOf('ref', '');
 const promptFile = argOf('prompt-file', '');
 const promptArg = argOf('prompt', '');
+// --plain：不套「2D 手绘厚涂」共享前缀，用于 3D/黏土/Q 版等异质画风（提示词自己写全）。
+const plain = process.argv.includes('--plain');
 
 async function readKey() {
   if (process.env.ARK_IMAGE_KEY) return process.env.ARK_IMAGE_KEY.trim();
@@ -61,7 +63,7 @@ const body = { model: MODEL, prompt: '', size, response_format: 'url', watermark
 if (promptFile) body.prompt = (await readFile(join(repoRoot, promptFile), 'utf8')).trim();
 else body.prompt = promptArg;
 if (!body.prompt) throw new Error('缺少 --prompt 或 --prompt-file');
-body.prompt = STYLE + '\n\n' + body.prompt;
+body.prompt = (plain ? '' : STYLE + '\n\n') + body.prompt;
 
 if (refPath) {
   const buf = await readFile(join(repoRoot, refPath));

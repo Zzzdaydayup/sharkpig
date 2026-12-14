@@ -3060,6 +3060,21 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 上线：`deploy.ps1` 自证通过（54 入口 / 38 探针）；`/pic/snack.corn.png` 200 `image/png`、`chef/ok.webp` 200 `image/webp`；
   live client `3378f1e5…`（746452B）与仓库一致；部署未改存档（faint / 库存 3 种；饭票 2→1 是用户自行用掉）。浏览器 `Ctrl+Shift+R` 强刷。
 
+
+### 2026-12-15 食堂 V4.2：主厨换成奶蛙（4 款样式可换装）；沙舟状态与厨师分离
+
+- 用户纠正：**「饿晕/好饿/好渴/好饱」是沙舟的状态**，不该画在厨师脸上；主厨改用用户提供的 `奶蛙.png`（黄色圆身/大绿眼/奶油肚皮），不是鲨猪。
+- 主厨：`design/canteen/refs/naiwa.png` → 4 款样式（`clay` 黏土 3D 默认 / `ink` 手绘绘本 / `flat` 扁平贴纸 / `chibi` Q 版手绘）→
+  品红抠图 + 统一 520×600 画布/底边对齐 → `assets/canteen/chef/{clay,ink,flat,chibi}.webp`（33~51KB/张）。
+  奶蛙戴厨师帽/围裙、举木勺/端小盘菜，站在柜台后卖东西；旧 `chef-pig` 5 表情素材/提示词/构建产物已删除。
+- 换装：菜单下方新增「✦ 换装」按钮（`.spg-chefstyle`），点击按 `clay→ink→flat→chibi→clay` 循环；写
+  `localStorage['sharkpig-games:chef-style']`（只存本地偏好），截图夹具 `?chef=` / `window.__spgChefStyle` 强制；只换厨师图，不碰业务。
+- 状态归属：`CANTEEN_MOOD_SAY` 全部改成「沙舟…」（沙舟饿晕了…/沙舟肚子咕咕叫…/沙舟好渴呀…/沙舟吃不下啦）；
+  `.spg-chef` 不再挂 `mood-*`；气泡 `aria-label` 为「状态提醒：…」，点气泡仍直接给沙舟选一份；喂食 `.bite` 保留。
+- 工具：`design/canteen/gen.mjs` 新增 `--plain`（不套 2D 手绘前缀，用于 3D/Q 版）；`build-chef.py` 重写为奶蛙 4 样式归一化构建。
+- 验证：harness **178/178**（+换装循环、厨师不跟着沙舟饿晕/吃撑）；素材/路由 **6/6**；核心 **592/592**；`test/client` **97/97**；
+  DOM 857→**112**；默认 `clay.webp` 加载 naturalWidth=520，换装切 `ink.webp`；截图新增 `naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png`。
+
 ### 2026-12-14 旅行 V3：它不在家的时候（secondLife）
 
 - **产品换轨**：旅行从「选城市 / 排路线 / 装行囊 / 算失败率」改成「你留东西 → 它自己出门 → 回来带故事」。

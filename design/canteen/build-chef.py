@@ -1,17 +1,18 @@
-"""design/canteen/build-chef.py —— 把 Seedream 生成的厨师猪（品红底 JPG）抠成透明 WebP。
+"""design/canteen/build-chef.py —— 把「奶蛙厨师」候选图（品红底 JPG）抠成透明 WebP。
 
 用法：
   python design/canteen/build-chef.py
 
-输入：design/canteen/generated/chef-pig{,-faint,-hungry,-thirsty,-full}.jpg
-输出：assets/canteen/chef/{ok,faint,hungry,thirsty,full}.webp
+输入：design/canteen/generated/naiwa-{clay,ink,flat,chibi}.jpg
+输出：assets/canteen/chef/{clay,ink,flat,chibi}.webp（520×600，带 alpha）
 
-为什么单独一套：
-  - 厨师猪是“站在柜台后面卖东西”的常驻角色，需要 5 种心情表情；用参考图让 Seedream
-    只改表情、不改造型/姿势/构图，保证同一只猪。
-  - 品红底抠图 + 共享裁切框（各表情的 bbox 实测一致：x≈153..862，y≈66..962），
-    这样换表情时猪不会跳位。
-  - 输出 WebP（带 alpha）单张约 40~70KB，避免 5 张 1024 PNG 把包撑大。
+为什么是 4 款而不是 5 种心情：
+  - 厨师是奶蛙（用户 2026-12-15 指定），它有自己的人格；「饿晕/好饿/好渴/好饱」是沙舟的状态，
+    不再画在厨师脸上，只作为沙舟的状态提醒（徽章 + 气泡 + 场景调色）。
+  - 厨师做 4 款不同画风/造型（黏土 3D / 手绘绘本 / 扁平贴纸 / Q 版手绘），默认最接近原图的
+    「黏土 3D」；可在食堂里点「换装」切换，满足「多做几版不同样式」。
+  - 每款独立抠图后，缩放到统一高度 590、底边对齐、水平居中放进 520×600 画布：
+    换装时脚底/高度不跳位，脚被前景柜台自然挡住。
 """
 from __future__ import annotations
 
@@ -29,18 +30,18 @@ ROOT = HERE.parent.parent
 GEN = HERE / "generated"
 OUT = ROOT / "assets" / "canteen" / "chef"
 
-# 源图名 → 心情
+# 源图名 → 样式 id
 JOBS = [
-    ("ok", "chef-pig"),
-    ("faint", "chef-pig-faint"),
-    ("hungry", "chef-pig-hungry"),
-    ("thirsty", "chef-pig-thirsty"),
-    ("full", "chef-pig-full"),
+    ("clay", "naiwa-clay"),    # 黏土 3D（默认，最接近用户提供的奶蛙原图）
+    ("ink", "naiwa-ink"),      # 手绘绘本（对齐小店/旅行画风）
+    ("flat", "naiwa-flat"),    # 扁平贴纸
+    ("chibi", "naiwa-chibi"),  # Q 版手绘
 ]
 
-# 所有表情共用的裁切框（原图 1024 坐标）：包含帽顶/星星/脚底，留 10px 边。
-CROP = (140, 56, 880, 972)
-OUT_H = 600
+CANVAS = (520, 600)
+TARGET_H = 590
+BOTTOM_PAD = 4
+MAX_W = 500
 
 
 def is_magenta(rgb: np.ndarray, loose: bool = True) -> np.ndarray:
@@ -126,8 +127,24 @@ def cutout(src: Path) -> Image.Image:
 
     bleed = edge_extend(np.clip(out, 0, 255).astype(np.uint8), alpha.astype(np.uint8))
     rgba = np.dstack([bleed, alpha]).astype(np.uint8)
-    full = Image.fromarray(rgba, "RGBA")
-    return full.crop(CROP)
+    return Image.fromarray(rgba, "RGBA")
+
+
+def normalize(cut: Image.Image) -> Image.Image:
+    """按 alpha bbox 裁紧 → 等比缩到统一高度 → 底边对齐、水平居中放进 520×600 画布。"""
+    bbox = cut.getbbox()
+    if not bbox:
+        raise RuntimeError("抠图后没有有效像素")
+    cropped = cut.crop(bbox)
+    scale = min(TARGET_H / cropped.height, MAX_W / cropped.width)
+    w = max(1, round(cropped.width * scale))
+    h = max(1, round(cropped.height * scale))
+    im = cropped.resize((w, h), Image.LANCZOS)
+    canvas = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
+    x = (CANVAS[0] - w) // 2
+    y = CANVAS[1] - BOTTOM_PAD - h
+    canvas.paste(im, (x, y), im)
+    return canvas
 
 
 def main() -> int:
@@ -136,13 +153,12 @@ def main() -> int:
     if missing:
         print("缺源图（先跑 gen.mjs）：" + ", ".join(missing))
         return 1
-    for mood, name in JOBS:
+    for style, name in JOBS:
         cut = cutout(GEN / (name + ".jpg"))
-        w = round(cut.width * OUT_H / cut.height)
-        im = cut.resize((w, OUT_H), Image.LANCZOS)
-        dst = OUT / (mood + ".webp")
+        im = normalize(cut)
+        dst = OUT / (style + ".webp")
         im.save(dst, "WEBP", quality=90, method=6)
-        print(f"{mood:8s} {cut.width}x{cut.height} → {w}x{OUT_H}  {dst.stat().st_size // 1024}KB  {dst}")
+        print(f"{style:6s} bbox={cut.getbbox()} → {im.size}  {dst.stat().st_size // 1024}KB  {dst}")
     return 0
 
 
