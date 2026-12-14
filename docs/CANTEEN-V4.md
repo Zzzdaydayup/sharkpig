@@ -4,6 +4,8 @@
 > **会呼吸的手绘小店 + 全 12 道菜可翻看的菜单 + 会按心情表演的主厨 + 完整反馈的转盘**。
 > 不新增玩法、不改数值、不改存档、不改不可协商的 [SPEC](SPEC.md)；核心是**外显**。
 
+![食堂 V4 改造前后](../design/canteen-v4/before-after-rich.png)
+
 ## 1. 为什么改：从第一性原理看旧实现
 
 依据 2026-12-14 对线上真实存档（3080）与基线构建（commit `2a506e5` 的 `lib/client.js`）的实测：
@@ -148,6 +150,7 @@
 - 路由实测（standalone host）：`bg-dusk.jpg`/`food/snack.corn.jpg`/`food/drink.chagee.jpg` 均 200 + `image/jpeg`；
   `bg-dusk.png`、`../secret`、编码穿越、未知 key 均 404。
 - 真机截图（`design/canteen-v4/`）：
+  `before-after-rich.png`（并排对比）；
   `base-rich / base-empty / base-wheel / base-sel`（改造前）对比
   `v4-rich / v4-empty / v4-sel / v4-exchange / v4-wheel / v4-prize / v4-menu / v4-live-faint / v4-full / v4-short / v4-short-menu / v4-short-empty`。
 - 实测对比（同 3080 状态夹具、同视口 1262×704、CDP 读取）：
