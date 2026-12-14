@@ -36,7 +36,12 @@ export const FIGHT_ACTIONS = Object.freeze({
   ko: '状态-昏迷-循环',
 });
 
-/** 一局的配置。经验值（kicks/target）是规则数据，不是表现层状态。 */
+/**
+ * 一局的配置。经验值（kicks/target）是规则数据，不是表现层状态。
+ * 注：乐恩脚 BOSS 版目前是未完成的实验版（3 心 + 投食 AI），用户 2026-12-15 反馈
+ * “不算真正的 BOSS”，UI 入口已由 83-fight.js 的 KICK_BOSS_ENABLED=false 关闭；
+ * 保留这里的规则配置与测试，等新玩法重做通过后再开放。
+ */
 export const FIGHT_CONFIG = Object.freeze({
   fist: {
     pure: Object.freeze({

@@ -3210,3 +3210,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   日记核心 **51/51**、核心 **618/618**、`test/client` **114/114**、`npm test` **813/813**。
 - **截图**：`v4-menu{,-seen,-empty,-rich}.png`、`v4-diary{,-empty}.png`、`v4-short-diary.png` 重拍；`v4-rich/v4-live-faint/v4-short/v4-chef-*` 重拍（无换装按钮）。
 - **上线**：live client `5db71e3c…`（976503B）与仓库一致；V4.4 纯客户端 + 日记生成侧（服务端无需 reload）；用户存档未动（faint / 1 票 / 0 饱食）。
+
+### 2026-12-15 乐恩脚 BOSS 暂关：用户反馈“还没做，应该还开放不了”
+
+- **用户反馈**：乐恩脚 BOSS 版只是把老七拳的投食/三心套在踢飞上，没有乐恩脚自己的 Boss 玩法，当前不算做完，应该先不开放；需要想一个真正好玩的方案。
+- **入口闸门**：`83-fight.js` 新增 `KICK_BOSS_ENABLED=false`。选中乐恩脚时，版本按钮的 `BOSS版` 变为禁用态「制作中」（`not-allowed` + 说明 title），
+  自动落到纯揍版；`startRound('kick','boss')` 也强制回纯揍，避免「换一款」或旧状态把它带出来；切回老七拳后 BOSS 入口恢复。
+- **保留**：旧实验版的规则/数值/测试仍在 `core/fight.js`、`83-fight.js`、`test/core/fight.test.mjs`，不删除，供重做时复用或替换；
+  `docs/FIGHT-SLICE.md`、`ROADMAP.md`（新增 F8）、`STATUS.md` 均改为“乐恩脚 BOSS 未开放、待重做”，不再把它写成已交付。
+- **验证（2026-12-15）**：联调台真点击——选乐恩脚后 `mode=kick, variant=pure`、BOSS 按钮文本「制作中」且 disabled、真实点击无效、
+  `restart('kick','boss')` 仍回纯揍、切回老七拳后 BOSS 恢复可点、禁用按钮 cursor=`not-allowed`；core 8/8、client 65/65 复跑通过。
+- **下一步**：先定乐恩脚 BOSS 的新玩法（候选：三招踢馆 / 金锅大满贯 / 弹墙破甲），确认后重做、补测试、再打开 `KICK_BOSS_ENABLED` 并更新文档。
