@@ -178,6 +178,34 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 - 真正的双角色分层混合——需要新素材管线，排在"把鲨猪做好"之后。
 - **旅行/属性/护照已解冻**（R7）；AI 导演/记忆/季节/640 Atlas 已接第一切片，多段剧本/关系网仍是后续。
 
+### R8 任务板（打鲨猪 · 2026-12-15 接管）
+
+> 2026-12-14 审视结论：上一任只交了独立样片，没有接入本体，规则内联、重开漏状态、奖励/日记是假反馈。
+> 2026-12-15 用户拍板：**本体直接进入游戏状态**；**结算奖励/日记不做**；结算文字精简；模块全权接管。
+> 当前事实与验证明细见 [`FIGHT-SLICE.md`](FIGHT-SLICE.md)。
+
+| ID | 任务 | 负责人 | 文件 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| F1 | 规则抽离到零 IO 的 `core/fight.js`；一局初值/重置、伤害、得分、评级、Boss 权重池、最高分 key | 工程师（接管） | `core/fight.js`、`test/core/fight.test.mjs` | `node --test test/core/fight.test.mjs` 8/8；重置逐项断言 | 完成 |
+| F2 | 战斗动作进主图集（10 段 `fight-*` / 116 帧），旧 45 段与包围盒不变 | 工程师（接管） | `design/fight/tools/build-atlas.py`、`assets/pet/atlas/` | `node scripts/atlas-gate.mjs` PASS（386 条；55 动作/46 页/2289 帧） | 完成 |
+| F3 | 本体游戏态：同一 renderer + 同一 shadow root + 全屏输入/HUD/FX；无 iframe/新窗口/第二只猪 | 工程师（接管） | `lib/client/parts/83-fight.js`、`84-runtime.js`、`86-runtime-mount.js` | staging 真右键 → 菜单点击 → 画布 1→2（原 renderer+FX）；`/menu/action` 0 请求 | 完成 |
+| F4 | 四个模式收口：纯揍/BOSS 差异、乐恩脚 BOSS 真实威胁、纯揍可达评级、最高分四组合隔离 | 工程师（接管） | `core/fight.js`、`83-fight.js`、`test/core/fight.test.mjs` | 单测；staging 纯揍 B 2113 + 新纪录；联调台乐恩脚 BOSS 投掷/扣心 | 完成 |
+| F5 | 结算与边界：删奖励/日记/掉落；只留评级/标题/得分/最高分/三个按钮；最高分 KO 瞬间落盘 | 工程师（接管） | `83-fight.js`、`test/client/runtime-mount.test.mjs` | staging 结算卡文本核对；KO 期间退出仍保存；无 `/fight/*`、无存档写入 | 完成 |
+| F6 | 重开/退出清洁：地鼠/弹飞/弹道/倒计时/蓄力全清；退出恢复宿主意图/姿态/叠层/气泡/away | 工程师（接管） | `83-fight.js`、`core/fight.js`、`86-runtime-mount.js` | 联调台地鼠/飞行中重开无幽灵；staging `✕`/`Esc` 后画布 1、宿主恢复、菜单可再开 | 完成 |
+| F7 | 约束文件与文档：重写 `FIGHT-SLICE.md`，补齐 ROADMAP/STATUS 的交付与验证记录 | 工程师（接管） | `docs/FIGHT-SLICE.md`、`docs/ROADMAP.md`、`docs/STATUS.md` | doc-gate 通过；文档只描述当前运行版本 | 完成 |
+
+**R8 验证记录（2026-12-15，staging 3099 + 独立 DSH_HOME；headless Chrome + CDP 真输入）**
+
+- 自动：core 8/8；`runtime-mount.test.mjs` 49/49；`runtime-away.test.mjs` 8/8；`away-panel + travel-hots` 57/57；`build-client.mjs --check` 通过；`atlas-gate` PASS。
+- 真机：右键菜单 9 项 → `🥊 打鲨猪` 同页进入；纯揍真点击 2013 伤害 → 结算 **B / 新纪录 / 2113**，`再来一局` 清回 0 伤 0 分且保留最高分；
+  `✕` 退出画布回到 1；刷新后重进纯揍，最高分仍为 2113；乐恩脚真按住/拖方向/松手进入 `flying`，`Esc` 中途退出正常归还；全程 0 未捕获异常、无素材 404。
+- 联调台（同一套 83/84 + 真实图集）：BOSS 地鼠、缩壳开缝破壳、格挡三下破防、投掷格挡/完美格挡、瞬移打断、波次事件、乐恩脚 BOSS 投掷扣心全部实测。
+
+**R8 明确不做**：结算奖励、日记/食材/库存、宿主存档字段、`/fight/*` 路由、独立排行榜、iframe/新窗口/第二只猪、键盘战斗输入。
+旧样片里的卡牌、铁头/求饶、按饱食度分难度不进入当前版本；`design/fight-demo.html` 仅作设计参考，不再加规则。
+
+**R8 后续可调**：投掷/踢飞/过伤阈值需真人多轮试玩；乐恩脚 BOSS 的 AI 启动时机（当前第一次踢飞离地后）可调；触屏未单独 QA。
+
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 
 | 层 | 命令 | 期望 |
