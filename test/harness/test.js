@@ -108,6 +108,12 @@
     check('详情卡有稀有度缎带', !!one('.spg-ribbon'), text(one('.spg-ribbon')));
     check('详情卡有效果胶囊', !!one('.spg-effpill'), text(one('.spg-effpill')));
     check('选中后场景常驻+详情浮层', !!one('.spg-scene') && !!one('.spg-detailwrap-float'), 'scene=' + all('.spg-scene').length + ' float=' + all('.spg-detailwrap-float').length);
+    check('木牌是 40px+ 的点击目标（不再 19px 窄条）',
+      all('.spg-sign').every(function (el) { return el.getBoundingClientRect().width >= 40; }),
+      all('.spg-sign').slice(0, 3).map(function (el) { return Math.round(el.getBoundingClientRect().width); }).join('/'));
+    check('详情卡有风味描述与图鉴进度',
+      !!one('.spg-desc') && text(one('.spg-desc')).length > 0 && text(one('.spg-detail-foot')).indexOf('/') >= 0,
+      'desc=' + text(one('.spg-desc')) + ' foot=' + text(one('.spg-detail-foot')));
 
     // ---------- 喂食成功 ----------
     // 叠层用的时间轴：与 lib/index.js 的 FEED_FX 同值（夹在末尾 4 秒内跑完）
@@ -124,6 +130,7 @@
       await wait(600);
       check('点击喂食触发 POST /feed', calls('/feed').length === 1, JSON.stringify(calls('/feed')[0] ? calls('/feed')[0].body : null));
       check('喂食后面板保持打开', !!one('.spg'));
+      check('喂食时主厨也在张嘴接食', !!one('.spg-chef.bite'), one('.spg-chef') ? one('.spg-chef').className : '无主厨');
       check('喂食显示实际增量', text(one('.spg-toastfixed')).indexOf('+') >= 0, 'toast=' + text(one('.spg-toastfixed')) + ' calls=' + JSON.stringify(window.__calls.slice(-1)));
       // 食物叠层：1.55s 出现、3.5s 结束（与 FEED_FX 同值）
       await wait(1400);
@@ -139,6 +146,23 @@
       var flyLeft = one('.spg-fly');
       check('食物叠层会自动消失', flyGone, flyLeft ? ('仍在，transform=' + flyLeft.style.transform + ' opacity=' + flyLeft.style.opacity) : '');
     }
+
+    // ---------- 图鉴 / 菜单：12 道菜都能翻看，不再"有货才看得到" ----------
+    deselect();
+    await wait(250);
+    var menuBtn = one('.spg-allbtn');
+    check('菜单入口常驻（不依赖有货）', !!menuBtn && text(menuBtn).indexOf('菜单') >= 0, menuBtn ? text(menuBtn) : '无');
+    if (menuBtn) { click(menuBtn); await wait(450); }
+    check('菜单打开后 12 道菜全部可见',
+      !!one('.spg-allwrap') && all('.spg-slot').length === 12
+        && all('.spg-slot').every(function (s) { return !!s.querySelector('img') && !!s.querySelector('.spg-slot-name'); }),
+      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length);
+    var menuSlot = all('.spg-slot')[0];
+    if (menuSlot) { click(menuSlot); await wait(400); }
+    check('点菜单卡片 → 关闭菜单并打开详情', !one('.spg-allwrap') && !!one('.spg-detail') && text(one('.spg-name')).length > 0,
+      'wrap=' + !!one('.spg-allwrap') + ' detail=' + !!one('.spg-detail') + ' name=' + text(one('.spg-name')));
+    deselect();
+    await wait(250);
 
     // ---------- 饭票：0 张 ----------
     deselect();
@@ -181,6 +205,9 @@
       var hub = one('.spg-hub');
       check('有票时中心按钮可用', !!hub && hub.disabled === false, hub ? 'disabled=' + hub.disabled : '无');
       check('转盘面板显示剩余饭票', /饭票\s*×\s*1/.test(text(one('.spg-wheelfoot') || document.body)), text(one('.spg-wheelfoot')));
+      check('转盘有场景化标题（不是一块孤零零的木盘）',
+        !!one('.spg-wheelhead') && text(one('.spg-wheelhead')).indexOf('今日吃点什么') >= 0,
+        text(one('.spg-wheelhead')));
 
       // ---------- 转盘几何：图标必须落在扇区中线、同一半径、正向，且与 SVG 盘面同心 ----------
       var ring = one('.spg-wheelring');
@@ -246,6 +273,10 @@
         var pzPos = pz ? getComputedStyle(pz).position : 'none';
         check('气泡在木板内', !!pz && !!one('.spg-wheelboard'), 'inBoard=' + !!(pz && one('.spg-wheelboard')));
         check('气泡显示食材图片', !!(one('.spg-prize') && one('.spg-prize').querySelector('img')), 'img=' + !!(one('.spg-prize') && one('.spg-prize').querySelector('img')));
+        check('中奖卡有稀有度/效果/风味（不只是一张图）',
+          !!one('.spg-prize-kicker') && !!one('.spg-prize-meta') && /(普通|稀有|史诗|传说)/.test(text(one('.spg-prize-meta')))
+            && !!one('.spg-prize-desc') && text(one('.spg-prize-desc')).length > 0,
+          'meta=' + text(one('.spg-prize-meta')) + ' desc=' + text(one('.spg-prize-desc')));
         var pzBtns = one('.spg-prize') ? one('.spg-prize').querySelectorAll('button') : [];
         check('气泡只有一个按钮且是「收下」', pzBtns.length === 1 && text(pzBtns[0]).indexOf('收下') >= 0, 'btns=' + pzBtns.length + ' txt=' + (pzBtns[0] ? text(pzBtns[0]) : '-'));
         var pzClose = one('.spg-prize') ? one('.spg-prize').querySelector('button') : null;
@@ -337,6 +368,14 @@
     check('空库存时面板仍渲染', !!one('.spg'));
     check('空库存显示提示文案', !!one('.spg-empty-d'), text(one('.spg-empty-d')));
     check('空库存显示引导卡', !!one('.spg-empty'), text(one('.spg-empty-t')));
+    var emptyMenuBtn = one('.spg-empty-menu');
+    if (emptyMenuBtn) { click(emptyMenuBtn); await wait(450); }
+    check('空店也能翻菜单：12 道菜全部可见（未见过 12）',
+      !!one('.spg-allwrap') && all('.spg-slot').length === 12 && all('.spg-slot.unseen').length === 12,
+      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length + ' unseen=' + all('.spg-slot.unseen').length);
+    if (one('.spg-all-x')) { click(one('.spg-all-x')); await wait(350); }
+    check('合上菜单回到空店', !one('.spg-allwrap') && !!one('.spg-empty') && !!one('.spg-empty-btn'),
+      'wrap=' + !!one('.spg-allwrap') + ' empty=' + !!one('.spg-empty'));
     if (one('.spg-empty-btn')) {
       click(one('.spg-empty-btn'));
       await wait(500);
@@ -517,7 +556,9 @@
       click(cornSlot);
       await wait(250);
       if (!one('.spg-detail')) { click(cornSlot); await wait(250); }
-      check('三合一面板按钮出现', !!one('.spg-exchange'), text(one('.spg-exchange')));
+      check('三合一面板按钮出现（在详情卡里，不是被场景挡住的死按钮）',
+        !!one('.spg-exchange') && !!one('.spg-detail .spg-exchange') && !!one('.spg-detail .spg-exrow'),
+        'btn=' + !!one('.spg-exchange') + ' inDetail=' + !!one('.spg-detail .spg-exchange') + ' txt=' + text(one('.spg-exchange')));
       if (one('.spg-exchange')) {
         click(one('.spg-exchange'));
         await wait(500);
@@ -640,6 +681,15 @@
     var fbadge = one('.spg-mood');
     check('昏迷：食堂显示状态徽章', !!fbadge && text(fbadge).indexOf('昏迷') >= 0, fbadge ? fbadge.className + ' / ' + text(fbadge) : '无');
     check('昏迷徽章配色 class', !!fbadge && fbadge.className.indexOf('spg-mood-faint') >= 0, fbadge ? fbadge.className : '无');
+    check('昏迷时主厨有专属表情 + 关心气泡',
+      !!one('.spg-chef.mood-faint') && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('饿') >= 0,
+      'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
+    var sayBtn = one('.spg-chefsay.act');
+    if (sayBtn) { click(sayBtn); await wait(400); }
+    check('点关心气泡 → 直接选中一份能吃的', !!one('.spg-detail') && text(one('.spg-name')).length > 0,
+      'detail=' + !!one('.spg-detail') + ' name=' + text(one('.spg-name')));
+    deselect();
+    await wait(250);
     if (!one('.spg-detail')) { var fsig = all('.spg-sign')[0]; if (fsig) { click(fsig); await wait(400); } }
     var faintBtn = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂它醒过来') >= 0; })[0];
     check('昏迷时主按钮文案为「喂它醒过来」', !!faintBtn, faintBtn ? text(faintBtn) : all('.spg-actions .spg-btn').map(text).join('/'));
@@ -655,6 +705,9 @@
     await wait(3000);
     var fullBadge = one('.spg-mood');
     check('好饱：徽章为橙色 class', !!fullBadge && fullBadge.className.indexOf('spg-mood-full') >= 0, fullBadge ? fullBadge.className + ' / ' + text(fullBadge) : '无');
+    check('好饱：主厨开心眯眼 + 一句「吃不下啦」',
+      !!one('.spg-chef.mood-full') && !!one('.spg-chefsay') && text(one('.spg-chefsay')).indexOf('吃不下') >= 0,
+      'chef=' + (one('.spg-chef') ? one('.spg-chef').className : '无') + ' say=' + text(one('.spg-chefsay')));
     if (!one('.spg-detail')) { var gsig = all('.spg-sign')[0]; if (gsig) { click(gsig); await wait(400); } }
     var fullBtn = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂给它') >= 0 && b.disabled !== true; })[0];
     check('好饱时喂食按钮可用（不拦截）', !!fullBtn, fullBtn ? text(fullBtn) : '无可用按钮');
@@ -768,7 +821,7 @@
       !one('.spg-scene') && all('.spg-qnote').length === 3 && !!one('.spg-board'),
       'scene=' + !!one('.spg-scene') + ' notes=' + all('.spg-qnote').length + ' board=' + !!one('.spg-board'));
     var questW = one('.spg') ? one('.spg').getBoundingClientRect().width : 0;
-    check('委托页签 · 3：面板变宽（280 → 320）', questW > sceneW && questW >= 318,
+    check('委托页签 · 3：面板变宽（340 → 380）', questW > sceneW && questW >= 378 && sceneW >= 338,
       'scene=' + Math.round(sceneW) + ' quests=' + Math.round(questW));
     var rewardTxt = all('.spg-reward').map(text).join('|');
     check('委托页签 · 奖励用真实 reward 字段（普通食材 / 饭票）',

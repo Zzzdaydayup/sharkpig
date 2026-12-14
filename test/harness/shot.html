@@ -84,6 +84,13 @@
     window.__state.unlocked = {};
     window.__state.canteen.satiety = 12;
     window.__state.canteen.thirst = 8;
+  } else if (theme === 'live') {
+    // 线上真实状态夹具（2026-12-14 快照）：只解锁 3 种、库存 3 份、饿晕、2 张饭票
+    window.__state.inventory = { 'snack.corn': 1, 'drink.mangopomelo': 1, 'snack.chips': 2 };
+    window.__state.unlocked = { 'snack.corn': Date.now() - 86400000, 'drink.mangopomelo': Date.now() - 43200000, 'snack.chips': Date.now() - 3600000 };
+    window.__state.canteen.satiety = 0;
+    window.__state.canteen.thirst = 0;
+    window.__state.canteen.mood = { code: 'faint', label: '昏迷', forced: true, sinceAt: Date.now() - 3600000 };
   } else if (theme === 'focus') {
     window.__state.phase = 'focus';
     window.__state.endsAt = Date.now() + 12 * 60000 + 34000;
@@ -119,6 +126,8 @@
   window.__state.canteen.meal.tokens = q.get('meal') === '1' ? 1 : 0;
   var tokensQ = q.get('tokens');
   if (tokensQ !== null && Number(tokensQ) >= 0) window.__state.canteen.meal.tokens = Math.min(2, Math.round(Number(tokensQ) || 0));
+  if (/[?&]corn3=1/.test(location.search)) window.__state.inventory['snack.corn'] = 3;
+  if (/[?&]menu=1/.test(location.search)) window.__wantMenu = true;
 
   window.fetch = (url, opts) => {
     const method = (opts && opts.method) || 'GET';
@@ -137,6 +146,7 @@
 <script>
   window.__ModuleLoader__ = { load: ({ id, factory }) => { window.__factory = factory; } };
 </script>
+<script>window.__spgCanteenArtBase = 'file:///D:/pet/dsh-pet-games/assets/canteen';</script>
 <script src="file:///D:/pet/dsh-pet-games/test/harness/client.js"></script>
 <script>
   (function () {
@@ -172,13 +182,18 @@
       var s = document.querySelector('.spg-slot');
       var sp = document.querySelector('.spg');
       var cs = sp ? getComputedStyle(sp) : null;
+      var rr = function (el) { if (!el) return null; var b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+      var scene = document.querySelector('.spg-scene');
       document.title = JSON.stringify({
-        grid: g ? g.getBoundingClientRect().width : null,
-        wrap: gw ? gw.getBoundingClientRect().width : null,
-        slot: s ? [s.getBoundingClientRect().width, s.getBoundingClientRect().height] : null,
-        slots: document.querySelectorAll('.spg-slot').length,
-        opacity: cs ? cs.opacity : null,
-        panelW: sp ? sp.getBoundingClientRect().width : null
+        inner: [window.innerWidth, window.innerHeight],
+        panel: rr(sp),
+        scene: rr(scene),
+        signs: rr(document.querySelector('.spg-signs')),
+        actions: rr(document.querySelector('.spg-actions')),
+        top: rr(document.querySelector('.spg-top')),
+        counter: scene ? getComputedStyle(scene).getPropertyValue('--spg-counter-y') : null,
+        compact: sp ? sp.className : null,
+        slots: document.querySelectorAll('.spg-slot').length
       });
     } catch (e) { document.title = 'DIAG-ERR ' + e.message; }
   }, 4000);
