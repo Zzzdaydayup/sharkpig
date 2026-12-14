@@ -208,7 +208,7 @@
 - 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
   `chef/{clay,ink,flat,chibi}.webp` 与兼容别名 `chef/{ok,faint,hungry,thirsty}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
   未知 key、`chef/full.webp`、`chef/old.webp`、`chef/clay.png` 均 404。
-- 线上 3080（V4.2 兼容上线）：新客户端已更新为 `b936efff…`（751936B，与仓库一致）；因并行旅行 WIP 尚未提交，
+- 线上 3080（V4.2 兼容上线）：新客户端与仓库当前构建一致（写本文时 `20695c9b…`，941991B；并行旅行 WIP 期间会随其重建变化，canteen 代码不变）；因并行旅行 WIP 尚未提交，
   服务端进程仍是 V4.1 白名单，`/canteen/art/chef/{ok,faint,hungry,thirsty}.webp` 均 200 `image/webp`（4 款样式的旧名别名），
   `clay/ink/flat/chibi.webp` 暂 404；新客户端 404 时按样式回退到旧名，所以强刷后 4 款奶蛙样式与换装都可用。
   `/pic/snack.corn.png` 200 `image/png`；`/state.catalog['snack.corn'].desc` 已带风味；部署不改用户存档。
