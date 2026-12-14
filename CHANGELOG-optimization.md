@@ -3075,8 +3075,8 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 验证：harness **178/178**（+换装循环、厨师不跟着沙舟饿晕/吃撑）；素材/路由 **6/6**；核心 **592/592**；`test/client` **97/97**；
   全量 `npm test` **781/781**；DOM 857→**112**；默认 `clay.webp` 加载 naturalWidth=520，换装切 `ink.webp`；
   截图新增 `naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png`。
-- 兼容：新增 `chef/ok.webp`（clay 字节别名）+ 客户端 404 回退 `ok.webp`；旧进程（V4.1 白名单只认 ok）在
-  「服务端未 reload、页面先刷新」时也能显示奶蛙，不会空白；`deploy.ps1` 后新白名单直接走 `<style>.webp`。
+- 兼容：`chef/{ok,faint,hungry,thirsty}.webp` 分别是 clay/ink/flat/chibi 的字节别名；客户端当前样式 404 时按样式回退到旧名。
+  V4.1 旧进程白名单只认旧名，「服务端未 reload、页面先刷新」时也能显示奶蛙并完整换装；`deploy.ps1` 后新白名单直接走 `<style>.webp`。
 
 ### 2026-12-14 旅行 V3：它不在家的时候（secondLife）
 

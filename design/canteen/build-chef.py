@@ -13,9 +13,12 @@
     「黏土 3D」；可在食堂里点「换装」切换，满足「多做几版不同样式」。
   - 每款独立抠图后，缩放到统一高度 590、底边对齐、水平居中放进 520×600 画布：
     换装时脚底/高度不跳位，脚被前景柜台自然挡住。
+  - 额外复制 4 个旧名别名（V4.1 白名单只认 ok/faint/hungry/thirsty）：
+    ok=clay、faint=ink、hungry=flat、thirsty=chibi；旧服务端进程未 reload 时由客户端 404 回退使用。
 """
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -159,6 +162,10 @@ def main() -> int:
         dst = OUT / (style + ".webp")
         im.save(dst, "WEBP", quality=90, method=6)
         print(f"{style:6s} bbox={cut.getbbox()} → {im.size}  {dst.stat().st_size // 1024}KB  {dst}")
+    # 旧服务端白名单兼容别名（字节一致，不额外占空间）
+    for alias, style in (("ok", "clay"), ("faint", "ink"), ("hungry", "flat"), ("thirsty", "chibi")):
+        shutil.copyfile(OUT / (style + ".webp"), OUT / (alias + ".webp"))
+        print(f"{alias:6s} = {style}.webp（旧服务端兼容别名）")
     return 0
 
 
