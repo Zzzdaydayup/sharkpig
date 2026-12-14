@@ -1,0 +1,328 @@
+/**
+ * core/second-life-view.js —— 「它不在家的时候」只读投影（TRAVEL-V3-SPEC §5）
+ *
+ * 只读：不写状态、不读时钟（now 由调用方传入）、不碰 IO。
+ * 快照（/state.secondLife）只读这里；UI 不允许自己拿内部字段。
+ *
+ * 硬要求（§5，测试逐条守着）：
+ *   - 没有 dest / remainingMs / dueAt / failChance / foodNeed / stamina / attrs / progress 分母；
+ *   - status==='away' 时 awayInfo 只含 { startedAt, day, postcard }，不带目的地；
+ *     只有 postcard 已经寄到时，awayInfo.postcard 才带 cityId / cityName / image；
+ *   - 不给归期、不给倒计时、不给剩余时间：day 只是「第几天」（1 起，封顶 4）；
+ *   - 没有「领取」门槛：latestReturn / returns / keepsakes / visited / friends 在归来那一刻已写好，
+ *     seen 只是「有没有打开看过」；
+ *   - 坏档不抛错：先过 normalizeSecondLife 再投影；
+ *   - 不修改入参；返回全新对象（normalize 已深拷贝，视图不把 state 的引用直接交出去）。
+ *
+ * 投影字段（与 §5 一一对应）：
+ *   exists, version, status, away, awaySince, day, offerings, basket, basketFull, notice,
+ *   awayInfo, latestReturn, returns, unseenReturns, keepsakes, shelf, friends, visited,
+ *   habits, promises, meta
+ *
+ * 约定/取舍（实现可更丰富，但不违约；这里写明以免 UI/路由猜）：
+ *   - 所有 URL 以 /sharkpig-games 开头：
+ *       · 食物图：/sharkpig-games/pic/<catalogKey>.png；另带 emoji 作无图回退；
+ *       · 旧物图：/sharkpig-games/life/art/object-<objectId>.jpg；
+ *       · 朋友图：/sharkpig-games/life/art/friend-<friendId>.jpg；
+ *       · 城市照片：/sharkpig-games/travel/photo/<cityId>.jpg（Return.photo.src / postcard.image）；
+ *       · 三张场景图（scene-home/away/return）由 UI 直接拼，不走这个投影。
+ *   - keepsakes[].fromCity / Return.keepsake.fromCity 是**城市显示名**（如「成都」），
+ *     方便 UI 直接写「从成都带回来的」；内部另有 fromCityId 不投影。
+ *   - offerings 只列「真的可以放到门口」的东西：库存 >= 1 的食物（或已在篮子里的那份）
+ *     + 已拥有的旧物；inBasket 表示当前在门口。篮子 key 不重复，所以 inBasket 是精确布尔。
+ *   - 篮子最多 2 件；basketFull 以实际投影出的篮子件数判断。
+ *   - notice 只在 10 分钟窗口内投影（与 tick 清理同一 TTL）；它只是「它注意到了」的短反馈。
+ *   - returns：最近 20 条（按时间倒序）；unseenReturns 统计状态里全部未看过的归来。
+ *   - friends：按初次相遇时刻升序（同刻按 id）；visited：按最近到访倒序（同刻按 id）；
+ *     keepsakes / shelf：按首次获得升序（同刻按 id）；promises：按许下顺序（旧→新）。
+ *   - meta.trips = 已出发的次数（stats.trips，含在途那一趟）；meta.firstTime 只在还没出发过时
+ *     给 true（缺省不出现）。
+ */
+import { CATALOG } from './economy.js';
+import { cityById } from './cities.js';
+import { cityPoint } from './city-geo.js';
+import {
+  normalizeSecondLife, SL_TIMING, SL_RULES, _unwrapState,
+} from './second-life.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FOOD_PIC_BASE = '/sharkpig-games/pic/';
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function own(obj, key) {
+  return isObj(obj) && typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function urlPart(v) {
+  const s = typeof v === 'string' ? v : '';
+  try {
+    return encodeURIComponent(s);
+  } catch {
+    return s.replace(/[^A-Za-z0-9._-]/g, '_');
+  }
+}
+
+function cityOf(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const c = cityById(id);
+  return isObj(c) && typeof c.id === 'string' && c.id === id ? c : null;
+}
+
+function catOf(key) {
+  if (typeof key !== 'string' || !key) return null;
+  return Object.prototype.hasOwnProperty.call(CATALOG, key) && isObj(CATALOG[key]) ? CATALOG[key] : null;
+}
+
+/** 门口 key 解析（与 second-life.js 同一约定）；视图只认合法 key，坏条目直接不投影。 */
+function parseBasketKey(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (s.startsWith('food:')) {
+    const id = s.slice(5).trim();
+    if (!id || !catOf(id)) return null;
+    return { kind: 'food', id, key: 'food:' + id };
+  }
+  if (s.startsWith('keepsake:')) {
+    const id = s.slice(9).trim();
+    if (!id) return null;
+    return { kind: 'keepsake', id, key: 'keepsake:' + id };
+  }
+  return null;
+}
+
+function foodPicUrl(key) {
+  return FOOD_PIC_BASE + urlPart(key) + '.png';
+}
+
+/** 在途第几天：1 起、封顶 maxDays；没有归期，也不显示「还有多久」。 */
+function dayOfTrip(trip, nowMs) {
+  const base = nowMs > 0 ? nowMs : trip.startedAt;
+  const elapsed = Math.max(0, base - trip.startedAt);
+  return Math.max(1, Math.min(SL_RULES.maxDays, Math.floor(elapsed / DAY_MS) + 1));
+}
+
+/** 把一条归一化后的 Return 原样投影（归一化已经只保留 §5 字段、且不引用 state）。 */
+function projectReturn(ret) {
+  if (!isObj(ret)) return null;
+  return {
+    id: ret.id,
+    at: ret.at,
+    cityId: ret.cityId,
+    cityName: ret.cityName,
+    stage: ret.stage,
+    seen: ret.seen,
+    title: ret.title,
+    lines: [...ret.lines],
+    note: ret.note,
+    noteSource: ret.noteSource,
+    photo: { ...ret.photo },
+    friend: ret.friend ? { ...ret.friend } : null,
+    guest: ret.guest ? { ...ret.guest } : null,
+    keepsake: ret.keepsake ? { ...ret.keepsake } : null,
+    change: ret.change ? { ...ret.change } : null,
+    promise: ret.promise ? { ...ret.promise } : null,
+    voicePending: !!ret.voicePending,
+  };
+}
+
+/**
+ * 对外只读投影（/state.secondLife）。
+ * @param {object} state 整份存档（读 state.secondLife / state.inventory），或直接传 secondLife
+ * @param {number} [now] 调用方传入的当前时刻（毫秒）；只用于算 day / notice 是否还在时效内
+ * @returns {object} §5 形状；坏档也返回安全默认（exists:true）
+ */
+export function secondLifeView(state, now = 0) {
+  const { lifeRaw, inv } = _unwrapState(state);
+  const life = normalizeSecondLife(lifeRaw);
+  const inventory = isObj(inv) ? inv : {};
+  const at = Number(now);
+  const nowMs = Number.isFinite(at) && at > 0 ? Math.floor(at) : 0;
+
+  const away = life.status === 'away' && !!life.trip;
+  const trip = away ? life.trip : null;
+  const day = trip ? dayOfTrip(trip, nowMs) : 0;
+
+  const basketKeys = new Set(life.basket.map((b) => b.key));
+
+  // 已拥有旧物（按首得时间升序；同刻按 id）
+  const keepsakeList = Object.values(life.keepsakes).sort((a, b) => (
+    (a.firstAt || 0) - (b.firstAt || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  ));
+
+  // offerings：库存 >=1 的食物（或已在篮子里的那份）+ 已拥有的旧物
+  const offerings = [];
+  for (const key of Object.keys(CATALOG)) {
+    const cat = catOf(key);
+    if (!cat) continue;
+    const fullKey = 'food:' + key;
+    const inBasket = basketKeys.has(fullKey);
+    const count = Math.floor(Number(inventory[key]) || 0);
+    if (count < 1 && !inBasket) continue;
+    offerings.push({
+      key: fullKey,
+      kind: 'food',
+      name: String(cat.name || key),
+      image: foodPicUrl(key),
+      emoji: String(cat.emoji || ''),
+      inBasket,
+    });
+  }
+  for (const k of keepsakeList) {
+    const fullKey = 'keepsake:' + k.id;
+    offerings.push({
+      key: fullKey,
+      kind: 'keepsake',
+      name: k.name,
+      image: k.image,
+      ...(k.fromCity ? { fromCity: k.fromCity } : {}),
+      inBasket: basketKeys.has(fullKey),
+    });
+  }
+
+  // 门口真的放着的（最多 2 件）；坏 key / 失效旧物不投影
+  const basket = [];
+  for (const b of life.basket) {
+    const parsed = parseBasketKey(b.key);
+    if (!parsed) continue;
+    if (parsed.kind === 'food') {
+      const cat = catOf(parsed.id);
+      if (!cat) continue;
+      basket.push({
+        key: parsed.key,
+        kind: 'food',
+        name: String(cat.name || parsed.id),
+        image: foodPicUrl(parsed.id),
+        emoji: String(cat.emoji || ''),
+        at: b.at,
+      });
+    } else {
+      const k = own(life.keepsakes, parsed.id) ? life.keepsakes[parsed.id] : null;
+      if (!k) continue;
+      basket.push({
+        key: parsed.key,
+        kind: 'keepsake',
+        name: k.name,
+        image: k.image,
+        ...(k.fromCity ? { fromCity: k.fromCity } : {}),
+        at: b.at,
+      });
+    }
+  }
+
+  // notice：短反馈，10 分钟 TTL（与 tick 清理一致；视图侧也按 now 隐藏，避免没 tick 时一直挂着）
+  let notice = null;
+  if (life.notice) {
+    const fresh = !nowMs || nowMs - life.notice.at <= SL_TIMING.noticeTtlMs;
+    if (fresh) notice = { at: life.notice.at, text: life.notice.text };
+  }
+
+  // awayInfo：只给 startedAt / day / postcard；目的地只在明信片寄到后随照片出现
+  let awayInfo = null;
+  if (trip) {
+    awayInfo = {
+      startedAt: trip.startedAt,
+      day,
+      postcard: trip.postcard
+        ? {
+          id: trip.postcard.id,
+          at: trip.postcard.at,
+          cityId: trip.postcard.cityId,
+          cityName: trip.postcard.cityName,
+          image: trip.postcard.image,
+          text: trip.postcard.text,
+          caption: trip.postcard.caption,
+        }
+        : null,
+    };
+  }
+
+  // 归来：最近 20 条（状态里按时间倒序）；latestReturn 是最近一条真实归来；seen 不影响入库
+  const returns = life.returns.slice(0, SL_RULES.viewReturns).map(projectReturn).filter(Boolean);
+  const unseenReturns = life.returns.reduce((n, r) => n + (r.seen ? 0 : 1), 0);
+
+  const keepsakes = keepsakeList.map((k) => ({
+    id: k.id,
+    name: k.name,
+    image: k.image,
+    fromCity: k.fromCity || '',
+    note: k.note || '',
+    placed: !!k.placed,
+    firstAt: k.firstAt || 0,
+    usedCount: k.usedCount || 0,
+  }));
+  const shelf = keepsakeList.filter((k) => k.placed).map((k) => ({
+    id: k.id,
+    name: k.name,
+    image: k.image,
+    fromCity: k.fromCity || '',
+    note: k.note || '',
+  }));
+
+  const friends = Object.values(life.friends)
+    .sort((a, b) => (a.metAt || 0) - (b.metAt || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      role: f.role,
+      image: f.image,
+      placeName: f.placeName || '',
+      metAt: f.metAt || 0,
+      times: f.times || 1,
+    }));
+
+  const visited = Object.values(life.visited)
+    .sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((v) => {
+      const city = cityOf(v.id);
+      if (!city) return null;
+      const pt = cityPoint(v.id);
+      return {
+        id: city.id,
+        name: city.name,
+        country: city.country,
+        visits: v.visits || 1,
+        lastAt: v.lastAt || 0,
+        x: pt && Number.isFinite(pt.x) ? Math.max(0, Math.min(1, pt.x)) : 0.5,
+        y: pt && Number.isFinite(pt.y) ? Math.max(0, Math.min(1, pt.y)) : 0.5,
+      };
+    })
+    .filter(Boolean);
+
+  const habits = life.habits.map((h) => ({ id: h.id, text: h.text }));
+  const promises = life.promises.map((p) => ({
+    id: p.id,
+    text: p.text,
+    ...(p.cityId && cityOf(p.cityId) ? { cityId: p.cityId } : {}),
+    at: p.at || 0,
+  }));
+
+  const meta = { trips: life.stats.trips };
+  if (life.stats.trips === 0 && !away) meta.firstTime = true;
+
+  return {
+    exists: true,
+    version: 3,
+    status: away ? 'away' : 'home',
+    away,
+    awaySince: away ? trip.startedAt : 0,
+    day,
+    offerings,
+    basket,
+    basketFull: basket.length >= SL_RULES.maxBasket,
+    notice,
+    awayInfo,
+    latestReturn: returns[0] || null,
+    returns,
+    unseenReturns,
+    keepsakes,
+    shelf,
+    friends,
+    visited,
+    habits,
+    promises,
+    meta,
+  };
+}
