@@ -532,6 +532,25 @@ export function createRouteHandler(deps) {
               return json(res, 404, { ok: false, error: 'not found' });
             }
           }
+          // 猪猪食堂 V4 插画（设计期生成、已裁切压缩）：只认白名单，防目录穿越。
+          //   /canteen/art/bg-dusk.jpg
+          //   /canteen/art/food/<catalogKey>.jpg（snack.* / drink.*）
+          if (rest.startsWith('/canteen/art/') && req.method === 'GET') {
+            let name = '';
+            try { name = decodeURIComponent(rest.slice('/canteen/art/'.length)); } catch { name = ''; }
+            if (!/^(?:bg-dusk\.jpg|food\/(?:snack|drink)\.[a-z]+\.jpg)$/.test(name)) {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+            try {
+              const buf = await readFile(new URL('../../assets/canteen/' + name, import.meta.url));
+              res.statusCode = 200;
+              res.setHeader('content-type', 'image/jpeg');
+              res.setHeader('cache-control', 'public, max-age=86400');
+              return res.end(buf);
+            } catch {
+              return json(res, 404, { ok: false, error: 'not found' });
+            }
+          }
           // 点击音效（R69）：从 assets/sound/ 读，只放 wav；客户端按 path 直接 <audio> 播。
           if (rest.startsWith('/sound/') && req.method === 'GET') {
             const name = decodeURIComponent(rest.slice(7)).replace(/[^A-Za-z0-9._-]/g, '');

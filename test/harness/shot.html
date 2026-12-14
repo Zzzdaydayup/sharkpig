@@ -128,7 +128,11 @@
     return resp(window.__state);
   };
   try { localStorage.setItem('sharkpig-games:seen-guide', '1'); } catch (e) {}
-  setTimeout(() => { window.__state.openAt = Date.now(); }, 300);
+  setTimeout(() => {
+    window.__state.openAt = Date.now();
+    // 无头 Chrome 里 document.hidden 可能为 true，轮询会降到 10s 一拍；主动戳一下宠物让面板立刻拉取并打开。
+    try { (document.querySelector('.dsh-pet-root') || document.body).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } catch (e) { /* ignore */ }
+  }, 300);
 </script>
 <script>
   window.__ModuleLoader__ = { load: ({ id, factory }) => { window.__factory = factory; } };
@@ -138,10 +142,17 @@
   (function () {
     var mod = window.__factory(function (n) { return n === 'react' ? window.React : undefined; });
     var Comp = null;
+    var CompOrder = -Infinity;
     var ctx = {
       slots: {
         inject: function (name, gen) { var it = gen(); it.next(); },
-        register: function (opts, comp) { Comp = comp; return function () {}; },
+        // 与 test/run.ps1 的假槽一致：只保留 order 最大的组件（面板 40），
+        // 否则后注册的运行时挂载层（39）会抢走挂载，截图只剩空壳。
+        register: function (opts, comp) {
+          var order = opts && typeof opts.order === 'number' ? opts.order : 0;
+          if (!Comp || order >= CompOrder) { Comp = comp; CompOrder = order; }
+          return function () {};
+        },
       },
     };
     mod.apply(ctx);

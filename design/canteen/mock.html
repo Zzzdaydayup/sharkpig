@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>canteen v4 mock</title>
+<style>
+  html,body{margin:0;height:100%;background:#241a12;display:grid;place-items:center;font-family:"Microsoft YaHei UI",sans-serif}
+  .panel{position:relative;width:340px;height:500px;border-radius:16px;overflow:hidden;border:2px solid #3a2414;
+    box-shadow:0 18px 40px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,224,180,.22);background:#2a1b10}
+  .bg{position:absolute;inset:0;background:url('generated/bg-dusk-800.jpg') center/cover no-repeat}
+  .bgfx{position:absolute;inset:0;background:
+    radial-gradient(120% 80% at 50% -8%,rgba(255,225,170,.16),transparent 60%),
+    radial-gradient(100% 70% at 50% 105%,rgba(10,6,2,.55),transparent 65%);pointer-events:none}
+  /* top bar */
+  .top{position:absolute;left:0;right:0;top:0;height:90px;z-index:20;
+    background:linear-gradient(180deg,rgba(84,52,28,.98),rgba(62,37,19,.97) 55%,rgba(48,27,13,.96));
+    box-shadow:0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,222,180,.35), inset 0 -1px 0 rgba(0,0,0,.5);
+    border-bottom:2px solid #24150b}
+  .head{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
+  .title{display:flex;align-items:center;gap:7px;color:#ffecc8;font-weight:900;font-size:14px;letter-spacing:1.2px;text-shadow:1px 1px 0 #2a160a}
+  .title i{font-style:normal;width:22px;height:22px;border-radius:8px;background:linear-gradient(180deg,#f7b26a,#e8792b);display:grid;place-items:center;font-size:12px;border:1px solid #2a160a;box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+  .headr{display:flex;align-items:center;gap:4px}
+  .pill{height:18px;padding:0 6px;border-radius:4px;background:#f0dcc0;border:1.5px solid #3f2712;color:#3a2410;font-size:9.5px;font-weight:900;display:flex;align-items:center;gap:3px;box-shadow:inset 0 -2px 0 rgba(120,80,40,.25)}
+  .hbtn{width:22px;height:22px;border-radius:4px;border:1.5px solid #24150b;background:linear-gradient(180deg,#d9b57e,#b78d55);box-shadow:inset 0 1px 0 rgba(255,240,210,.6),0 1.5px 0 #2a160a;display:grid;place-items:center;color:#3a2113;font-size:11px;font-weight:900}
+  .gauges{display:flex;gap:7px;padding:1px 12px 0}
+  .stat{flex:1;padding:3px 6px 4px;border-radius:6px;background:linear-gradient(180deg,rgba(34,20,11,.94),rgba(22,12,6,.94));border:1.5px solid #1a0e07;box-shadow:inset 0 1px 0 rgba(255,214,170,.2),0 1px 0 rgba(0,0,0,.35)}
+  .st{display:flex;justify-content:space-between;align-items:center;color:#f4dcb4;font-size:10px;font-weight:800;margin-bottom:3px;text-shadow:1px 1px 0 #1e120a}
+  .st b{color:#fff6e2;font-size:11px;font-variant-numeric:tabular-nums}
+  .track{height:5px;border-radius:99px;background:#120a05;border:1px solid #5a3a1e;overflow:hidden}
+  .fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#f09340,#e8792b)}
+  .fill.d{background:linear-gradient(90deg,#5aa8d0,#3d8fbf)}
+  .tabs{display:flex;gap:5px;padding:5px 12px 0}
+  .tab{flex:1;height:22px;border-radius:6px 6px 0 0;border:1.5px solid #24150b;border-bottom:0;background:linear-gradient(180deg,#4c2d18,#3a2113);color:#c9a875;font-size:10px;font-weight:900;letter-spacing:1.2px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,220,170,.18)}
+  .tab.on{background:linear-gradient(180deg,#f8e6bc,#e3c692);color:#3a2410;border-color:#8d6a3a;box-shadow:inset 0 1px 0 #fff8e8}
+  /* chef */
+  .chef{position:absolute;left:50%;bottom:calc(500px - 309px - 16px);transform:translateX(-50%);width:172px;z-index:4;filter:drop-shadow(0 6px 8px rgba(20,10,4,.35))}
+  .chef svg{display:block;width:100%;height:auto;overflow:visible}
+  .fg{position:absolute;left:0;right:0;top:309px;bottom:0;z-index:6;overflow:hidden;pointer-events:none}
+  .fg .bg{top:-309px;bottom:auto;height:500px;background-position:center top}
+  .fg:before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(180deg,rgba(255,232,190,.55),rgba(60,35,15,.45));}
+  /* meal sign + menu plaques on counter front */
+  .mealsign{position:absolute;left:50%;transform:translateX(-50%);top:314px;z-index:12;height:19px;padding:0 12px;display:flex;align-items:center;gap:4px;border-radius:4px;
+    background:linear-gradient(180deg,#e8c690,#c99a5c 65%,#ad7c42);border:1.5px solid #3a2414;color:#3a2410;font-size:9.5px;font-weight:800;letter-spacing:.3px;
+    box-shadow:inset 0 1px 0 #fff0d0,0 2px 0 rgba(20,10,4,.45);white-space:nowrap}
+  .mealsign:before,.mealsign:after{content:"";width:3px;height:3px;border-radius:50%;background:#5a3a1e}
+  .signs{position:absolute;left:50%;transform:translateX(-50%);top:338px;width:316px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;z-index:12}
+  .sign{position:relative;width:49px;height:49px;padding:0;border:1.5px solid #3a2414;border-radius:4px;cursor:pointer;font-family:inherit;
+    background:linear-gradient(180deg,#e6c084,#c99756 58%,#ae7c40);box-shadow:inset 0 1px 0 #ffe9bd,inset 0 -2px 0 rgba(74,47,24,.25),0 2px 0 rgba(15,8,3,.55);
+    display:flex;align-items:center;gap:2px;padding:3px 3px 2px;overflow:hidden}
+  .sign img{width:20px;height:20px;object-fit:cover;border-radius:50%;border:1px solid #6b4526;background:#f8efdd;flex:0 0 auto;box-shadow:0 1px 0 rgba(255,240,210,.5)}
+  .sign .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;font-size:9.5px;font-weight:900;color:#3a2410;text-shadow:0 1px 0 rgba(255,236,200,.55);letter-spacing:0}
+  .sign .nm i{font-style:normal;display:block;white-space:nowrap}
+  .sign .cnt{position:absolute;right:-2px;bottom:-2px;min-width:13px;height:13px;padding:0 3px;border-radius:8px;background:#fff5e2;border:1px solid #7a4a20;color:#5a3410;font-size:8px;font-weight:900;line-height:11px;text-align:center;box-shadow:0 1px 0 rgba(20,10,4,.4)}
+  .sign.rare{border-color:#a06a24;box-shadow:inset 0 0 0 1px rgba(111,184,224,.75),inset 0 1px 0 #ffe9bd,0 2px 0 rgba(15,8,3,.55)}
+  .sign.epic{background:linear-gradient(180deg,#e9c692,#c79a63 58%,#a97b49);box-shadow:inset 0 0 0 1px rgba(185,140,230,.9),inset 0 1px 0 #ffe9bd,0 2px 0 rgba(15,8,3,.55)}
+  .sign.legendary{background:linear-gradient(180deg,#f4d08e,#d9a35c 58%,#b47e3e);box-shadow:inset 0 0 0 1px rgba(255,170,60,.95),inset 0 0 12px rgba(255,190,90,.35),0 2px 0 rgba(15,8,3,.55)}
+  /* actions */
+  .actions{position:absolute;left:0;right:0;bottom:0;height:50px;z-index:20;padding:8px 12px;display:flex;gap:8px;
+    background:linear-gradient(180deg,rgba(74,47,24,.98),rgba(36,21,11,.99));border-top:2px solid #6b4526;box-shadow:inset 0 1px 0 rgba(255,200,140,.25)}
+  .btn{flex:1;height:34px;border-radius:6px;border:1.5px solid #24150b;background:linear-gradient(180deg,#5a3a20,#33200f);color:#ffecc8;font-weight:900;font-size:12px;letter-spacing:.4px;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:inset 0 1px 0 rgba(255,220,170,.2),0 2px 0 #150c05}
+  .btn.pri{flex:1.5;background:linear-gradient(180deg,#f3b05a,#e07f26);color:#3a1c06;text-shadow:0 1px 0 rgba(255,240,210,.45);box-shadow:inset 0 1px 0 rgba(255,244,220,.65),0 2px 0 #6b3a12}
+  .topglow{position:absolute;left:0;right:0;top:88px;height:24px;z-index:9;background:linear-gradient(180deg,rgba(48,27,13,.55),transparent);pointer-events:none}
+  .spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffe3a3;box-shadow:0 0 8px 3px rgba(255,200,120,.6);animation:tw 3.4s ease-in-out infinite}
+  @keyframes tw{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:.9;transform:scale(1.2)}}
+  .steam{position:absolute;left:50%;bottom:195px;width:60px;height:60px;z-index:7;pointer-events:none}
+  .steam i{position:absolute;bottom:0;width:8px;height:8px;border-radius:50%;background:rgba(255,246,225,.22);filter:blur(2px);animation:st 4.2s ease-out infinite}
+  .steam i:nth-child(2){left:16px;animation-delay:1.2s}.steam i:nth-child(3){left:32px;animation-delay:2.4s}
+  @keyframes st{0%{transform:translateY(0) scale(.6);opacity:0}25%{opacity:.7}100%{transform:translateY(-52px) scale(1.7);opacity:0}}
+</style></head>
+<body>
+<div class="panel">
+  <div class="bg"></div>
+  <div class="bgfx"></div>
+  <div class="top">
+    <div class="head">
+      <div class="title"><i>🐷</i>猪猪食堂</div>
+      <div class="headr"><span class="pill">🐷 12/12</span><span class="hbtn">🔔</span><span class="hbtn">📌</span><span class="hbtn">✕</span></div>
+    </div>
+    <div class="gauges">
+      <div class="stat"><div class="st"><span>🍚 饱食</span><b>72</b></div><div class="track"><div class="fill" style="width:72%"></div></div></div>
+      <div class="stat"><div class="st"><span>💧 水分</span><b>44</b></div><div class="track"><div class="fill d" style="width:44%"></div></div></div>
+    </div>
+    <div class="tabs"><div class="tab on">食堂</div><div class="tab">委托</div><div class="tab">日记</div></div>
+  </div>
+  <div class="topglow"></div>
+  <div class="chef">
+    <svg viewBox="0 0 220 244" aria-hidden="true">
+      <defs>
+        <linearGradient id="hoodG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3c8d2"/><stop offset="1" stop-color="#8ea6b2"/></linearGradient>
+        <linearGradient id="hatG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#f1e3c9"/></linearGradient>
+      </defs>
+      <ellipse cx="110" cy="238" rx="62" ry="9" fill="#1c0f07" opacity=".35"/>
+      <g transform="translate(110 236) scale(1.06)">
+        <!-- tail / feet -->
+        <path d="M-34 -26 q-22 -7 -20 7 q2 14 22 5" fill="#efb4a5" stroke="#9a6e60" strokeWidth="2.2" strokeLinecap="round"/>
+        <ellipse cx="-21" cy="-7" rx="14" ry="7" fill="#e8ab9c" stroke="#9a6e60" strokeWidth="1.8"/>
+        <ellipse cx="21" cy="-7" rx="14" ry="7" fill="#e8ab9c" stroke="#9a6e60" strokeWidth="1.8"/>
+        <!-- body -->
+        <path d="M-39 -72 Q0 -86 39 -72 L34 -24 Q0 -13 -34 -24Z" fill="#f2c3b4" stroke="#9a6e60" strokeWidth="2.4"/>
+        <path d="M-29 -66 Q0 -74 29 -66 L25 -36 Q0 -28 -25 -36Z" fill="#f8d7ca"/>
+        <!-- apron -->
+        <path d="M-25 -64 L25 -64 L22 -22 Q0 -15 -22 -22Z" fill="#fbf1dc" stroke="#b99a78" strokeWidth="1.8"/>
+        <path d="M-22 -55 h44" stroke="#e3cba6" strokeWidth="2"/>
+        <path d="M-22 -28 q22 7 44 0" fill="none" stroke="#e3cba6" strokeWidth="1.6"/>
+        <!-- little heart on apron -->
+        <path d="M0 -44 c-7 -7 -15 3 0 12 c15 -9 7 -19 0 -12Z" fill="#e8795f" opacity=".9"/>
+        <!-- arms/fins -->
+        <path d="M-38 -62 q-16 6 -19 20 q10 8 19 2" fill="#f2c3b4" stroke="#9a6e60" strokeWidth="2.2" strokeLinejoin="round"/>
+        <path d="M38 -62 q16 6 19 20 q-10 8 -19 2" fill="#f2c3b4" stroke="#9a6e60" strokeWidth="2.2" strokeLinejoin="round"/>
+        <!-- ears -->
+        <path d="M-27 -137 L-36 -160 L-11 -147Z" fill="#eeb5a5" stroke="#9a6e60" strokeWidth="2" strokeLinejoin="round"/>
+        <path d="M27 -137 L36 -160 L11 -147Z" fill="#eeb5a5" stroke="#9a6e60" strokeWidth="2" strokeLinejoin="round"/>
+        <!-- shark hood -->
+        <path d="M-47 -113 Q-48 -147 -18 -154 L0 -159 L18 -154 Q48 -147 47 -113 L41 -79 Q22 -67 0 -67 Q-22 -67 -41 -79Z" fill="url(#hoodG)" stroke="#5f7785" strokeWidth="2.5"/>
+        <path d="M-43 -115 Q-41 -143 -16 -149 L0 -153 L16 -149 Q41 -143 43 -115 L38 -86 Q20 -77 0 -77 Q-20 -77 -38 -86Z" fill="#a9bdc6"/>
+        <!-- dorsal fin -->
+        <path d="M-4 -158 L9 -188 L21 -156Z" fill="#7893a1" stroke="#5f7785" strokeWidth="2.2" strokeLinejoin="round"/>
+        <!-- teeth -->
+        <path d="M-47 -106 l8 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7 l7 7 l7 -7" fill="none" stroke="#fffaf0" strokeWidth="4.4" strokeLinejoin="round" strokeLinecap="round"/>
+        <!-- face -->
+        <ellipse cx="0" cy="-112" rx="28" ry="25" fill="#f2c3b4" stroke="#9a6e60" strokeWidth="1.8"/>
+        <ellipse cx="0" cy="-104" rx="21" ry="8" fill="#f6cdbf" opacity=".9"/>
+        <ellipse cx="0" cy="-101" rx="13.5" ry="9.2" fill="#e7ab9b" stroke="#b88779" strokeWidth="1.5"/>
+        <ellipse cx="-5" cy="-101" rx="1.7" ry="2.3" fill="#96645a"/>
+        <ellipse cx="5" cy="-101" rx="1.7" ry="2.3" fill="#96645a"/>
+        <!-- eyes -->
+        <ellipse cx="-10.5" cy="-119" rx="3.4" ry="4.4" fill="#4c3d34"/>
+        <ellipse cx="10.5" cy="-119" rx="3.4" ry="4.4" fill="#4c3d34"/>
+        <circle cx="-9.4" cy="-121" r="1.15" fill="#fffaf0"/>
+        <circle cx="11.6" cy="-121" r="1.15" fill="#fffaf0"/>
+        <!-- blush + mouth -->
+        <ellipse cx="-20" cy="-108" rx="4.6" ry="2.8" fill="#ea9f91" opacity=".8"/>
+        <ellipse cx="20" cy="-108" rx="4.6" ry="2.8" fill="#ea9f91" opacity=".8"/>
+        <path d="M-5 -95 q5 3.4 10 0" fill="none" stroke="#96645a" strokeWidth="1.6" strokeLinecap="round"/>
+        <!-- chef hat: band + puffs -->
+        <path d="M-35 -153 Q-49 -158 -45 -170 Q-40 -180 -26 -176 Q-22 -192 -5 -189 Q4 -202 19 -191 Q35 -195 41 -181 Q55 -175 47 -162 Q43 -156 36 -154 L-35 -154Z" fill="url(#hatG)" stroke="#b99a78" strokeWidth="2.4" strokeLinejoin="round"/>
+        <path d="M-39 -153 Q0 -160 39 -153 L37 -143 Q0 -149 -37 -143Z" fill="#f7ead2" stroke="#b99a78" strokeWidth="2"/>
+        <path d="M-29 -164 q9 -7 19 -6 M4 -180 q8 -2 14 4 M26 -165 q7 1 10 6" fill="none" stroke="#e3cba6" strokeWidth="2.2" strokeLinecap="round" opacity=".9"/>
+      </g>
+    </svg>
+  </div>
+  <div class="steam"><i></i><i></i><i></i></div>
+  <div class="fg"><div class="bg"></div></div>
+  <div class="mealsign"><span>🍚</span>发饭票：12:00 / 17:30</div>
+  <div class="signs">
+    <button class="sign rare"><img src="generated/food-corn.jpg"><span class="nm"><i>水果</i><i>玉米</i></span><span class="cnt">3</span></button>
+    <button class="sign epic"><img src="generated/food-corn.jpg"><span class="nm"><i>酱香</i><i>饼</i></span><span class="cnt">1</span></button>
+    <button class="sign"><img src="generated/food-corn.jpg"><span class="nm"><i>方便</i><i>面</i></span><span class="cnt">2</span></button>
+    <button class="sign rare"><img src="generated/food-corn.jpg"><span class="nm"><i>薯片</i></span><span class="cnt">1</span></button>
+    <button class="sign legendary"><img src="generated/food-corn.jpg"><span class="nm"><i>油饭</i></span><span class="cnt">1</span></button>
+    <button class="sign legendary"><img src="generated/food-corn.jpg"><span class="nm"><i>椒麻</i><i>鸡</i></span><span class="cnt">1</span></button>
+    <button class="sign legendary"><img src="generated/food-corn.jpg"><span class="nm"><i>火锅</i></span><span class="cnt">1</span></button>
+    <button class="sign"><img src="generated/food-corn.jpg"><span class="nm"><i>矿泉</i><i>水</i></span><span class="cnt">2</span></button>
+    <button class="sign epic"><img src="generated/food-corn.jpg"><span class="nm"><i>东方</i><i>树叶</i></span><span class="cnt">1</span></button>
+    <button class="sign rare"><img src="generated/food-corn.jpg"><span class="nm"><i>杨枝</i><i>甘露</i></span><span class="cnt">1</span></button>
+    <button class="sign epic"><img src="generated/food-corn.jpg"><span class="nm"><i>霸王</i><i>茶姬</i></span><span class="cnt">1</span></button>
+    <button class="sign"><img src="generated/food-corn.jpg"><span class="nm"><i>瑞幸</i></span><span class="cnt">1</span></button>
+  </div>
+  <div class="actions"><div class="btn pri">🍚 饭点转盘 ×2</div></div>
+  <div class="spark" style="left:52px;top:110px"></div>
+  <div class="spark" style="left:286px;top:150px;animation-delay:1.2s"></div>
+  <div class="spark" style="left:170px;top:98px;animation-delay:2.1s"></div>
+</div>
+</body></html>
