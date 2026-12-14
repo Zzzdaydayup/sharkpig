@@ -64,10 +64,15 @@ export const FIGHT_CONFIG = Object.freeze({
   },
 });
 
-/** 评级门槛。纯揍版没有威胁、拿不到格挡分，单独定一套，避免“打赢还是 C”。 */
+/**
+ * 评级门槛。纯揍版没有格挡/打断分，胜局得分就是「伤害 + 100 通关奖励」：
+ *   最低 2100（B），普通连点约 2100–2130（B），
+ *   用蓄力重拳收尾把伤害打过 2050 → A（2150+）、打过 2150 → S（2250+）。
+ * 这样纯揍版不是“赢了永远 C”，也不是“赢了永远 S”，而是靠最后一击的过伤拿高评级。
+ */
 export const FIGHT_RANKS = Object.freeze({
   fist: Object.freeze({
-    pure: Object.freeze({ S: 2000, A: 1700, B: 1300 }),
+    pure: Object.freeze({ S: 2250, A: 2150, B: 2000 }),
     boss: Object.freeze({ S: 6500, A: 4500, B: 2500 }),
   }),
   kick: Object.freeze({

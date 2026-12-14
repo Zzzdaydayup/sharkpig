@@ -117,10 +117,14 @@ test('伤害公式：连击倍率封顶 ×1.6；蓄力完美 +70；双倍/破防
   assert.equal(isPerfectParry(10, 0), false);
 });
 
-test('得分与评级：纯揍版也能拿到 A/S；Boss 版按各自门槛；最高分按模式+版本隔离', () => {
+test('得分与评级：纯揍版打赢至少 B、蓄力收尾可 A/S；Boss 版按各自门槛；最高分按模式+版本隔离', () => {
   const pure = { mode: 'fist', variant: 'pure', dmg: 2012, deflects: 0, breaks: 0, won: true, wave: 1 };
   assert.equal(runScore(pure), 2112);
-  assert.equal(rankFor('fist', 'pure', 2112), 'S');
+  assert.equal(rankFor('fist', 'pure', 2112), 'B', '普通连点收尾是 B，不是 C，也不是永远 S');
+  assert.equal(rankFor('fist', 'pure', 2149), 'B');
+  assert.equal(rankFor('fist', 'pure', 2150), 'A');
+  assert.equal(rankFor('fist', 'pure', 2249), 'A');
+  assert.equal(rankFor('fist', 'pure', 2250), 'S');
 
   const boss = { mode: 'fist', variant: 'boss', dmg: 3800, deflects: 5, breaks: 2, won: true, wave: 3 };
   assert.equal(runScore(boss), Math.round((3800 + 5 * 30 + 2 * 60 + 300) * 1.4));
