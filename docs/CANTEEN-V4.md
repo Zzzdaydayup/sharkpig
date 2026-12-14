@@ -208,9 +208,11 @@
 - 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
   `chef/{clay,ink,flat,chibi}.webp` 与兼容别名 `chef/{ok,faint,hungry,thirsty}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
   未知 key、`chef/full.webp`、`chef/old.webp`、`chef/clay.png` 均 404。
-- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/pic/snack.corn.png` 200 `image/png`；
-  `/canteen/art/chef/clay.webp` 等 4 款 200 `image/webp`；`/canteen/art/bg-dusk.jpg` 200 `image/jpeg`；
-  `/state.catalog['snack.corn'].desc` 已带风味；live client hash 与仓库一致；部署不改用户存档。
+- 线上 3080（V4.2 兼容上线）：新客户端已更新为 `6c4f7419…`（750892B，与仓库一致）；因并行旅行 WIP 尚未提交，
+  服务端进程仍是 V4.1 白名单，`/canteen/art/chef/{ok,faint,hungry,thirsty}.webp` 均 200 `image/webp`（4 款样式的旧名别名），
+  `clay/ink/flat/chibi.webp` 暂 404；新客户端 404 时按样式回退到旧名，所以强刷后 4 款奶蛙样式与换装都可用。
+  `/pic/snack.corn.png` 200 `image/png`；`/state.catalog['snack.corn'].desc` 已带风味；部署不改用户存档。
+  待旅行 WIP 提交后跑 `deploy.ps1` 即切到新白名单直连 `<style>.webp`（别名保留作兼容）。
   浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
 - 真机截图（`design/canteen-v4/`）：
   `before-after-rich.png`（并排对比）、`food-old-vs-new.png`（旧/新食材对比）、`naiwa-chef-styles.png`（4 款奶蛙厨师）、
