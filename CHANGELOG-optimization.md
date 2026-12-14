@@ -3077,7 +3077,8 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   截图新增 `naiwa-chef-styles.png`、`v4-chef-{ink,flat,chibi}.png`。
 - 兼容：`chef/{ok,faint,hungry,thirsty}.webp` 分别是 clay/ink/flat/chibi 的字节别名；客户端当前样式 404 时按样式回退到旧名。
   V4.1 旧进程白名单只认旧名，「服务端未 reload、页面先刷新」时也能显示奶蛙并完整换装；`deploy.ps1` 后新白名单直接走 `<style>.webp`。
-- 线上：live client `6c4f7419…`（750892B）与仓库一致；旧进程下 4 个旧名别名 200、新名暂 404，客户端回退后 4 款样式/换装可用；
+- 文案修正（2026-12-15）：状态提醒里的宠物名由误写的「沙舟」统一改为 **「鲨猪」**（气泡、aria、注释、文档、测试、截图同步；`git grep 沙舟` 为 0）。
+- 线上：live client `b936efff…`（751936B）与仓库一致；旧进程下 4 个旧名别名 200、新名暂 404，客户端回退后 4 款样式/换装可用；
   并行旅行 WIP 提交后再跑 `deploy.ps1` 切新白名单（`clay/ink/flat/chibi.webp` 直连）。
 
 ### 2026-12-14 旅行 V3：它不在家的时候（secondLife）
