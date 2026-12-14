@@ -1,6 +1,6 @@
 # Travel V3：它不在家的时候（secondLife）
 
-> 状态：实施中。本文是产品与接口契约，先于代码；实现可以更丰富，但不能违反「不做」清单。
+> 状态：已落地（2026-12-14）。本文是产品与接口契约；实现以 `core/second-life.js` 与 §5 投影为准。
 > 旧旅行（100 城路线、行囊、失败率、逐日选择、属性）保留为兼容路径，不再作为默认入口。
 > 新入口：右键「🍀 旅行」→ `secondLife` 面板。内部字段 `state.secondLife`，接口前缀 `/life/*`。
 
@@ -36,6 +36,7 @@
 
 - 首次：玩家留东西后，合理时间内必须能看到它注意到；第一次出行要有可见结果，避免被误判成「坏了」。
 - 之后：出行与归期不固定；最长不超过 4 天。它总会回来。
+- 实现节奏（2026-12-14 落地值）：首趟在首次排期后 1–2 分钟自己走、在外 20–40 分钟；之后归来休息 45 分钟–3 小时，再出门 6 小时–4 天。途中明信片在行程 35%–55% 处寄到，每趟至多一张。首趟会带走门口能带的食物与至多一件旧物，之后才出现「只挑一件 / 什么都不带」。
 - 离线不是收益：不会积累资源或待领取任务。最多一趟未完成，回来后有一段「在家休息」时间。
 - 没有「它为了让你愧疚才走」的剧情。它走了，恰恰因为它有自己的好奇心。
 
@@ -219,3 +220,13 @@
 - 新增 `test/client/away-panel.test.mjs`：源码守卫（文件存在、无「出发/目的地/失败率/倒计时/领取」等禁用文案/调用）。
 - `npm test`、`test/client`、`build-client --check` 全绿；至少 3 张真机截图放 `design/second-life/`。
 - 提交按任务拆开，不夹带其他 agent 的 `出拳.gif` / `讨厌工作.jpg`。
+
+## 10. 落地位置（2026-12-14）
+
+- 纯状态机与内容：`core/second-life.js`、`core/second-life-content.js`（100 城覆盖、12 深度城 × 3 stage、16 朋友/16 物件）
+- 只读投影：`core/second-life-view.js`；宿主桥接：`lib/second-life-host.js`；HTTP：`adapters/dsh/life-routes.js`
+- 口吻模型：`adapters/dsh/life-llm.js`（无模型/超时/不合规时回退模板；每趟只试一次）
+- 手账 UI：`lib/client/parts/87-away.js` + `31-away-css.js`；入口为 `80-canteen.js` 的「🍀 旅行」
+- 素材：`assets/travel/v3/` 35 张；生成脚本 `design/scene/gen-second-life.mjs`
+- 真机截图与复现脚本：[`design/second-life/README.md`](../design/second-life/README.md)
+- 兼容：旧 `/travel/*` 与旧字段仍在；旧旅行空闲时不再自动发新行程；桌面浮窗经 `/travel/tick` 也能认识 V3 的在途状态。
