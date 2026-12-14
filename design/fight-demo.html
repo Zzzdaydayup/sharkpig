@@ -103,12 +103,6 @@
   .chip b{font-size:16px;color:#ffd76a;font-variant-numeric:tabular-nums}
   .chip .sep{opacity:.45}
   #hud-dmg{font-variant-numeric:tabular-nums}
-  .hunger{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cfc6b4;
-    background:rgba(12,15,24,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:4px 10px}
-  .hunger input{width:90px;accent-color:#f2b03a}
-  .hunger b{color:#ffd76a;min-width:22px;text-align:right}
-  .moodprev{font-size:12px;color:#9aa4b2;background:rgba(12,15,24,.55);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:4px 10px}
-  .moodprev b{color:#ffd76a}
   #hud-posture{position:relative;width:168px;height:12px;border-radius:99px;margin-top:2px;
     background:rgba(12,15,24,.72);border:2px solid rgba(255,255,255,.18);overflow:hidden}
   #hud-posture i{display:block;height:100%;width:0%;border-radius:99px;
@@ -237,7 +231,6 @@
   <div class="chip" id="hud-mode">🥊 <span>老七拳</span></div>
   <div class="chip" id="hud-main"><span id="hud-a">⏱</span><b id="hud-b">30.0</b><span id="hud-c">s</span><span class="sep">|</span><span id="hud-dmg">0</span></div>
   <div class="chip" id="hud-best">🏆 <b>0</b></div>
-  <div class="chip" id="hud-tier">🍚 <b>普通</b></div>
   <div id="hud-posture"><i id="hud-posture-fill"></i><em>架势</em></div>
 </div>
 
@@ -253,9 +246,8 @@
   <button id="m-kick">🦵 乐恩脚</button>
   <button id="m-reset">重来</button>
   <button id="m-sound">🔊</button>
-  <label class="hunger">饱食 <input id="hunger" type="range" min="0" max="100" value="55"><b id="hunger-v">55</b></label>
-  <label class="hunger">水分 <input id="thirst" type="range" min="0" max="100" value="55"><b id="thirst-v">55</b></label>
-  <span class="moodprev" title="外部状态：只决定下一局的强度，与外面的数值互不影响">下一局 → <b id="mood-preview">正常</b></span>
+  <button id="v-pure">👊 纯揍版</button>
+  <button id="v-boss" class="on">👹 BOSS版</button>
   <span class="tip">样片 · 真素材 5 段</span>
 </div>
 
@@ -337,7 +329,7 @@
     side: 1, nextPunch: 0,
     posture: 0, staggerT: 0, mods: [], dmgMul: 1, multMul: 1,
     hearts: 3, wave: 1, spawnT: 3.2, proj: [], deflects: 0, won: false, waveT: 0,
-    satiety: 55, thirst: 55, scoreMul: 1, fainted: false, runMood: 'ok', runPower: null,
+    variant: 'boss', scoreMul: 1, runPower: null,
     paused: false, mods: null, winDmg: 1700, invuln: 0, dmgBoostT: 0, frenzyT: 0, tpWind: 0,
     parryPerfect: 0, holdCharging: false, holdStart: 0, charge: 0, nextShell: 9,
     nextMole: 16, mole: null, staggerDmg: 0, bouncing: null,
@@ -377,7 +369,7 @@
   }
 
   function startStagger(){
-    if (S.fainted) { S.posture = 0; return; }
+    if (S.ended) return;
     S.bs.state = 'stagger'; S.bs.reticle = null; S.bs.guard = 0;
     clipsEl.style.filter = '';
     if (BOSS_ANIM['stagger'] && animReady('stagger')){
@@ -413,7 +405,7 @@
     S.bs.state = 'idle'; S.bs.t = 0.6; S.bs.immune = 2.4; S.bs.anim = null;
     clipsEl.style.opacity = '';
     S.pig = 'boss';
-    setClip(S.fainted ? 'faintLoop' : 'idle', true);
+    setClip('idle', true);
     clipsEl.getAnimations().forEach(function(a){ try { a.cancel(); } catch(e){} });
     clipsEl.style.transform = '';
     clipsEl.animate([
@@ -1086,7 +1078,6 @@
 
   // ── 猪的状态 ────────────────────────────────────────────
   function pigTo(state, ms){
-    if (S.fainted) return;
     S.pig = state;
     S.stateT = (ms || 0) / 1000;
     if (state === 'idle') { setClip('idle'); bubble.classList.remove('on'); }
@@ -1120,24 +1111,12 @@
     ], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' });
   }
 
-  // ── 状态：照抄 core/mood.js 的阈值与优先级 ─────────────
-  // 优先级 faint > thirsty > hungry > full > ok；进入/退出阈值不同（回滞）
-  function moodCode(){
-    var s = S.satiety, t = S.thirst;
-    if (s < 15 || t < 15) return 'faint';
-    if (t < 40) return 'thirsty';
-    if (s < 40) return 'hungry';
-    if (s >= 90) return 'full';
-    return 'ok';
-  }
-  var MOOD_POWER = {
-    faint:   { name:'昏迷',  win: 1800, speed: 0,   iv: 0,    tp: false, mul: 1.0 },
-    hungry:  { name:'好饿',  win: 2600, speed: 150, iv: 5.0,  tp: false, mul: 1.15 },
-    thirsty: { name:'好渴',  win: 3100, speed: 190, iv: 4.2,  tp: false, mul: 1.25 },
-    ok:      { name:'正常',  win: 3800, speed: 210, iv: 3.8,  tp: true,  mul: 1.40 },
-    full:    { name:'好饱',  win: 4800, speed: 250, iv: 3.0,  tp: true,  mul: 1.70 }
+  // ── 模式：用户自由选择（不再由饱食度决定难度）─────────
+  var VARIANTS = {
+    pure: { name:'纯揍版', win: 2000, speed: 170, iv: 0,   tp: false, mul: 1.0, ai: false },
+    boss: { name:'BOSS版', win: 3800, speed: 210, iv: 3.8, tp: true,  mul: 1.4, ai: true  }
   };
-  function power(){ return S.runPower || MOOD_POWER[moodCode()]; }
+  function power(){ return S.runPower || VARIANTS[S.variant] || VARIANTS.boss; }
 
   // ── Boss 状态机（老七拳专用）────────────────────────────
   // idle → walk / tel(出招前摇) / block / teleport / hurt
@@ -1303,6 +1282,7 @@
 
   function bossDecide(){
     var b = S.bs;
+    if (!power().ai) return bossWalkTo();      // 纯揍版：只会走
     var now = performance.now();
     var mash = S.combo >= 8;                                  // 玩家连击很高
     var charging = S.holdCharging && S.charge > 0.3;           // 玩家在蓄力
@@ -2234,8 +2214,6 @@
       hudDmg.textContent = Math.round(S.score);
     }
     hudBest.innerHTML = '🏆 <b>' + Math.max(S.best, runScore()) + '</b>';
-    var tierEl = $('hud-tier');
-    if (tierEl) tierEl.innerHTML = '🍚 <b>' + power().name + '</b>';
   }
 
   function updateCombo(){
@@ -2515,17 +2493,17 @@
       updateBoss(dt);
       updateProj(dt);
       S.nextMole -= dt;
-      if (S.nextMole <= 0 && PEEK && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
+      if (S.nextMole <= 0 && power().ai && PEEK && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
         S.nextMole = 20 + Math.random() * 6;
         bossMole();
       }
       S.nextShell -= dt;
-      if (S.nextShell <= 0 && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
+      if (S.nextShell <= 0 && power().ai && (S.bs.state === 'idle' || S.bs.state === 'walk') && !S.ended){
         S.nextShell = 13 + Math.random() * 4;
         bossShell();
       }
       S.waveT += dt;
-      if (S.waveT > 16 && S.wave < 9){
+      if (S.waveT > 16 && S.wave < 9 && power().ai){
         S.wave++; S.waveT = 0;
         banner('第 ' + S.wave + ' 波');
         if (Math.random() < 0.45) rollEvent();
@@ -2628,7 +2606,7 @@
 
     // 不变量：站位待机时可见片段必须是待机（防任何切换残留成 KO/其它姿势）
     if (S.introT > 0) S.introT -= dt;
-    if (S.pig === 'idle' && !S.pos.flying && !S.fainted && S.introT <= 0 && clipName !== 'idle') setClip('idle', true);
+    if (S.pig === 'idle' && !S.pos.flying && S.introT <= 0 && clipName !== 'idle') setClip('idle', true);
 
     fxStep(performance.now());
     render();
@@ -2681,7 +2659,7 @@
     $('c-mode').textContent = (isFist ? '老七拳' : '乐恩脚')
 ;
     var rows = isFist
-      ? [['伤害', Math.round(S.dmg)], ['波次', 'W' + S.wave], ['格挡/打断', S.deflects + ' / ' + (S.breaks || 0)], ['状态', power().name + ' ×' + S.scoreMul], ['本局得分', score], ['历史最高', S.best]]
+      ? [['伤害', Math.round(S.dmg)], ['波次', 'W' + S.wave], ['格挡/打断', S.deflects + ' / ' + (S.breaks || 0)], ['模式', power().name], ['本局得分', score], ['历史最高', S.best]]
       : [['得分', Math.round(S.score)], ['踢飞', S.kicks + ' 次'], ['撞墙', S.bounces], ['滞空合计', S.airTotal.toFixed(1) + 's'], ['历史最高', S.best]];
     $('c-rows').innerHTML = rows.map(function(x){
       return '<div class="row"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>';
@@ -2721,15 +2699,10 @@
     petbox.style.visibility = '';
     S.bs = { state: 'idle', t: 0, dir: 1, tx: 0, guard: 0, atkCd: 1.0, blkCd: 4, tpCd: 6, reticle: null };
     S.proj.length = 0; S.deflects = 0; S.won = false;
-    // 开局读一次外部状态 → 定死这一局的强度，之后不再变
-    var hEl = $('hunger'), tEl = $('thirst');
-    if (hEl) S.satiety = +hEl.value;
-    if (tEl) S.thirst = +tEl.value;
-    S.runMood = moodCode();
-    S.runPower = MOOD_POWER[S.runMood];
+    // 模式决定这一局的强度（纯揍版无 AI；BOSS版完整）
+    S.runPower = VARIANTS[S.variant] || VARIANTS.boss;
     S.winDmg = S.runPower.win;
     S.scoreMul = S.runPower.mul;
-    S.fainted = (S.runMood === 'faint');
     S.invuln = 0; S.dmgBoostT = 0; S.frenzyT = 0; S.tpWind = 0;
     S.mods = baseMods();
     S.paused = false;
@@ -2747,7 +2720,12 @@
     comboEl.style.display = 'none';
     $('m-fist').classList.toggle('on', mode === 'fist');
     $('m-kick').classList.toggle('on', mode === 'kick');
-    hudMode.innerHTML = mode === 'fist' ? '🥊 <span>老七拳</span>' : '🦵 <span>乐恩脚</span>';
+    var vp = $('v-pure'), vb = $('v-boss');
+    if (vp) vp.classList.toggle('on', S.variant === 'pure');
+    if (vb) vb.classList.toggle('on', S.variant === 'boss');
+    hudMode.innerHTML = mode === 'fist'
+      ? '🥊 <span>老七拳 · ' + (S.variant === 'pure' ? '纯揍版' : 'BOSS版') + '</span>'
+      : '🦵 <span>乐恩脚</span>';
 
     placeHome();
     S.pos.x = S.home.x; S.pos.y = S.home.y;
@@ -2756,21 +2734,17 @@
     setClip('idle', true);          // 先断言片段，再做其余收尾：任何异常都不能把 KO 画面留在新一局
     pigTo('idle');
     S.introT = 0;
-    if (!S.fainted && moodCode() === 'full'){
-      S.introT = 1.6;
-      setClip('fullIn', true);
-      say('吃撑了…但还能打', 1800);
-      later(1600, function(){ if (!S.ended && !S.fainted) setClip('idle', true); });
-    } else if (S.fainted){
-      setClip('faintIn', true);
-      later(1300, function(){ if (!S.ended) setClip('faintLoop', true); });
-    }
     bubble.classList.remove('on');
     updateHud();
     hintEl.style.opacity = '1';
+    var pure = (S.variant === 'pure');
     hintEl.innerHTML = mode === 'fist'
-      ? '点它出拳；<b>红圈出现就盯住飞来的东西</b>，点到 = 格挡；它缩壳时<b>按住蓄力</b>再松手破壳'
-      : '按住 = <b>力度表来回摆</b>，拉方向瞄准，松手 <b>踢飞</b>；停在金色区 = <b>完美</b>';
+      ? (pure
+        ? '纯揍版：<b>随便打</b>，它不会还手；打满 <b>' + S.winDmg + '</b> 就赢'
+        : '点它出拳；<b>红圈出现就盯住飞来的东西</b>，点到 = 格挡；它缩壳时<b>按住蓄力</b>再松手破壳')
+      : (pure
+        ? '纯揍版：<b>按住</b>拉力度，松手踢飞；它不会还手'
+        : '按住 = <b>力度表来回摆</b>，拉方向瞄准，松手 <b>踢飞</b>；停在金色区 = <b>完美</b>');
   }
 
   // ── 输入 ────────────────────────────────────────────────
@@ -2817,17 +2791,8 @@
     bbWave.textContent = 'W' + S.wave;
   }
 
-  var hungerEl = $('hunger'), hungerV = $('hunger-v');
-  var thirstEl = $('thirst'), thirstV = $('thirst-v');
-  function syncMood(){
-    if (hungerEl){ S.satiety = +hungerEl.value; if (hungerV) hungerV.textContent = hungerEl.value; }
-    if (thirstEl){ S.thirst = +thirstEl.value; if (thirstV) thirstV.textContent = thirstEl.value; }
-    // 只影响下一局的预览，不改当前这局
-    var prev = $('mood-preview');
-    if (prev) prev.textContent = MOOD_POWER[moodCode()].name;
-  }
-  if (hungerEl) hungerEl.addEventListener('input', syncMood);
-  if (thirstEl) thirstEl.addEventListener('input', syncMood);
+  $('v-pure').onclick = function(){ S.variant = 'pure'; startRound(S.mode); };
+  $('v-boss').onclick = function(){ S.variant = 'boss'; startRound(S.mode); };
 
   var downAt = null;
   petbox.addEventListener('pointerdown', function(ev){
@@ -2879,7 +2844,7 @@
   $('c-switch').onclick = function(){ startRound(S.mode === 'fist' ? 'kick' : 'fist'); };
 
   // 调试/自动化钩子（给验收脚本用，正常玩不受影响）
-  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, moodCode: moodCode, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback, bossShell: bossShell, releaseCharge: releaseCharge, breakShell: breakShell, bossMole: bossMole, moleHit: moleHit, launchBoss: launchBoss, molePop: molePop, chaseHit: chaseHit, poof: poof };
+  window.__fight = { S: S, punch: punch, startRound: startRound, kickRelease: kickRelease, showCard: showCard, fxPush: fxPush, SPR: SPR, FOOD: FOOD, teleport: teleport, startTeleport: startTeleport, power: power, rollEvent: rollEvent, bossTelegraph: bossTelegraph, bossFire: bossFire, bossSet: bossSet, bossDecide: bossDecide, startStagger: startStagger, endStagger: endStagger, bossWalkTo: bossWalkTo, hitFeedback: hitFeedback, bossShell: bossShell, releaseCharge: releaseCharge, breakShell: breakShell, bossMole: bossMole, moleHit: moleHit, launchBoss: launchBoss, molePop: molePop, chaseHit: chaseHit, poof: poof };
 
   loadBossAnim();
   sizeCvs();
