@@ -18,13 +18,20 @@
  *   exists, version, status, away, awaySince, day, offerings, basket, basketFull, notice,
  *   awayInfo, latestReturn, returns, unseenReturns, keepsakes, shelf, friends, visited,
  *   habits, promises, meta
- *   + Travel V3.1（§4.5）：gacha（旅行邮局：邮票/保底/邮册/44 张卡面/规则）
+ *   + Travel V3.1（§4.5）/ V3.2（§2）：gacha（旅行邮局：邮票/保底/邮册/132 张卡面/规则）
  *
  * gacha 投影（§4.5；只读、可公开）：
  *   { stamps, pulls, srPity, ssrPity, guaranteed, featuredId, ownedCount, owned,
- *     featured, catalog(44), rules }
- *   - `catalog` 固定 44 张，顺序 SSR 12 → SR 16 → R 16；卡面 { id, kind, rarity, name, sub, line, image }，
- *     kind ∈ 'city'|'friend'|'object'（卡种），rarity ∈ 'SSR'|'SR'|'R'；image 是完整 URL。
+ *     featured, catalog(132), rules }
+ *   - `catalog` 固定 132 张（V3.2），顺序 SSR 12 → SR 38 → R 82：
+ *       · SSR 12 = 12 个深度城（城市卡）；
+ *       · SR 38 = 标准城 tier 1–2（22 张城市卡）+ 16 位旅伴（朋友卡）；
+ *       · R 82 = 标准城 tier 3–4（66 张城市卡）+ 16 件纪念（物件卡）。
+ *     卡面 { id, kind, rarity, name, sub, line, image }：kind ∈ 'city'|'friend'|'object'（卡种），
+ *     rarity ∈ 'SSR'|'SR'|'R'（稀有度，单独一维；城市卡可以是 SR/R，SR/R 不全是旅伴/纪念）；
+ *     image 是完整 URL（城市卡 /travel/photo/<id>.jpg，朋友/物件 /life/art/...）。
+ *   - `rules.beginnerSSR` = 10：启程保底（账号累计前 10 抽内必出至少 1 张 SSR；
+ *     抽卡在 pulls=9 且 ssrPity>=9 时强制 SSR；前 9 抽已出 SSR / pulls>=10 不触发）。
  *   - `featured` 是当期远方卡（与 `featuredId` 同 id），由 `featuredCardId(now)` 按 7 天桶轮换，
  *     与抽卡算法共用同一个函数；所有 12 张远方卡始终在 catalog 里。
  *   - `owned` 只含已拥有的合法卡（count>=1），`ownedCount` = 已拥有不同卡数。
@@ -318,7 +325,7 @@ export function secondLifeView(state, now = 0) {
   if (life.stats.trips === 0 && !away) meta.firstTime = true;
 
   // ── Travel V3.1 旅行邮局投影（§4.5）────────────────────────────────────────
-  // 只读、可公开：邮票、累计抽数、两条硬保底计数、大保底、当期、已拥有、44 张卡面与规则。
+  // 只读、可公开：邮票、累计抽数、两条硬保底计数、大保底、当期、已拥有、132 张卡面与规则。
   // 不包含随机种子、内部计时或任何「下一张会是什么」的秘密状态；guaranteed 是公开保底。
   const featuredId = featuredCardId(nowMs);
   const cardView = (c) => ({
@@ -353,6 +360,7 @@ export function secondLifeView(state, now = 0) {
       costs: { single: GACHA_RULES.costs.single, ten: GACHA_RULES.costs.ten },
       srPity: GACHA_RULES.srPity,
       ssrPity: GACHA_RULES.ssrPity,
+      beginnerSSR: GACHA_RULES.beginnerSSR,
       dupStamps: {
         R: GACHA_RULES.dupStamps.R,
         SR: GACHA_RULES.dupStamps.SR,

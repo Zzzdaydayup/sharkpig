@@ -8,7 +8,7 @@
  *   · POST /life/gacha 不需要 x-dsh-games-dev 头（正式用户操作）；
  *   · 成功 = 200 完整快照（与 /state 同结构）+ 顶层 pull；单抽/十连扣邮票据实入账；
  *   · 余额不足 400 no-stamps、非法 count 400 bad-count：不扣邮票、不改卡册/抽数、不落盘；
- *   · /state.secondLife.gacha 含 44 张 catalog、featured、owned、rules；/life/tick 仍轻量；
+ *   · /state.secondLife.gacha 含 132 张 catalog（V3.2：100 城 + 16 旅伴 + 16 纪念）、featured、owned、rules；/life/tick 仍轻量；
  *   · 持久化往返不重复送起始 10 张；旧档无 gacha → 首次迁移送 10；已有 gacha（0 张）不重送。
  */
 import { test, after } from 'node:test';
@@ -73,6 +73,7 @@ const RULES = {
   costs: { single: 1, ten: 10 },
   srPity: 10,
   ssrPity: 60,
+  beginnerSSR: 10,
   dupStamps: { R: 1, SR: 3, SSR: 10 },
   tripStamps: 10,
   welcomeStamps: 10,
@@ -119,7 +120,13 @@ function assertGachaResponse(res, { count, before, catalogIds }) {
   assert.equal(g.guaranteed, pull.guaranteed, '快照 guaranteed = pull.guaranteed（抽完后）');
   assert.equal(g.featuredId, g.featured.id);
   assert.ok(catalogIds.has(pull.featuredId), 'featuredId 必须是 catalog 里的 SSR 远方卡');
-  assert.equal(g.catalog.length, 44);
+  assert.equal(g.catalog.length, 132, 'catalog 132 张（V3.2）');
+  assert.equal(g.catalog.filter((c) => c.rarity === 'SSR').length, 12);
+  assert.equal(g.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(g.catalog.filter((c) => c.rarity === 'R').length, 82);
+  assert.equal(g.catalog.filter((c) => c.kind === 'city').length, 100);
+  assert.equal(g.catalog.filter((c) => c.kind === 'friend').length, 16);
+  assert.equal(g.catalog.filter((c) => c.kind === 'object').length, 16);
   assert.equal(g.ownedCount, Object.keys(g.owned).length);
   assert.ok(Object.keys(g.owned).length >= Object.keys(before.owned).length, '卡册只增不减');
   // 快照不应含内部字段
@@ -134,9 +141,9 @@ after(async () => {
   rmSync(dataHome, { recursive: true, force: true });
 });
 
-/* ── 1. 新档 /state：gacha 投影与 44 张 catalog；/life/tick 仍轻量 ─────────── */
+/* ── 1. 新档 /state：gacha 投影与 132 张 catalog；/life/tick 仍轻量 ────────── */
 
-test('新档 /state.secondLife.gacha：起始 10 张、44 张 catalog（12/16/16）、完整图片 URL、rules；/life/tick 不含邮局', async () => {
+test('新档 /state.secondLife.gacha：起始 10 张、132 张 catalog（SSR 12/SR 38/R 82；城市 100/旅伴 16/纪念 16）、完整图片 URL、rules；/life/tick 不含邮局', async () => {
   const s = await get('/sharkpig-games/state');
   const g = s.secondLife.gacha;
   assert.ok(g && typeof g === 'object', '/state.secondLife 必须带 gacha 投影');
@@ -147,22 +154,40 @@ test('新档 /state.secondLife.gacha：起始 10 张、44 张 catalog（12/16/16
   assert.equal(g.guaranteed, false);
   assert.equal(g.ownedCount, 0);
   assert.deepEqual(g.owned, {});
-  assert.deepEqual(g.rules, RULES, 'rules 严格符合 §4.5');
-  assert.equal(g.catalog.length, 44, 'catalog 44 张');
+  assert.deepEqual(g.rules, RULES, 'rules 严格符合 §4.5 + V3.2 beginnerSSR');
+  assert.equal(g.catalog.length, 132, 'catalog 132 张（V3.2）');
   assert.equal(g.catalog.filter((c) => c.rarity === 'SSR').length, 12);
-  assert.equal(g.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(g.catalog.filter((c) => c.rarity === 'R').length, 16);
-  assert.equal(new Set(g.catalog.map((c) => c.id)).size, 44, '卡 ID 不重复');
+  assert.equal(g.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(g.catalog.filter((c) => c.rarity === 'R').length, 82);
+  assert.equal(g.catalog.filter((c) => c.kind === 'city').length, 100, '100 城全部入池');
+  assert.equal(g.catalog.filter((c) => c.kind === 'friend').length, 16);
+  assert.equal(g.catalog.filter((c) => c.kind === 'object').length, 16);
+  // 卡种与稀有度分开：SR = 22 城市 + 16 旅伴；R = 66 城市 + 16 纪念；SSR 只 12 城
+  assert.equal(g.catalog.filter((c) => c.kind === 'city' && c.rarity === 'SSR').length, 12);
+  assert.equal(g.catalog.filter((c) => c.kind === 'city' && c.rarity === 'SR').length, 22);
+  assert.equal(g.catalog.filter((c) => c.kind === 'city' && c.rarity === 'R').length, 66);
+  assert.equal(g.catalog.filter((c) => c.kind === 'friend' && c.rarity === 'SR').length, 16);
+  assert.equal(g.catalog.filter((c) => c.kind === 'object' && c.rarity === 'R').length, 16);
+  assert.equal(new Set(g.catalog.map((c) => c.id)).size, 132, '卡 ID 不重复');
+  assert.equal(new Set(g.catalog.filter((c) => c.kind === 'city').map((c) => c.id)).size, 100, '100 个城市卡 ID 不重复');
   assert.ok(g.catalog.every((c) => c.id.startsWith('city:') || c.id.startsWith('friend:') || c.id.startsWith('object:')));
   assert.equal(g.featuredId, g.featured.id);
   assert.equal(g.featured.rarity, 'SSR');
+  assert.equal(g.featured.kind, 'city');
   assert.deepEqual(g.featured, g.catalog.find((c) => c.id === g.featuredId));
   for (const c of g.catalog) {
     assert.deepEqual(Object.keys(c).sort(), ['id', 'image', 'kind', 'line', 'name', 'rarity', 'sub'].sort());
     assert.ok(c.name && c.sub && c.line);
-    if (c.kind === 'city') assert.equal(c.image, '/sharkpig-games/travel/photo/' + c.id.slice(5) + '.jpg');
-    else if (c.kind === 'friend') assert.equal(c.image, '/sharkpig-games/life/art/friend-' + c.id.slice(7) + '.jpg');
-    else assert.equal(c.image, '/sharkpig-games/life/art/object-' + c.id.slice(7) + '.jpg');
+    if (c.kind === 'city') {
+      assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
+      assert.equal(c.image, '/sharkpig-games/travel/photo/' + c.id.slice(5) + '.jpg');
+    } else if (c.kind === 'friend') {
+      assert.equal(c.rarity, 'SR');
+      assert.equal(c.image, '/sharkpig-games/life/art/friend-' + c.id.slice(7) + '.jpg');
+    } else {
+      assert.equal(c.rarity, 'R');
+      assert.equal(c.image, '/sharkpig-games/life/art/object-' + c.id.slice(7) + '.jpg');
+    }
   }
   // 没有归期/失败/属性/内部字段泄露（整棵 secondLife）
   for (const bad of ['dest', 'detail', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
@@ -365,6 +390,58 @@ test('非法 count：400 bad-count（5/0/11/字符串/缺省/布尔），不扣�
   assert.equal(ok.body.secondLife.gacha.pulls, 4);
 });
 
+/* ── 5b. V3.2 启程保底：新号第一次十连必含 SSR；累计第 10 抽必出 SSR ───────── */
+
+test('V3.2 启程保底：新号第一次十连必含 SSR；累计第 10 抽（pulls=9, ssrPity=9）单抽必 SSR；仍走 50/50 大保底；rules.beginnerSSR=10', async () => {
+  // 1) 全新 gacha（pulls=0）→ 一次十连（累计第 1..10 抽）必含至少 1 张 SSR
+  await setGacha((g) => {
+    g.stamps = 10; g.pulls = 0; g.srPity = 0; g.ssrPity = 0; g.guaranteed = false; g.cards = {};
+  });
+  await reload();
+  const before = await gachaOf();
+  assert.equal(before.rules.beginnerSSR, 10, 'rules.beginnerSSR = 10');
+  const catalogIds = new Set(before.catalog.map((c) => c.id));
+  const res = await post('/sharkpig-games/life/gacha', { count: 10 });
+  const pull = assertGachaResponse(res, { count: 10, before, catalogIds });
+  const ssrResults = pull.results.filter((r) => r.rarity === 'SSR');
+  assert.ok(ssrResults.length >= 1, '新号第一次十连必含至少 1 张 SSR（启程保底）');
+  // 前 9 抽无 SSR → 第 10 抽必 SSR
+  if (!pull.results.slice(0, 9).some((r) => r.rarity === 'SSR')) {
+    assert.equal(pull.results[9].rarity, 'SSR', '前 9 抽无 SSR → 第 10 抽必 SSR');
+  }
+  // 启程 SSR 仍走 50/50 大保底：最后一次 SSR 歪了 → guaranteed=true；当期 → false
+  const lastSsr = ssrResults[ssrResults.length - 1];
+  assert.equal(pull.guaranteed, !lastSsr.featured, 'guaranteed 取决于最后一次 SSR 是否当期');
+  for (const r of ssrResults) {
+    const card = before.catalog.find((c) => c.id === r.cardId);
+    assert.ok(card && card.kind === 'city' && card.rarity === 'SSR', 'SSR 只会是 12 深度城之一: ' + r.cardId);
+    assert.equal(r.featured, r.cardId === pull.featuredId, 'featured 只表示当期远方');
+  }
+  assert.equal(res.body.secondLife.gacha.pulls, 10);
+  assert.equal(res.body.secondLife.gacha.stamps, pull.stampsAfter);
+
+  // 2) 累计第 10 抽（pulls=9, ssrPity=9，前 9 抽无 SSR）→ 单抽必 SSR（即使基础随机位是 R）
+  await setGacha((g) => {
+    g.stamps = 10; g.pulls = 9; g.srPity = 0; g.ssrPity = 9; g.guaranteed = false; g.cards = {};
+  });
+  await reload();
+  const before10 = await gachaOf();
+  assert.equal(before10.pulls, 9);
+  assert.equal(before10.ssrPity, 9);
+  const res10 = await post('/sharkpig-games/life/gacha', { count: 1 });
+  const pull10 = assertGachaResponse(res10, { count: 1, before: before10, catalogIds });
+  assert.equal(pull10.results[0].rarity, 'SSR', '累计第 10 抽（前 9 抽无 SSR）必为 SSR（启程保底）');
+  assert.equal(pull10.results[0].isNew, true, '空卡册 → SSR 必 NEW');
+  assert.equal(pull10.results[0].dupStamps, 0);
+  assert.equal(pull10.ssrPity, 0, 'SSR 后 ssrPity 归零');
+  assert.equal(res10.body.secondLife.gacha.pulls, 10);
+  assert.equal(res10.body.secondLife.gacha.stamps, 9, '新卡 → 10 - 1 = 9');
+  assert.equal(pull10.guaranteed, !pull10.results[0].featured, '启程 SSR 走 50/50 大保底');
+  const featCard = before10.catalog.find((c) => c.id === pull10.featuredId);
+  assert.ok(featCard && featCard.rarity === 'SSR' && featCard.kind === 'city');
+  if (pull10.results[0].featured) assert.equal(pull10.results[0].cardId, pull10.featuredId);
+});
+
 /* ── 6. 迁移：旧档无 gacha 送 10；已有 gacha（0 张）不重送；删 secondLife 也安全 ── */
 
 test('迁移：旧档缺 gacha 首次送 10；已有 gacha（0 张）不重送；整段 secondLife 缺失也安全；迁移后可直接抽', async () => {
@@ -376,7 +453,7 @@ test('迁移：旧档缺 gacha 首次送 10；已有 gacha（0 张）不重送�
   assert.equal(g.pulls, 0);
   assert.equal(g.ownedCount, 0);
   assert.deepEqual(g.owned, {});
-  assert.equal(g.catalog.length, 44);
+  assert.equal(g.catalog.length, 132, '旧档迁移后 catalog 也是 132 张');
   // 再 reload 一次仍是 10（不是 20）：不会每次读档都重复送
   await reload();
   g = await gachaOf();
@@ -417,7 +494,7 @@ test('迁移：旧档缺 gacha 首次送 10；已有 gacha（0 张）不重送�
   assert.ok(s.secondLife && typeof s.secondLife === 'object', 'secondLife 缺失时由默认状态补齐');
   assert.equal(s.secondLife.gacha.stamps, 10, '无 secondLife 的老档 → 默认 gacha 起始 10');
   assert.equal(s.secondLife.gacha.pulls, 0);
-  assert.equal(s.secondLife.gacha.catalog.length, 44);
+  assert.equal(s.secondLife.gacha.catalog.length, 132);
   assert.equal(s.secondLife.status, 'home');
   // 再读一次仍 10
   await reload();

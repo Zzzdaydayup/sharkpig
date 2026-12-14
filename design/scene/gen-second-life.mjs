@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * design/scene/gen-second-life.mjs —— 生成 Travel V3 / V3.1 的 36 张素材
+ * design/scene/gen-second-life.mjs —— 生成 Travel V3 / V3.1 / V3.2 的 38 张素材
  *
  * 产物（assets/travel/v3/）：
  *   friend-<id>.jpg  ×16  朋友半身像（512×512）
  *   object-<id>.jpg  ×16  奶油纸面上的单件小物（512×512）
  *   scene-{home,away,return}.jpg ×3  无角色场景（960×600）
  *   scene-post.jpg   ×1   V3.1「旅行邮局」无角色场景（960×600）
- * 共 36 张：前 35 张的 id 与 docs/TRAVEL-V3-SPEC.md §6 的固定集合一一对应；
- * scene-post.jpg 为 docs/TRAVEL-V3.1-SPEC.md §4.6 邮局页新增（仅新增，不改旧 35 张）。
+ *   envelope-sealed.jpg ×1  V3.2「旅行邮局 2.0」封信主视觉（960×600，中央火漆）
+ *   card-back.jpg    ×1   V3.2「旅行邮局 2.0」卡背（512×512）
+ * 共 38 张：前 35 张的 id 与 docs/TRAVEL-V3-SPEC.md §6 的固定集合一一对应；
+ * scene-post.jpg 为 docs/TRAVEL-V3.1-SPEC.md §4.6 邮局页新增；
+ * envelope-sealed.jpg / card-back.jpg 为 docs/TRAVEL-V3.2-SPEC.md §5 新增（仅新增，不改旧 36 张）。
  *
  * 画风：延续 assets/travel/yard.jpg / room.jpg / train.jpg —— 暖奶油、浅绿、赭石，
  * 深棕色细描边 + 2D 平涂绘本感；禁止猪 / 鲨鱼帽 / 文字 / 水印 / 边框。
@@ -26,6 +29,7 @@
  *   node design/scene/gen-second-life.mjs                                                # 补齐全部（已有跳过）
  *   node design/scene/gen-second-life.mjs --force                                        # 全部重生成
  *   node design/scene/gen-second-life.mjs --only friends                                 # 只补 16 个朋友
+ *   node design/scene/gen-second-life.mjs --only mail                                    # 只补 V3.2 邮局 2 张（envelope-sealed, card-back）
  *   node design/scene/gen-second-life.mjs --check                                        # 只验收数量/尺寸/体积
  *   node design/scene/gen-second-life.mjs --shrink-only [--only ...]                     # 只压 .raw 里已有的原图（覆盖成品）
  *   可选：--concurrency N（1..4，默认 4）、--no-shrink（保留 .raw 原图）、--keep-raw、
@@ -56,6 +60,8 @@ const TARGET = {
   friend: { gen: '1024x1024', w: 512, h: 512, q: 0.84 },
   object: { gen: '1024x1024', w: 512, h: 512, q: 0.84 },
   scene: { gen: '1280x800', w: 960, h: 600, q: 0.82 },
+  // 卡背：方图 512×512；目标 25–80KB，质量略低一点（q=0.80）避免纹样密集时超体积。
+  card: { gen: '1024x1024', w: 512, h: 512, q: 0.80 },
 };
 
 const MAX_ATTEMPTS = 4;
@@ -77,7 +83,7 @@ const optValue = (n) => {
 };
 
 const USAGE = `用法：
-  node design/scene/gen-second-life.mjs [--only <names|friends|objects|scenes>] [--force]
+  node design/scene/gen-second-life.mjs [--only <names|friends|objects|scenes|mail>] [--force]
         [--concurrency 4] [--no-shrink] [--keep-raw] [--ref <image>]
   node design/scene/gen-second-life.mjs --list
   node design/scene/gen-second-life.mjs --check
@@ -109,6 +115,16 @@ const STYLE_SCENE = [
   '统一的深棕色细描边，线条干净利落；扁平色块，只在必要处用极轻的渐变和柔和阴影。',
   '配色与系列一致：暖奶油色、浅绿、赭石、砖红与柔和橘黄，温暖安静的晨光或暖灯光，低饱和但干净。',
   '画面中没有任何角色，只有安静的场景与物件；主体完整，四周留一点呼吸空间，不要画框。',
+  NO,
+].join('');
+
+// V3.2 卡背：满幅图案、中心对称、缩小后仍可辨认；不用矩形外框（"卡背"本身由 UI 圆角裁切）。
+const STYLE_CARD = [
+  '2D 平涂绘本风卡牌背面插画，正方形构图，满幅图案，手绘矢量质感，轻微纸面颗粒。',
+  '统一的深棕色细描边，线条干净利落；扁平色块，只在必要处用极轻的渐变和柔和阴影。',
+  '配色与系列一致：暖奶油色纸面、浅绿、赭石、砖红与柔和橘黄，温暖柔和的自然光，低饱和但干净。',
+  '图案简洁、块面清晰、近似中心对称，缩小后仍能看清中央圆印；纹样自然铺满画面并延伸到四边，不要矩形外框、不要相框、不要留白边。',
+  '画面中不要出现任何角色、人物或动物（没有猪、猫、狗、鸽子等）。',
   NO,
 ].join('');
 
@@ -272,6 +288,26 @@ const SCENES = [
   },
 ];
 
+// V3.2 旅行邮局 2.0（docs/TRAVEL-V3.2-SPEC.md §5）：封信主视觉 + 卡背。
+// 文件名是完整裸名（不带 scene-/friend-/object- 前缀，由 UI 直接拼 /life/art/<name>.jpg），
+// 所以单独成组（--only mail / 精确文件名），不破坏旧 36 张的命名与选择逻辑。
+const MAIL_ART = [
+  {
+    name: 'envelope-sealed',
+    kind: 'scene',
+    label: '封信主视觉',
+    // 信封大面积平涂、细节少；q=0.82 只有 ~58KB，低于 70–140KB 目标，单张提到 0.90。
+    q: 0.9,
+    desc: '一只封好的奶油色信封平放在暖奶油色纸面上，整体居中，信封约占画面宽度的一半、高度的六成；信封是厚实的奶油色纸，正面朝上，封口折成三角形，封口尖端压着一枚圆润的砖红色火漆印——火漆印正好位于整幅画面的正中央，作为点击焦点，火漆边缘微微不规则，印面只压着一枚简单的小叶子浮雕，没有任何文字；信封右上角贴着一枚无字的齿孔小邮票（奶油色底，只有一片浅绿叶子或一只小帆船图案，没有字母、数字和面值）；邮票旁叠着半个空白的邮戳圆环（圆环里只有波浪线和小圆点，没有日期、字母或数字），邮戳线是柔和的赭石色；信封左下角压着一小段赭红色麻绳，绳头松松地卷着；信封和火漆下方有柔和的投影。周围是大面积干净的暖奶油色纸面，带极淡的纸张纤维与暖光；画面左上角和右下角各点缀一小枝浅绿叶子，画面上方和下方各留出一段干净纸面，供界面放置文案与按钮；整幅铺满、满出血。画面中不要出现任何人物、猫、狗、鸽子或其他动物；信封、邮票、邮戳、纸面上都没有文字、字母、数字或地址。',
+  },
+  {
+    name: 'card-back',
+    kind: 'card',
+    label: '卡背',
+    desc: '手绘卡背：满幅图案、近似中心对称。暖奶油色纸面底，纸面带极淡的纤维与轻微做旧；正中央是一枚圆形的砖红色火漆印（直径约占画面三分之一），火漆边缘圆润略不规则，印面压着一枚奶油色的小信封与一片叶子的浮雕图案，没有任何文字；火漆外沿围着一圈赭石色小圆点与浅绿色短波浪线。四角与四边对称分布：左上与右下各一枚空白的邮戳圆环（圆环内只有波浪线、小星星与小圆点，没有日期、字母或数字，圆环旁带几道邮戳波浪线），右上与左下各一枚无字的齿孔小邮票（一枚印着浅绿叶子，一枚印着赭红色的小帆船或海浪，都没有字母、数字和面值）；四角各有一小枝浅绿叶子与赭红色小圆点，纹样自然延伸到画面四边。整体色调暖奶油、浅绿、赭石、砖红，少量柔和橘黄。画面铺满、不要矩形外框、不要相框、不要留白边；不要出现任何人物、猫、狗、鸽子或其他动物；邮票、邮戳、火漆与纸面上都没有任何文字、字母、数字或日期。',
+  },
+];
+
 const MANIFEST = [
   ...FRIENDS.map((f) => ({
     name: `friend-${f.id}`,
@@ -292,6 +328,14 @@ const MANIFEST = [
     id: s.id,
     prompt: STYLE_SCENE + '\n\n场景：' + s.desc,
   })),
+  ...MAIL_ART.map((m) => ({
+    name: m.name,
+    kind: m.kind,
+    id: m.name,
+    crop: m.crop || 0,
+    q: m.q || 0,
+    prompt: (m.kind === 'card' ? STYLE_CARD : STYLE_SCENE) + '\n\n' + m.label + '：' + m.desc,
+  })),
 ];
 const BY_NAME = new Map(MANIFEST.map((e) => [e.name, e]));
 
@@ -305,8 +349,9 @@ function selectEntries(onlyArg) {
     if (t === 'friends') { FRIENDS.forEach((f) => picked.add('friend-' + f.id)); continue; }
     if (t === 'objects') { OBJECTS.forEach((o) => picked.add('object-' + o.id)); continue; }
     if (t === 'scenes') { SCENES.forEach((s) => picked.add('scene-' + s.id)); continue; }
+    if (t === 'mail' || t === 'v32') { MAIL_ART.forEach((m) => picked.add(m.name)); continue; }
     if (BY_NAME.has(t)) { picked.add(t); continue; }
-    throw new Error(`未知的 --only 项：${t}（可用：friends / objects / scenes / 具体文件名如 friend-grandma）`);
+    throw new Error(`未知的 --only 项：${t}（可用：friends / objects / scenes / mail / 具体文件名如 friend-grandma、envelope-sealed）`);
   }
   return MANIFEST.filter((e) => picked.has(e.name));
 }
@@ -669,7 +714,7 @@ async function main() {
   }
 
   if (hasFlag('list')) {
-    console.log(`共 ${MANIFEST.length} 张（朋友 ${FRIENDS.length} / 物件 ${OBJECTS.length} / 场景 ${SCENES.length}）`);
+    console.log(`共 ${MANIFEST.length} 张（朋友 ${FRIENDS.length} / 物件 ${OBJECTS.length} / 场景 ${SCENES.length} / 邮局 ${MAIL_ART.length}）`);
     for (const e of MANIFEST) {
       const t = TARGET[e.kind];
       console.log(`  ${e.name.padEnd(26)} ${t.w}x${t.h}  ← 生成 ${t.gen}, q=${t.q}`);
@@ -773,7 +818,7 @@ async function main() {
     name: e.name,
     w: TARGET[e.kind].w,
     h: TARGET[e.kind].h,
-    q: TARGET[e.kind].q,
+    q: e.q || TARGET[e.kind].q,
     crop: e.crop || 0,
   }));
 

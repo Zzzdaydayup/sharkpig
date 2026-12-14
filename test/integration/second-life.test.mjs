@@ -69,7 +69,7 @@ test('新存档自带 secondLife；/state 投影只有门口与记忆，没有�
   for (const key of ['dest', 'detail', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
     assert.equal(hasKeyDeep(sl, key), false, 'secondLife 不应泄露内部字段 ' + key);
   }
-  // Travel V3.1：/state 带旅行邮局投影（起始 10 张邮票、44 张卡、规则）；仍无归期/失败/属性字段
+  // Travel V3.1/V3.2：/state 带旅行邮局投影（起始 10 张邮票、132 张卡、规则）；仍无归期/失败/属性字段
   const gacha = sl.gacha;
   assert.ok(gacha && typeof gacha === 'object', '/state.secondLife 必须带 gacha 投影');
   assert.equal(gacha.stamps, 10, '新档起始 10 张邮票');
@@ -79,14 +79,27 @@ test('新存档自带 secondLife；/state 投影只有门口与记忆，没有�
   assert.equal(gacha.guaranteed, false);
   assert.equal(gacha.ownedCount, 0);
   assert.deepEqual(gacha.owned, {});
-  assert.equal(gacha.catalog.length, 44, 'catalog 44 张');
+  assert.equal(gacha.catalog.length, 132, 'catalog 132 张（V3.2）');
   assert.equal(gacha.catalog.filter((c) => c.rarity === 'SSR').length, 12);
-  assert.equal(gacha.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(gacha.catalog.filter((c) => c.rarity === 'R').length, 16);
+  assert.equal(gacha.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(gacha.catalog.filter((c) => c.rarity === 'R').length, 82);
+  // 卡种与稀有度分开：城市 100 / 旅伴 16 / 纪念 16；SR 里 22 城市 + 16 旅伴，R 里 66 城市 + 16 纪念
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'city').length, 100, '100 城全部入池');
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'friend').length, 16);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'object').length, 16);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'city' && c.rarity === 'SSR').length, 12);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'city' && c.rarity === 'SR').length, 22);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'city' && c.rarity === 'R').length, 66);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'friend' && c.rarity === 'SR').length, 16);
+  assert.equal(gacha.catalog.filter((c) => c.kind === 'object' && c.rarity === 'R').length, 16);
+  // 100 个城市卡 ID 不重复（city:<id>）
+  assert.equal(new Set(gacha.catalog.filter((c) => c.kind === 'city').map((c) => c.id)).size, 100);
   assert.equal(gacha.featured.id, gacha.featuredId);
+  assert.equal(gacha.featured.rarity, 'SSR');
+  assert.equal(gacha.featured.kind, 'city');
   assert.deepEqual(gacha.rules, {
     rates: { SSR: 3, SR: 17, R: 80 }, costs: { single: 1, ten: 10 },
-    srPity: 10, ssrPity: 60, dupStamps: { R: 1, SR: 3, SSR: 10 },
+    srPity: 10, ssrPity: 60, beginnerSSR: 10, dupStamps: { R: 1, SR: 3, SSR: 10 },
     tripStamps: 10, welcomeStamps: 10,
   });
   for (const key of ['dest', 'detail', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
@@ -240,15 +253,21 @@ test('/life/tick 极轻量且无归期；/life/art 只服务 V3 安全文件名'
     const buf = Buffer.from(await r.arrayBuffer());
     assert.ok(buf.length > 1000, '图片内容不应为空：' + name);
   }
-  // 全部 44 张卡的主视觉都能取到（SSR 城市底图走 /travel/photo，SR/R 走 /life/art）
+  // 全部 132 张卡的主视觉都能取到（100 城照片走 /travel/photo，朋友/物件走 /life/art）；
+  // 即 100 张城市照片全部存在且可服务。
   {
     const gacha = (await get('/sharkpig-games/state')).secondLife.gacha;
-    assert.equal(gacha.catalog.length, 44);
+    assert.equal(gacha.catalog.length, 132, 'catalog 132 张');
+    const cityCards = gacha.catalog.filter((c) => c.kind === 'city');
+    assert.equal(cityCards.length, 100, '100 张城市卡');
     for (const c of gacha.catalog) {
       const r = await fetch(host.url + c.image);
       assert.equal(r.status, 200, '卡面图应可访问：' + c.image);
       assert.match(r.headers.get('content-type') || '', /image\/(jpeg|png)/, '卡面图应是图片：' + c.image);
       await r.arrayBuffer();
+    }
+    for (const c of cityCards) {
+      assert.equal(c.image, '/sharkpig-games/travel/photo/' + c.id.slice('city:'.length) + '.jpg');
     }
   }
   // 路径穿越 / 非法文件名仍 404（允许 `_` 不等于放开目录）

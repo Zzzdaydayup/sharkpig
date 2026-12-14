@@ -21,10 +21,10 @@ import assert from 'node:assert/strict';
 import * as SL from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
 import {
-  SL_OBJECTS, SL_FRIENDS, SL_HABITS, SL_STARTER_CITIES,
+  SL_OBJECTS, SL_FRIENDS, SL_HABITS, SL_STARTER_CITIES, SL_CITY_MOMENTS,
 } from '../../core/second-life-content.js';
 import { CATALOG } from '../../core/economy.js';
-import { CITY_LIST, cityById } from '../../core/cities.js';
+import { CITY_LIST, DEEP_IDS, cityById } from '../../core/cities.js';
 
 const {
   emptySecondLife, normalizeSecondLife, addBasket, removeBasket, clearBasket,
@@ -167,11 +167,14 @@ const GACHA_RULES_EXPECT = {
   costs: { single: 1, ten: 10 },
   srPity: 10,
   ssrPity: 60,
+  beginnerSSR: 10,
   dupStamps: { R: 1, SR: 3, SSR: 10 },
   tripStamps: 10,
   welcomeStamps: 10,
 };
-const GACHA_RARITY_COUNT = { SSR: 12, SR: 16, R: 16 };
+/** V3.2：132 张 = SSR 12 / SR 38 / R 82；卡种城市 100 / 旅伴 16 / 纪念 16。 */
+const GACHA_RARITY_COUNT = { SSR: 12, SR: 38, R: 82 };
+const GACHA_KIND_COUNT = { city: 100, friend: 16, object: 16 };
 const RETURN_KEYS = [
   'id', 'at', 'cityId', 'cityName', 'stage', 'seen', 'title', 'lines', 'note',
   'noteSource', 'photo', 'friend', 'guest', 'keepsake', 'change', 'promise', 'voicePending',
@@ -400,9 +403,11 @@ function assertViewShape(view) {
   assert.ok(Number.isInteger(g.srPity) && g.srPity >= 0 && g.srPity <= 9);
   assert.ok(Number.isInteger(g.ssrPity) && g.ssrPity >= 0 && g.ssrPity <= 59);
   assert.equal(typeof g.guaranteed, 'boolean');
-  assert.ok(Array.isArray(g.catalog) && g.catalog.length === 44, 'catalog 必须是 44 张');
+  assert.ok(Array.isArray(g.catalog) && g.catalog.length === 132, 'catalog 必须是 132 张（V3.2）');
   const gachaIds = new Set();
   const rarityCount = { SSR: 0, SR: 0, R: 0 };
+  const kindCount = { city: 0, friend: 0, object: 0 };
+  const deepSet = new Set(DEEP_IDS);
   for (const c of g.catalog) {
     assert.ok(isObj(c));
     assert.deepEqual(Object.keys(c).sort(), [...GACHA_CARD_KEYS].sort(), '卡面字段必须严格为 7 项');
@@ -415,6 +420,7 @@ function assertViewShape(view) {
     assert.ok(['city', 'friend', 'object'].includes(c.kind));
     assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
     rarityCount[c.rarity] += 1;
+    kindCount[c.kind] += 1;
     assert.ok(!gachaIds.has(c.id), '卡 ID 不能重复: ' + c.id);
     gachaIds.add(c.id);
     assert.ok(typeof c.name === 'string' && c.name.length > 0);
@@ -422,22 +428,30 @@ function assertViewShape(view) {
     assert.ok(typeof c.line === 'string' && c.line.length > 0, '卡面短句不能为空: ' + c.id);
     assert.ok(Array.from(c.line).length <= 36, '卡面短句要短: ' + c.id);
     if (c.kind === 'city') {
+      // 城市卡：100 城全覆盖；稀有度按深度城 / 标准城 tier 分层（SSR / SR / R）
       const city = cityById(rawId);
-      assert.ok(city && city.deep, 'SSR 必须是 12 个深度城之一: ' + rawId);
-      assert.equal(c.rarity, 'SSR');
+      assert.ok(city, '城市卡必须是真城: ' + rawId);
+      const expectRarity = deepSet.has(rawId) ? 'SSR' : (city.tier <= 2 ? 'SR' : 'R');
+      assert.equal(c.rarity, expectRarity, '城市卡稀有度分层不符: ' + c.id);
       assert.equal(c.name, city.name);
       assert.equal(c.sub, city.country);
       assert.equal(c.image, '/sharkpig-games/travel/photo/' + rawId + '.jpg');
+      if (deepSet.has(rawId)) {
+        assert.equal(c.line, SL_CITY_MOMENTS[rawId][1].caption, '深度城 line = stage1 caption: ' + c.id);
+      } else {
+        const expectLine = (city.facts && city.facts[0]) || (city.premises && city.premises[0]) || city.name;
+        assert.equal(c.line, expectLine, '标准城 line = facts[0]（缺则 premises[0]）: ' + c.id);
+      }
     } else if (c.kind === 'friend') {
       const f = SL_FRIENDS[rawId];
-      assert.ok(f, 'SR 必须是 SL_FRIENDS 里的朋友: ' + rawId);
+      assert.ok(f, '旅伴卡必须是 SL_FRIENDS 里的朋友: ' + rawId);
       assert.equal(c.rarity, 'SR');
       assert.equal(c.name, f.name);
       assert.equal(c.sub, f.role);
       assert.equal(c.image, '/sharkpig-games/life/art/friend-' + rawId + '.jpg');
     } else {
       const o = SL_OBJECTS[rawId];
-      assert.ok(o, 'R 必须是 SL_OBJECTS 里的物件: ' + rawId);
+      assert.ok(o, '纪念卡必须是 SL_OBJECTS 里的物件: ' + rawId);
       assert.equal(c.rarity, 'R');
       assert.equal(c.name, o.name);
       assert.equal(c.sub, '小东西');
@@ -447,16 +461,23 @@ function assertViewShape(view) {
       assert.ok((o.note || '').startsWith(stripped), 'R 卡 line 必须来自物件 note: ' + rawId);
     }
   }
-  assert.deepEqual(rarityCount, GACHA_RARITY_COUNT, '卡池 12 SSR / 16 SR / 16 R');
+  assert.deepEqual(rarityCount, GACHA_RARITY_COUNT, '卡池 12 SSR / 38 SR / 82 R');
+  assert.deepEqual(kindCount, GACHA_KIND_COUNT, '卡池 100 城市 / 16 旅伴 / 16 纪念');
+  // 顺序：SSR 12 → SR 38（22 城市 + 16 朋友）→ R 82（66 城市 + 16 物件）
   assert.deepEqual(g.catalog.slice(0, 12).map((c) => c.rarity), Array(12).fill('SSR'), 'catalog 顺序 SSR 在前');
-  assert.deepEqual(g.catalog.slice(12, 28).map((c) => c.rarity), Array(16).fill('SR'), 'catalog 顺序 SR 居中');
-  assert.deepEqual(g.catalog.slice(28).map((c) => c.rarity), Array(16).fill('R'), 'catalog 顺序 R 在后');
+  assert.deepEqual(g.catalog.slice(12, 50).map((c) => c.rarity), Array(38).fill('SR'), 'catalog 顺序 SR 居中');
+  assert.deepEqual(g.catalog.slice(50).map((c) => c.rarity), Array(82).fill('R'), 'catalog 顺序 R 在后');
+  assert.equal(g.catalog.slice(12, 34).every((c) => c.kind === 'city'), true, 'SR 组内 22 张城市卡在前');
+  assert.equal(g.catalog.slice(34, 50).every((c) => c.kind === 'friend'), true, 'SR 组内 16 张旅伴卡在后');
+  assert.equal(g.catalog.slice(50, 116).every((c) => c.kind === 'city'), true, 'R 组内 66 张城市卡在前');
+  assert.equal(g.catalog.slice(116).every((c) => c.kind === 'object'), true, 'R 组内 16 张纪念卡在后');
 
-  assert.ok(gachaIds.has(g.featuredId), 'featuredId 必须是 44 张之一');
+  assert.ok(gachaIds.has(g.featuredId), 'featuredId 必须是 132 张之一');
   assert.equal(g.featured.id, g.featuredId);
   assert.deepEqual(g.featured, g.catalog.find((c) => c.id === g.featuredId), 'featured 必须是 catalog 里同一张卡');
   assert.equal(g.featured.rarity, 'SSR', '本期远方永远是 SSR 远方卡');
   assert.equal(g.featured.kind, 'city');
+  assert.equal(deepSet.has(g.featuredId.slice('city:'.length)), true, 'featured 仍只从 12 深度城轮换');
 
   assert.ok(isObj(g.owned));
   for (const [cardId, count] of Object.entries(g.owned)) {
@@ -464,9 +485,9 @@ function assertViewShape(view) {
     assert.ok(Number.isInteger(count) && count >= 1 && count <= 9999, 'owned 次数是正整数');
   }
   assert.equal(g.ownedCount, Object.keys(g.owned).length, 'ownedCount = 已拥有不同卡数');
-  assert.ok(g.ownedCount <= 44);
+  assert.ok(g.ownedCount <= 132);
 
-  assert.deepEqual(g.rules, GACHA_RULES_EXPECT, 'rules 必须严格符合 §4.5（概率/消耗/保底/重复/归来/起始）');
+  assert.deepEqual(g.rules, GACHA_RULES_EXPECT, 'rules 必须严格符合 §4.5 + V3.2 beginnerSSR');
 }
 
 /* ── 1. 默认值 / 清洗幂等 / 没有玩家出发接口 ──────────────────────────────── */

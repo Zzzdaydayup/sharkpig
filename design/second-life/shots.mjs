@@ -128,11 +128,19 @@ function buildReturn(raw, seenBefore = 2) {
 function buildAway(raw) {
   let s = buildHistory(raw, 2);
   const at = Date.now();
-  s = runTripAwayOnly(s, at);
+  s = runTripAwayOnly(s, at, true);
   return setClockForShot(s);
 }
 
-function runTripAwayOnly(state, at) {
+/** 在途、明信片还没到：用来截 V4 火车舞台。 */
+function buildAwayNoPostcard(raw) {
+  let s = buildHistory(raw, 2);
+  const at = Date.now();
+  s = runTripAwayOnly(s, at, false);
+  return setClockForShot(s);
+}
+
+function runTripAwayOnly(state, at, withPostcard = true) {
   let s = clearForNudge(state, at);
   const ar = addBasket(s, { key: 'food:snack.corn', now: at, inventory: s.inventory });
   if (ar.ok) s = { ...s, secondLife: ar.secondLife };
@@ -140,6 +148,7 @@ function runTripAwayOnly(state, at) {
   const dr = tickSecondLife(s, { now: at, seed: 'preview-away', inventory: s.inventory });
   if (!dr.ok || !dr.secondLife.trip) throw new Error('away depart failed');
   s = merge(s, dr);
+  if (!withPostcard) return s;
   // 让明信片现在就在桌上（预览用；不改出发/归期语义）。
   // postcardAt 必须晚于 startedAt（normalize 会把它夹回合法值），所以用 startedAt+1 再 tick 到 +1。
   const ps = s.secondLife.trip.startedAt + 1;
@@ -198,7 +207,10 @@ function __lifeSeeMarkSeen() {
     if (typeof sl.unseenReturns === 'number') sl.unseenReturns = Math.max(0, sl.unseenReturns - 1);
   } catch (e) { /* ignore */ }
 }
+const __nativeFetch = window.fetch.bind(window);
 window.fetch = (url, opts) => {
+  // V4 舞台：图集/页图是静态资源，必须走真实网络；只 mock 宿主 API。
+  if (String(url).includes('/runtime/atlas/')) return __nativeFetch(url, opts);
   if (String(url).endsWith('/life/see') && typeof opts?.body === 'string') {
     try { window.__previewSeeId = String(JSON.parse(opts.body).id || ''); } catch (e) { window.__previewSeeId = ''; }
     __lifeSeeMarkSeen();
@@ -240,6 +252,17 @@ window.fetch = (url, opts) => {
   }, 200);
   const autoSteps = ${JSON.stringify(String(auto || '').split(',').filter(Boolean))};
   if (location.search.includes('probe')) {
+    // V4 舞台调试：确认预览服务器的 atlas.json / 页图真的可达（否则鲨猪不会出现）。
+    fetch('/sharkpig-games/runtime/atlas/atlas.json').then(function (r) {
+      return r.text().then(function (t) {
+        document.body.setAttribute('data-atlas-probe', r.status + ':' + t.length + ':' + t.slice(0, 36));
+      });
+    }).catch(function (e) { document.body.setAttribute('data-atlas-probe', 'err:' + (e && e.message)); });
+    fetch('/sharkpig-games/runtime/atlas/atlas-0.webp').then(function (r) {
+      return r.arrayBuffer().then(function (b) {
+        document.body.setAttribute('data-atlas-page-probe', r.status + ':' + b.byteLength);
+      });
+    }).catch(function (e) { document.body.setAttribute('data-atlas-page-probe', 'err:' + (e && e.message)); });
     setTimeout(function () {
       try {
         const o = {};
@@ -271,12 +294,25 @@ window.fetch = (url, opts) => {
       one: '[data-sl-action="gacha-one"]',
       album: '[data-sl-action="post-album"]',
       rules: '[data-sl-action="post-rules"]',
+      seal: '[data-sl-action="pull-seal"]',
+      flipall: '[data-sl-action="pull-flip-all"]',
+      again: '[data-sl-action="pull-again"]',
+      // V4 世界：门热点、包裹；data-tg-hot 由 TgHot 提供。
+      door: '[data-tg-hot="door"]',
+      gate: '[data-tg-hot="gate"]',
+      shark: '[data-tg-hot="shark"]',
+      parcel: '[data-sl-parcel]',
     };
     const timer = setInterval(function () {
       if (step >= autoSteps.length) { clearInterval(timer); return; }
-      const query = sel[autoSteps[step]];
+      const s = autoSteps[step];
+      const query = /^flip\\d+$/.test(s) ? '[data-sl-flip="' + s.slice(4) + '"]' : sel[s];
       const el = query ? document.querySelector(query) : null;
-      if (el) { el.click(); step++; }
+      if (el) {
+        el.click();
+        step++;
+        try { document.body.setAttribute('data-auto-step', String(step) + ':' + s); } catch (e2) {}
+      }
     }, 200);
     setTimeout(function () { clearInterval(timer); }, 9500);
   }
@@ -288,7 +324,7 @@ window.fetch = (url, opts) => {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.png': 'image/png', '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css; charset=utf-8',
 };
 
 async function sendFile(res, file) {
@@ -357,18 +393,28 @@ async function main() {
     const fixtures = {};
     fixtures.home = await writeAndReadSnapshot(host, savePath, buildHome(raw), 'home');
     fixtures.away = await writeAndReadSnapshot(host, savePath, buildAway(raw), 'away');
+    fixtures.awayNoPostcard = await writeAndReadSnapshot(host, savePath, buildAwayNoPostcard(raw), 'away-train');
     fixtures.return = await writeAndReadSnapshot(host, savePath, buildReturn(raw), 'return');
 
-    // 邮局预览夹具：在真实 /state 投影上放 4 张已拥有卡 + 30 张邮票，便于截邮局/邮册。
-    // 十连结果由真实 core.second-life-gacha 的 drawGacha 预计算（同一 now、固定 seed），
+    // 邮局预览夹具：
+    //   gachaFresh = 新账号视角（0 抽、0 卡、10 张起始邮票）→ 截「启程保底」与空邮册；
+    //   gacha      = 已抽过 14 次的账号（9 张卡、30 张邮票）→ 截拆信/翻牌/结果/132 张邮册。
+    // 十连结果由真实 core.second-life-gacha.drawGacha 预计算（同一 now、固定 seed），
     // 页面 mock 只负责把「抽完后的快照 + pull」交回 UI，不重新掷骰。
-    // 选让邮册首屏能同时看到已拥有的远方/旅伴/纪念卡；抽卡时仍会有重复换邮票。
     const owned = {
       'city:chengdu': 1, 'city:kyoto': 1, 'city:lisbon': 1, 'city:newyork': 1,
-      'friend:grandma': 1, 'object:ticket': 1,
+      'city:shanghai': 1,
+      'friend:grandma': 1, 'friend:tram_cat': 1,
+      'object:ticket': 1, 'object:shell': 1,
     };
+    const gachaFresh = JSON.parse(JSON.stringify(fixtures.home));
+    fixtures.gachaFresh = gachaFresh;
+    Object.assign(gachaFresh.secondLife.gacha, {
+      stamps: 10, pulls: 0, srPity: 0, ssrPity: 0, guaranteed: false,
+      owned: {}, ownedCount: 0,
+    });
     const gachaBase = JSON.parse(JSON.stringify(fixtures.home));
-    if (!gachaBase.secondLife || !gachaBase.secondLife.gacha) throw new Error('fixture 缺 secondLife.gacha，先跑 V3.1 核心测试');
+    if (!gachaBase.secondLife || !gachaBase.secondLife.gacha) throw new Error('fixture 缺 secondLife.gacha，先跑 V3.2 核心测试');
     Object.assign(gachaBase.secondLife.gacha, {
       stamps: 30, pulls: 14, srPity: 3, ssrPity: 17, guaranteed: false,
       owned, ownedCount: Object.keys(owned).length,
@@ -379,15 +425,31 @@ async function main() {
       stamps: 30, pulls: 14, srPity: 3, ssrPity: 17, guaranteed: false,
       cards: { ...owned },
     };
-    let gachaTen = null;
-    for (let i = 0; i < 20000 && !gachaTen; i++) {
-      const r = drawGacha({ gacha: g0, count: 10, now: gNow, seed: 'preview-v31:' + i });
-      if (!r.ok) continue;
+    const isGoodTen = (r, strict) => {
       const ssr = r.pull.results.filter((x) => x.rarity === 'SSR').length;
       const sr = r.pull.results.filter((x) => x.rarity === 'SR').length;
-      const feat = r.pull.results.some((x) => x.featured);
       const someNew = r.pull.results.some((x) => x.isNew);
-      if (ssr >= 1 && sr >= 2 && r.pull.gained > 0 && someNew && (feat || i >= 800)) gachaTen = r;
+      const ok = ssr >= 1 && sr >= (strict ? 2 : 1) && r.pull.gained > 0 && someNew;
+      return ok ? r : null;
+    };
+    const gachaSeeds = [];
+    let gachaTen = null;
+    let fallbackTen = null;
+    for (let i = 0; i < 30000 && !gachaTen; i++) {
+      const r = drawGacha({ gacha: g0, count: 10, now: gNow, seed: 'preview-v32:' + i });
+      if (!r.ok) continue;
+      const g = isGoodTen(r, true);
+      if (!g) continue;
+      gachaSeeds.push(i);
+      if (r.pull.results.some((x) => x.featured)) { gachaTen = r; break; }
+      if (!fallbackTen) fallbackTen = r;
+    }
+    gachaTen = gachaTen || fallbackTen;
+    if (!gachaTen) {
+      for (let i = 0; i < 30000 && !gachaTen; i++) {
+        const r = drawGacha({ gacha: g0, count: 10, now: gNow, seed: 'preview-v32:' + i });
+        if (r.ok) gachaTen = isGoodTen(r, false);
+      }
     }
     if (!gachaTen) throw new Error('找不到合适的十连预览 seed');
     const afterGacha = JSON.parse(JSON.stringify(gachaBase));
@@ -403,14 +465,19 @@ async function main() {
     const gachaShot = { after: afterGacha, pull: gachaTen.pull };
 
     const allScenes = [
-      { name: 'home', fixture: 'home', auto: '' },
-      { name: 'away', fixture: 'away', auto: '' },
-      { name: 'return', fixture: 'return', auto: '' },
-      { name: 'story', fixture: 'return', auto: 'unpack' },
-      { name: 'story-open', fixture: 'return', auto: 'unpack,more' },
+      // V4：默认「门口」= 真实舞台（room）；院子/火车/目的地/归来包裹都是同一块舞台。
+      { name: 'home-room', fixture: 'home', auto: '' },
+      { name: 'home-yard', fixture: 'home', auto: 'door' },
+      { name: 'away-train', fixture: 'awayNoPostcard', auto: '' },
+      { name: 'away-city', fixture: 'away', auto: '' },
+      { name: 'return-parcel', fixture: 'return', auto: '' },
+      { name: 'story', fixture: 'return', auto: 'parcel' },
+      { name: 'story-open', fixture: 'return', auto: 'parcel,more' },
       { name: 'memory', fixture: 'home', auto: 'memory' },
-      { name: 'post', fixture: 'gacha', auto: 'post' },
-      { name: 'gacha-ten', fixture: 'gacha', auto: 'post,ten', gachaShot },
+      { name: 'post', fixture: 'gachaFresh', auto: 'post' },
+      { name: 'gacha-seal', fixture: 'gacha', auto: 'post,ten', gachaShot },
+      { name: 'gacha-flip', fixture: 'gacha', auto: 'post,ten,seal,flip0,flip1,flip2', gachaShot },
+      { name: 'gacha-ten', fixture: 'gacha', auto: 'post,ten,seal,flipall', gachaShot },
       { name: 'post-album', fixture: 'gacha', auto: 'post,album' },
     ];
     const onlyArg = process.argv.find((a) => a.startsWith('--only='));
@@ -447,6 +514,15 @@ async function main() {
           const name = decodeURIComponent(u.pathname.slice('/sharkpig-games/travel/art/'.length));
           if (!/^[a-z0-9][a-z0-9._-]*\.(jpg|jpeg|png)$/.test(name)) { res.writeHead(404); return res.end(); }
           return sendFile(res, join(ROOT, 'assets', 'travel', name));
+        }
+        // V4 舞台：预览也必须提供真实图集（鲨猪 idle / 动作帧）与页图。
+        if (u.pathname === '/sharkpig-games/runtime/atlas/atlas.json') {
+          return sendFile(res, join(ROOT, 'assets', 'pet', 'atlas', 'atlas.json'));
+        }
+        if (u.pathname.startsWith('/sharkpig-games/runtime/atlas/')) {
+          const name = decodeURIComponent(u.pathname.slice('/sharkpig-games/runtime/atlas/'.length));
+          if (!/^[a-z0-9][a-z0-9._-]*\.(webp|png|jpg|jpeg)$/i.test(name)) { res.writeHead(404); return res.end(); }
+          return sendFile(res, join(ROOT, 'assets', 'pet', 'atlas', name));
         }
         if (u.pathname.startsWith('/sharkpig-games/pic/')) {
           const name = decodeURIComponent(u.pathname.slice('/sharkpig-games/pic/'.length));

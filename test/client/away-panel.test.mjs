@@ -197,7 +197,9 @@ function oneByClass(tree, cls, label) {
 }
 
 function byAttr(tree, name, value) {
-  return hostNodes(tree).filter((n) => n.props && String(n.props[name]) === String(value));
+  // 只传 name 时按「属性存在」过滤（data-sl-flip / data-sl-kind-filter 等无固定值锚点）。
+  const hasValue = arguments.length >= 3;
+  return hostNodes(tree).filter((n) => n.props && (hasValue ? String(n.props[name]) === String(value) : n.props[name] != null));
 }
 
 function oneByAttr(tree, name, value, label) {
@@ -228,6 +230,8 @@ function allStrings(tree) {
 }
 
 const ALL_CLASSES = new Set();
+// V4 复用 81f/81d 的舞台组件；这些 tg- class 由舞台自身定义，允许出现在渲染结果里。
+const STAGE_CLASSES = ['tg-stagewrap', 'tg-hots', 'tg-hot', 'tg-hot-tag', 'tg-art', 'tg-stage-canvas', 'on', 'tg-test-stage', 'tg-test-hot'];
 
 function assertClean(hh, label) {
   const text = hh.text();
@@ -238,11 +242,13 @@ function assertClean(hh, label) {
   }
   assert.doesNotMatch(text, /eta/i, label + '：界面文案不应出现 ETA');
   assert.doesNotMatch(strings, /eta/i, label + '：属性/URL 不应出现 ETA');
-  assert.doesNotMatch(text, /100/, label + '：界面文案不应出现 100');
+  // V3.2 邮册卡种筛选会显示「城市 100」——卡池规模是合法数字；仍禁止 100 城/100 进度类旧旅行文案。
+  assert.doesNotMatch(text, /100\s*城|100\s*\/\s*100/, label + '：界面文案不应出现 100 城/100 进度类数字');
   assert.doesNotMatch(text, /(?:还有|还剩|再过|只要)\s*\d+\s*(?:天|小时|分钟)|倒计时|归期/, label + '：不应出现期限/剩余时间类文案');
   for (const node of hh.hosts()) {
     const raw = String((node.props && node.props.className) || '');
     for (const token of raw.split(/\s+/).filter(Boolean)) {
+      if (STAGE_CLASSES.indexOf(token) >= 0) continue; // 81f/81d 舞台自带 class
       assert.ok(token.startsWith('sl-'), label + '：类名必须统一 sl- 前缀，发现 ' + token);
       ALL_CLASSES.add(token);
     }
@@ -349,7 +355,7 @@ function homeSnap(sl) {
   return { phase: 'idle', secondLife: sl };
 }
 
-// ───────────────────────── V3.1 邮局夹具（44 张：12 SSR + 16 SR + 16 R） ─────────────────────────
+// ───────────────────────── V3.2 邮局夹具（132 张：SSR 12 / SR 38 / R 82；城市 100 / 旅伴 16 / 纪念 16） ─────────────────────────
 
 const GACHA_CITIES = ['chengdu', 'kyoto', 'lisbon', 'istanbul', 'capetown', 'marrakech', 'mexicocity', 'newyork', 'lima', 'rio', 'melbourne', 'sydney'];
 const GACHA_CITY_NAMES = {
@@ -360,6 +366,10 @@ const GACHA_CITY_COUNTRIES = {
   chengdu: '中国', kyoto: '日本', lisbon: '葡萄牙', istanbul: '土耳其', capetown: '南非', marrakech: '摩洛哥',
   mexicocity: '墨西哥', newyork: '美国', lima: '秘鲁', rio: '巴西', melbourne: '澳大利亚', sydney: '澳大利亚',
 };
+// 标准城：22 张 SR 城市卡（城市总池 = 12 SSR + 22 SR + 66 R = 100）。
+const GACHA_SR_CITY_IDS = ['porto', 'seville', 'naples', 'prague', 'vienna', 'budapest', 'athens', 'cairo', 'nairobi', 'delhi', 'bangkok', 'hanoi', 'seoul', 'osaka', 'taipei', 'hongkong', 'havana', 'bogota', 'santiago', 'buenosaires', 'reykjavik', 'casablanca'];
+const GACHA_SR_CITY_NAMES = ['波尔图', '塞维利亚', '那不勒斯', '布拉格', '维也纳', '布达佩斯', '雅典', '开罗', '内罗毕', '德里', '曼谷', '河内', '首尔', '大阪', '台北', '香港', '哈瓦那', '波哥大', '圣地亚哥', '布宜诺斯艾利斯', '雷克雅未克', '卡萨布兰卡'];
+const GACHA_R_CITY_COUNT = 66;
 const GACHA_FRIEND_IDS = ['grandma', 'tea_owner', 'tram_cat', 'ferry_clerk', 'dock_fisher', 'spice_seller', 'market_auntie', 'bookstore_owner', 'lima_fisher', 'beach_vendor', 'barista', 'ferry_captain', 'station_cat', 'pigeon', 'little_dog', 'old_traveler'];
 const GACHA_FRIEND_NAMES = ['织毛衣的奶奶', '茶馆老板', '电车上的猫', '渡口职员', '码头渔夫', '香料摊主', '集市阿姨', '书店老板', '利马渔夫', '海滩小贩', '咖啡师', '渡轮船长', '车站的猫', '广场鸽子', '小黄狗', '老旅人'];
 const GACHA_OBJECT_IDS = ['ticket', 'key', 'pressed_leaf', 'shell', 'button', 'ribbon', 'postcard', 'bus_ticket', 'receipt', 'paper_bag', 'chipped_cup', 'toy_cat', 'feather', 'coin', 'map_scrap', 'lunchbox'];
@@ -371,6 +381,7 @@ function makeGachaRules(over = {}) {
     costs: { single: 1, ten: 10 },
     srPity: 10,
     ssrPity: 60,
+    beginnerSSR: 10,
     dupStamps: { R: 1, SR: 3, SSR: 10 },
     tripStamps: 10,
     welcomeStamps: 10,
@@ -387,6 +398,13 @@ function makeGachaCatalog() {
       image: API_BASE + '/travel/photo/' + id + '.jpg',
     });
   });
+  GACHA_SR_CITY_IDS.forEach((id, i) => {
+    out.push({
+      id: 'city:' + id, kind: 'city', rarity: 'SR', name: GACHA_SR_CITY_NAMES[i], sub: '沿途',
+      line: GACHA_SR_CITY_NAMES[i] + '的早晨，从一杯热茶开始。',
+      image: API_BASE + '/travel/photo/' + id + '.jpg',
+    });
+  });
   GACHA_FRIEND_IDS.forEach((id, i) => {
     out.push({
       id: 'friend:' + id, kind: 'friend', rarity: 'SR', name: GACHA_FRIEND_NAMES[i], sub: '本地人',
@@ -394,6 +412,14 @@ function makeGachaCatalog() {
       image: API_BASE + '/life/art/friend-' + id + '.jpg',
     });
   });
+  for (let i = 1; i <= GACHA_R_CITY_COUNT; i += 1) {
+    const num = String(i).padStart(2, '0');
+    out.push({
+      id: 'city:rc' + num, kind: 'city', rarity: 'R', name: '小城' + num, sub: '沿途',
+      line: '小城' + num + '的街角，风里有一点面包香。',
+      image: API_BASE + '/travel/photo/rc' + num + '.jpg',
+    });
+  }
   GACHA_OBJECT_IDS.forEach((id, i) => {
     out.push({
       id: 'object:' + id, kind: 'object', rarity: 'R', name: GACHA_OBJECT_NAMES[i], sub: '小东西',
@@ -405,9 +431,10 @@ function makeGachaCatalog() {
 }
 
 function makeGacha(over = {}) {
-  const catalog = makeGachaCatalog();
-  const featuredId = over.featuredId || 'city:lisbon';
-  const featured = over.featured || catalog.find((c) => c.id === featuredId) || catalog[0];
+  const catalog = Array.isArray(over.catalog) ? over.catalog : makeGachaCatalog();
+  const defaultFeatured = catalog.find((c) => c.id === 'city:lisbon') ? 'city:lisbon' : ((catalog[0] && catalog[0].id) || '');
+  const featuredId = over.featuredId || defaultFeatured;
+  const featured = over.featured || catalog.find((c) => c.id === featuredId) || catalog[0] || null;
   const owned = Object.assign({ 'city:lisbon': 2, 'friend:grandma': 1, 'object:ticket': 1 }, over.owned || {});
   return {
     stamps: over.stamps != null ? over.stamps : 12,
@@ -432,11 +459,18 @@ function makePostHome(gachaOver = {}) {
 
 function makeBasketServer(initialSl, options = {}) {
   let sl = clone(initialSl);
+  let fail = '';
+  let gate = null;
+  let release = null;
+  if (options.gate) gate = new Promise((resolve) => { release = resolve; });
   const fn = async (path, body) => {
     if (path !== '/life/basket') return { ok: false, reason: 'unexpected' };
+    if (gate) await gate;
+    if (fail) { const r = fail; fail = ''; return { ok: false, reason: r }; }
     if (options.fail) return { ok: false, reason: options.fail };
     if (options.network) return null;
     if (body.action === 'add') {
+      if (sl.basket.some((b) => b.key === body.key)) return { phase: 'idle', secondLife: clone(sl) };
       if (sl.basket.length >= 2) return { ok: false, reason: 'full' };
       const item = sl.offerings.find((o) => o.key === body.key);
       if (!item) return { ok: false, reason: 'not-found' };
@@ -452,7 +486,12 @@ function makeBasketServer(initialSl, options = {}) {
     sl.offerings = sl.offerings.map((o) => ({ ...o, inBasket: sl.basket.some((b) => b.key === o.key) }));
     return { phase: 'idle', secondLife: clone(sl) };
   };
-  return { fn, get sl() { return sl; } };
+  return {
+    fn,
+    get sl() { return sl; },
+    setFail(reason) { fail = reason || 'nope'; },
+    release() { if (release) release(); },
+  };
 }
 
 function makeReturnServer(initialSl, options = {}) {
@@ -601,16 +640,47 @@ function makeGachaServer(initialSl, options = {}) {
 
 // ───────────────────────── 渲染挂载器 ─────────────────────────
 
-function makeAwayHarness(initialSt, server) {
+function makeAwayHarness(initialSt, server, opts = {}) {
   const fake = createFakeReact();
+  const timers = [];
   const sandbox = {
     console,
     API: API_BASE,
     React: fake.React,
     h: fake.React.createElement,
-    window: { setTimeout: () => 0, clearTimeout: () => {} },
+    window: {
+      // 记录定时器，测试可用 runTimers(ms) 精确推进（鲨猪 ~1.6s 回 idle、flash 2.6s 等）。
+      setTimeout: (fn, ms) => { timers.push({ fn, ms: Number(ms) || 0, cancelled: false }); return timers.length; },
+      clearTimeout: (id) => { const t = timers[id - 1]; if (t) t.cancelled = true; },
+    },
   };
   sandbox.globalThis = sandbox;
+  if (opts.tg) {
+    // 模拟 stage-smith 的 TgStage/TgHot 接口（真实构建里由 81f/81d 提供）。
+    sandbox.TgHot = (props) => fake.React.createElement('button', {
+      type: 'button',
+      className: 'tg-hot tg-test-hot ' + (props.cls || '') + (props.on ? ' on' : ''),
+      'data-tg-hot': props.id || '',
+      'data-sl-hot': props.id || '',
+      'aria-label': props.label,
+      style: { '--tg-x': props.x + '%', '--tg-y': props.y + '%', width: props.w + '%', height: props.h + '%' },
+      onClick: (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); if (props.onClick) props.onClick(ev); },
+    }, fake.React.createElement('span', { className: 'tg-hot-tag' }, props.label));
+    sandbox.TgStage = (props) => {
+      sandbox.__lastStageProps = props;
+      return fake.React.createElement('div', {
+        className: 'tg-stagewrap tg-test-stage',
+        'data-tg-stage': props.place,
+        'data-tg-action': props.action || 'idle',
+        'data-tg-action-key': String(props.actionKey == null ? '' : props.actionKey),
+        'data-tg-city': props.cityPhoto || '',
+        'data-tg-active': (Array.isArray(props.active) ? props.active : []).join(','),
+      },
+        fake.React.createElement('canvas', { className: 'tg-art tg-stage-canvas', 'aria-hidden': 'true' }),
+        fake.React.createElement('div', { className: 'tg-hots' }, props.children),
+      );
+    };
+  }
   vm.runInNewContext(SRC_87 + '\n;globalThis.__AwayPanel = AwayPanel;\n', sandbox, { filename: '87-away.js' });
 
   const state = { st: initialSt, calls: [], toasts: [] };
@@ -644,11 +714,23 @@ function makeAwayHarness(initialSt, server) {
     return ret;
   };
 
+  const runTimers = (ms) => {
+    for (const t of timers) {
+      if (t.cancelled) continue;
+      if (ms != null && t.ms !== ms) continue;
+      t.cancelled = true;
+      try { t.fn(); } catch (err) { /* 计时回调里的 setState 交给下一次 paint */ }
+    }
+  };
+
   return {
     A: sandbox.SPG_AWAY,
     state,
     paint,
     click,
+    runTimers,
+    timers: () => timers,
+    stageProps: () => sandbox.__lastStageProps || null,
     tree: () => tree,
     text: () => textOf(tree),
     strings: () => allStrings(tree),
@@ -656,7 +738,7 @@ function makeAwayHarness(initialSt, server) {
     buttons: () => buttons(tree),
     byClass: (cls) => byClass(tree, cls),
     one: (cls) => oneByClass(tree, cls),
-    byAttr: (name, value) => byAttr(tree, name, value),
+    byAttr: (...args) => byAttr(tree, ...args),
     oneAttr: (name, value) => oneByAttr(tree, name, value),
     button: (txt) => buttonByText(tree, txt),
   };
@@ -688,7 +770,9 @@ test('源码守卫：三个文件存在，AwayPanel 是函数声明，87 是普�
   assert.doesNotMatch(SRC_87, /^\s*(?:import|export)\b/m, '客户端片段不能出现 import/export');
   assert.doesNotMatch(SRC_31, /^\s*(?:import|export)\b/m, 'CSS 片段不能出现 import/export');
   assert.doesNotMatch(SRC_87, /<[a-z][^>]*>/, '87 是 h() 片段，不写 JSX');
-  assert.doesNotMatch(SRC_87, /TravelGame|tg-hot|tg-scene|tg-sheet/, '新面板不应复用旧旅行组件/类名');
+  // V4 按规范复用 81d/81f 的 TgHot/TgStage（tg-hot / tg-hots / tg-stage*）；旧 TravelGame / tg-scene / tg-sheet 不碰。
+  assert.doesNotMatch(SRC_87, /TravelGame|tg-scene|tg-sheet/, '新面板不应复用旧旅行页面/类名');
+  assert.ok(typeof A.slHotBox === 'function' && typeof A.slWorldMode === 'function', 'V4 世界辅助挂到 SPG_AWAY');
   assert.doesNotMatch(SRC_87, /\.travel\b|st\.travel\b/, '只消费 st.secondLife，不读旧 st.travel');
 });
 
@@ -723,16 +807,20 @@ test('源码守卫：只走 act(path, body)，不自己 fetch / 不改 st / 不�
 test('源码守卫：写接口只有 /life/*，图片只复用约定路径', () => {
   const lifePaths = [...new Set([...SRC_87.matchAll(/\/life\/[a-z0-9/_.-]+/gi)].map((m) => m[0]))].sort();
   assert.deepEqual(lifePaths, [
-    '/life/art/', '/life/art/scene-away.jpg', '/life/art/scene-home.jpg', '/life/art/scene-post.jpg', '/life/art/scene-return.jpg',
+    '/life/art/', '/life/art/card-back.jpg', '/life/art/clover.png', '/life/art/envelope-sealed.jpg',
+    '/life/art/parcel.png', '/life/art/postbox.png',
+    '/life/art/scene-away.jpg', '/life/art/scene-home.jpg', '/life/art/scene-post.jpg', '/life/art/scene-return.jpg',
     '/life/basket', '/life/gacha', '/life/see', '/life/shelf', '/life/voice',
-  ], '/life/* 只应有这些：四张场景、art 前缀、basket、gacha、see、shelf、voice');
+  ], '/life/* 只应有这些：卡背/封信/三张贴片/四张场景、art 前缀、basket、gacha、see、shelf、voice');
   const travelPaths = [...new Set([...SRC_87.matchAll(/\/travel\/[a-z0-9/_.-]+/gi)].map((m) => m[0]))].sort();
-  assert.deepEqual(travelPaths, ['/travel/art/map-world.jpg', '/travel/photo/'],
-    '只应复用城市照片与 map-world 底图；不接旧旅行其它路由');
+  assert.deepEqual(travelPaths, ['/travel/art/', '/travel/art/map-world.jpg', '/travel/art/room.jpg', '/travel/photo/'],
+    '只应复用舞台底图 / 城市照片 / map-world；不接旧旅行其它路由');
   assert.ok(SRC_87.includes("'/life/art/'"), '场景/朋友/物件/卡面走 /life/art/');
   assert.ok(SRC_87.includes('photo.src'), '城市照片优先用投影里的 photo.src');
   assert.ok(SRC_87.includes("API + '/life/art/scene-home.jpg'") && SRC_87.includes("API + '/life/art/scene-away.jpg'") && SRC_87.includes("API + '/life/art/scene-return.jpg'"), '三张场景图必须用 API 常量拼 /life/art/scene-*.jpg');
   assert.ok(SRC_87.includes("API + '/life/art/scene-post.jpg'"), '邮局主视觉固定用 API + /life/art/scene-post.jpg');
+  assert.ok(SRC_87.includes("API + '/life/art/envelope-sealed.jpg'"), '封信固定用 API + /life/art/envelope-sealed.jpg');
+  assert.ok(SRC_87.includes("API + '/life/art/card-back.jpg'"), '卡背固定用 API + /life/art/card-back.jpg');
   assert.ok(SRC_87.includes("API + '/travel/art/map-world.jpg'"), '地图底图固定用 API + /travel/art/map-world.jpg');
   assert.ok(SRC_87.includes('friend-') && SRC_87.includes('object-'), '朋友/物件按 friend-ID.jpg / object-ID.jpg 约定回退');
   assert.ok(SRC_87.includes('fallbackSrc: slSceneUrl(\'return\')'), 'scene-post 缺失时回退 scene-return');
@@ -748,15 +836,30 @@ test('源码守卫：首屏提示原文、文案约束与 setToast 接线', () =
   assert.ok(SRC_87.includes('记忆相册') && SRC_87.includes('物件架') && SRC_87.includes('它去过的地方'), '记忆 / 物件架 / 地图页标题');
   assert.ok(SRC_87.includes('setToast') && SRC_87.includes('toastFn'), 'setToast 要接进错误反馈');
   assert.ok(SRC_87.includes('data-sl-action'), '关键动作应带可测锚点');
-  // V3.1 轻文本：顶部提示只在「门口」页；手账折叠、邮局/结果/邮册/规则动作锚点齐全
-  assert.ok(SRC_87.includes("tab === 'door' ? hintNode : null"), '全局篮子提示只挂在门口页');
-  for (const action of ['story-more', 'gacha-one', 'gacha-ten', 'gacha-close', 'post-album', 'post-rules', 'post-album-close', 'post-album-back']) {
+  // V4：门口=小院世界，长提示横幅收掉，提示交给鲨猪短句与场景热点标签（SL_HINT 只留给空态）。
+  assert.ok(!SRC_87.includes("tab === 'door' ? hintNode : null"), 'V4 世界页不放长提示横幅');
+  assert.ok(SRC_87.includes('sl-world') && SRC_87.includes("'data-sl-world'"), '世界根节点可见');
+  assert.ok(SRC_87.includes('sl-world-decor-label') && SRC_87.includes("'玄关'"), '玄关小架子有标签');
+  for (const action of ['story-more', 'gacha-one', 'gacha-ten', 'gacha-close', 'post-album', 'post-rules', 'post-album-close', 'post-album-back',
+    // V3.2 拆信翻牌
+    'pull-seal', 'pull-flip-all', 'pull-again', 'pull-close']) {
     assert.ok(SRC_87.includes("'" + action + "'"), '缺少动作锚点：' + action);
+  }
+  for (const attr of ['data-sl-phase', 'data-sl-aura', 'data-sl-flip', 'data-sl-revealed', 'data-sl-kind-filter', 'data-sl-post-progress', 'data-sl-beginner', 'data-sl-again-short']) {
+    assert.ok(SRC_87.includes("'" + attr + "'"), '缺少 data 锚点：' + attr);
   }
   assert.ok(SRC_87.includes('翻开手账') && SRC_87.includes('合上手账'), '默认折叠按钮文案：翻开手账 / 合上手账');
   assert.ok(SRC_87.includes('旅行邮局') && SRC_87.includes('邮册') && SRC_87.includes('规则'), '邮局标题与入口');
   assert.ok(SRC_87.includes('data-sl-page'), '根节点应暴露当前页签 data-sl-page');
   assert.ok(!SRC_87.includes('从\' + v.cityName + \'回来'), '手账默认不应保留「从X回来」kicker');
+  // V3.2：拆信仪式不允许自动跳过 seal；必须由 pull-seal 进入 cards；结果卡保留 data-sl-result
+  assert.ok(SRC_87.includes('轻点，拆开这封信'), '封信短句');
+  assert.ok(SRC_87.includes("'data-sl-action': 'pull-seal'"), '必须由点击 pull-seal 拆信');
+  assert.ok(SRC_87.includes("'data-sl-result': card.cardId"), '结果卡保留 data-sl-result');
+  assert.ok(SRC_87.includes('再抽一次'), '总结里的再抽文案');
+  assert.ok(SRC_87.includes('城市卡') && SRC_87.includes('旅伴卡') && SRC_87.includes('纪念卡'), '卡种标签按 kind');
+  // 等级/计数不写死：87 里不应出现 132/100 城/44 这类池子数字
+  assert.doesNotMatch(SRC_87, /132|44\s*张|100\s*城/, '卡池规模必须从 catalog 动态计算，不写死 132/44/100');
 });
 
 test('源码守卫：31-away-css 以 PANEL_CSS += 追加、类名统一 sl-、30-css 已改为 let', () => {
@@ -768,8 +871,10 @@ test('源码守卫：31-away-css 以 PANEL_CSS += 追加、类名统一 sl-、30
   assert.ok(!body.includes('${'), 'CSS 模板里不需要 ${} 插值');
   const classes = [...new Set([...body.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]))];
   assert.ok(classes.length > 40, '应定义足够多的 sl- 样式，实际 ' + classes.length);
-  const bad = classes.filter((c) => !c.startsWith('sl-'));
-  assert.deepEqual(bad, [], '31-away-css.js 里的 class 必须全部 sl- 前缀');
+  // V4 舞台复用 81f 的 tg-stagewrap/tg-hots/tg-hot/tg-hot-tag/tg-art/tg-stage-canvas；
+  // 其它新 class 仍必须 sl- 前缀。
+  const bad = classes.filter((c) => !c.startsWith('sl-') && STAGE_CLASSES.indexOf(c) < 0);
+  assert.deepEqual(bad, [], '31-away-css.js 里的 class 必须全部 sl- 前缀（除复用舞台的 6 个 tg-）');
   // 样式组装后仍能被浏览器注入：30 + 31 拼接后取 PANEL_CSS
   const sandbox = { console };
   const combined = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n;PANEL_CSS;', sandbox, { filename: 'css-combined' });
@@ -779,13 +884,21 @@ test('源码守卫：31-away-css 以 PANEL_CSS += 追加、类名统一 sl-、30
     // V3.1
     'sl-decor', 'sl-lead', 'sl-peeks', 'sl-peek', 'sl-story-open', 'sl-story-toggle', 'sl-parcel-opening',
     'sl-post', 'sl-post-hero', 'sl-post-feature-card', 'sl-post-actions', 'sl-pity', 'sl-pity-bar', 'sl-guarantee',
-    'sl-post-rules', 'sl-rules-card', 'sl-gacha-sheet', 'sl-gacha-grid', 'sl-gacha-card', 'sl-rar-ssr', 'sl-rar-sr',
-    'sl-rar-r', 'sl-gacha-sum', 'sl-album-sheet', 'sl-filter', 'sl-album-grid', 'sl-acard', 'sl-card-focus',
-    'sl-muted', 'sl-single', 'sl-ten', 'sl-new', 'sl-dup', 'sl-owned', 'sl-locked']) {
+    'sl-post-rules', 'sl-rules-card', 'sl-rules-row-beginner', 'sl-post-progress', 'sl-post-beginner',
+    'sl-gacha-sheet', 'sl-ritual-sheet', 'sl-rar-ssr', 'sl-rar-sr', 'sl-rar-r', 'sl-aura-ssr', 'sl-aura-sr', 'sl-aura-r',
+    'sl-kind-city', 'sl-kind-friend', 'sl-kind-object', 'sl-gacha-kind', 'sl-seal-stage', 'sl-seal-glow', 'sl-seal-btn',
+    'sl-seal-img', 'sl-seal-fallback', 'sl-seal-flap', 'sl-seal-wax', 'sl-seal-hint', 'sl-seal-burst',
+    'sl-flip-grid', 'sl-flip-grid-single', 'sl-flip-grid-ten', 'sl-flip-card', 'sl-flip-inner', 'sl-flip-face',
+    'sl-flip-back', 'sl-flip-front', 'sl-revealed', 'sl-face-down', 'sl-cardback-img', 'sl-cardback-fallback',
+    'sl-ritual-body', 'sl-ritual-tools', 'sl-flip-all', 'sl-gacha-sum', 'sl-summary', 'sl-gacha-sum-line',
+    'sl-gacha-sum-actions', 'sl-gacha-again-short', 'sl-done',
+    'sl-album-sheet', 'sl-filter', 'sl-filter-label', 'sl-album-grid', 'sl-acard', 'sl-acard-kind', 'sl-album-empty',
+    'sl-card-focus', 'sl-card-focus-tags', 'sl-card-focus-kind', 'sl-muted', 'sl-single', 'sl-ten', 'sl-new', 'sl-dup', 'sl-owned', 'sl-locked']) {
     assert.ok(combined.includes('.' + cls), '组装后的 PANEL_CSS 缺少 .' + cls);
   }
   assert.ok(combined.includes('@keyframes sl-nudge'), '拆包按钮保留轻微提示动画');
-  assert.ok(combined.includes('@keyframes sl-card-flip') && combined.includes('@keyframes sl-box-lift'), '抽卡翻面与拆包反馈用 CSS 过渡/动画');
+  assert.ok(combined.includes('@keyframes sl-seal-burst') && combined.includes('@keyframes sl-glow-pulse') && combined.includes('@keyframes sl-box-lift'), '拆信/光晕/拆包反馈用 CSS 动画');
+  assert.ok(combined.includes('transition:transform .4s'), '卡牌 3D 翻面用 CSS transition（300–450ms）');
   assert.ok(combined.includes('prefers-reduced-motion'), '要尊重减少动效偏好');
   assert.match(combined, /prefers-reduced-motion[^}]*animation-delay:0s!important/, 'reduced-motion 下抽卡延时/动画要直接落到结果');
 });
@@ -1177,13 +1290,14 @@ test('纯函数：slPlaceTitle 不重复城市；slStoryPeeks 只给朋友/客�
   assert.equal(A.slStoryPeeks(null).length, 0);
 });
 
-test('纯函数：normalizeGacha 兜底 / 清洗 / 44 张卡面形状，normalizeAway 带上 gacha', () => {
+test('纯函数：normalizeGacha 兜底 / 清洗 / 132 张卡面形状，normalizeAway 带上 gacha', () => {
   const empty = A.normalizeGacha(null);
   assert.equal(empty.exists, false);
   assert.equal(empty.stamps, 0);
   assert.equal(empty.catalog.length, 0);
   assert.equal(empty.rules.costs.ten, 10);
   assert.equal(empty.rules.srPity, 10);
+  assert.equal(empty.rules.beginnerSSR, 10, '启程保底默认 10');
   assert.equal(A.normalizeAway(makeHome()).gacha.exists, false, '缺 gacha 时 exists=false 走空态');
 
   const raw = makeGacha({ stamps: 30, srPity: 9, ssrPity: 59, guaranteed: true, owned: { 'city:lisbon': 2, 'object:coin': 1 } });
@@ -1198,13 +1312,19 @@ test('纯函数：normalizeGacha 兜底 / 清洗 / 44 张卡面形状，normaliz
   assert.equal(g.featured.name, '里斯本');
   assert.equal(g.featured.kind, 'city');
   assert.equal(g.featured.rarity, 'SSR');
-  assert.equal(g.catalog.length, 44);
+  assert.equal(g.catalog.length, 132, 'V3.2 卡池 132 张');
   assert.equal(g.catalog.filter((c) => c.rarity === 'SSR').length, 12);
-  assert.equal(g.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(g.catalog.filter((c) => c.rarity === 'R').length, 16);
+  assert.equal(g.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(g.catalog.filter((c) => c.rarity === 'R').length, 82);
+  assert.equal(g.catalog.filter((c) => c.kind === 'city').length, 100);
+  assert.equal(g.catalog.filter((c) => c.kind === 'friend').length, 16);
+  assert.equal(g.catalog.filter((c) => c.kind === 'object').length, 16);
   assert.deepEqual([...Object.keys(g.owned).sort()], ['city:lisbon', 'friend:grandma', 'object:coin', 'object:ticket'].sort());
   assert.equal(g.ownedCount, 4);
   assert.deepEqual({ ...A.normalizeAway(makeHome({ gacha: raw })).gacha.rules.dupStamps }, { R: 1, SR: 3, SSR: 10 });
+  assert.equal(A.normalizeAway(makeHome({ gacha: raw })).gacha.rules.beginnerSSR, 10);
+  assert.equal(A.slSealImgSrc(), API_BASE + '/life/art/envelope-sealed.jpg');
+  assert.equal(A.slCardBackSrc(), API_BASE + '/life/art/card-back.jpg');
   // 只有卡片图片缺失时按 ID 回退完整 URL
   assert.equal(A.slCardImgSrc({ id: 'city:kyoto' }), API_BASE + '/travel/photo/kyoto.jpg');
   assert.equal(A.slCardImgSrc({ id: 'friend:grandma' }), API_BASE + '/life/art/friend-grandma.jpg');
@@ -1214,6 +1334,19 @@ test('纯函数：normalizeGacha 兜底 / 清洗 / 44 张卡面形状，normaliz
   assert.equal(A.slCardEmoji({ id: 'friend:grandma' }), '👵');
   assert.equal(A.slCardEmoji({ id: 'object:ticket' }), '🎫');
   assert.equal(A.slCardEmoji({ id: 'weird' }), '🎴');
+  // 卡种归一：按卡自身 kind；未知 kind 才按 ID 前缀；都没有归 other（不按稀有度推）
+  assert.equal(A.slKindKey('friend', 'city:porto'), 'friend', '以卡自身 kind 为准');
+  assert.equal(A.slKindKey('', 'city:rc01'), 'city');
+  assert.equal(A.slKindKey('', 'object:ticket'), 'object');
+  assert.equal(A.slKindKey('', 'weird'), 'other');
+  assert.equal(A.slKindLabel('city', 'city:lisbon'), '城市卡');
+  assert.equal(A.slKindLabel('friend', 'friend:grandma'), '旅伴卡');
+  assert.equal(A.slKindLabel('object', 'object:coin'), '纪念卡');
+  assert.equal(A.slKindLabel('other', 'weird'), '旅行卡');
+  assert.equal(A.slKindClass('city', 'city:lisbon'), 'sl-kind-city');
+  assert.equal(A.slRarityLabel('SSR'), 'SSR', '稀有度标签只有 SSR/SR/R，不再写远方/旅伴/纪念');
+  assert.equal(A.slRarityLabel('SR'), 'SR');
+  assert.equal(A.slRarityLabel('R'), 'R');
 
   // 脏值：负数/字符串/坏 catalog 不崩；owned 兼容 state 里的 cards 字段
   const dirtyRaw = A.normalizeGacha({
@@ -1245,19 +1378,49 @@ test('纯函数：normalizeGacha 兜底 / 清洗 / 44 张卡面形状，normaliz
 test('纯函数：邮册筛选 / 保底条 / 规则折页 / 结果卡 / 汇总', () => {
   const g = A.normalizeGacha(makeGacha());
   const counts = A.slGachaFilterCounts(g);
-  assert.deepEqual({ ...counts }, { all: 44, SSR: 12, SR: 16, R: 16 });
-  assert.equal(A.slGachaCards(g, '').length, 44);
-  assert.equal(A.slGachaCards(g, 'ALL').length, 44);
+  assert.deepEqual({ ...counts }, { all: 132, SSR: 12, SR: 38, R: 82 });
+  const kindCounts = A.slGachaKindCounts(g);
+  assert.deepEqual({ ...kindCounts }, { all: 132, city: 100, friend: 16, object: 16, other: 0 });
+  assert.equal(A.slGachaCards(g, '').length, 132);
+  assert.equal(A.slGachaCards(g, 'ALL').length, 132);
+  assert.equal(A.slGachaCards(g, 'ALL', 'ALL').length, 132);
   const ssr = A.slGachaCards(g, 'SSR');
   assert.equal(ssr.length, 12);
-  assert.ok(ssr.every((c) => c.rarity === 'SSR' && c.rarityClass === 'sl-rar-ssr' && c.rarityLabel === '远方'));
-  assert.equal(A.slGachaCards(g, 'SR').length, 16);
-  assert.equal(A.slGachaCards(g, 'R').length, 16);
+  assert.ok(ssr.every((c) => c.rarity === 'SSR' && c.rarityClass === 'sl-rar-ssr' && c.rarityLabel === 'SSR'));
+  assert.equal(A.slGachaCards(g, 'SR').length, 38);
+  assert.equal(A.slGachaCards(g, 'R').length, 82);
+  // 两级筛选：卡种 × 稀有度；数字全部由 catalog 动态算
+  assert.equal(A.slGachaCards(g, '', 'city').length, 100);
+  assert.equal(A.slGachaCards(g, '', 'friend').length, 16);
+  assert.equal(A.slGachaCards(g, '', 'object').length, 16);
+  assert.equal(A.slGachaCards(g, 'SSR', 'city').length, 12);
+  assert.equal(A.slGachaCards(g, 'SR', 'city').length, 22);
+  assert.equal(A.slGachaCards(g, 'SR', 'friend').length, 16);
+  assert.equal(A.slGachaCards(g, 'R', 'city').length, 66);
+  assert.equal(A.slGachaCards(g, 'R', 'object').length, 16);
+  assert.equal(A.slGachaCards(g, 'SSR', 'friend').length, 0, '旅伴没有 SSR');
+  assert.equal(A.slGachaCards(g, 'ALL', 'object').length, 16);
   const lisbon = A.slGachaCards(g, 'SSR').find((c) => c.id === 'city:lisbon');
   assert.equal(lisbon.owned, true);
   assert.equal(lisbon.times, 2);
   assert.equal(lisbon.image, API_BASE + '/travel/photo/lisbon.jpg');
-  const unowned = A.slGachaCards(g, 'R').find((c) => c.id === 'object:coin');
+  assert.equal(lisbon.kind, 'city');
+  assert.equal(lisbon.kindLabel, '城市卡');
+  assert.equal(lisbon.kindClass, 'sl-kind-city');
+  // 卡种标签按 kind，不按稀有度：SR 城市卡不是旅伴卡、R 城市卡不是纪念卡
+  const srCity = A.slGachaCards(g, 'SR', 'city').find((c) => c.id === 'city:porto');
+  assert.equal(srCity.kindLabel, '城市卡');
+  assert.equal(srCity.rarityLabel, 'SR');
+  const srFriend = A.slGachaCards(g, 'SR', 'friend')[0];
+  assert.equal(srFriend.kindLabel, '旅伴卡');
+  assert.equal(srFriend.rarityLabel, 'SR');
+  const rCity = A.slGachaCards(g, 'R', 'city')[0];
+  assert.equal(rCity.kindLabel, '城市卡');
+  assert.equal(rCity.rarityLabel, 'R');
+  const rObject = A.slGachaCards(g, 'R', 'object').find((c) => c.id === 'object:coin');
+  assert.equal(rObject.kindLabel, '纪念卡');
+  assert.equal(rObject.rarityLabel, 'R');
+  const unowned = A.slGachaCards(g, 'R', 'object').find((c) => c.id === 'object:coin');
   assert.equal(unowned.owned, false);
   assert.equal(unowned.times, 0);
   assert.equal(A.slGachaCards(null, 'SSR').length, 0);
@@ -1287,11 +1450,29 @@ test('纯函数：邮册筛选 / 保底条 / 规则折页 / 结果卡 / 汇总',
   assert.ok(rv.featured.includes('当期 SSR 占 50%') && rv.featured.includes('下一张 SSR 必为当期'));
   assert.ok(rv.dup.includes('R +1') && rv.dup.includes('SR +3') && rv.dup.includes('SSR +10'));
   assert.ok(rv.trip.includes('10 张') && rv.trip.includes('SR+'));
+  assert.equal(rv.beginner, '启程保底：前 10 抽内必得 SSR');
+  assert.equal(A.slGachaRulesView(makeGachaRules({ beginnerSSR: 0 })).beginner, '', 'beginnerSSR=0 时不显示启程保底行');
   for (const word of BANNED) {
     assert.ok(!JSON.stringify(rv).includes(word), '规则文案不应出现「' + word + '」');
   }
   assert.equal(A.slPostShortText(makeGachaRules()), '邮票不够，它回来会带 10 张');
   assert.equal(A.slPostShortText({ tripStamps: 12 }), '邮票不够，它回来会带 12 张');
+  // 启程保底：pulls < beginnerSSR 才显示；0 抽显示 10，7 抽显示 3，满 10 抽隐藏
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 0 })), '启程保底：前 10 抽内必得 SSR · 还差 10 抽');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 7 })), '启程保底：前 10 抽内必得 SSR · 还差 3 抽');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 9 })), '启程保底：前 10 抽内必得 SSR · 还差 1 抽');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 10 })), '', '满 10 抽隐藏');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 30 })), '', '超过 10 抽也隐藏');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 2, rules: { beginnerSSR: 5 } })), '启程保底：前 5 抽内必得 SSR · 还差 3 抽');
+  assert.equal(A.slBeginnerHint(makeGacha({ pulls: 2, rules: { beginnerSSR: 0 } })), '', '关闭启程保底时隐藏');
+  assert.equal(A.slBeginnerHint(null), '启程保底：前 10 抽内必得 SSR · 还差 10 抽');
+  // 光晕：本次最高稀有度 → ssr / sr / r
+  assert.equal(A.slGachaAura([]), 'r');
+  assert.equal(A.slGachaAura([{ rarity: 'R' }, { rarity: 'R' }]), 'r');
+  assert.equal(A.slGachaAura([{ rarity: 'R' }, { rarity: 'SR' }]), 'sr');
+  assert.equal(A.slGachaAura([{ rarity: 'SR' }, { rarity: 'R' }]), 'sr');
+  assert.equal(A.slGachaAura([{ rarity: 'R' }, { rarity: 'SSR' }, { rarity: 'SR' }]), 'ssr');
+  assert.equal(A.slGachaAura([{ rarity: 'SSR' }, { rarity: 'SSR' }]), 'ssr');
 
   // 单抽结果：按 pull.results 顺序映射 catalog；NEW / 重复 +N 邮票
   const catalog = g.catalog;
@@ -1302,6 +1483,10 @@ test('纯函数：邮册筛选 / 保底条 / 规则折页 / 结果卡 / 汇总',
   assert.equal(single[0].rarity, 'R');
   assert.equal(single[0].isNew, true);
   assert.equal(single[0].dupStamps, 0);
+  assert.equal(single[0].kind, 'object');
+  assert.equal(single[0].kindLabel, '纪念卡');
+  assert.equal(single[0].kindClass, 'sl-kind-object');
+  assert.equal(single[0].rarityLabel, 'R');
   assert.equal(single[0].image, API_BASE + '/life/art/object-coin.jpg');
   const dupTen = A.slGachaResultCards({
     count: 10,
@@ -1309,16 +1494,23 @@ test('纯函数：邮册筛选 / 保底条 / 规则折页 / 结果卡 / 汇总',
       { cardId: 'city:lisbon', rarity: 'SSR', isNew: false, dupStamps: 10, featured: true },
       { cardId: 'friend:grandma', rarity: 'SR', isNew: false, dupStamps: 3, featured: false },
       { cardId: 'object:newthing', rarity: 'R', isNew: true, dupStamps: 0, featured: false },
+      { cardId: 'city:porto', rarity: 'SR', isNew: true, dupStamps: 0, featured: false },
     ],
   }, catalog);
-  assert.equal(dupTen.length, 3);
+  assert.equal(dupTen.length, 4);
   assert.equal(dupTen[0].rarityClass, 'sl-rar-ssr');
+  assert.equal(dupTen[0].kindLabel, '城市卡');
   assert.equal(dupTen[0].featured, true);
   assert.equal(dupTen[0].isNew, false);
   assert.equal(dupTen[0].dupStamps, 10);
   assert.equal(dupTen[1].rarityClass, 'sl-rar-sr');
+  assert.equal(dupTen[1].kindLabel, '旅伴卡');
   assert.equal(dupTen[2].name, 'object:newthing', 'catalog 缺卡时用 cardId 兜底');
   assert.equal(dupTen[2].rarityClass, 'sl-rar-r');
+  assert.equal(dupTen[2].kindLabel, '纪念卡');
+  assert.equal(dupTen[3].kindLabel, '城市卡', 'SR 城市卡的结果卡种是城市卡，不是旅伴卡');
+  assert.equal(dupTen[3].rarityLabel, 'SR');
+  assert.equal(dupTen[3].kindClass, 'sl-kind-city');
   assert.equal(A.slGachaResultCards(null, catalog).length, 0);
 
   const sumTen = A.slGachaPullSummary({ count: 10, gained: 14, stampsAfter: 34, results: [] }, 30);
@@ -1345,466 +1537,537 @@ test('纯函数：slDecorItems 只取真摆出的前 3 件；没有摆出就是�
 
 // ═════════════════════════════ 3. 假快照渲染 ═════════════════════════════
 
-test('渲染 · 在家：门口两格 + 可放物品 + 轻提示；点物品放门口，点篮子拿回来', async () => {
-  const seenRet = makeReturn({ id: 'ret-old', seen: true });
-  const base = makeHome({ latestReturn: seenRet, returns: [seenRet], unseenReturns: 0 });
-  const server = makeBasketServer(base);
-  const hh = makeAwayHarness(homeSnap(base), server.fn);
+test('渲染 · 旅行小院：默认门口就是 world 舞台 + 鲨猪；room/yard 门切换；热点直达地图/记忆/邮局/篮子', async () => {
+  const initial = makeHome();
+  const hh = makeAwayHarness(homeSnap(initial), null);
   hh.paint();
 
-  assert.equal(hh.one('sl-root').props['data-sl-scene'], 'home');
-  assert.equal(hh.one('sl-scene-img').props.src, API_BASE + '/life/art/scene-home.jpg');
-  const text = hh.text();
-  for (const phrase of [
-    '把想让它带上的东西放在门口。它什么时候走，由它决定。',
-    '它在家', '门口的小篮子', '最多两件', '可以放到门口的',
-    '苹果', '小面包', '旧车票', '它注意到了', '它凑过来闻了闻篮子。',
-    '翻翻记忆相册 →', '看看物件架 →', '空着',
-  ]) {
-    assert.ok(text.includes(phrase), 'home 首屏应出现：' + phrase);
+  // 第一眼就是舞台，不是静态大图 + 长清单
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
+  const world = hh.one('sl-world');
+  assert.equal(world.props['data-sl-world'], 'home');
+  assert.equal(world.props['data-sl-place'], 'room');
+  assert.equal(world.props['data-sl-state'], 'home-room');
+  assert.equal(world.props['data-sl-pig-action'], 'idle');
+  assert.equal(world.props['data-sl-pig'], '1');
+  assert.equal(hh.byClass('sl-world-stage').length, 1);
+  assert.equal(hh.byAttr('data-sl-stage', '1').length, 1);
+  assert.equal(hh.byClass('sl-stage-fallback').length, 1, '无舞台组件时也有舞台兜底');
+  assert.equal(hh.byClass('tg-stage-canvas').length, 1);
+  assert.equal(hh.byClass('sl-pig-fallback').length, 1, '舞台里有鲨猪');
+  assert.equal(hh.byClass('sl-world-say').length, 1);
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '摸摸我，或者去院子里看看。');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-place', '1')), '小屋');
+  // 默认不铺篮子清单/长列表；旧静态场景不出现
+  assert.equal(hh.byClass('sl-door').length, 0, '默认不铺门口篮子');
+  assert.equal(hh.byClass('sl-slot').length, 0);
+  assert.equal(hh.byClass('sl-scene').length, 0, '不再用旧静态场景页');
+  assert.equal(hh.byClass('sl-titlecard').length, 0);
+  assert.ok(!hh.text().includes('门口的小篮子'), '默认不显示篮子标题');
+  assert.ok(!hh.text().includes('可以放到门口的'));
+  assert.ok(!hh.text().includes('翻翻记忆相册 →'), '不再用长列表链接');
+  // 摆件变成玄关小贴片（最多 3 件）
+  assert.equal(hh.byClass('sl-world-decor').length, 1);
+  assert.equal(hh.byClass('sl-decor-item').length, 1, 'shelf 里摆出的 1 件出现在舞台');
+  assertClean(hh, '小院 room');
+
+  // room 热点：door/map/photo/bag/passport/shark
+  assert.deepEqual(hh.byAttr('data-tg-hot').map((n) => n.props['data-tg-hot']).sort(),
+    ['bag', 'door', 'map', 'passport', 'photo', 'shark'], 'room 热区齐全');
+  for (const n of hh.byAttr('data-tg-hot')) {
+    assert.equal(n.type, 'button', '热点必须是 DOM 按钮');
+    assert.ok(n.props['aria-label'], '热点必须有 aria-label');
   }
-  assertClean(hh, 'home 首屏');
-  // 轻文本：顶部提示之外，不再同时出现多份「最多两件 / 它自己看 / 带不带」说明
-  assert.equal(countOf(text, '最多两件'), 1, '「最多两件」只在篮子标题出现一次');
-  assert.equal(countOf(text, '带不带'), 0, '不再有「带不带」第二句');
-  assert.equal(countOf(text, '它走的时候'), 0, '不再有「它走的时候」第二句');
-  assert.equal(countOf(text, '它自己看'), 0, '不再有「它自己看」第二句');
-  assert.equal(countOf(text, '它还在家'), 0, '去掉重复的「它还在家」说明');
-  assert.equal(hh.byClass('sl-slot').length, 2, '篮子固定两格');
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 1);
-  assert.equal(hh.byAttr('data-sl-key', 'food:apple').filter((n) => clsOf(n).includes('sl-slot')).length, 1);
-  assert.equal(hh.byAttr('data-sl-key', 'food:bun').length, 1);
+  assert.equal(hh.oneAttr('data-tg-hot', 'door').props['aria-label'], '去院子');
+  assert.equal(hh.oneAttr('data-tg-hot', 'shark').props['aria-label'], '摸摸鲨猪');
+
+  // 门 → 院子；再点屋门回屋；切换不刷新数据
+  await hh.click(hh.oneAttr('data-tg-hot', 'door'));
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'home');
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'yard');
+  assert.equal(hh.one('sl-world').props['data-sl-state'], 'home-yard');
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+  assert.equal(hh.oneAttr('data-tg-hot', 'door').props['aria-label'], '回屋');
+  assert.deepEqual(hh.byAttr('data-tg-hot').map((n) => n.props['data-tg-hot']).sort(),
+    ['clover', 'door', 'gate', 'pond', 'postbox', 'shark', 'tree'], 'yard 热区齐全');
+  assert.equal(hh.byClass('sl-decor-item').length, 1, '摆件贴片在院子舞台也在');
+  for (const phrase of ['小邮筒', '三叶草']) {
+    assert.ok(hh.text().includes(phrase), '院子贴片标签应可见：' + phrase);
+  }
+  assertClean(hh, '小院 yard');
+  await hh.click(hh.oneAttr('data-tg-hot', 'door'));
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'room');
+  assert.equal(hh.state.calls.length, 0, '门切换不请求网络');
+
+  // 地图热点
+  await hh.click(hh.oneAttr('data-tg-hot', 'map'));
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'map');
+  assert.ok(hh.text().includes('它去过的地方'));
+  await hh.click(hh.oneAttr('data-sl-tab', 'door'));
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'room', '切页签回来仍在舞台');
+  // 照片墙 → 记忆
+  await hh.click(hh.oneAttr('data-tg-hot', 'photo'));
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'memory');
+  assert.ok(hh.text().includes('记忆相册'));
+  await hh.click(hh.oneAttr('data-sl-tab', 'door'));
+  // 护照 → 邮局
+  await hh.click(hh.oneAttr('data-tg-hot', 'passport'));
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'post');
+  assert.ok(hh.text().includes('旅行邮局'));
+  await hh.click(hh.oneAttr('data-sl-tab', 'door'));
+  // 行囊 → 篮子浮层（默认不铺在主页，点开才出现）
+  await hh.click(hh.oneAttr('data-tg-hot', 'bag'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'basket').length, 1);
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 1);
+  assert.ok(hh.text().includes('门口的小篮子'));
+  assert.equal(hh.byClass('sl-door').length, 1, '浮层里复用现有篮子清单');
+  await hh.click(hh.oneAttr('data-sl-action', 'basket-close'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'basket').length, 0);
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door', '关闭浮层回舞台');
+  assert.equal(hh.byClass('sl-scene').length, 0, '关闭后不换成静态页');
+  // 小按钮也能开篮子
+  await hh.click(hh.oneAttr('data-sl-action', 'open-basket'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 1);
+  await hh.click(hh.oneAttr('data-sl-action', 'basket-close'));
+  assert.equal(hh.state.calls.length, 0, '地图/记忆/邮局/篮子开关都不请求网络');
+});
+
+test('渲染 · 戳鲨猪：动作/短句轮换、data-sl-pig-action、~1.6s 回 idle；TgStage 接口与池塘/树/三叶草反馈', async () => {
+  const initial = makeHome();
+  const hh = makeAwayHarness(homeSnap(initial), null, { tg: true });
+  hh.paint();
+
+  // 真实构建里把 place/action/actionKey/active/onActivate/onHot 传给 TgStage
+  assert.equal(hh.one('tg-test-stage').props['data-tg-stage'], 'room');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-action'], 'idle');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-action-key'], '0');
+  assert.ok(hh.one('tg-test-stage').props['data-tg-active'].includes('shark'));
+  assert.equal(typeof hh.stageProps().onActivate, 'function');
+  assert.equal(typeof hh.stageProps().onHot, 'function');
+  assert.equal(hh.byClass('tg-hot').length, 6, '标准热点由 TgHot 渲染（data-tg-hot）');
+
+  // 第一次摸：react
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  let w = hh.one('sl-world');
+  assert.equal(w.props['data-sl-pig-action'], 'react');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '嗯？摸我做什么。');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-action'], 'react');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-action-key'], '1');
+  assert.equal(hh.stageProps().action, 'react');
+  assertClean(hh, '摸猪 react');
+
+  // 再摸：hop（至少 react + hop）
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  w = hh.one('sl-world');
+  assert.equal(w.props['data-sl-pig-action'], 'hop');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '今天也想多走两步。');
+  assert.equal(hh.stageProps().action, 'hop');
+  assert.equal(hh.stageProps().actionKey, 2);
+  // 再摸：shy
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'shy');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '别一直看啦，会害羞。');
+  // ~1.6s 后回 idle；短句保留（不突然清空）
+  assert.ok(hh.timers().some((t) => t.ms === 1600), '摸猪安排 1.6s 回 idle 的定时器');
+  hh.runTimers(1600);
+  hh.paint();
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-action'], 'idle');
+  assertClean(hh, '摸猪回 idle');
+
+  // 去院子：池塘→lookup、树→hop、三叶草→hop；canvas 命中与 DOM 热点同动作
+  await hh.click(hh.oneAttr('data-tg-hot', 'door'));
+  // 用 Canvas onActivate 触发池塘：与 DOM 热点走同一个处理
+  hh.stageProps().onActivate('pond');
+  hh.paint();
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'lookup');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '池塘里有一条慢吞吞的鱼。');
+  assert.equal(hh.stageProps().action, 'lookup');
+  assert.equal(hh.stageProps().actionKey, 4);
+  hh.runTimers(1600); hh.paint();
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+
+  await hh.click(hh.oneAttr('data-tg-hot', 'tree'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'hop');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '叶子沙沙响，像在打招呼。');
+  hh.runTimers(1600); hh.paint();
+
+  await hh.click(hh.oneAttr('data-tg-hot', 'clover'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'hop');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '采了一把三叶草，放进口袋。');
+  assert.ok(hh.oneAttr('data-sl-clover', '1'), '三叶草是真实 DOM 按钮');
+  assert.equal(hh.oneAttr('data-sl-clover', '1').props['data-tg-hot'], 'clover');
+  // 摸猪/池塘/树/三叶草只改表现，不发请求、不改存档
+  assert.equal(hh.state.calls.length, 0, '鲨猪与场景物件动作不写接口');
+  // 纯函数层面：轮换动作/短句都 ≤26 字，且至少含 react 与 hop
+  for (const mode of ['home', 'return']) for (const it of A.slPigCycle(mode, 'room')) {
+    assert.ok(Array.from(it.say).length <= 26, '短句 ≤26 字：' + it.say);
+  }
+  const homeActs = A.slPigCycle('home', 'room').map((x) => x.action);
+  assert.ok(homeActs.includes('react') && homeActs.includes('hop'), '至少 react 与 hop');
+  assert.deepEqual([...A.slPigCycle('away', 'train')].map((x) => x.action).slice(0, 1), ['lookup'], '火车→lookup');
+  assert.deepEqual([...A.slPigCycle('away', 'city')].map((x) => x.action).slice(0, 2), ['celebrate', 'lookup'], '到达城市→celebrate/lookup');
+  for (const [mode, place] of [['away', 'train'], ['away', 'city']]) {
+    for (const it of A.slPigCycle(mode, place)) assert.ok(Array.from(it.say).length <= 26, '短句 ≤26 字：' + it.say);
+  }
+  assertClean(hh, '摸猪/院子动作');
+});
+
+test('渲染 · 篮子浮层：bag/gate/小按钮打开；放/拿、最多两件、满提示；关闭回舞台；默认不铺主页', async () => {
+  const initial = makeHome();
+  const server = makeBasketServer(initial);
+  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  const offerOf = (key) => hh.byAttr('data-sl-key', key).find((n) => n.props['aria-pressed'] != null);
+  const slotOf = (key) => hh.byAttr('data-sl-key', key).find((n) => n.props['data-sl-slot'] != null);
+  hh.paint();
+  assert.equal(hh.byClass('sl-door').length, 0, '默认主页没有篮子清单');
+
+  // bag 打开；列出 2 格（1 满 1 空）+ 5 件可放
+  await hh.click(hh.oneAttr('data-tg-hot', 'bag'));
+  const veil = hh.oneAttr('data-sl-overlay', 'basket');
+  assert.equal(veil.props['aria-label'], '门口的小篮子');
+  assert.equal(hh.byClass('sl-slot').length, 2);
+  assert.equal(hh.byClass('sl-slot-filled').length, 1);
+  assert.equal(hh.byClass('sl-slot-empty').length, 1);
   assert.equal(hh.byClass('sl-offer').length, 5);
-  assert.equal(hh.state.calls.length, 0, '首屏不发请求');
-  assert.ok(!hh.buttons().some((b) => textOf(b).includes('出发')), '没有出发按钮');
-  // 摆件：默认只摆了小贝壳 → 玄关小架出现一件；位置在场景底部，不挤占标题/篮子
-  assert.equal(hh.byClass('sl-decor').length, 1, '有摆出物件时场景里出现玄关小架');
-  assert.equal(hh.byClass('sl-decor-item').length, 1);
-  assert.equal(hh.byAttr('data-sl-decor-item', 'shell').length, 1);
-  assert.equal(hh.one('sl-decor-img').props.src, API_BASE + '/life/art/object-shell.jpg');
-  assert.equal(hh.byClass('sl-titlecard').length, 1);
-  assert.equal(hh.byClass('sl-door').length, 1);
+  assert.equal(offerOf('food:apple').props['data-sl-in'], '1');
+  assert.equal(offerOf('food:bun').props['data-sl-in'], '0');
+  assertClean(hh, '篮子浮层-初始');
 
-  // 点「小面包」放门口 → POST /life/basket { action:'add', key:'food:bun' }
-  const bun = hh.oneAttr('data-sl-key', 'food:bun');
-  await hh.click(bun);
-  assert.deepEqual(hh.state.calls[0], { path: '/life/basket', body: { action: 'add', key: 'food:bun' } });
-  assert.ok(hh.text().includes('放到门口了。'), '放好要有可见反馈');
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 2, '篮子现在满两件');
-  assert.equal(hh.byAttr('data-sl-key', 'food:bun').find((n) => clsOf(n).includes('sl-offer')).props['data-sl-in'], '1');
-  assert.equal(hh.one('sl-door').props.className.includes('sl-door-full'), true, '满两件给篮子加满标记');
-  const fullText = hh.text();
-  assert.ok(fullText.includes('篮子满了，点篮子里的东西可以拿回来。'), '满篮子只留一行必要提示');
-  assert.equal(countOf(fullText, '最多两件'), 1, '满篮子后「最多两件」仍只出现一次');
-  assert.equal(countOf(fullText, '带不带'), 0);
-  assert.equal(countOf(fullText, '它自己看'), 0);
-  assertClean(hh, 'home 满篮子');
-  assert.equal(hh.state.toasts.length, 0, '正常放好不用全局 toast');
+  // 放第二件：POST /life/basket {action:'add', key:'food:bun'}；浮层保留，满两件
+  await hh.click(offerOf('food:bun'));
+  assert.deepEqual(hh.state.calls, [{ path: '/life/basket', body: { action: 'add', key: 'food:bun' } }]);
+  assert.equal(hh.byClass('sl-slot-filled').length, 2, '满两件');
+  assert.equal(hh.byClass('sl-door-full').length, 1);
+  assert.ok(hh.text().includes('满'));
+  assert.ok(hh.text().includes('放到门口了。'));
+  assert.equal(offerOf('food:bun').props['data-sl-in'], '1');
+  assert.equal(offerOf('food:soup').props['aria-disabled'], 'true', '满后其它物品置灰');
+  assertClean(hh, '篮子浮层-放满');
 
-  // 满了以后再点第三个物品：不发请求、保留旧状态、给提示
-  const soup = hh.oneAttr('data-sl-key', 'food:soup');
-  assert.equal(soup.props['aria-disabled'], 'true');
-  await hh.click(soup);
-  assert.equal(hh.state.calls.length, 1, '满篮子时不应再发 basket 请求');
+  // 满了再点第三件：本地拦截，不发请求
+  const callsBefore = hh.state.calls.length;
+  await hh.click(offerOf('food:soup'));
+  assert.equal(hh.state.calls.length, callsBefore, '满了两件后不再请求');
   assert.ok(hh.text().includes('篮子满了，先拿一件下来吧。'));
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 2, '旧状态保持不变');
-  assertClean(hh, 'home 满篮子点击被拦');
-
-  // 点篮子里的苹果 → POST /life/basket { action:'remove', key:'food:apple' }
-  const slotApple = hh.byAttr('data-sl-slot', '0')[0];
-  await hh.click(slotApple);
-  assert.deepEqual(hh.state.calls[1], { path: '/life/basket', body: { action: 'remove', key: 'food:apple' } });
+  // 点篮子里的物品拿回来：POST remove；浮层保留
+  await hh.click(slotOf('food:apple'));
+  assert.deepEqual(hh.state.calls[hh.state.calls.length - 1], { path: '/life/basket', body: { action: 'remove', key: 'food:apple' } });
+  assert.equal(hh.byClass('sl-slot-filled').length, 1);
+  assert.equal(hh.byClass('sl-door-full').length, 0);
   assert.ok(hh.text().includes('拿回屋里了。'));
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 1, '拿回一件后只剩小面包');
-  assert.equal(hh.oneAttr('data-sl-key', 'food:soup').props['aria-disabled'], undefined, '空出一格后第三个物品可放');
-  assertClean(hh, 'home 拿回一件');
+  assertClean(hh, '篮子浮层-拿回');
 
-  // 点「小面包」篮子物品本身 → 也应 remove
-  const bunSlot = hh.byAttr('data-sl-key', 'food:bun').find((n) => clsOf(n).includes('sl-slot'));
-  await hh.click(bunSlot);
-  assert.deepEqual(hh.state.calls[2], { path: '/life/basket', body: { action: 'remove', key: 'food:bun' } });
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 0);
-  assert.ok(hh.text().includes('空着'));
-  assertClean(hh, 'home 拿空篮子');
+  // 关闭：× 回舞台；世界仍在 room；不发额外请求
+  await hh.click(hh.oneAttr('data-sl-action', 'basket-close'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'basket').length, 0);
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'room');
+  assert.equal(hh.state.calls.length, callsBefore + 1);
+
+  // 院子 gate 打开同一个浮层；底部「合上篮子」也能关
+  await hh.click(hh.oneAttr('data-tg-hot', 'door'));
+  await hh.click(hh.oneAttr('data-tg-hot', 'gate'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 1);
+  await hh.click(buttonByText(hh.tree(), '合上篮子'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 0);
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'yard', '关闭后回到打开前的院子');
+  assertClean(hh, '篮子关闭回院子');
+
+  // 点遮罩也能关
+  await hh.click(hh.oneAttr('data-sl-action', 'open-basket'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 1);
+  await hh.click(hh.oneAttr('data-sl-overlay', 'basket'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 0);
+
+  // 网络失败：保留旧状态、不关浮层、flash + toast
+  server.setFail('nope');
+  await hh.click(hh.oneAttr('data-sl-action', 'open-basket'));
+  const beforeFail = hh.state.calls.length;
+  await hh.click(offerOf('food:soup'));
+  assert.equal(hh.state.calls.length, beforeFail + 1);
+  assert.ok(hh.text().includes('没连上，门口还是原来的样子。'));
+  assert.ok(hh.state.toasts.includes('没连上，门口还是原来的样子。'));
+  assert.equal(hh.byAttr('data-sl-basket', '1').length, 1, '失败后浮层保留');
+  assert.equal(hh.byClass('sl-slot-filled').length, 1, '失败不改篮子');
+  assertClean(hh, '篮子失败');
 });
 
-test('渲染 · 在家：点已在篮子里的物品等于拿回来；没有可放物品时给安静空态', async () => {
-  const base = makeHome({ offerings: [makeOffering({ key: 'food:apple', inBasket: true }), makeOffering({ key: 'food:bun' })] });
-  const server = makeBasketServer(base);
-  const hh = makeAwayHarness(homeSnap(base), server.fn);
+test('渲染 · 不在家（明信片未到）：train 舞台 + 鲨猪 + 在路上；点窗外/鲨猪有动作；无倒计时、不泄露城市', async () => {
+  const initial = makeAway({ awayInfo: { startedAt: T1, day: 2, postcard: null } });
+  const hh = makeAwayHarness(homeSnap(initial), null);
   hh.paint();
-  const appleOffer = hh.byAttr('data-sl-key', 'food:apple').find((n) => clsOf(n).includes('sl-offer'));
-  assert.ok(appleOffer, '应找到苹果的门口物品');
-  await hh.click(appleOffer);
-  assert.deepEqual(hh.state.calls[0], { path: '/life/basket', body: { action: 'remove', key: 'food:apple' } });
-  assert.ok(hh.text().includes('拿回屋里了。'));
-  assertClean(hh, 'home 点已放物品');
-
-  const empty = makeHome({ offerings: [], basket: [], basketFull: false, shelf: [], keepsakes: [makeKeepsake({ id: 'ticket', placed: false })] });
-  const hh2 = makeAwayHarness(homeSnap(empty), makeBasketServer(empty).fn);
-  hh2.paint();
-  const emptyText = hh2.text();
-  assert.ok(emptyText.includes('门口还没有能放的东西。'), '空态只留一行必要说明');
-  assert.ok(!emptyText.includes('等厨房里有了吃的'), '空态不再写第二句');
-  assert.equal(countOf(emptyText, '最多两件'), 1);
-  assert.equal(hh2.byClass('sl-offer').length, 0);
-  assert.equal(hh2.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-empty')).length, 2, '没有物品时仍保留两个空格');
-  assert.equal(hh2.byClass('sl-decor').length, 0, '没有摆出的物件时场景里不出现空架子');
-  assertClean(hh2, 'home 无物品');
-});
-
-test('渲染 · 在家：网络出错保留旧状态，flash + setToast 给明确反馈', async () => {
-  const base = makeHome();
-  // ① 后端拒绝（比如它不在家）
-  const reject = makeBasketServer(base, { fail: 'away' });
-  const hh = makeAwayHarness(homeSnap(base), reject.fn);
-  hh.paint();
-  await hh.click(hh.oneAttr('data-sl-key', 'food:bun'));
-  assert.equal(hh.state.calls.length, 1);
-  assert.ok(hh.text().includes('它不在家，门口先不放了。'));
-  assert.ok(hh.state.toasts.includes('它不在家，门口先不放了。'), '错误要同步到 setToast');
-  assert.equal(hh.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 1, '失败后篮子仍是旧样子');
-  assert.equal(hh.byAttr('data-sl-key', 'food:bun').find((n) => clsOf(n).includes('sl-offer')).props['data-sl-in'], '0');
-  assertClean(hh, 'home 后端拒绝');
-
-  // ② 断网（act 返回 null）
-  const net = makeBasketServer(base, { network: true });
-  const hh2 = makeAwayHarness(homeSnap(base), net.fn);
-  hh2.paint();
-  await hh2.click(hh2.oneAttr('data-sl-key', 'food:bun'));
-  assert.ok(hh2.text().includes('没连上，门口还是原来的样子。'));
-  assert.ok(hh2.state.toasts.includes('没连上，门口还是原来的样子。'));
-  assert.equal(hh2.byClass('sl-slot').filter((n) => clsOf(n).includes('sl-slot-filled')).length, 1, '断网也保留旧状态');
-  assertClean(hh2, 'home 断网');
-});
-
-test('渲染 · 不在家：空家 + 途中明信片；没有归期/倒计时/ETA；点信封看明信片再合上', async () => {
-  const base = makeAway();
-  const hh = makeAwayHarness(homeSnap(base), null);
-  hh.paint();
-
   assert.equal(hh.one('sl-root').props['data-sl-scene'], 'away');
-  assert.equal(hh.one('sl-scene-img').props.src, API_BASE + '/life/art/scene-away.jpg');
+  const world = hh.one('sl-world');
+  assert.equal(world.props['data-sl-world'], 'away');
+  assert.equal(world.props['data-sl-place'], 'train');
+  assert.equal(world.props['data-sl-state'], 'away-train');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-place', '1')), '在路上');
+  assert.ok(hh.text().includes('在路上'), 'HUD 显示「在路上」');
+  assert.equal(hh.one('sl-stage-bg').props.src, API_BASE + '/travel/art/train.jpg', '火车舞台底图');
+  assert.equal(hh.byClass('sl-pig-fallback').length, 1, '火车上也有鲨猪');
+  assert.deepEqual(hh.byAttr('data-tg-hot').map((n) => n.props['data-tg-hot']).sort(), ['shark', 'window'], 'train 热区：鲨猪 + 车窗');
+  assert.equal(hh.byAttr('data-sl-postcard').length, 0, '明信片未到，没有明信片入口');
+  assert.equal(hh.byAttr('data-sl-parcel').length, 0);
+  // 无倒计时/归期/天数承诺；不泄露还没到的城市
   const text = hh.text();
-  for (const phrase of [
-    '把想让它带上的东西放在门口。它什么时候走，由它决定。',
-    '它不在家', '出门第 2 天',
-    '途中寄来的明信片', '从 里斯本 寄来', '点开看看 →',
-  ]) {
-    assert.ok(text.includes(phrase), 'away 场景应出现：' + phrase);
+  for (const word of ['还有', '还剩', '归期', '倒计时', '天', '里斯本']) {
+    assert.ok(!text.includes(word), 'train 舞台不应出现「' + word + '」');
   }
-  // 轻文本：away 只留标题 + 第几天 + 信封；不再写「它自己出门了…」「它没说什么时候回来…」
-  assert.ok(!text.includes('它自己出门了'), 'away 不再写第二句说明');
-  assert.ok(!text.includes('它没说什么时候回来'), 'away 不再写信封下的第二句');
-  assert.equal(countOf(text, '最多两件'), 0, 'away 不重复篮子提示');
-  assert.equal(hh.byClass('sl-decor').length, 0, '没摆出物件时 away 不出现空架子');
-  assert.ok(!text.includes('拆开看看'), '不在家时不应出现拆包按钮');
-  assert.equal(hh.byClass('sl-slot').length, 0, '不在家时门口没有可操作的篮子');
-  assert.ok(!hh.buttons().some((b) => /出发|领|拆开/.test(textOf(b))), 'away 没有出发/领取/拆包按钮');
-  assertClean(hh, 'away 首屏');
-  assert.equal(hh.state.calls.length, 0);
+  assertClean(hh, '火车舞台');
 
-  // 点信封 → 明信片弹层：城市照片回退 + 正文 + 配文
-  await hh.click(hh.oneAttr('data-sl-postcard', '1'));
-  assert.equal(hh.byClass('sl-veil').length, 1);
-  const cardText = hh.text();
-  for (const phrase of ['今天海风很大，我在坡上吃了蛋挞。', '坡上的黄色电车', '里斯本', '途中寄来的明信片', '合上明信片', '—— 它']) {
-    assert.ok(cardText.includes(phrase), '明信片弹层应出现：' + phrase);
-  }
-  const imgs = hostNodes(hh.one('sl-veil')).filter((n) => n.type === 'img');
-  assert.ok(imgs.some((im) => im.props.src === API_BASE + '/travel/photo/lisbon.jpg'), 'postcard.image 为空时回退城市照片');
-  assertClean(hh, '明信片弹层');
-  assert.equal(hh.state.calls.length, 0, '拆明信片不发请求');
-
-  // 合上
-  await hh.click(hh.oneAttr('data-sl-postcard-close', '1'));
-  assert.equal(hh.byClass('sl-veil').length, 0);
-  assert.ok(hh.text().includes('它不在家'));
-  assertClean(hh, 'away 合上明信片');
+  // 点车窗 → lookup + 短句；点鲨猪 → 火车轮换（lookup/react/shy）
+  await hh.click(hh.oneAttr('data-tg-hot', 'window'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'lookup');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '窗外的树，一排排往后跑。');
+  hh.runTimers(1600); hh.paint();
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'lookup');
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'react');
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'shy');
+  assert.ok(hh.text().includes('别一直看啦，会害羞。'), '不在家也不写「它累了」等冲突话');
+  assert.equal(hh.state.calls.length, 0, '看窗外/摸猪不发请求');
+  // 没有明信片浮层可开
+  assert.equal(hh.byAttr('data-sl-overlay', 'postcard').length, 0);
+  // 旧静态空家/信封页不出现
+  assert.equal(hh.byClass('sl-envelope').length, 0);
+  assert.equal(hh.byClass('sl-scene').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'open-basket').length, 0, '不在家没有篮子按钮');
+  assertClean(hh, '火车舞台-动作');
 });
 
-test('渲染 · 不在家：没有明信片 / 门口还留着东西 / 缺字段都不崩', async () => {
-  const noCard = makeAway({ day: 0, awayInfo: { startedAt: T1, day: 0, postcard: null } });
-  const hh = makeAwayHarness(homeSnap(noCard), null);
+test('渲染 · 不在家（明信片已到）：city 舞台用明信片/城市照片 + 鲨猪 + 明信片入口；点开再合上', async () => {
+  const initial = makeAway(); // 默认带里斯本明信片
+  const hh = makeAwayHarness(homeSnap(initial), null, { tg: true });
   hh.paint();
-  assert.ok(hh.text().includes('路上还没有信'));
-  assert.ok(hh.text().includes('它大概正忙着看别的。'));
-  assert.ok(!hh.text().includes('等它寄来'), '无信空态只留一行短句');
-  assert.ok(hh.text().includes('把想让它带上的东西放在门口。它什么时候走，由它决定。'), 'away 仍在门口页，保留全局提示');
-  assert.equal(hh.byAttr('data-sl-postcard', '1').length, 0);
-  assert.equal(hh.byClass('sl-veil').length, 0);
-  assert.ok(!hh.text().includes('出门第'), 'day 为 0/缺失时不硬写天数');
-  assertClean(hh, 'away 无信');
+  const world = hh.one('sl-world');
+  assert.equal(world.props['data-sl-world'], 'away');
+  assert.equal(world.props['data-sl-place'], 'city');
+  assert.equal(world.props['data-sl-state'], 'away-city');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-stage'], 'city');
+  assert.equal(hh.one('tg-test-stage').props['data-tg-city'], API_BASE + '/travel/photo/lisbon.jpg', 'city 舞台用明信片城市照片作底图');
+  assert.equal(hh.stageProps().place, 'city');
+  assert.equal(hh.stageProps().cityPhoto, API_BASE + '/travel/photo/lisbon.jpg');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-place', '1')), '在里斯本', '明信片到了才显示城市名');
+  assert.ok(hh.text().includes('在里斯本'));
+  assert.equal(hh.byClass('sl-pig-fallback').length, 0, '真实 TgStage 由 Canvas 画鲨猪');
+  assert.deepEqual(hh.byAttr('data-tg-hot').map((n) => n.props['data-tg-hot']).sort(), ['postcard', 'shark', 'view'], 'city 热区：明信片 + 看风景 + 鲨猪');
+  const card = hh.oneAttr('data-sl-postcard', '1');
+  assert.equal(card.props['data-tg-hot'], 'postcard');
+  assert.equal(card.props['aria-label'], '看明信片');
+  assert.equal(hh.one('sl-obj-art').props.src, API_BASE + '/travel/photo/lisbon.jpg', '明信片入口用明信片图/城市照片');
+  assert.ok(!hh.text().includes('还有'), '无倒计时');
+  assert.ok(!hh.text().includes('归期'));
+  assertClean(hh, '城市舞台');
 
-  const left = makeAway({
-    day: 0,
-    awayInfo: { startedAt: T1, day: 0, postcard: null },
-    basket: [{ key: 'food:apple', kind: 'food', name: '苹果', emoji: '🍎' }],
-  });
-  const hh2 = makeAwayHarness(homeSnap(left), null);
-  hh2.paint();
-  assert.ok(hh2.text().includes('门口还留着：'));
-  assert.ok(hh2.text().includes('苹果'));
-  assert.equal(hh2.byClass('sl-slot').length, 0, 'away 时篮子只读，不渲染可点槽位');
-  assertClean(hh2, 'away 门口留物');
+  // 看风景 → celebrate + 短句；回 idle
+  await hh.click(hh.oneAttr('data-tg-hot', 'view'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'celebrate');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '这里的风，和家里不一样。');
+  hh.runTimers(1600); hh.paint();
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+
+  // 鲨猪轮换：celebrate → lookup → react
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'celebrate');
+  await hh.click(hh.oneAttr('data-tg-hot', 'shark'));
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'lookup');
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '这里的风景，想给你看看。');
+  hh.runTimers(1600); hh.paint();
+
+  // 点明信片 → 现有明信片浮层；合上回城市舞台
+  await hh.click(hh.oneAttr('data-tg-hot', 'postcard'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'postcard').length, 1);
+  const cardText = hh.text();
+  for (const phrase of ['途中寄来的明信片', '里斯本', '今天海风很大，我在坡上吃了蛋挞。', '坡上的黄色电车']) {
+    assert.ok(cardText.includes(phrase), '明信片浮层应出现：' + phrase);
+  }
+  assert.ok(hh.byClass('sl-postcard-city')[0] && textOf(hh.byClass('sl-postcard-city')[0]).includes('里斯本'));
+  assertClean(hh, '明信片浮层');
+  await hh.click(hh.oneAttr('data-sl-postcard-close', '1'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'postcard').length, 0);
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door', '合上明信片回世界');
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'city', '仍是城市舞台');
+  assert.equal(hh.state.calls.length, 0, '看风景/摸猪/看明信片都不发请求');
 });
 
-test('渲染 · 归来：包裹先不给故事；拆开后默认只读 1 句 + 照片 + 小图；「翻开手账」才看全', async () => {
-  const ret = makeReturn();
-  const initial = makeHome({
-    latestReturn: ret,
-    returns: [ret],
-    unseenReturns: 1,
-    keepsakes: [makeKeepsake({ id: 'ticket', name: '旧车票', placed: false })],
-    shelf: [],
-  });
+function worldPendingReturns() {
+  const r1 = makeReturn({ id: 'ret-lisbon', seen: false });
+  const r2 = makeReturn({ id: 'ret-porto', seen: false, cityId: 'porto', cityName: '波尔图', title: '海边的旧书店' });
+  return { r1, r2 };
+}
+
+test('渲染 · 归来包裹：room 舞台 + 可点包裹；点包裹→see→手账浮层；紧凑/翻开/关闭回场景；不整页替换', async () => {
+  const { r1 } = worldPendingReturns();
+  const initial = makeHome({ latestReturn: r1, returns: [r1], unseenReturns: 1 });
   const server = makeReturnServer(initial);
   const hh = makeAwayHarness(homeSnap(initial), server.fn);
   hh.paint();
 
+  // 未读归来：还是小院舞台，不是旧静态 return 页
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
   assert.equal(hh.one('sl-root').props['data-sl-scene'], 'return');
-  assert.equal(hh.one('sl-scene-img').props.src, API_BASE + '/life/art/scene-return.jpg');
-  let text = hh.text();
-  for (const phrase of [
-    '它回来了', '拆开看看', '东西已经替你收好了。',
-    '里斯本 · 坡上的黄色电车',
-  ]) {
-    assert.ok(text.includes(phrase), 'return 包裹页应出现：' + phrase);
-  }
-  assert.equal(hh.byClass('sl-titlecard').length, 1, '包裹态保留场景大标题卡');
-  assert.ok(!text.includes('还带着路上的潮气'), '包裹页不再写第二句');
-  assert.ok(!text.includes('拆开看看，它这一趟遇见了什么'), '包裹页不再写长句');
-  assert.equal(hh.byClass('sl-story').length, 0, '没拆之前不展示故事');
-  assert.ok(!text.includes('织毛衣的奶奶'), '没拆之前不泄露朋友');
-  assertClean(hh, 'return 包裹');
-
-  // 点「拆开看看」
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
-  assert.deepEqual(hh.state.calls, [
-    { path: '/life/see', body: { id: 'ret-lisbon' } },
-    { path: '/life/voice', body: { id: 'ret-lisbon' } },
-  ], '先 POST /life/see，成功后静默 POST /life/voice 一次');
-  assert.equal(server.seeCalls, 1);
-  assert.equal(server.voiceCalls, 1);
-
-  assert.equal(hh.one('sl-root').props['data-sl-scene'], 'return', '拆开后仍留在归来手账页');
-  assert.equal(hh.byClass('sl-story').length, 1);
+  const world = hh.one('sl-world');
+  assert.equal(world.props['data-sl-world'], 'return');
+  assert.equal(world.props['data-sl-place'], 'room');
+  assert.equal(world.props['data-sl-state'], 'return-parcel');
+  assert.equal(hh.byClass('sl-world-stage').length, 1);
+  assert.equal(hh.byClass('sl-pig-fallback').length, 1, '归来时鲨猪也在');
+  assert.equal(hh.byClass('sl-scene').length, 0, '不再整页换静态 return 页');
   assert.equal(hh.byClass('sl-parcel').length, 0);
-  assert.equal(hh.byClass('sl-titlecard').length, 0, '打开手账后隐藏重复的大标题卡');
-  assert.equal(hh.byClass('sl-scene-img').length, 1, '打开手账后背景仍保留');
-  assert.ok(!hh.text().includes('它回来了'), '打开后不再出现重复的「它回来了」大标题');
-  assert.ok(hh.text().includes('回门口看看'), '回门口按钮仍在');
-  text = hh.text();
+  assert.ok(!hh.text().includes('它回来了'), '不整页替换成旧的「它回来了」');
+  const parcel = hh.oneAttr('data-sl-parcel', '1');
+  assert.ok(parcel, '舞台上有可点包裹');
+  assert.equal(parcel.props['data-tg-hot'], 'parcel');
+  assert.equal(parcel.props['data-sl-return'], 'ret-lisbon');
+  assert.equal(parcel.props['aria-label'], '拆开包裹');
+  assert.equal(hh.one('sl-obj-art').props.src, API_BASE + '/life/art/parcel.png', '包裹用 parcel 资源');
+  assert.ok(hh.text().includes('包裹'));
+  assert.equal(textOf(hh.oneAttr('data-sl-world-say', '1')), '门口有个包裹，拆开看看吧。');
+  assert.equal(hh.byAttr('data-sl-story').length, 0, '没点包裹前不展示手账');
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0);
+  assert.ok(!hh.text().includes('坡上的黄色电车'), '没点包裹前不剧透手账');
+  // 其它热点仍可达：地图/照片/篮子/邮局/门
+  assert.deepEqual(hh.byAttr('data-tg-hot').map((n) => n.props['data-tg-hot']).sort(),
+    ['bag', 'door', 'map', 'parcel', 'passport', 'photo', 'shark'], 'room 热点 + 包裹');
+  assertClean(hh, '归来包裹场景');
 
-  // —— 默认紧凑：照片 + 完整题名 + 1 句（优先 note，voice 成功后是 model 便条）+ 同伴/物件小图 ——
-  for (const phrase of [
-    '坡上的黄色电车',
-    '海风很大，我把苹果留到了最后一口。',
-    '从坡顶看下去', '9月12日',
-    '它自己写的', '织毛衣的奶奶', '旧车票',
-    '翻开手账', '回门口看看',
-  ]) {
-    assert.ok(text.includes(phrase), '默认紧凑手账应出现：' + phrase);
+  // 点包裹：先 /life/see，再 /life/voice；打开手账浮层，但仍是舞台上的浮层
+  await hh.click(parcel);
+  assert.equal(hh.state.calls[0].path, '/life/see');
+  assert.deepEqual(hh.state.calls[0].body, { id: 'ret-lisbon' });
+  assert.equal(server.seeCalls, 1);
+  assert.equal(server.voiceCalls, 1, '拆开后静默试一次 voice');
+  assert.ok(hh.state.calls.some((c) => c.path === '/life/voice'), 'voice 在 see 之后发出');
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door', '手账是舞台浮层，不换页');
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 1);
+  assert.equal(hh.byAttr('data-sl-story', 'ret-lisbon').length, 1);
+  const story = hh.one('sl-story');
+  assert.equal(story.props['data-sl-story'], 'ret-lisbon');
+  assert.equal(story.props['data-sl-expanded'], '0', '默认紧凑');
+  const compact = hh.text();
+  for (const phrase of ['里斯本 · 坡上的黄色电车', '海风很大，我把苹果留到了最后一口。', '它自己写的', '翻开手账', '回小院']) {
+    assert.ok(compact.includes(phrase), '紧凑手账应出现：' + phrase);
   }
-  assert.ok(!text.includes('从里斯本回来'), '不再保留「从X回来」kicker');
-  assert.ok(!text.includes('篮子里的苹果我路上吃了。'), 'voice 成功后便条应更新为 model 文本');
-  assert.equal(hh.one('sl-lead').props['data-sl-lead'], 'note');
-  assert.equal(hh.byClass('sl-lines').length, 0, '默认不展开其余短句');
-  assert.equal(hh.byClass('sl-story-open').length, 0, '默认不渲染展开区');
-  assert.equal(hh.byClass('sl-card').length, 0, '默认不渲染大卡片');
-  assert.equal(hh.byClass('sl-note-paper').length, 0, '默认不渲染「它写的便条」大纸');
-  for (const hidden of [
-    '坡很陡，我走得很慢。', '海风把耳朵吹得凉凉的。', '邻居', '第一次见',
-    '来自里斯本', '边角卷起来了。', '它的一点变化', '它开始喜欢在窗边晒太阳。',
-    '它自己的小约定', '下次想去看海。',
-  ]) {
-    assert.ok(!text.includes(hidden), '默认折叠，不应提前出现：' + hidden);
-  }
-  assert.equal(hh.byClass('sl-peek').length, 2, '默认小图：朋友 + 物件（无 guest）');
-  assert.ok(hh.byClass('sl-peek').every((n) => n.props['data-sl-peek'] === 'friend' || n.props['data-sl-peek'] === 'keepsake'));
-  assert.equal(countOf(text, '海风很大，我把苹果留到了最后一口。'), 1, '默认那句只出现一次');
-
-  // 照片：src 用投影 photo.src，滤镜/歪斜来自 photo.filter/tilt
+  assert.ok(!compact.includes('坡很陡，我走得很慢。'), '默认折叠：不展开更多短句');
+  assert.ok(!compact.includes('它开始喜欢在窗边晒太阳。'), '默认折叠：不展开变化/约定');
+  assert.equal(hh.byClass('sl-photo-img').length, 1, '紧凑手账有照片');
   assert.equal(hh.one('sl-photo-img').props.src, PHOTO);
-  assert.ok(String(hh.one('sl-photo-img').props.style.filter).includes('sepia'), '应用 warm 滤镜');
-  assert.equal(hh.one('sl-photo').props.style.transform, 'rotate(-2.20deg)', '照片保留轻微歪斜');
+  assert.equal(hh.one('sl-photo-img').props.loading, 'eager', '手账照片是唯一 eager 大图（保留 V3.1 体验）');
+  assertClean(hh, '手账浮层紧凑');
 
-  // —— 翻开手账：其余短句、同行者/物件细节、变化、约定都在；默认那句不重复 ——
-  assert.equal(textOf(hh.oneAttr('data-sl-action', 'story-more')), '翻开手账');
+  // 点「翻开手账」→ 展开更多短句 + 卡片；再点合上
   await hh.click(hh.oneAttr('data-sl-action', 'story-more'));
-  assert.equal(textOf(hh.oneAttr('data-sl-action', 'story-more')), '合上手账');
-  assert.equal(hh.oneAttr('data-sl-action', 'story-more').props['aria-expanded'], 'true');
   assert.equal(hh.one('sl-story').props['data-sl-expanded'], '1');
   assert.equal(hh.byClass('sl-story-open').length, 1);
-  assert.equal(hh.byClass('sl-lines').length, 1);
-  assert.equal(hh.byClass('sl-line').length, 2, '示例 ret 有 2 条短句；默认用 note，展开保留全部短句');
-  assert.equal(hh.byClass('sl-note-paper').length, 0, '展开也不重复便条大纸');
-  text = hh.text();
-  for (const phrase of [
-    '坡很陡，我走得很慢。', '海风把耳朵吹得凉凉的。',
-    '路上认识的', '织毛衣的奶奶', '邻居', '第一次见',
-    '带回来的小东西', '旧车票', '来自里斯本', '边角卷起来了。', '新',
-    '它的一点变化', '它开始喜欢在窗边晒太阳。',
-    '它自己的小约定', '下次想去看海。',
-  ]) {
-    assert.ok(text.includes(phrase), '翻开手账应出现：' + phrase);
+  let openText = hh.text();
+  for (const phrase of ['坡很陡，我走得很慢。', '路上认识的', '织毛衣的奶奶', '带回来的小东西', '旧车票', '它开始喜欢在窗边晒太阳。', '下次想去看海。']) {
+    assert.ok(openText.includes(phrase), '翻开手账应出现：' + phrase);
   }
-  assert.equal(countOf(text, '海风很大，我把苹果留到了最后一口。'), 1, '展开不重复默认那句');
-  assertClean(hh, 'return 翻开手账');
-
-  // 朋友/物件图按约定拼；破图回退 emoji
-  const friendImg = hh.byClass('sl-avatar')[0];
-  assert.ok(friendImg && friendImg.type === 'img', '朋友图应渲染为 img');
-  assert.equal(friendImg.props.src, API_BASE + '/life/art/friend-grandma.jpg');
-  const keepImg = hh.byClass('sl-keep-pic').find((n) => n.type === 'img');
-  assert.ok(keepImg, '物件图应渲染为 img');
-  assert.equal(keepImg.props.src, API_BASE + '/life/art/object-ticket.jpg');
-  friendImg.props.onError();
-  keepImg.props.onError();
-  hh.paint();
-  assert.equal(hh.byClass('sl-avatar-fallback').length, 1, '朋友图加载不出来时回退 emoji');
-  assert.equal(textOf(hh.one('sl-avatar-fallback')), '👵');
-  assert.ok(hh.byClass('sl-keep-emoji').some((n) => textOf(n) === '🎫'), '物件图加载不出来时回退 emoji');
-  assertClean(hh, 'return 图片回退');
-
-  // 合上手账：回到默认紧凑
+  assertClean(hh, '手账浮层翻开');
   await hh.click(hh.oneAttr('data-sl-action', 'story-more'));
-  assert.equal(textOf(hh.oneAttr('data-sl-action', 'story-more')), '翻开手账');
-  assert.equal(hh.byClass('sl-story-open').length, 0);
-  assert.equal(hh.byClass('sl-lines').length, 0);
-  assert.ok(!hh.text().includes('它开始喜欢在窗边晒太阳。'));
-  assertClean(hh, '合上手账');
-  assert.equal(hh.state.toasts.length, 0, '正常拆包不弹错误 toast');
+  assert.equal(hh.one('sl-story').props['data-sl-expanded'], '0');
 
-  // 回门口：没有待拆包裹 → home（提示重新出现）
-  await hh.click(hh.oneAttr('data-sl-action', 'home'));
-  assert.equal(hh.one('sl-root').props['data-sl-scene'], 'home');
-  assert.ok(hh.text().includes('它在家'));
-  assert.ok(hh.text().includes('门口的小篮子'));
-  assert.ok(hh.text().includes('把想让它带上的东西放在门口。它什么时候走，由它决定。'), '回门口后提示重新出现');
-  assert.equal(hh.byClass('sl-story').length, 0);
-  assertClean(hh, '拆完回门口');
-
-  // 去记忆里重看：已 seen，不再 see/voice；默认紧凑，可再翻开
-  const before = hh.state.calls.length;
-  hh.state.calls.length = 0;
+  // × 关闭手账：回到场景；已 seen，包裹消失；世界回 home；没有整页替换
+  await hh.click(hh.oneAttr('data-sl-action', 'story-close'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0);
+  assert.equal(hh.byAttr('data-sl-story').length, 0);
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'home', '都看过了，包裹消失');
+  assert.equal(hh.one('sl-world').props['data-sl-state'], 'home-room');
+  assert.equal(hh.byAttr('data-sl-parcel').length, 0);
+  assert.equal(hh.byClass('sl-scene').length, 0);
+  assert.equal(hh.one('sl-world').props['data-sl-pig-action'], 'idle');
+  assert.equal(hh.state.calls.filter((c) => c.path === '/life/see').length, 1, '只标一次 seen');
+  // 回到「记忆」里仍可重看这份手账（已看过不再发 see/voice）
   await hh.click(hh.oneAttr('data-sl-tab', 'memory'));
-  assert.ok(hh.text().includes('记忆相册'));
-  assert.ok(!hh.text().includes('把想让它带上的东西放在门口'), '记忆页不重复门口提示');
-  const albumCard = hh.oneAttr('data-sl-return', 'ret-lisbon');
-  await hh.click(albumCard);
-  assert.ok(hh.text().includes('坡上的黄色电车'));
-  assert.ok(hh.text().includes('从坡顶看下去'));
-  assert.equal(hh.byClass('sl-story-open').length, 0, '相册点开先是紧凑手账');
-  assert.equal(hh.state.calls.length, 0, '重看已看过的归来不应再发 see/voice（之前已发 ' + before + ' 次）');
-  assert.ok(server.voiceCalls === 1, 'voice 每份归来只试一次');
-  assertClean(hh, '记忆里重看归来');
-  await hh.click(hh.oneAttr('data-sl-action', 'story-more'));
-  assert.equal(hh.byClass('sl-story-open').length, 1);
-  assert.ok(hh.text().includes('它的一点变化'));
-  assertClean(hh, '记忆里翻开手账');
-  // 回到相册（相册详情的返回会重置折叠）
-  await hh.click(buttonByText(hh.tree(), '← 回到相册'));
-  assert.ok(hh.text().includes('记忆相册'));
   assert.equal(hh.byClass('sl-album-card').length, 1);
-  assertClean(hh, '相册列表');
-});
-
-test('渲染 · 归来：/life/voice 出错保持模板便条且静默；再次打开不重复尝试', async () => {
-  const ret = makeReturn();
-  const initial = makeHome({
-    latestReturn: ret, returns: [ret], unseenReturns: 1,
-    keepsakes: [makeKeepsake({ id: 'ticket', name: '旧车票', placed: false })], shelf: [],
-  });
-  const server = makeReturnServer(initial, { voiceFails: true });
-  const hh = makeAwayHarness(homeSnap(initial), server.fn);
-  hh.paint();
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
-
-  assert.equal(server.seeCalls, 1);
-  assert.equal(server.voiceCalls, 1, '仍会静默试一次 voice');
-  assert.deepEqual(hh.state.calls.map((c) => c.path), ['/life/see', '/life/voice']);
-  const text = hh.text();
-  assert.ok(text.includes('篮子里的苹果我路上吃了。'), 'voice 失败时保留模板便条');
-  assert.ok(!text.includes('它自己写的'), '没有 model 便条就不打「它自己写的」标记');
-  assert.ok(text.includes('拆开了。东西都在这儿，慢慢看。'), '拆包仍然成功，错误不打断');
-  assert.ok(!hh.state.toasts.some((t) => /voice|便条|没连上/.test(t)), 'voice 静默，不弹错误 toast');
-  assert.equal(server.voiceCalls, 1);
-  assertClean(hh, 'return voice 失败');
-
-  // 去相册重看同一份（voicePending 仍为 true）：voiceTried 已记过，不再试
-  await hh.click(hh.oneAttr('data-sl-tab', 'memory'));
   await hh.click(hh.oneAttr('data-sl-return', 'ret-lisbon'));
-  assert.equal(server.voiceCalls, 1, '同一份归来本次挂载只试一次 voice');
-  assert.equal(server.seeCalls, 1);
-  assert.ok(hh.text().includes('篮子里的苹果我路上吃了。'));
-  assertClean(hh, 'return voice 失败后重看');
+  assert.equal(hh.one('sl-story').props['data-sl-expanded'], '0');
+  assert.equal(hh.state.calls.filter((c) => c.path === '/life/see').length, 1, '记忆重看不再 see');
+  assertClean(hh, '记忆重看');
 });
 
-test('渲染 · 归来：拆包请求出错时保留包裹与旧状态，不展示故事、不试 voice', async () => {
-  const ret = makeReturn();
-  const initial = makeHome({
-    latestReturn: ret, returns: [ret], unseenReturns: 1,
-    keepsakes: [makeKeepsake({ id: 'ticket', name: '旧车票', placed: false })], shelf: [],
-  });
-  const server = makeReturnServer(initial, { seeFails: true });
-  const hh = makeAwayHarness(homeSnap(initial), server.fn);
-  hh.paint();
-  const before = hh.state.st;
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
-
-  assert.deepEqual(hh.state.calls, [{ path: '/life/see', body: { id: 'ret-lisbon' } }], 'see 失败后不试 voice');
-  assert.equal(hh.byClass('sl-story').length, 0, '没拆开就不展示故事');
-  assert.equal(hh.byClass('sl-parcel').length, 1, '包裹原样保留');
-  assert.ok(hh.oneAttr('data-sl-action', 'unpack'));
-  assert.ok(hh.text().includes('拆开看看'));
-  assert.ok(hh.text().includes('没拆开，等会儿再试一次。'));
-  assert.ok(hh.state.toasts.includes('没拆开，等会儿再试一次。'));
-  assert.equal(hh.state.st, before, 'act 没有返回快照，st 保持旧状态');
-  assert.equal(hh.byAttr('data-sl-return', 'ret-lisbon').length, 0);
-  assertClean(hh, 'return see 失败');
-});
-
-test('渲染 · 归来：已经看过且已有 model 便条的归来，拆包只发 see、不发 voice', async () => {
-  const ret = makeReturn({ note: '它自己写的便条。', noteSource: 'model', voicePending: false });
-  const initial = makeHome({
-    latestReturn: ret, returns: [ret], unseenReturns: 1,
-    keepsakes: [makeKeepsake({ id: 'ticket', name: '旧车票', placed: false })], shelf: [],
-  });
+test('渲染 · 归来多份：第一份关闭后包裹继续；第二份打开/回小院后消失；voice 只试一次', async () => {
+  const { r1, r2 } = worldPendingReturns();
+  const initial = makeHome({ latestReturn: r1, returns: [r1, r2], unseenReturns: 2 });
   const server = makeReturnServer(initial);
   const hh = makeAwayHarness(homeSnap(initial), server.fn);
   hh.paint();
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
-  assert.deepEqual(hh.state.calls.map((c) => c.path), ['/life/see'], '已有 model 便条时无需写 voice');
-  assert.equal(server.voiceCalls, 0);
-  assert.ok(hh.text().includes('它自己写的便条。'));
-  assert.ok(hh.text().includes('它自己写的'));
-  assertClean(hh, 'return 已有 model 便条');
-});
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'return');
+  assert.equal(hh.oneAttr('data-sl-parcel', '1').props['data-sl-return'], 'ret-lisbon');
 
-test('渲染 · 归来：还有第二份待拆包裹时，回门口前先看刚拆开的故事', async () => {
-  const newer = makeReturn({ id: 'ret-new', title: '海边的旧书店', seen: false });
-  const older = makeReturn({ id: 'ret-old', title: '山城的小邮局', seen: false, cityId: 'porto', cityName: '波尔图' });
-  const initial = makeHome({
-    latestReturn: newer, returns: [newer, older], unseenReturns: 2,
-    keepsakes: [makeKeepsake({ id: 'ticket', name: '旧车票', placed: false })], shelf: [],
-  });
-  const server = makeReturnServer(initial);
-  const hh = makeAwayHarness(homeSnap(initial), server.fn);
-  hh.paint();
-  assert.ok(hh.text().includes('还有 1 份没拆，一件一件慢慢看。'), '两份待拆时包裹页要提示还有一份');
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
-  assert.ok(hh.text().includes('海边的旧书店'), '拆开后展示刚拆的这份');
+  // 第一份 → 手账显示「还有 1 份没拆」；关闭后包裹继续（下一份）
+  await hh.click(hh.oneAttr('data-sl-parcel', '1'));
+  assert.equal(hh.byAttr('data-sl-story', 'ret-lisbon').length, 1);
   assert.ok(hh.text().includes('还有 1 份没拆。'));
-  assert.ok(hh.text().includes('回门口看看'));
-  assertClean(hh, '刚拆开还有一份');
-  // 回门口 → 第二份包裹还在等
+  await hh.click(hh.oneAttr('data-sl-action', 'story-close'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0);
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'return', '还有未读，仍是归来态');
+  assert.equal(hh.one('sl-world').props['data-sl-state'], 'return-parcel');
+  const second = hh.oneAttr('data-sl-parcel', '1');
+  assert.ok(second, '第二份包裹继续留在小屋');
+  assert.equal(second.props['data-sl-return'], 'ret-porto');
+  assert.equal(hh.byAttr('data-sl-story').length, 0);
+
+  // 第二份 → 这次用「回小院」关闭；包裹消失，回 home
+  await hh.click(second);
+  assert.equal(hh.byAttr('data-sl-story', 'ret-porto').length, 1);
+  assert.ok(hh.text().includes('波尔图 · 海边的旧书店'));
+  assert.ok(!hh.text().includes('还有 '), '最后一份不再显示还有');
+  assert.equal(server.voiceCalls, 2, '每份归来各试一次 voice；服务端只允许一次，第二份保留模板便条');
+  assert.ok(!hh.text().includes('它自己写的'), '第二份没有 model 便条');
   await hh.click(hh.oneAttr('data-sl-action', 'home'));
-  assert.equal(hh.one('sl-root').props['data-sl-scene'], 'return');
-  assert.ok(hh.text().includes('拆开看看'));
-  assert.ok(hh.text().includes('山城的小邮局'));
-  assert.ok(hh.text().includes('波尔图'));
-  assertClean(hh, '第二份包裹');
+  assert.equal(hh.one('sl-root').props['data-sl-page'], 'door', '回小院是回场景，不是换页');
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0);
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'home');
+  assert.equal(hh.byAttr('data-sl-parcel').length, 0);
+  assert.equal(hh.byClass('sl-scene').length, 0);
+  assert.equal(hh.state.calls.filter((c) => c.path === '/life/see').length, 2);
+  assertClean(hh, '两份包裹');
+});
+
+test('渲染 · 包裹失败与 voice 失败：保留包裹/手账，不丢旧状态', async () => {
+  // see 失败：保留包裹、不打开手账、不试 voice、flash + toast
+  const { r1 } = worldPendingReturns();
+  const initial = makeHome({ latestReturn: r1, returns: [r1], unseenReturns: 1 });
+  const failServer = makeReturnServer(initial, { seeFails: true });
+  const hh = makeAwayHarness(homeSnap(initial), failServer.fn);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-parcel', '1'));
+  assert.equal(failServer.seeCalls, 1);
+  assert.equal(failServer.voiceCalls, 0, 'see 失败不试 voice');
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0, 'see 失败不打开手账');
+  assert.equal(hh.byAttr('data-sl-parcel', '1').length, 1, '包裹保留');
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'return');
+  assert.ok(hh.text().includes('没连上，这条先记着还没拆。'));
+  assert.ok(hh.state.toasts.includes('没连上，这条先记着还没拆。'));
+  assert.equal(hh.oneAttr('data-sl-parcel', '1').props.disabled, false, '失败后可以再点');
+  assertClean(hh, '包裹 see 失败');
+
+  // voice 失败：手账照常打开且保留模板便条，不弹错；之后重看也不重试 voice
+  const vs = makeReturnServer(initial, { voiceFails: true });
+  const vh = makeAwayHarness(homeSnap(initial), vs.fn);
+  vh.paint();
+  await vh.click(vh.oneAttr('data-sl-parcel', '1'));
+  assert.equal(vs.seeCalls, 1);
+  assert.equal(vs.voiceCalls, 1);
+  assert.equal(vh.byAttr('data-sl-overlay', 'story').length, 1, 'voice 失败不影响手账打开');
+  assert.ok(vh.text().includes('篮子里的苹果我路上吃了。'), '模板便条保留');
+  assert.ok(!vh.text().includes('它自己写的'), '没有 model 便条就不打 model 标');
+  assert.ok(!vh.byAttr('data-sl-flash').some((n) => textOf(n).includes('没连上')), 'voice 失败静默，不弹错');
+  assert.ok(!vh.state.toasts.some((t) => t.includes('没连上')), 'voice 失败不 toast');
+  assert.equal(vh.byAttr('data-sl-flash').length <= 1, true);
+  await vh.click(vh.oneAttr('data-sl-action', 'story-close'));
+  await vh.click(vh.oneAttr('data-sl-tab', 'memory'));
+  await vh.click(vh.oneAttr('data-sl-return', 'ret-lisbon'));
+  assert.equal(vs.voiceCalls, 1, '重看已看过的归来不再试 voice');
+  assert.equal(vs.seeCalls, 1);
+  assertClean(vh, 'voice 失败重看');
 });
 
 test('渲染 · 记忆相册：已看过的归来按时间列卡片，点开看照片/故事，再回相册', async () => {
@@ -1824,7 +2087,10 @@ test('渲染 · 记忆相册：已看过的归来按时间列卡片，点开看�
   const hh = makeAwayHarness(homeSnap(initial), null);
   hh.paint();
   assert.equal(hh.one('sl-root').props['data-sl-scene'], 'home', '都看过了，主场景回 home');
-  assert.ok(hh.text().includes('翻翻记忆相册 →'));
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'home');
+  assert.equal(hh.byAttr('data-sl-parcel').length, 0, '都看过了，小屋门口没有包裹');
+  assert.ok(!hh.text().includes('翻翻记忆相册 →'), 'V4 不再用长列表链接');
+  assert.ok(hh.byClass('sl-world-stage').length === 1, '主界面是舞台');
 
   await hh.click(hh.oneAttr('data-sl-tab', 'memory'));
   assert.ok(hh.text().includes('记忆相册'));
@@ -2037,15 +2303,24 @@ test('渲染 · 缺失与不完整 secondLife：旧服务端没有该字段也�
     assertClean(hh, '缺失 secondLife ' + JSON.stringify(st));
   }
 
-  // 字段残缺：仍能渲染一个安静的 home，不崩、不发请求
+  // 字段残缺：仍能渲染一个安静的小院世界，不崩、不发请求
   const partial = makeAwayHarness({ phase: 'idle', secondLife: {} }, null);
   assert.doesNotThrow(() => partial.paint());
   assert.equal(partial.one('sl-root').props['data-sl-scene'], 'home');
-  assert.ok(partial.text().includes('它在家'));
-  assert.ok(partial.text().includes('门口还没有能放的东西'));
+  assert.equal(partial.one('sl-world').props['data-sl-place'], 'room');
+  assert.equal(partial.one('sl-world').props['data-sl-world'], 'home');
+  assert.ok(partial.text().includes('摸摸我，或者去院子里看看。'));
+  assert.equal(partial.byAttr('data-sl-parcel').length, 0);
+  assert.equal(partial.byClass('sl-slot').length, 0, '默认不铺篮子清单');
   assert.equal(partial.byClass('sl-offer').length, 0);
+  // 点 bag 打开空篮子：两格空位 + 安静空态
+  await partial.click(partial.oneAttr('data-tg-hot', 'bag'));
+  assert.equal(partial.byAttr('data-sl-basket', '1').length, 1);
   assert.equal(partial.byClass('sl-slot').length, 2);
+  assert.equal(partial.byClass('sl-offer').length, 0);
+  assert.ok(partial.text().includes('门口还没有能放的东西。'));
   assert.equal(partial.state.calls.length, 0);
+  await partial.click(partial.oneAttr('data-sl-action', 'basket-close'));
   assertClean(partial, '空 secondLife 对象');
 
   // 各种脏字段：不崩；坏数组被过滤；缺字段走兜底
@@ -2064,13 +2339,18 @@ test('渲染 · 缺失与不完整 secondLife：旧服务端没有该字段也�
   };
   const dirty = makeAwayHarness({ phase: 'idle', secondLife: dirtySl }, null);
   assert.doesNotThrow(() => dirty.paint());
-  assert.equal(dirty.one('sl-root').props['data-sl-scene'], 'return', '有未拆的 r1 → 先给包裹');
-  assert.ok(dirty.text().includes('它回来了'));
-  assert.ok(dirty.text().includes('拆开看看'));
+  assert.equal(dirty.one('sl-root').props['data-sl-scene'], 'return', '有未拆的 r1 → 归来态');
+  assert.equal(dirty.one('sl-world').props['data-sl-world'], 'return');
+  assert.equal(dirty.one('sl-world').props['data-sl-place'], 'room');
+  assert.equal(dirty.byAttr('data-sl-parcel', '1').length, 1, '有未读 → 舞台上有包裹');
+  assert.ok(dirty.text().includes('门口有个包裹，拆开看看吧。'));
+  assert.ok(!dirty.text().includes('它回来了'), '不整页换成旧静态归来页');
+  assert.equal(dirty.byAttr('data-sl-action', 'unpack').length, 0, '旧的静态拆包按钮不再出现');
+  assert.equal(dirty.byClass('sl-parcel-opening').length, 0);
   assertClean(dirty, '脏 secondLife');
 });
 
-test('渲染 · 页签顺序与轻提示：SL_HINT 只在门口页出现；邮局/记忆/地图/物件架不重复', async () => {
+test('渲染 · 页签顺序与 V4 轻提示：门口=小院世界，SL_HINT 横幅收起；其它页签不重复', async () => {
   const seenRet = makeReturn({ id: 'ret-old', seen: true });
   const initial = makePostHome({ stamps: 30 });
   initial.latestReturn = seenRet;
@@ -2082,17 +2362,21 @@ test('渲染 · 页签顺序与轻提示：SL_HINT 只在门口页出现；邮�
   hh.paint();
   const HINT = A.SL_HINT;
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'door');
-  assert.equal(hh.byClass('sl-hint').length, 1, '门口页显示全局提示');
-  assert.ok(hh.text().includes(HINT));
+  // V4：世界页收起长提示横幅，第一眼是舞台；提示交给鲨猪短句与热点标签
+  assert.equal(hh.byClass('sl-hint').length, 0, '世界页不再放 SL_HINT 横幅');
+  assert.ok(!hh.text().includes(HINT), '世界页不出现长提示');
+  assert.equal(hh.byClass('sl-world-stage').length, 1, '门口第一屏是舞台');
+  assert.equal(hh.byClass('sl-tabs').length, 1);
   // 邮局页签在门口之后；5 个页签顺序固定
   const tabBtns = hh.byClass('sl-tab');
   assert.deepEqual(tabBtns.map((b) => b.props['data-sl-tab']), ['door', 'post', 'memory', 'map', 'shelf']);
   assert.deepEqual(tabBtns.map((b) => textOf(b)), ['🏠门口', '📮邮局', '📷记忆', '🗺️地图', '🧸物件架']);
+  assertClean(hh, '世界页无横幅');
 
   // 记忆页
   await hh.click(hh.oneAttr('data-sl-tab', 'memory'));
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'memory');
-  assert.equal(hh.byClass('sl-hint').length, 0, '记忆页不显示门口提示');
+  assert.equal(hh.byClass('sl-hint').length, 0, '记忆页不显示提示');
   assert.ok(!hh.text().includes(HINT));
   assert.ok(hh.text().includes('记忆相册'));
   assertClean(hh, '记忆页无提示');
@@ -2112,28 +2396,26 @@ test('渲染 · 页签顺序与轻提示：SL_HINT 只在门口页出现；邮�
   // 邮局页：尤其不要出现篮子提示
   await hh.click(hh.oneAttr('data-sl-tab', 'post'));
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'post');
-  assert.equal(hh.byClass('sl-hint').length, 0, '邮局页不显示门口提示');
+  assert.equal(hh.byClass('sl-hint').length, 0, '邮局页不显示提示');
   assert.ok(!hh.text().includes(HINT));
   assert.ok(hh.text().includes('旅行邮局'));
   assertClean(hh, '邮局页无提示');
 
-  // 回门口：提示回来；门口链接也可进记忆/物件架
+  // 回门口：仍是世界、仍无长横幅；从场景热点进记忆
   await hh.click(hh.oneAttr('data-sl-tab', 'door'));
-  assert.ok(hh.text().includes(HINT));
-  await hh.click(buttonByText(hh.tree(), '翻翻记忆相册 →'));
+  assert.equal(hh.byClass('sl-world-stage').length, 1);
+  assert.equal(hh.byClass('sl-hint').length, 0);
+  assert.ok(!hh.text().includes(HINT));
+  await hh.click(hh.oneAttr('data-tg-hot', 'photo'));
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'memory');
   assert.equal(hh.byClass('sl-album-card').length, 1);
   assert.equal(hh.byClass('sl-hint').length, 0);
-  await hh.click(hh.oneAttr('data-sl-tab', 'door'));
-  await hh.click(buttonByText(hh.tree(), '看看物件架 →'));
-  assert.equal(hh.one('sl-root').props['data-sl-page'], 'shelf');
-  assert.equal(hh.byClass('sl-keep').length, 1);
-  assert.equal(hh.byClass('sl-hint').length, 0);
   assert.equal(hh.state.calls.length, 0, '纯浏览不发写请求');
   assert.equal(hh.state.toasts.length, 0);
+  assertClean(hh, '轻提示收尾');
 });
 
-test('渲染 · 摆件：真摆出的前 3 件出现在在家/不在家玄关；未摆出时场景里不出现空架子', async () => {
+test('渲染 · 摆件：舞台玄关小架子最多 3 件；未摆出时不出空架；不挡热点', async () => {
   const four = ['a', 'b', 'c', 'd'].map((id) => makeKeepsake({ id, name: '物件' + id, placed: true, image: '', fromCity: '路上' }));
   const homeBase = makeHome({
     shelf: four.slice(0, 3).map((k) => ({ id: k.id, name: k.name, image: '', fromCity: k.fromCity, note: k.note })),
@@ -2142,9 +2424,13 @@ test('渲染 · 摆件：真摆出的前 3 件出现在在家/不在家玄关；
   const hh = makeAwayHarness(homeSnap(homeBase), null);
   hh.paint();
   assert.equal(hh.one('sl-root').props['data-sl-scene'], 'home');
-  assert.equal(hh.byClass('sl-decor').length, 1, '有摆出物件时出现玄关小架');
-  assert.deepEqual(hh.byClass('sl-decor-item').map((n) => n.props['data-sl-decor-item']), ['a', 'b', 'c'], '场景最多显示前 3 件');
+  assert.equal(hh.byClass('sl-world-decor').length, 1, '有摆出物件时出现玄关小架子');
+  assert.equal(textOf(hh.one('sl-world-decor-label')), '玄关', '小架子有「玄关」小签');
+  assert.deepEqual(hh.byClass('sl-decor-item').map((n) => n.props['data-sl-decor-item']), ['a', 'b', 'c'], '舞台最多显示前 3 件');
   assert.equal(hh.byClass('sl-decor-item').length, 3);
+  // 小架子是横向搁板，不是 1 格竖条；3 件时渲染 3 个格子
+  assert.equal(hh.byClass('sl-decor-board').length, 1);
+  assert.equal(hh.byClass('sl-decor-ledge').length, 1);
   // 摆件图按 object-<id>.jpg 拼；破图回退 emoji
   const decoImg = hh.byClass('sl-decor-img')[0];
   assert.ok(decoImg && decoImg.type === 'img');
@@ -2152,11 +2438,14 @@ test('渲染 · 摆件：真摆出的前 3 件出现在在家/不在家玄关；
   decoImg.props.onError();
   hh.paint();
   assert.equal(hh.byClass('sl-decor-emoji').length, 1, '摆件图加载不出来时回退 emoji');
-  assert.equal(hh.byClass('sl-titlecard').length, 1);
-  assert.equal(hh.byClass('sl-door').length, 1);
+  // 仍是世界舞台（不是旧静态页）；摆件不新增可操作篮子
+  assert.equal(hh.one('sl-world').props['data-sl-place'], 'room');
+  assert.equal(hh.byClass('sl-titlecard').length, 0, '不再有旧大标题卡');
+  assert.equal(hh.byClass('sl-door').length, 0, '不默认铺篮子清单');
+  assert.equal(hh.byClass('sl-slot').length, 0);
   assertClean(hh, 'home 摆件');
 
-  // away 场景同样显示（有摆出才出现），且不遮挡标题/不新增可操作篮子
+  // 不在家（城市/火车）：玄关不搬到旅途舞台（玄关只在家的小屋/小院），也不新增可操作篮子
   const away = makeAway({
     shelf: [{ id: 'shell', name: '小贝壳', image: '', fromCity: '海边', note: '' }],
     keepsakes: [makeKeepsake({ id: 'shell', placed: true })],
@@ -2164,23 +2453,25 @@ test('渲染 · 摆件：真摆出的前 3 件出现在在家/不在家玄关；
   const ah = makeAwayHarness(homeSnap(away), null);
   ah.paint();
   assert.equal(ah.one('sl-root').props['data-sl-scene'], 'away');
-  assert.equal(ah.byClass('sl-decor').length, 1);
-  assert.equal(ah.byClass('sl-decor-item').length, 1);
-  assert.equal(ah.byAttr('data-sl-decor-item', 'shell').length, 1);
-  assert.ok(ah.text().includes('它不在家'));
+  assert.equal(ah.one('sl-world').props['data-sl-place'], 'city');
+  assert.equal(ah.byClass('sl-world-decor').length, 0, '旅途舞台不显示玄关小架子');
+  assert.equal(ah.byClass('sl-decor-item').length, 0);
+  assert.ok(ah.text().includes('在里斯本'));
   assert.equal(ah.byClass('sl-slot').length, 0, '摆件不会变出可操作篮子');
-  assertClean(ah, 'away 摆件');
+  assert.equal(ah.byClass('sl-scene').length, 0, '不再用旧静态场景');
+  assertClean(ah, 'away 无玄关');
 
   // 没摆出：不出现空架子
   const none = makeHome({ shelf: [], keepsakes: [makeKeepsake({ id: 'ticket', placed: false })] });
   const nh = makeAwayHarness(homeSnap(none), null);
   nh.paint();
-  assert.equal(nh.byClass('sl-decor').length, 0, '没有摆出物件时不出现空架子');
+  assert.equal(nh.byClass('sl-world-decor').length, 0, '没有摆出物件时不出现空架子');
+  assert.equal(nh.byClass('sl-decor').length, 0);
   assert.equal(nh.byClass('sl-decor-item').length, 0);
   assertClean(nh, 'home 无摆件');
 });
 
-test('渲染 · 手账折叠：没有便条时默认取 lines[0]；同行者台词/物件注脚收在展开里', async () => {
+test('渲染 · 手账折叠（包裹浮层）：没有便条时默认取 lines[0]；同行者台词/物件注脚收在展开里', async () => {
   const ret = makeReturn({
     note: '',
     lines: ['第一句：街角的面包香。', '第二句：电车慢慢爬坡。', '第三句：海风把帽子吹歪了。'],
@@ -2194,9 +2485,10 @@ test('渲染 · 手账折叠：没有便条时默认取 lines[0]；同行者台�
   const server = makeReturnServer(initial);
   const hh = makeAwayHarness(homeSnap(initial), server.fn);
   hh.paint();
-  await hh.click(hh.oneAttr('data-sl-action', 'unpack'));
+  await hh.click(hh.oneAttr('data-sl-parcel', '1'));
   assert.equal(server.voiceCalls, 0, '没有便条时不发 voice');
   let text = hh.text();
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 1, '点包裹后在舞台上打开手账浮层');
   assert.equal(hh.one('sl-lead').props['data-sl-lead'], 'line');
   assert.equal(textOf(hh.one('sl-lead')), '第一句：街角的面包香。');
   assert.equal(countOf(text, '第一句：街角的面包香。'), 1);
@@ -2216,10 +2508,11 @@ test('渲染 · 手账折叠：没有便条时默认取 lines[0]；同行者台�
   }
   assert.equal(countOf(text, '第一句：街角的面包香。'), 1, '默认那句不重复');
   assert.ok(!text.includes('它写的便条'), '不再有「它写的便条」大纸标题');
+  assert.equal(hh.byClass('sl-scene').length, 0, '手账始终是舞台浮层，不整页替换');
   assertClean(hh, 'no-note 展开');
 });
 
-test('渲染 · 拆包：点一次先看到开箱反馈（.sl-parcel-opening），不阻塞；see 回来立刻进手账', async () => {
+test('渲染 · 拆包进行中：点包裹后禁用并进 busy 态；see 回来立刻在舞台上打开手账，不提前剧透', async () => {
   const ret = makeReturn();
   const initial = makeHome({
     latestReturn: ret, returns: [ret], unseenReturns: 1,
@@ -2232,32 +2525,32 @@ test('渲染 · 拆包：点一次先看到开箱反馈（.sl-parcel-opening）�
   const hh = makeAwayHarness(homeSnap(initial), server);
   hh.paint();
 
-  const btn = hh.oneAttr('data-sl-action', 'unpack');
+  const btn = hh.oneAttr('data-sl-parcel', '1');
+  assert.equal(btn.props['aria-label'], '拆开包裹');
   const ev = { target: btn, currentTarget: btn, preventDefault() {}, stopPropagation() {} };
   const pending = btn.props.onClick(ev);
   await Promise.resolve();
   await Promise.resolve();
   hh.paint();
-  assert.equal(hh.byClass('sl-parcel-opening').length, 1, '等待 see 时包裹进入开箱反馈态');
-  assert.equal(hh.one('sl-parcel').props['data-sl-opening'], '1');
-  assert.equal(hh.oneAttr('data-sl-action', 'unpack').props.disabled, true, '拆包中不重复点');
-  assert.ok(hh.text().includes('正在拆…'));
-  assert.equal(hh.byClass('sl-story').length, 0, '反馈期间不提前显示故事');
+  // 等待 see 时：包裹按钮禁用 + busy 态；不提前打开手账
+  assert.equal(hh.oneAttr('data-sl-parcel', '1').props.disabled, true, '拆包中不重复点');
+  assert.ok(clsOf(hh.oneAttr('data-sl-parcel', '1')).includes('sl-obj-busy'));
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 0, '反馈期间不提前显示手账');
+  assert.equal(hh.byClass('sl-story').length, 0);
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'return', '等待时仍在归来场景');
   assertClean(hh, '拆包进行中');
 
   release();
   await pending;
   await new Promise((resolve) => setTimeout(resolve, 0));
   hh.paint();
-  assert.equal(hh.byClass('sl-story').length, 1, '不阻塞，see 回来立刻进手账');
-  assert.equal(hh.byClass('sl-parcel-opening').length, 0);
+  assert.equal(hh.byAttr('data-sl-overlay', 'story').length, 1, 'see 回来立刻在舞台上打开手账');
+  assert.equal(hh.byClass('sl-story').length, 1);
   assert.ok(hh.text().includes('翻开手账'));
-  assertClean(hh, '拆包反馈');
-
-  // CSS 侧：开箱/翻页过渡 + reduced-motion 兜底（不依赖动画完成状态）
-  assert.ok(SRC_31.includes('.sl-parcel.sl-parcel-opening .sl-parcel-box'));
-  assert.ok(SRC_31.includes('@keyframes sl-box-lift'));
-  assert.ok(SRC_31.includes('@keyframes sl-paper-in'));
+  assert.equal(hh.byAttr('data-sl-parcel').length, 0, '已 seen 且无其它未读 → 包裹消失');
+  assert.equal(hh.one('sl-world').props['data-sl-world'], 'home');
+  assert.equal(hh.byClass('sl-scene').length, 0, '不整页换静态页');
+  assertClean(hh, '拆包完成');
 });
 
 test('渲染 · 邮局：页签/标题/邮票/本期远方/单抽十连/保底条；规则默认收起，点开才读', async () => {
@@ -2269,12 +2562,15 @@ test('渲染 · 邮局：页签/标题/邮票/本期远方/单抽十连/保底�
   assert.ok(hh.text().includes('旅行邮局'));
   assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], '12');
   assert.ok(hh.text().includes('邮票 12'));
+  assert.equal(hh.oneAttr('data-sl-post-progress', '1').props['data-sl-post-progress'], '1');
+  assert.equal(textOf(hh.oneAttr('data-sl-post-progress', '1')), '邮册 3 / 132', '邮局页显示卡池规模与已收集数（动态 132）');
   assert.equal(hh.one('sl-post-hero').props['data-sl-featured'], 'city:lisbon');
   assert.equal(hh.one('sl-post-hero-img').props.src, API_BASE + '/life/art/scene-post.jpg');
   for (const phrase of [
     '本期远方', '里斯本', '葡萄牙', '在里斯本的街角，风里有一点面包香。', 'SSR',
     '单抽 · 1 邮票', '十连 · 10 邮票',
     'SR+ 保底', '3 / 10', '再抽 7 次必得', 'SSR 保底', '17 / 60', '再抽 43 次必得',
+    '启程保底：前 10 抽内必得 SSR · 还差 5 抽',
     '当期 50%', '邮册', '规则',
   ]) {
     assert.ok(hh.text().includes(phrase), '邮局默认页应出现：' + phrase);
@@ -2294,11 +2590,12 @@ test('渲染 · 邮局：页签/标题/邮票/本期远方/单抽十连/保底�
   assert.equal(hh.byClass('sl-post-rules').length, 1);
   assert.equal(textOf(hh.oneAttr('data-sl-action', 'post-rules')), '收起规则');
   assert.equal(hh.oneAttr('data-sl-action', 'post-rules').props['aria-expanded'], 'true');
-  assert.equal(hh.byClass('sl-rules-row').length, 7);
+  assert.equal(hh.byClass('sl-rules-row').length, 8);
   for (const phrase of [
     '概率', 'SSR 3% · SR 17% · R 80%', '单抽 1 张 · 十连 10 张',
     '连续 10 抽没有 SR 或以上，第 10 抽必为 SR+',
     '连续 60 抽没有 SSR，第 60 抽必为 SSR',
+    '启程保底：前 10 抽内必得 SSR',
     '当期 SSR 占 50%', '重复卡换成邮票：R +1 · SR +3 · SSR +10',
     '它每次回来会带 10 张邮票', '十连至少有一张 SR+',
   ]) {
@@ -2323,6 +2620,34 @@ test('渲染 · 邮局：页签/标题/邮票/本期远方/单抽十连/保底�
   assert.ok(hh2.text().includes('下张 SSR 必为当期'));
   assert.ok(!hh2.text().includes('当期 50%'));
   assertClean(hh2, '邮局大保底');
+});
+
+test('渲染 · 邮局启程保底：pulls=0 显示、pulls=10 隐藏；规则折页始终有该行', async () => {
+  const fresh = makePostHome({ pulls: 0 });
+  const hh = makeAwayHarness(homeSnap(fresh), null);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  assert.equal(hh.byAttr('data-sl-beginner', '1').length, 1, 'pulls=0 显示启程保底一行');
+  assert.ok(hh.text().includes('启程保底：前 10 抽内必得 SSR · 还差 10 抽'));
+  assertClean(hh, '启程保底 0 抽');
+
+  const mid = makePostHome({ pulls: 7 });
+  const hh2 = makeAwayHarness(homeSnap(mid), null);
+  hh2.paint();
+  await hh2.click(hh2.oneAttr('data-sl-tab', 'post'));
+  assert.ok(hh2.text().includes('启程保底：前 10 抽内必得 SSR · 还差 3 抽'));
+  assertClean(hh2, '启程保底 7 抽');
+
+  const done = makePostHome({ pulls: 10 });
+  const hh3 = makeAwayHarness(homeSnap(done), null);
+  hh3.paint();
+  await hh3.click(hh3.oneAttr('data-sl-tab', 'post'));
+  assert.equal(hh3.byAttr('data-sl-beginner', '1').length, 0, 'pulls=10 隐藏邮局页启程保底提示');
+  assert.ok(!hh3.text().includes('还差'), '满 10 抽后不再显示还差 N 抽');
+  // 规则折页仍保留启程保底规则行
+  await hh3.click(hh3.oneAttr('data-sl-action', 'post-rules'));
+  assert.ok(hh3.text().includes('启程保底：前 10 抽内必得 SSR'), '规则折页始终保留启程保底');
+  assertClean(hh3, '启程保底 10 抽');
 });
 
 test('渲染 · 邮局背景：scene-post 缺失时回退 scene-return；再缺回退纸面，不显示裂图', async () => {
@@ -2374,55 +2699,132 @@ test('渲染 · 邮局余额不足：禁用按钮并提示「邮票不够，它�
   assertClean(hh3, '邮局 10 张');
 });
 
-test('渲染 · 邮局单抽：POST /life/gacha {count:1}；结果大卡 + NEW + 余额；收下关闭并读回新快照', async () => {
+test('渲染 · 单抽拆信：请求中「正在投递…」；seal 必须点 pull-seal 才进 cards；逐张翻面 → 总结 → 收下', async () => {
   const initial = makePostHome({ stamps: 12 });
-  const server = makeGachaServer(initial, { srPityAfter: 4, ssrPityAfter: 18, guaranteedAfter: true });
-  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  const baseServer = makeGachaServer(initial, { srPityAfter: 4, ssrPityAfter: 18, guaranteedAfter: true });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const server = async (path, body) => { await gate; return baseServer.fn(path, body); };
+  const hh = makeAwayHarness(homeSnap(initial), server);
   hh.paint();
   await hh.click(hh.oneAttr('data-sl-tab', 'post'));
-  await hh.click(hh.oneAttr('data-sl-action', 'gacha-one'));
+
+  // 请求在途：按钮禁用 + 正在投递…，不提前打开 overlay
+  const oneBtn = hh.oneAttr('data-sl-action', 'gacha-one');
+  const pending = oneBtn.props.onClick({ target: oneBtn, currentTarget: oneBtn, preventDefault() {}, stopPropagation() {} });
+  await Promise.resolve();
+  await Promise.resolve();
+  hh.paint();
+  assert.equal(hh.state.calls.length, 1);
+  assert.equal(hh.byClass('sl-veil').length, 0, '请求中不打开仪式 overlay');
+  assert.equal(hh.oneAttr('data-sl-action', 'gacha-one').props.disabled, true, '请求中单抽禁用');
+  assert.equal(hh.oneAttr('data-sl-action', 'gacha-ten').props.disabled, true, '请求中十连也禁用，避免连点双扣');
+  assert.ok(textOf(hh.oneAttr('data-sl-action', 'gacha-one')).includes('正在投递…'));
+  assert.ok(textOf(hh.oneAttr('data-sl-action', 'gacha-ten')).includes('正在投递…'));
+  assertClean(hh, '邮局正在投递');
+
+  release();
+  await pending;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  hh.paint();
   assert.deepEqual(hh.state.calls, [{ path: '/life/gacha', body: { count: 1 } }]);
-  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-overlay'], 'gacha');
+
+  // seal 阶段：封信 + 光晕；必须点 pull-seal 才进入 cards
+  const veil = hh.oneAttr('data-sl-overlay', 'gacha');
+  assert.equal(veil.props['data-sl-phase'], 'seal');
+  assert.equal(veil.props['data-sl-aura'], 'r', '单抽 R → 光晕 r');
+  assert.equal(veil.props['data-sl-done'], '0');
   assert.equal(hh.one('sl-gacha-sheet').props['data-sl-gacha-sheet'], 'single');
-  assert.equal(hh.byClass('sl-gacha-card').length, 1, '单抽只有一张大卡');
-  const card = hh.one('sl-gacha-card');
-  assert.equal(card.props['data-sl-result'], 'object:coin');
-  assert.equal(card.props['data-sl-rarity'], 'R');
-  for (const phrase of ['单抽', '旧硬币', 'NEW', '本次 +0 邮票', '邮票 11', '收下']) {
-    assert.ok(hh.text().includes(phrase), '单抽结果应出现：' + phrase);
+  assert.equal(hh.byClass('sl-seal-stage').length, 1);
+  assert.equal(hh.byClass('sl-seal-img').length, 1);
+  assert.equal(hh.one('sl-seal-img').props.src, API_BASE + '/life/art/envelope-sealed.jpg');
+  assert.equal(hh.one('sl-seal-img').props.loading, 'lazy');
+  assert.equal(hh.byClass('sl-seal-glow').length, 1);
+  assert.equal(hh.byAttr('data-sl-flip').length, 0, 'seal 阶段还没有牌');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 0, '未翻完不显示收下');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-again').length, 0);
+  assert.ok(hh.text().includes('轻点，拆开这封信'));
+  assert.equal(hh.byClass('sl-veil-close').length, 1, 'seal 阶段可随时关闭');
+  assertClean(hh, '单抽 seal');
+
+  // 点封信 → cards：1 张卡背朝上，不提前渲染正面内容
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'cards');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '0');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'r');
+  const backs = hh.byAttr('data-sl-flip');
+  assert.equal(backs.length, 1, '单抽 1 张');
+  assert.equal(backs[0].props['data-sl-flip'], '0');
+  assert.equal(backs[0].props['data-sl-revealed'], '0');
+  assert.equal(backs[0].props['data-sl-result'], 'object:coin');
+  assert.equal(backs[0].props['data-sl-rarity'], 'R');
+  assert.equal(backs[0].props['data-sl-kind'], 'object');
+  assert.equal(hh.byClass('sl-cardback-img').length, 1);
+  assert.equal(hh.one('sl-cardback-img').props.src, API_BASE + '/life/art/card-back.jpg');
+  assert.ok(hh.byClass('sl-flip-card').length === 1);
+  assert.ok(!hh.text().includes('旧硬币'), '未翻开时不提前显示卡面名字');
+  assert.ok(!hh.text().includes('NEW'), '未翻开时不显示 NEW');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 1, '可以全部翻开');
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 0, '未翻开不出总结');
+  assert.equal(hh.byAttr('data-sl-gain').length, 0);
+  assert.equal(hh.byAttr('data-sl-balance').length, 0);
+  // 无 eager 大图：overlay 内图片全部 lazy
+  const imgs = hostNodes(hh.oneAttr('data-sl-overlay', 'gacha')).filter((n) => n.type === 'img');
+  assert.ok(imgs.length >= 1);
+  assert.ok(imgs.every((im) => im.props.loading === 'lazy'), '仪式里的图片全部 loading=lazy');
+  assertClean(hh, '单抽卡背');
+
+  // 点第 0 张翻面：3D 翻面由 CSS 过渡；DOM 显示正面、卡种、稀有度、NEW
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
+  const shown = hh.oneAttr('data-sl-flip', '0');
+  assert.equal(shown.props['data-sl-revealed'], '1');
+  assert.ok(clsOf(shown).includes('sl-revealed'));
+  assert.ok(clsOf(shown).includes('sl-kind-object'));
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 0, '翻完后不再显示全部翻开');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'cards', 'done 仍留在 cards 阶段');
+  assert.equal(hh.byAttr('data-sl-summary').length, 1);
+  for (const phrase of ['单抽', '旧硬币', '纪念卡', 'R', 'NEW', '本次 +0 邮票', '邮票 11', '收下', '再抽一次']) {
+    assert.ok(hh.text().includes(phrase), '翻开后的单抽应出现：' + phrase);
   }
   assert.equal(textOf(hh.oneAttr('data-sl-gain', '1')), '本次 +0 邮票');
   assert.equal(textOf(hh.oneAttr('data-sl-balance', '1')), '邮票 11');
   assert.equal(hh.one('sl-gacha-img').props.src, API_BASE + '/life/art/object-coin.jpg');
+  assert.equal(hh.one('sl-gacha-img').props.loading, 'lazy');
+  assert.ok(!hh.text().includes('重复 →'), 'NEW 卡不显示重复换邮票');
   // 破图回退 emoji
-  hh.one('sl-gacha-img').props.onError();
+  hh.byClass('sl-gacha-img')[0].props.onError();
   hh.paint();
   assert.equal(hh.byClass('sl-gacha-emoji').length, 1, '结果卡破图回退 emoji');
-  assertClean(hh, '单抽结果');
+  assertClean(hh, '单抽翻开');
 
-  // 收下关闭，回邮局；邮票/保底/大保底读返回快照里的新 gacha
+  // 收下关闭；回邮局读回新快照（邮票/保底/大保底）
   await hh.click(hh.oneAttr('data-sl-action', 'gacha-close'));
   assert.equal(hh.byClass('sl-veil').length, 0);
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'post');
   assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], '11');
-  for (const phrase of ['邮票 11', '4 / 10', '18 / 60', '下张 SSR 必为当期']) {
+  for (const phrase of ['邮票 11', '4 / 10', '18 / 60', '下张 SSR 必为当期', '邮册 4 / 132']) {
     assert.ok(hh.text().includes(phrase), '收下后邮局应反映新快照：' + phrase);
   }
   assertClean(hh, '单抽收下后');
 });
 
-test('渲染 · 邮局单抽重复卡：显示「重复 → +N 邮票」，不显示 NEW，余额按返回快照更新', async () => {
+test('渲染 · 单抽重复卡：翻开后显示「重复 → +N 邮票」，不显示 NEW，余额按返回快照更新', async () => {
   const initial = makePostHome({ stamps: 12 });
   const server = makeGachaServer(initial, { results: [{ cardId: 'object:ticket', rarity: 'R' }] });
   const hh = makeAwayHarness(homeSnap(initial), server.fn);
   hh.paint();
   await hh.click(hh.oneAttr('data-sl-tab', 'post'));
   await hh.click(hh.oneAttr('data-sl-action', 'gacha-one'));
-  assert.equal(hh.byClass('sl-gacha-card').length, 1);
-  assert.ok(clsOf(hh.one('sl-gacha-card')).includes('sl-dup'));
-  assert.ok(!clsOf(hh.one('sl-gacha-card')).includes('sl-new'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal');
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  assert.equal(hh.byAttr('data-sl-flip').length, 1);
+  assert.ok(clsOf(hh.oneAttr('data-sl-flip', '0')).includes('sl-dup'));
+  assert.ok(!clsOf(hh.oneAttr('data-sl-flip', '0')).includes('sl-new'));
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
   const text = hh.text();
-  for (const phrase of ['旧车票', '重复 → +1 邮票', '本次 +1 邮票', '邮票 12']) {
+  for (const phrase of ['旧车票', '纪念卡', '重复 → +1 邮票', '本次 +1 邮票', '邮票 12']) {
     assert.ok(text.includes(phrase), '单抽重复结果应出现：' + phrase);
   }
   assert.ok(!text.includes('NEW'), '重复卡不应出现 NEW');
@@ -2432,7 +2834,7 @@ test('渲染 · 邮局单抽重复卡：显示「重复 → +N 邮票」，不�
   assertClean(hh, '单抽重复收下后');
 });
 
-test('渲染 · 邮局十连：POST /life/gacha {count:10}；10 张网格 + NEW/重复 +N 邮票 + 总获得/余额', async () => {
+test('渲染 · 十连：5×2 卡背 → 部分翻开不出总结 → 全部翻开 → 总结；收下后邮册 10/132', async () => {
   const initial = makePostHome({ stamps: 30 });
   const server = makeGachaServer(initial, { srPityAfter: 0, ssrPityAfter: 0, guaranteedAfter: false });
   const hh = makeAwayHarness(homeSnap(initial), server.fn);
@@ -2440,41 +2842,291 @@ test('渲染 · 邮局十连：POST /life/gacha {count:10}；10 张网格 + NEW/
   await hh.click(hh.oneAttr('data-sl-tab', 'post'));
   await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
   assert.deepEqual(hh.state.calls, [{ path: '/life/gacha', body: { count: 10 } }]);
+  const vein = () => hh.oneAttr('data-sl-overlay', 'gacha');
+  assert.equal(vein().props['data-sl-phase'], 'seal');
+  assert.equal(vein().props['data-sl-aura'], 'ssr', '十连含 SSR → 光晕 ssr');
   assert.equal(hh.one('sl-gacha-sheet').props['data-sl-gacha-sheet'], 'ten');
-  const cards = hh.byClass('sl-gacha-card');
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+
+  // 10 张全部背面朝上，5×2 网格由 CSS 控制
+  let cards = hh.byAttr('data-sl-flip');
   assert.equal(cards.length, 10, '十连 10 张');
   assert.deepEqual(cards.map((n) => n.props['data-sl-result']), [
     'object:coin', 'object:ticket', 'friend:grandma', 'object:shell', 'friend:tea_owner',
     'object:key', 'city:lisbon', 'object:ribbon', 'friend:station_cat', 'object:receipt',
   ]);
+  assert.ok(cards.every((n) => n.props['data-sl-revealed'] === '0'), '初始全部背面');
+  assert.equal(hh.byClass('sl-cardback-img').length, 10);
+  assert.equal(hh.byClass('sl-gacha-art').length, 0, '未翻开时正面内容不进入文本/DOM');
+  assert.ok(!hh.text().includes('旧车票'), '未翻开不泄露卡名');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 1);
+  assert.equal(hh.byAttr('data-sl-summary').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 0);
+  assertClean(hh, '十连全背面');
+
+  // 逐张点开 0、3：只有 2 张翻开；仍未出总结
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
+  await hh.click(hh.oneAttr('data-sl-flip', '3'));
+  cards = hh.byAttr('data-sl-flip');
+  assert.equal(cards.filter((n) => n.props['data-sl-revealed'] === '1').length, 2, '逐张翻 2 张');
+  assert.equal(cards.filter((n) => n.props['data-sl-revealed'] === '0').length, 8);
+  assert.equal(hh.byAttr('data-sl-summary').length, 0, '未全部翻开不出总结');
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 1, '仍可全部翻开');
+  assert.equal(vein().props['data-sl-done'], '0');
+  assert.ok(hh.text().includes('翻开 2 / 10'));
+  assert.ok(hh.text().includes('旧硬币'));
+  assert.ok(!hh.text().includes('旧车票'), '没翻开的卡仍不泄露');
+  assert.ok(hh.text().includes('NEW'));
+  assertClean(hh, '十连部分翻开');
+
+  // 全部翻开 → done + 总结
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-flip-all'));
+  cards = hh.byAttr('data-sl-flip');
+  assert.ok(cards.every((n) => n.props['data-sl-revealed'] === '1'), '全部翻开');
+  assert.equal(vein().props['data-sl-phase'], 'cards');
+  assert.equal(vein().props['data-sl-done'], '1');
+  assert.equal(vein().props['data-sl-aura'], 'ssr');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-flip-all').length, 0, '翻完不再显示全部翻开');
+  assert.equal(hh.byAttr('data-sl-summary').length, 1);
+  assert.equal(hh.byClass('sl-gacha-art').length, 10);
   assert.equal(cards.filter((n) => clsOf(n).includes('sl-new')).length, 7, '7 张新卡');
   assert.equal(cards.filter((n) => clsOf(n).includes('sl-dup')).length, 3, '3 张重复');
   assert.equal(cards.filter((n) => clsOf(n).includes('sl-rar-ssr')).length, 1);
   assert.equal(cards.filter((n) => clsOf(n).includes('sl-rar-sr')).length, 3);
   assert.equal(cards.filter((n) => clsOf(n).includes('sl-rar-r')).length, 6);
+  assert.equal(cards.filter((n) => clsOf(n).includes('sl-kind-city')).length, 1, '卡种按 kind：城市卡 1');
+  assert.equal(cards.filter((n) => clsOf(n).includes('sl-kind-friend')).length, 3, '旅伴卡 3');
+  assert.equal(cards.filter((n) => clsOf(n).includes('sl-kind-object')).length, 6, '纪念卡 6');
   const text = hh.text();
   for (const phrase of [
-    '十连', '旧车票', '重复 → +1 邮票', '织毛衣的奶奶', '重复 → +3 邮票',
-    '里斯本', '重复 → +10 邮票', '当期', 'NEW', '本次 +14 邮票', '邮票 34', '收下',
+    '十连', '旧车票', '纪念卡', '重复 → +1 邮票', '织毛衣的奶奶', '旅伴卡', '重复 → +3 邮票',
+    '里斯本', '城市卡', '重复 → +10 邮票', '当期', 'NEW', '本次 +14 邮票', '邮票 34', '收下', '再抽一次',
   ]) {
     assert.ok(text.includes(phrase), '十连结果应出现：' + phrase);
   }
+  assert.equal(countOf(textOf(hh.oneAttr('data-sl-overlay', 'gacha')), '当期'), 1, '只有当期 SSR 带「当期」角标');
+  assert.equal(countOf(text, '重复 → +1 邮票'), 1, '重复 R 只有旧车票一张');
   assert.equal(textOf(hh.oneAttr('data-sl-gain', '1')), '本次 +14 邮票');
   assert.equal(textOf(hh.oneAttr('data-sl-balance', '1')), '邮票 34');
   assert.equal(hh.byClass('sl-gacha-line').length, 0, '十连小卡不展开短句');
-  assertClean(hh, '十连结果');
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 1);
+  assert.equal(hh.byAttr('data-sl-action', 'pull-again').length, 1);
+  assertClean(hh, '十连全部翻开');
 
   await hh.click(hh.oneAttr('data-sl-action', 'gacha-close'));
   assert.equal(hh.byClass('sl-veil').length, 0);
   assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], '34');
-  for (const phrase of ['邮票 34', '0 / 10', '0 / 60', '当期 50%']) {
+  for (const phrase of ['邮票 34', '0 / 10', '0 / 60', '当期 50%', '邮册 10 / 132']) {
     assert.ok(hh.text().includes(phrase), '十连后邮局应反映新快照：' + phrase);
   }
-  // 新抽到的 7 张在邮册里变成已拥有（3 + 7 = 10 / 44）
+  // 新抽到的 7 张在邮册里变成已拥有（3 + 7 = 10 / 132）
   await hh.click(hh.oneAttr('data-sl-action', 'post-album'));
-  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 10 / 44');
+  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 10 / 132');
   assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-owned')).length, 10);
   assertClean(hh, '十连后邮册');
+});
+
+test('渲染 · 拆信素材回退与光晕：封信/卡背/卡面破图都有 CSS 兜底；SSR 金 / SR 紫 / R 蓝', async () => {
+  // R 单抽：封信 + 卡背 + 卡面依次破图
+  const initial = makePostHome({ stamps: 12 });
+  const server = makeGachaServer(initial);
+  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-one'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'r');
+  assert.ok(clsOf(hh.oneAttr('data-sl-overlay', 'gacha')).includes('sl-aura-r'));
+  hh.one('sl-seal-img').props.onError();
+  hh.paint();
+  assert.equal(hh.byClass('sl-seal-img').length, 0, '封信图坏掉后不显示裂图');
+  assert.equal(hh.byClass('sl-seal-fallback').length, 1, '封信回退 CSS 信封');
+  assert.equal(hh.byClass('sl-seal-wax').length, 1, 'CSS 回退仍有火漆');
+  assert.equal(hh.byClass('sl-seal-flap').length, 1);
+  assert.equal(hh.byAttr('data-sl-action', 'pull-seal').length, 1, '回退后仍可点开拆信');
+  assert.ok(textOf(hh.oneAttr('data-sl-action', 'pull-seal')).includes('轻点，拆开这封信'));
+  assertClean(hh, '封信回退');
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  hh.one('sl-cardback-img').props.onError();
+  hh.paint();
+  assert.equal(hh.byClass('sl-cardback-img').length, 0);
+  assert.equal(hh.byClass('sl-cardback-fallback').length, 1, '卡背回退 CSS 图案');
+  assertClean(hh, '卡背回退');
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
+  hh.one('sl-gacha-img').props.onError();
+  hh.paint();
+  assert.equal(hh.byClass('sl-gacha-emoji').length, 1, '卡面回退 emoji');
+  assert.equal(hh.byClass('sl-flip-card').length, 1);
+  assert.ok(hh.text().includes('旧硬币'));
+  assertClean(hh, '卡面回退');
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-close'));
+
+  // SR 光晕：本次最高 SR → 紫
+  const srInit = makePostHome({ stamps: 12 });
+  const srServer = makeGachaServer(srInit, { results: [{ cardId: 'friend:grandma', rarity: 'SR' }] });
+  const sh = makeAwayHarness(homeSnap(srInit), srServer.fn);
+  sh.paint();
+  await sh.click(sh.oneAttr('data-sl-tab', 'post'));
+  await sh.click(sh.oneAttr('data-sl-action', 'gacha-one'));
+  assert.equal(sh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'sr');
+  assert.ok(clsOf(sh.oneAttr('data-sl-overlay', 'gacha')).includes('sl-aura-sr'));
+  assert.ok(clsOf(sh.one('sl-gacha-sheet')).includes('sl-aura-sr'));
+  assertClean(sh, 'SR 光晕');
+  await sh.click(sh.one('sl-veil-close'));
+  assert.equal(sh.byClass('sl-veil').length, 0);
+
+  // SSR 光晕：本次最高 SSR → 金
+  const ssrInit = makePostHome({ stamps: 12 });
+  const ssrServer = makeGachaServer(ssrInit, { results: [{ cardId: 'city:lisbon', rarity: 'SSR' }] });
+  const zh = makeAwayHarness(homeSnap(ssrInit), ssrServer.fn);
+  zh.paint();
+  await zh.click(zh.oneAttr('data-sl-tab', 'post'));
+  await zh.click(zh.oneAttr('data-sl-action', 'gacha-one'));
+  assert.equal(zh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'ssr');
+  assert.ok(clsOf(zh.oneAttr('data-sl-overlay', 'gacha')).includes('sl-aura-ssr'));
+  await zh.click(zh.oneAttr('data-sl-action', 'pull-seal'));
+  assert.equal(zh.one('sl-flip-card').props['data-sl-kind'], 'city');
+  await zh.click(zh.oneAttr('data-sl-flip', '0'));
+  assert.ok(zh.text().includes('城市卡'));
+  assert.ok(zh.text().includes('当期'), '当期 SSR 带「当期」角标');
+  assertClean(zh, 'SSR 单抽');
+});
+
+test('渲染 · 再抽一次：重新 POST /life/gacha、新结果重置 seal/cards；余额不足禁用并提示', async () => {
+  const initial = makePostHome({ stamps: 30 });
+  const server = makeGachaServer(initial);
+  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-flip-all'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  assert.equal(textOf(hh.oneAttr('data-sl-action', 'pull-again')), '再抽一次');
+  assert.equal(hh.oneAttr('data-sl-action', 'pull-again').props.disabled, false);
+
+  // 点再抽一次 → 重新请求同 count；成功后回到新 seal，旧牌清空
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-again'));
+  assert.deepEqual(hh.state.calls, [
+    { path: '/life/gacha', body: { count: 10 } },
+    { path: '/life/gacha', body: { count: 10 } },
+  ], '再抽必须重新调用接口，不本地重放/扣票');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal', '新结果重置回 seal');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '0');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'ssr');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-seal').length, 1);
+  assert.equal(hh.byAttr('data-sl-flip').length, 0, '新结果尚未拆信，不保留旧卡');
+  assert.equal(hh.byAttr('data-sl-action', 'gacha-close').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'pull-again').length, 0);
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  const freshCards = hh.byAttr('data-sl-flip');
+  assert.equal(freshCards.length, 10);
+  assert.ok(freshCards.every((n) => n.props['data-sl-revealed'] === '0'), '新结果全部重新背面朝上');
+  // 第二次十连后再全部翻开并汇总；余额使用第二次返回快照
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-flip-all'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-close'));
+  assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], String(server.sl.gacha.stamps));
+  assert.equal(hh.oneAttr('data-sl-post-progress', '1').props['data-sl-post-progress'], '1');
+  assert.ok(hh.text().includes('邮册 10 / 132'), '第二抽没有新增卡，收集数仍 10 / 132');
+  assertClean(hh, '再抽成功');
+
+  // 再抽失败：旧 overlay 保留、旧结果不丢、不产生新 seal
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-flip-all'));
+  const callsBefore = hh.state.calls.length;
+  server.setFail('bad-count');
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-again'));
+  assert.equal(hh.state.calls.length, callsBefore + 1);
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'cards', '再抽失败不重置仪式');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  assert.ok(hh.byAttr('data-sl-flip').every((n) => n.props['data-sl-revealed'] === '1'));
+  assert.ok(hh.text().includes('邮局没开门，再试一次。'));
+  assertClean(hh, '再抽失败');
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-close'));
+
+  // 余额不足：单抽后余额 0 → 再抽一次禁用 + 提示邮票不够
+  const poor = makePostHome({ stamps: 1 });
+  const poorServer = makeGachaServer(poor);
+  const ph = makeAwayHarness(homeSnap(poor), poorServer.fn);
+  ph.paint();
+  await ph.click(ph.oneAttr('data-sl-tab', 'post'));
+  await ph.click(ph.oneAttr('data-sl-action', 'gacha-one'));
+  await ph.click(ph.oneAttr('data-sl-action', 'pull-seal'));
+  await ph.click(ph.oneAttr('data-sl-flip', '0'));
+  assert.equal(textOf(ph.oneAttr('data-sl-balance', '1')), '邮票 0');
+  const againBtn = ph.oneAttr('data-sl-action', 'pull-again');
+  assert.equal(againBtn.props.disabled, true, '余额不足时再抽一次禁用');
+  assert.equal(ph.byAttr('data-sl-again-short').length, 1);
+  assert.equal(textOf(ph.oneAttr('data-sl-again-short', '1')), '邮票不够，它回来会带 10 张');
+  const calls = ph.state.calls.length;
+  againBtn.props.onClick({ target: againBtn, currentTarget: againBtn, preventDefault() {}, stopPropagation() {} });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ph.state.calls.length, calls, '余额不足时即使触发也不发请求');
+  assertClean(ph, '再抽余额不足');
+});
+
+test('渲染 · 再抽一次（单抽）：按本次 count=1 重新请求，新结果仍回到 seal', async () => {
+  const initial = makePostHome({ stamps: 12 });
+  const server = makeGachaServer(initial);
+  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-one'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-again'));
+  assert.deepEqual(hh.state.calls, [
+    { path: '/life/gacha', body: { count: 1 } },
+    { path: '/life/gacha', body: { count: 1 } },
+  ], '单抽的再抽一次仍发 count=1');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal');
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '0');
+  assert.equal(hh.byAttr('data-sl-flip').length, 0);
+  assert.equal(hh.byAttr('data-sl-action', 'pull-seal').length, 1);
+  await hh.click(hh.one('sl-veil-close'));
+  assert.equal(hh.byClass('sl-veil').length, 0);
+  assertClean(hh, '单抽再抽');
+});
+
+test('渲染 · 提前关闭不丢卡：seal / 翻牌中随时关闭，结果已入库；再抽仍重新请求', async () => {
+  const initial = makePostHome({ stamps: 30 });
+  const server = makeGachaServer(initial);
+  const hh = makeAwayHarness(homeSnap(initial), server.fn);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal');
+  // seal 阶段用右上角 × 提前关闭
+  await hh.click(hh.one('sl-veil-close'));
+  assert.equal(hh.byClass('sl-veil').length, 0);
+  assert.equal(hh.state.calls.length, 1, '关闭不发额外请求');
+  assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], '34', '已抽到的邮票保留');
+  assert.ok(hh.text().includes('邮册 10 / 132'));
+  await hh.click(hh.oneAttr('data-sl-action', 'post-album'));
+  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 10 / 132', '提前关闭的卡已在邮册里');
+  assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-owned')).length, 10);
+  await hh.click(hh.oneAttr('data-sl-action', 'post-album-close'));
+
+  // 再抽一次，拆信后只翻 2 张就关闭：结果同样已入库
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-seal'));
+  await hh.click(hh.oneAttr('data-sl-flip', '0'));
+  await hh.click(hh.oneAttr('data-sl-flip', '1'));
+  assert.equal(hh.byAttr('data-sl-flip').filter((n) => n.props['data-sl-revealed'] === '1').length, 2);
+  await hh.click(hh.oneAttr('data-sl-action', 'pull-close'));
+  assert.equal(hh.byClass('sl-veil').length, 0);
+  assert.equal(hh.state.calls.length, 2);
+  assert.equal(hh.one('sl-post-stamps').props['data-sl-stamps'], String(server.sl.gacha.stamps));
+  // 关闭后再抽必须重新调接口（不是重放旧结果）
+  await hh.click(hh.oneAttr('data-sl-action', 'gacha-ten'));
+  assert.equal(hh.state.calls.length, 3);
+  assert.deepEqual(hh.state.calls[2], { path: '/life/gacha', body: { count: 10 } });
+  assert.equal(hh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal', '重新进入新一次的 seal');
+  assert.equal(hh.byAttr('data-sl-action', 'pull-seal').length, 1);
+  assertClean(hh, '提前关闭后再抽');
 });
 
 test('渲染 · 邮局抽卡出错：保留原邮票与邮册，不弹结果、给可见反馈；可再次尝试', async () => {
@@ -2515,71 +3167,193 @@ test('渲染 · 邮局抽卡出错：保留原邮票与邮册，不弹结果、�
   assertClean(hh2, '抽卡断网');
 });
 
-test('渲染 · 邮册：44 张、已收集 X/44、稀有度筛选、已拥有/未拥有、点卡看短句与获得次数', async () => {
-  const initial = makePostHome({ stamps: 12 });
+test('渲染 · 邮册 132：卡种 × 稀有度双筛选、动态计数、标签不按稀有度误标、焦点、全部 lazy', async () => {
+  const initial = makePostHome({ stamps: 12, owned: { 'city:porto': 1 } });
   const hh = makeAwayHarness(homeSnap(initial), null);
   hh.paint();
   await hh.click(hh.oneAttr('data-sl-tab', 'post'));
   await hh.click(hh.oneAttr('data-sl-action', 'post-album'));
   assert.equal(hh.oneAttr('data-sl-overlay', 'album').props['data-sl-overlay'], 'album');
   assert.ok(hh.text().includes('旅行邮册'));
-  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 3 / 44');
-  assert.deepEqual(hh.byClass('sl-filter').map((n) => n.props['data-sl-filter']), ['ALL', 'SSR', 'SR', 'R']);
-  assert.ok(hh.text().includes('全部 44'));
-  assert.equal(hh.byClass('sl-acard').length, 44, '邮册展示 44 张');
-  assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-owned')).length, 3, '已拥有 3 张亮色');
-  assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-locked')).length, 41, '其余 41 张未拥有');
+  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 4 / 132');
+  // 两级筛选：卡种（data-sl-kind-filter）与稀有度（data-sl-filter）
+  assert.deepEqual(hh.byClass('sl-filter').filter((n) => n.props['data-sl-kind-filter'] != null).map((n) => n.props['data-sl-kind-filter']), ['ALL', 'city', 'friend', 'object']);
+  assert.deepEqual(hh.byClass('sl-filter').filter((n) => n.props['data-sl-filter'] != null).map((n) => n.props['data-sl-filter']), ['ALL', 'SSR', 'SR', 'R']);
+  for (const phrase of ['卡种', '全部 132', '城市 100', '旅伴 16', '纪念 16', '稀有度', 'SSR 12', 'SR 38', 'R 82']) {
+    assert.ok(hh.text().includes(phrase), '筛选计数应出现：' + phrase);
+  }
+  assert.equal(hh.byClass('sl-acard').length, 132, '邮册展示 132 张');
+  assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-owned')).length, 4, '已拥有 4 张亮色');
+  assert.equal(hh.byClass('sl-acard').filter((n) => clsOf(n).includes('sl-locked')).length, 128, '其余 128 张未拥有');
+  assert.equal(hh.byAttr('data-sl-kind', 'city').length, 100, '卡种分布：城市 100');
+  assert.equal(hh.byAttr('data-sl-kind', 'friend').length, 16);
+  assert.equal(hh.byAttr('data-sl-kind', 'object').length, 16);
+
+  // 卡种标签按 kind：SR 城市卡标城市卡；SR 旅伴卡标旅伴卡；R 城市卡标城市卡；R 纪念卡标纪念卡
+  const porto = hh.byAttr('data-sl-card', 'city:porto')[0];
+  assert.ok(porto, 'SR 城市卡应在邮册中');
+  assert.ok(clsOf(porto).includes('sl-rar-sr'));
+  assert.ok(clsOf(porto).includes('sl-kind-city'));
+  assert.ok(textOf(porto).includes('城市卡'), 'SR 城市卡标城市卡');
+  assert.ok(!textOf(porto).includes('旅伴卡'), 'SR 城市卡不能误标旅伴卡');
+  assert.ok(textOf(porto).includes('SR'));
+  assert.ok(clsOf(hh.byAttr('data-sl-card', 'friend:grandma')[0]).includes('sl-kind-friend'));
+  assert.ok(textOf(hh.byAttr('data-sl-card', 'friend:grandma')[0]).includes('旅伴卡'));
+  assert.ok(clsOf(hh.byAttr('data-sl-card', 'city:rc01')[0]).includes('sl-kind-city'));
+  assert.ok(textOf(hh.byAttr('data-sl-card', 'city:rc01')[0]).includes('城市卡'));
+  assert.ok(!textOf(hh.byAttr('data-sl-card', 'city:rc01')[0]).includes('纪念卡'));
+  assert.ok(clsOf(hh.byAttr('data-sl-card', 'object:coin')[0]).includes('sl-kind-object'));
+  assert.ok(textOf(hh.byAttr('data-sl-card', 'object:coin')[0]).includes('纪念卡'));
+
+  // 已拥有 / 未拥有
   assert.ok(clsOf(hh.byAttr('data-sl-card', 'city:lisbon')[0]).includes('sl-owned'));
   assert.ok(hh.text().includes('获得 ×2'));
   assert.ok(clsOf(hh.byAttr('data-sl-card', 'object:coin')[0]).includes('sl-locked'));
   assert.ok(textOf(hh.byAttr('data-sl-card', 'object:coin')[0]).includes('未获得'));
-  assertClean(hh, '邮册全部');
 
-  // 稀有度筛选
+  // 132 张全部 lazy；overlay 内无 eager 大图
+  const albumImgs = hostNodes(hh.oneAttr('data-sl-overlay', 'album')).filter((n) => n.type === 'img');
+  assert.equal(albumImgs.length, 132);
+  assert.ok(albumImgs.every((im) => im.props.loading === 'lazy'), '132 张全部 loading=lazy，不 eager 加载');
+  assertClean(hh, '邮册全部 132');
+
+  // 卡种筛选：城市 100 / 旅伴 16 / 纪念 16
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'city'));
+  assert.equal(hh.oneAttr('data-sl-kind-filter', 'city').props['aria-pressed'], 'true');
+  assert.equal(hh.byClass('sl-acard').length, 100);
+  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-kind-city')));
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'friend'));
+  assert.equal(hh.byClass('sl-acard').length, 16);
+  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-kind-friend')));
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'object'));
+  assert.equal(hh.byClass('sl-acard').length, 16);
+  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-kind-object')));
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'ALL'));
+  assert.equal(hh.byClass('sl-acard').length, 132);
+  assertClean(hh, '邮册卡种筛选');
+
+  // 稀有度筛选：SSR 12 / SR 38（城市 22 + 旅伴 16）/ R 82（城市 66 + 纪念 16）
   await hh.click(hh.oneAttr('data-sl-filter', 'SSR'));
-  assert.equal(hh.oneAttr('data-sl-filter', 'SSR').props['aria-pressed'], 'true');
   assert.equal(hh.byClass('sl-acard').length, 12);
   assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-rar-ssr')));
-  assertClean(hh, '邮册 SSR');
   await hh.click(hh.oneAttr('data-sl-filter', 'SR'));
-  assert.equal(hh.byClass('sl-acard').length, 16);
-  assertClean(hh, '邮册 SR');
+  assert.equal(hh.byClass('sl-acard').length, 38);
+  assert.equal(hh.byAttr('data-sl-kind', 'city').length, 22);
+  assert.equal(hh.byAttr('data-sl-kind', 'friend').length, 16);
+  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-rar-sr')));
   await hh.click(hh.oneAttr('data-sl-filter', 'R'));
+  assert.equal(hh.byClass('sl-acard').length, 82);
+  assert.equal(hh.byAttr('data-sl-kind', 'city').length, 66);
+  assert.equal(hh.byAttr('data-sl-kind', 'object').length, 16);
+  assertClean(hh, '邮册稀有度筛选');
+
+  // 组合筛选（AND）：SR + 城市 = 22；R + 纪念 = 16；SSR + 旅伴 = 0 → 空态
+  await hh.click(hh.oneAttr('data-sl-filter', 'SR'));
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'city'));
+  assert.equal(hh.byClass('sl-acard').length, 22);
+  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-rar-sr') && clsOf(n).includes('sl-kind-city')));
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'friend'));
   assert.equal(hh.byClass('sl-acard').length, 16);
-  assert.ok(hh.byClass('sl-acard').every((n) => clsOf(n).includes('sl-rar-r')));
-  assertClean(hh, '邮册 R');
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'object'));
+  assert.equal(hh.byClass('sl-acard').length, 0, 'SR + 纪念没有卡');
+  assert.equal(hh.byAttr('data-sl-album-empty', '1').length, 1);
+  assert.ok(hh.text().includes('这一格还没有卡'));
+  assert.equal(hh.byAttr('data-sl-kind-filter', 'object').length, 1, '空态仍保留筛选可切回');
+  assertClean(hh, '邮册空组合');
+  await hh.click(hh.oneAttr('data-sl-filter', 'R'));
+  assert.equal(hh.byClass('sl-acard').length, 16, '空组合可直接切到 R + 纪念 = 16');
   await hh.click(hh.oneAttr('data-sl-filter', 'ALL'));
-  assert.equal(hh.byClass('sl-acard').length, 44);
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'ALL'));
+  assert.equal(hh.byClass('sl-acard').length, 132);
+  assert.equal(hh.state.calls.length, 0, '筛选切换不发任何请求');
 
-  // 点已拥有的卡：大图 + 名字 + 短句 + 获得次数
-  await hh.click(hh.byAttr('data-sl-card', 'city:lisbon')[0]);
-  assert.equal(hh.one('sl-card-focus').props['data-sl-card-focus'], 'city:lisbon');
-  const focusText = hh.text();
-  for (const phrase of ['里斯本', '葡萄牙', '在里斯本的街角，风里有一点面包香。', '获得 ×2', '← 回邮册']) {
-    assert.ok(focusText.includes(phrase), '已拥有卡详情应出现：' + phrase);
+  // 焦点：已拥有的 SR 城市卡 → 城市卡 + SR + 短句 + 获得次数；不能出现「旅伴卡」
+  await hh.click(hh.byAttr('data-sl-card', 'city:porto')[0]);
+  assert.equal(hh.one('sl-card-focus').props['data-sl-card-focus'], 'city:porto');
+  assert.equal(hh.one('sl-card-focus').props['data-sl-kind'], 'city');
+  const ftext = hh.text();
+  for (const phrase of ['城市卡', 'SR', '波尔图', '沿途', '波尔图的早晨，从一杯热茶开始。', '获得 ×1', '← 回邮册']) {
+    assert.ok(ftext.includes(phrase), 'SR 城市卡焦点应出现：' + phrase);
   }
-  assert.equal(hh.one('sl-card-focus-img').props.src, API_BASE + '/travel/photo/lisbon.jpg');
-  assertClean(hh, '邮册详情-已拥有');
+  assert.ok(!ftext.includes('旅伴卡'), '焦点卡不能把 SR 城市卡标成旅伴卡');
+  assert.equal(hh.one('sl-card-focus-img').props.src, API_BASE + '/travel/photo/porto.jpg');
+  assert.equal(hh.one('sl-card-focus-img').props.loading, 'lazy', '焦点大图也 lazy');
+  assertClean(hh, '邮册焦点-SR 城市卡');
 
-  // 回邮册，点未拥有的卡：剪影 + 还没遇见 + 不剧透短句
+  // 回邮册，点未拥有的 R 城市卡：城市卡 + R + 还没遇见 + 不剧透短句
   await hh.click(hh.oneAttr('data-sl-action', 'post-album-back'));
-  assert.equal(hh.byClass('sl-acard').length, 44);
-  await hh.click(hh.byAttr('data-sl-card', 'object:coin')[0]);
-  assert.equal(hh.one('sl-card-focus').props['data-sl-card-focus'], 'object:coin');
-  const lockedText = hh.text();
-  for (const phrase of ['旧硬币', '还没遇见', '未获得']) {
-    assert.ok(lockedText.includes(phrase), '未拥有卡详情应出现：' + phrase);
+  assert.equal(hh.byClass('sl-acard').length, 132);
+  await hh.click(hh.byAttr('data-sl-card', 'city:rc01')[0]);
+  assert.equal(hh.one('sl-card-focus').props['data-sl-card-focus'], 'city:rc01');
+  assert.equal(hh.one('sl-card-focus').props['data-sl-kind'], 'city');
+  const rtext = hh.text();
+  for (const phrase of ['城市卡', 'R', '小城01', '还没遇见', '未获得']) {
+    assert.ok(rtext.includes(phrase), '未拥有 R 城市卡焦点应出现：' + phrase);
   }
-  assert.ok(!lockedText.includes('它被放在桌上，边角有点旧。'), '未拥有卡不展示短句');
+  assert.ok(!rtext.includes('纪念卡'), 'R 城市卡不能误标纪念卡');
+  assert.ok(!rtext.includes('小城01的街角，风里有一点面包香。'), '未拥有卡不展示短句');
   assert.ok(clsOf(hh.one('sl-card-focus-art')).includes('sl-locked'));
-  assertClean(hh, '邮册详情-未拥有');
+  assertClean(hh, '邮册焦点-R 城市卡');
 
-  // 关闭邮册，回邮局
+  // 回邮册，点未拥有的纪念卡
+  await hh.click(hh.oneAttr('data-sl-action', 'post-album-back'));
+  await hh.click(hh.byAttr('data-sl-card', 'object:coin')[0]);
+  const otext = hh.text();
+  for (const phrase of ['纪念卡', 'R', '旧硬币', '还没遇见', '未获得']) {
+    assert.ok(otext.includes(phrase), '纪念卡焦点应出现：' + phrase);
+  }
+  assert.ok(!otext.includes('城市卡'), '纪念卡不能误标城市卡');
+  assertClean(hh, '邮册焦点-纪念卡');
+
+  // 关闭邮册，回邮局；收集数保持 4 / 132
   await hh.click(hh.oneAttr('data-sl-action', 'post-album-close'));
   assert.equal(hh.byClass('sl-veil').length, 0);
   assert.equal(hh.one('sl-root').props['data-sl-page'], 'post');
   assert.ok(hh.text().includes('旅行邮局'));
+  assert.ok(hh.text().includes('邮册 4 / 132'));
   assertClean(hh, '邮册关闭');
+});
+
+test('渲染 · 卡池数字全部动态：小 catalog 的邮局进度与邮册双筛选不写死 132/44', async () => {
+  const small = [
+    { id: 'city:a', kind: 'city', rarity: 'SSR', name: '甲城', sub: '甲国', line: '甲城的一句。', image: API_BASE + '/travel/photo/a.jpg' },
+    { id: 'city:b', kind: 'city', rarity: 'SR', name: '乙城', sub: '乙国', line: '乙城的一句。', image: API_BASE + '/travel/photo/b.jpg' },
+    { id: 'friend:x', kind: 'friend', rarity: 'SR', name: '朋友甲', sub: '旅伴', line: '朋友甲的一句。', image: API_BASE + '/life/art/friend-x.jpg' },
+    { id: 'object:y', kind: 'object', rarity: 'R', name: '物件甲', sub: '小东西', line: '物件甲的一句。', image: API_BASE + '/life/art/object-y.jpg' },
+    { id: 'object:z', kind: 'object', rarity: 'R', name: '物件乙', sub: '小东西', line: '物件乙的一句。', image: API_BASE + '/life/art/object-z.jpg' },
+  ];
+  const initial = makePostHome({
+    stamps: 12,
+    catalog: small,
+    featuredId: 'city:a',
+    owned: { 'city:lisbon': 0, 'friend:grandma': 0, 'object:ticket': 0, 'city:a': 1 },
+    ownedCount: 1,
+  });
+  const hh = makeAwayHarness(homeSnap(initial), null);
+  hh.paint();
+  await hh.click(hh.oneAttr('data-sl-tab', 'post'));
+  assert.equal(textOf(hh.oneAttr('data-sl-post-progress', '1')), '邮册 1 / 5', '邮局页收集数按 catalog 动态算');
+  await hh.click(hh.oneAttr('data-sl-action', 'post-album'));
+  assert.equal(textOf(hh.oneAttr('data-sl-collected', '1')), '已收集 1 / 5', '邮册收集数按 catalog 动态算');
+  assert.deepEqual(hh.byAttr('data-sl-kind-filter').map((n) => n.props['data-sl-kind-filter']), ['ALL', 'city', 'friend', 'object']);
+  assert.equal(textOf(hh.oneAttr('data-sl-kind-filter', 'ALL')), '全部 5');
+  assert.equal(textOf(hh.oneAttr('data-sl-kind-filter', 'city')), '城市 2');
+  assert.equal(textOf(hh.oneAttr('data-sl-kind-filter', 'friend')), '旅伴 1');
+  assert.equal(textOf(hh.oneAttr('data-sl-kind-filter', 'object')), '纪念 2');
+  assert.equal(textOf(hh.oneAttr('data-sl-filter', 'ALL')), '全部 5');
+  assert.equal(textOf(hh.oneAttr('data-sl-filter', 'SSR')), 'SSR 1');
+  assert.equal(textOf(hh.oneAttr('data-sl-filter', 'SR')), 'SR 2');
+  assert.equal(textOf(hh.oneAttr('data-sl-filter', 'R')), 'R 2');
+  assert.equal(hh.byClass('sl-acard').length, 5);
+  await hh.click(hh.oneAttr('data-sl-kind-filter', 'city'));
+  assert.equal(hh.byClass('sl-acard').length, 2);
+  await hh.click(hh.oneAttr('data-sl-filter', 'SR'));
+  assert.equal(hh.byClass('sl-acard').length, 1, '城市 2 × SR → 1');
+  await hh.click(hh.oneAttr('data-sl-filter', 'R'));
+  assert.equal(hh.byClass('sl-acard').length, 0, '城市 × R → 0（小 catalog 无 R 城市）');
+  assert.equal(hh.byAttr('data-sl-album-empty', '1').length, 1);
+  assert.equal(hh.state.calls.length, 0);
+  assertClean(hh, '动态小卡池');
 });
 
 test('渲染 · 邮局空态：secondLife 没有 gacha 或 catalog 为空时安全兜底，不渲染抽卡按钮、不发请求', async () => {
@@ -2610,60 +3384,89 @@ test('渲染 · 邮局空态：secondLife 没有 gacha 或 catalog 为空时安�
   assertClean(hh2, '邮局空 catalog');
 });
 
-test('渲染 · 视觉结构：拆包/折叠/摆件/邮局/邮册/结果元素齐全；渲染 class 全覆盖 CSS', async () => {
-  // 在家：标题卡 + 玄关小架 + 便签 + 门口篮子 + 链接
+test('渲染 · V4 视觉结构：小院舞台/鲨猪/玄关/篮子/手账/拆信翻牌/邮局/132 邮册元素齐全；渲染 class 全覆盖 CSS', async () => {
+  // 在家：一屏就是舞台 + 鲨猪 + 玄关小架子 + 热点（不再有旧标题卡/长清单）
   const homeHh = makeAwayHarness(homeSnap(makeHome()), null);
   homeHh.paint();
-  assert.equal(homeHh.byClass('sl-tape').length, 0, 'home 的便签用 .sl-note:before 做胶带，不重复塞 .sl-tape');
-  assert.equal(homeHh.byClass('sl-decor').length, 1);
-  assert.equal(homeHh.byClass('sl-note').length, 1);
-  assert.equal(homeHh.byClass('sl-door').length, 1);
-  assertClean(homeHh, '覆盖-home');
+  assert.equal(homeHh.byClass('sl-world').length, 1);
+  assert.equal(homeHh.byClass('sl-world-home').length, 1);
+  assert.equal(homeHh.byClass('sl-place-room').length, 1);
+  assert.equal(homeHh.byClass('sl-world-stage').length, 1);
+  assert.equal(homeHh.byClass('sl-world-decor').length, 1);
+  assert.equal(homeHh.byClass('sl-world-decor-label').length, 1);
+  assert.equal(homeHh.byClass('sl-decor-board').length, 1);
+  assert.equal(homeHh.byClass('sl-decor-ledge').length, 1);
+  assert.equal(homeHh.byClass('sl-world-hots').length, 1);
+  assert.equal(homeHh.byClass('sl-world-tools').length, 1);
+  assert.equal(homeHh.byClass('sl-world-tool').length, 1, '篮子小按钮');
+  assert.equal(homeHh.byClass('sl-hot-fallback').length, 6, '无 81d 时兜底热点按钮带 tg-hot + data-tg-hot');
+  assert.equal(homeHh.byClass('tg-hot').length, 6, 'room 6 个热点按钮');
+  assert.equal(homeHh.byClass('sl-obj-hot').length, 0, '无包裹/贴片时不出现额外对象');
+  assert.equal(homeHh.byClass('sl-titlecard').length, 0);
+  assert.equal(homeHh.byClass('sl-door').length, 0);
+  assert.equal(homeHh.byClass('sl-hint').length, 0);
+  assertClean(homeHh, '覆盖-world-room');
 
-  // 不在家：信封 + 邮票 + 邮戳 + 封口
+  // 院子：门/池塘/树 + 三叶草/小邮筒贴片（真实 DOM 按钮）
+  await homeHh.click(homeHh.oneAttr('data-tg-hot', 'door'));
+  assert.equal(homeHh.byClass('sl-world-home').length, 1);
+  assert.equal(homeHh.byClass('sl-place-yard').length, 1);
+  assert.equal(homeHh.byClass('tg-hot').length, 5, 'yard：door/gate/pond/tree/shark（三叶草/邮筒是 DOM 贴片）');
+  assert.equal(homeHh.byClass('sl-obj-hot').length, 2, '三叶草 + 小邮筒');
+  for (const id of ['clover', 'postbox']) {
+    assert.equal(homeHh.oneAttr('data-sl-obj', id).props['data-tg-hot'], id);
+  }
+  assert.ok(homeHh.byClass('sl-obj-art').length >= 1);
+  assert.equal(homeHh.byClass('sl-obj-labelled').length, 2, '三叶草/小邮筒标签常显');
+  assertClean(homeHh, '覆盖-world-yard');
+
+  // 不在家（城市）：舞台 + 明信片 DOM 入口 + 看风景 ghost 热区
   const awayHh = makeAwayHarness(homeSnap(makeAway()), null);
   awayHh.paint();
-  assert.equal(awayHh.byClass('sl-envelope').length, 1);
-  assert.equal(awayHh.byClass('sl-env-stamp').length, 1, '信封有邮票');
-  assert.equal(awayHh.byClass('sl-env-postmark').length, 1, '信封有邮戳');
-  assert.equal(awayHh.byClass('sl-env-flap').length, 1);
-  assertClean(awayHh, '覆盖-away');
+  assert.equal(awayHh.byClass('sl-world-away').length, 1);
+  assert.equal(awayHh.byClass('sl-place-city').length, 1);
+  assert.equal(awayHh.byClass('sl-postcard').length, 0);
+  assert.equal(awayHh.byClass('sl-obj-ghost').length, 1, '看风景是透明热区');
+  assert.equal(awayHh.byClass('sl-obj-labelled').length, 1, '明信片入口常显标签');
+  assert.equal(awayHh.byClass('sl-obj-hot').length, 2);
+  assert.equal(awayHh.byClass('sl-hint').length, 0);
+  assertClean(awayHh, '覆盖-world-city');
+  await awayHh.click(awayHh.oneAttr('data-tg-hot', 'postcard'));
+  assert.equal(awayHh.byClass('sl-postcard').length, 1);
+  assertClean(awayHh, '覆盖-postcard');
+  await awayHh.click(awayHh.oneAttr('data-sl-postcard-close', '1'));
 
-  // 归来包裹：标题卡 + 牛皮纸盒 + 纸签
-  const ret = makeReturn();
-  const initial = makeHome({
-    latestReturn: ret, returns: [ret], unseenReturns: 1,
-    keepsakes: [makeKeepsake({ id: 'ticket', placed: false })], shelf: [],
-  });
-  const retHh = makeAwayHarness(homeSnap(initial), makeReturnServer(initial).fn);
+  // 归来包裹 → 舞台手账浮层（紧凑/翻开）；包裹破图回退 emoji
+  const ret = makeReturn({ seen: false });
+  const retInit = makeHome({ latestReturn: ret, returns: [ret], unseenReturns: 1 });
+  const retServer = makeReturnServer(retInit);
+  const retHh = makeAwayHarness(homeSnap(retInit), retServer.fn);
   retHh.paint();
-  assert.equal(retHh.byClass('sl-parcel').length, 1);
-  assert.equal(retHh.byClass('sl-parcel-box').length, 1, '包裹盒');
-  assert.equal(retHh.byClass('sl-parcel-tag').length, 1, '包裹纸签');
-  assert.equal(retHh.byClass('sl-parcel-box-mark').length, 1);
-  assert.equal(retHh.byClass('sl-titlecard').length, 1, '包裹态有大标题卡');
-  assertClean(retHh, '覆盖-parcel');
-
-  // 拆开后：紧凑手账 → 翻开手账
-  await retHh.click(retHh.oneAttr('data-sl-action', 'unpack'));
-  assert.equal(retHh.byClass('sl-titlecard').length, 0, '打开手账后隐藏大标题卡');
-  assert.equal(retHh.byClass('sl-photo').length, 1);
-  assert.equal(retHh.byClass('sl-photo-img').length, 1);
-  assert.equal(retHh.byClass('sl-lead').length, 1);
-  assert.equal(retHh.byClass('sl-peeks').length, 1);
-  assert.equal(retHh.byClass('sl-tape').length, 1, '默认只有照片一条胶带');
+  assert.equal(retHh.byClass('sl-world-return').length, 1);
+  assert.equal(retHh.byClass('sl-obj-labelled').length, 1, '包裹标签常显');
+  assert.equal(retHh.byClass('sl-obj-art').length, 1);
+  retHh.one('sl-obj-art').props.onError();
+  retHh.paint();
+  assert.equal(retHh.byClass('sl-obj-emoji').length, 1, '包裹缺图回退 emoji');
+  assertClean(retHh, '覆盖-world-return');
+  await retHh.click(retHh.oneAttr('data-sl-parcel', '1'));
+  assert.equal(retHh.byClass('sl-story-veil').length, 1);
+  assert.equal(retHh.byClass('sl-story-sheet').length, 1);
   assertClean(retHh, '覆盖-story-compact');
   await retHh.click(retHh.oneAttr('data-sl-action', 'story-more'));
   assert.equal(retHh.byClass('sl-story-open').length, 1);
-  assert.equal(retHh.byClass('sl-story-grid').length, 1);
-  assert.equal(retHh.byClass('sl-lines').length, 1);
-  assert.ok(retHh.byClass('sl-card').length >= 4);
+  assert.equal(retHh.byClass('sl-card').length >= 4, true);
   assertClean(retHh, '覆盖-story-open');
+  await retHh.click(retHh.oneAttr('data-sl-action', 'story-close'));
 
-  // 邮局首页（含规则折页）+ 单抽/十连结果 + 邮册
-  const postHh = makeAwayHarness(homeSnap(makePostHome({ stamps: 30 })), makeGachaServer(makePostHome({ stamps: 30 })).fn);
+  // 邮局首页 + 规则 + 十连拆信/翻牌/总结 + 132 邮册/焦点（V3.2 回归）
+  const postBase = makePostHome({ stamps: 30 });
+  const postHh = makeAwayHarness(homeSnap(postBase), makeGachaServer(postBase).fn);
   postHh.paint();
   await postHh.click(postHh.oneAttr('data-sl-tab', 'post'));
+  assert.equal(postHh.oneAttr('data-sl-post-progress', '1').props['data-sl-post-progress'], '1');
+  assert.equal(textOf(postHh.oneAttr('data-sl-post-progress', '1')), '邮册 3 / 132');
+  assert.equal(postHh.byAttr('data-sl-beginner', '1').length, 1);
   assert.equal(postHh.byClass('sl-post-hero').length, 1);
   assert.equal(postHh.byClass('sl-post-feature-card').length, 1);
   assert.equal(postHh.byClass('sl-post-feature-img').length, 1);
@@ -2675,43 +3478,86 @@ test('渲染 · 视觉结构：拆包/折叠/摆件/邮局/邮册/结果元素�
   await postHh.click(postHh.oneAttr('data-sl-action', 'post-rules'));
   assert.equal(postHh.byClass('sl-post-rules').length, 1);
   assert.equal(postHh.byClass('sl-rules-card').length, 1);
-  assert.equal(postHh.byClass('sl-rules-row').length, 7);
+  assert.equal(postHh.byClass('sl-rules-row').length, 8);
+  assert.equal(postHh.byClass('sl-rules-row-beginner').length, 1);
   assertClean(postHh, '覆盖-rules');
   await postHh.click(postHh.oneAttr('data-sl-action', 'post-rules'));
+
   await postHh.click(postHh.oneAttr('data-sl-action', 'gacha-ten'));
-  assert.equal(postHh.byClass('sl-gacha-sheet').length, 1);
-  assert.equal(postHh.byClass('sl-gacha-grid').length, 1);
-  assert.equal(postHh.byClass('sl-gacha-card').length, 10);
+  assert.equal(postHh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'seal');
+  assert.equal(postHh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-aura'], 'ssr');
+  assert.equal(postHh.byClass('sl-seal-stage').length, 1);
+  assert.equal(postHh.byClass('sl-seal-glow').length, 1);
+  assert.equal(postHh.byClass('sl-seal-btn').length, 1);
+  assert.equal(postHh.byClass('sl-seal-img').length, 1);
+  assert.equal(postHh.byClass('sl-seal-hint').length, 1);
+  assert.equal(postHh.byClass('sl-veil-close').length, 1);
+  assertClean(postHh, '覆盖-gacha-seal');
+  await postHh.click(postHh.oneAttr('data-sl-action', 'pull-seal'));
+  assert.equal(postHh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-phase'], 'cards');
+  assert.equal(postHh.byClass('sl-ritual-body').length, 1);
+  assert.equal(postHh.byClass('sl-seal-burst').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-head').length, 1);
+  assert.equal(postHh.byClass('sl-flip-grid-ten').length, 1);
+  assert.equal(postHh.byClass('sl-flip-card').length, 10);
+  assert.equal(postHh.byClass('sl-flip-inner').length, 10);
+  assert.equal(postHh.byClass('sl-flip-back').length, 10);
+  assert.equal(postHh.byClass('sl-cardback-img').length, 10);
+  assert.equal(postHh.byClass('sl-flip-front').length, 0);
+  assert.equal(postHh.byClass('sl-flip-all').length, 1);
+  assert.equal(postHh.byClass('sl-ritual-tools').length, 1);
+  assertClean(postHh, '覆盖-gacha-backs');
+  await postHh.click(postHh.oneAttr('data-sl-flip', '0'));
+  assert.equal(postHh.byClass('sl-flip-front').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-art').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-rar').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-kind').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-tags').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-tag').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-info').length, 1);
+  assertClean(postHh, '覆盖-gacha-partial');
+  await postHh.click(postHh.oneAttr('data-sl-action', 'pull-flip-all'));
   assert.equal(postHh.byClass('sl-gacha-art').length, 10);
-  assert.equal(postHh.byClass('sl-gacha-rar').length, 10);
-  assert.ok(postHh.byClass('sl-gacha-feat').length >= 1, '当期 SSR 有「当期」角标');
-  assert.equal(postHh.byClass('sl-gacha-info').length, 10);
-  assert.equal(postHh.byClass('sl-gacha-name').length, 10);
-  assert.equal(postHh.byClass('sl-gacha-tag').length, 10);
+  assert.equal(postHh.byClass('sl-gacha-kind').length, 10);
+  assert.ok(postHh.byClass('sl-gacha-feat').length >= 1);
   assert.equal(postHh.byClass('sl-gacha-sum').length, 1);
-  assertClean(postHh, '覆盖-gacha-ten');
+  assert.equal(postHh.byClass('sl-summary').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-sum-line').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-sum-actions').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-gain').length, 1);
+  assert.equal(postHh.byClass('sl-gacha-balance').length, 1);
+  assert.equal(postHh.oneAttr('data-sl-overlay', 'gacha').props['data-sl-done'], '1');
+  assert.equal(postHh.byAttr('data-sl-action', 'pull-again').length, 1);
+  assert.equal(postHh.byAttr('data-sl-action', 'gacha-close').length, 1);
+  assertClean(postHh, '覆盖-gacha-done');
   await postHh.click(postHh.oneAttr('data-sl-action', 'gacha-close'));
+
   await postHh.click(postHh.oneAttr('data-sl-action', 'post-album'));
   assert.equal(postHh.byClass('sl-album-sheet').length, 1);
   assert.equal(postHh.byClass('sl-album-head').length, 1);
-  assert.equal(postHh.byClass('sl-album-filters').length, 1);
+  assert.equal(postHh.byClass('sl-album-filters').length, 2);
+  assert.equal(postHh.byClass('sl-filter-label').length, 2);
   assert.equal(postHh.byClass('sl-album-grid').length, 1);
-  assert.equal(postHh.byClass('sl-acard').length, 44);
+  assert.equal(postHh.byClass('sl-acard').length, 132);
+  assert.equal(postHh.byClass('sl-acard-kind').length, 132);
   assert.ok(postHh.byClass('sl-acard').some((n) => clsOf(n).includes('sl-owned')));
   assert.ok(postHh.byClass('sl-acard').some((n) => clsOf(n).includes('sl-locked')));
   assertClean(postHh, '覆盖-album');
-  await postHh.click(postHh.byAttr('data-sl-card', 'city:lisbon')[0]);
+  await postHh.click(postHh.byAttr('data-sl-card', 'city:porto')[0]);
   assert.equal(postHh.byClass('sl-card-focus').length, 1);
   assert.equal(postHh.byClass('sl-card-focus-art').length, 1);
   assert.equal(postHh.byClass('sl-card-focus-info').length, 1);
+  assert.equal(postHh.byClass('sl-card-focus-tags').length, 1);
+  assert.equal(postHh.byClass('sl-card-focus-kind').length, 1);
+  assert.equal(postHh.byClass('sl-card-focus-rar').length, 1);
   assertClean(postHh, '覆盖-card-focus');
   await postHh.click(postHh.oneAttr('data-sl-action', 'post-album-back'));
-  await postHh.click(postHh.byAttr('data-sl-card', 'object:button')[0]);
-  assert.equal(postHh.byClass('sl-muted').length, 1, '未拥有卡详情有灰态说明');
+  await postHh.click(postHh.byAttr('data-sl-card', 'city:rc01')[0]);
+  assert.equal(postHh.byClass('sl-muted').length, 1);
   assertClean(postHh, '覆盖-card-focus-locked');
   await postHh.click(postHh.oneAttr('data-sl-action', 'post-album-close'));
 
-  // 相册 / 地图 / 物件架（含展开后的手账）
+  // 记忆 / 地图 / 物件架（含展开后的手账）仍正常
   const seenRet = makeReturn({ seen: true });
   const full = makeHome({
     latestReturn: seenRet, returns: [seenRet], unseenReturns: 0,
@@ -2719,7 +3565,9 @@ test('渲染 · 视觉结构：拆包/折叠/摆件/邮局/邮册/结果元素�
   });
   const fullHh = makeAwayHarness(homeSnap(full), null);
   fullHh.paint();
-  assertClean(fullHh, '覆盖-home-links');
+  assert.equal(fullHh.byClass('sl-world-stage').length, 1, '看过归来后仍是小院舞台');
+  assert.equal(fullHh.byClass('sl-hint').length, 0);
+  assertClean(fullHh, '覆盖-home');
   await fullHh.click(fullHh.oneAttr('data-sl-tab', 'memory'));
   assertClean(fullHh, '覆盖-album-page');
   await fullHh.click(fullHh.oneAttr('data-sl-return', 'ret-lisbon'));
@@ -2737,5 +3585,12 @@ test('渲染 · 视觉结构：拆包/折叠/摆件/邮局/邮册/结果元素�
   const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n;PANEL_CSS;', { console }, { filename: 'css-combined' });
   const missing = [...ALL_CLASSES].filter((cls) => !css.includes('.' + cls));
   assert.deepEqual(missing, [], '渲染用到但 CSS 没定义的 class：' + missing.join(', '));
-  assert.ok(ALL_CLASSES.size > 120, '覆盖的 sl- class 数量应足够多，实际 ' + ALL_CLASSES.size);
+  assert.ok(ALL_CLASSES.size > 160, '覆盖的 sl- class 数量应足够多，实际 ' + ALL_CLASSES.size);
+  // V4 新增关键 CSS 规则
+  for (const rule of ['sl-world-stage', 'sl-obj-hot', 'sl-world-decor-label', 'sl-basket-sheet', 'sl-story-sheet', 'sl-world-objs', 'sl-world-home', 'sl-world-return', 'sl-world-away', 'sl-hot-shark']) {
+    assert.ok(css.includes('.' + rule), 'V4 CSS 缺 .' + rule);
+  }
+  assert.ok(css.includes('aspect-ratio:760/560'), '舞台保持 760×560 比例');
+  assert.ok(css.includes('max-width:560px'), '舞台最大宽 560，保证 HUD+tools 一屏放下');
+  assert.ok(css.includes('.sl-world .tg-hot:not(.sl-hot-shark) .tg-hot-tag'), '标准热点标签常显（可发现性）');
 });

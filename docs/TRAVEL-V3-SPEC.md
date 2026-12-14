@@ -1,7 +1,7 @@
 # Travel V3：它不在家的时候（secondLife）
 
 > 状态：已落地（2026-12-14）。本文是产品与接口契约；实现以 `core/second-life.js` 与 §5 投影为准。
-> V3.1 增补（轻文本手账、摆件与「旅行邮局」抽卡）见 [TRAVEL-V3.1-SPEC.md](TRAVEL-V3.1-SPEC.md)；不改变本文的「不选城 / 无倒计时 / 无失败」。
+> V3.1 增补（轻文本手账、摆件与「旅行邮局」抽卡）见 [TRAVEL-V3.1-SPEC.md](TRAVEL-V3.1-SPEC.md)；V3.2 的 132 张卡池与拆信翻牌仪式见 [TRAVEL-V3.2-SPEC.md](TRAVEL-V3.2-SPEC.md)；体验层修正（鲨猪入场景、可交互小院/火车/目的地/归来）见 [TRAVEL-V4-SPEC.md](TRAVEL-V4-SPEC.md)。不改变本文的「不选城 / 无倒计时 / 无失败」。
 > 旧旅行（100 城路线、行囊、失败率、逐日选择、属性）保留为兼容路径，不再作为默认入口。
 > 新入口：右键「🍀 旅行」→ `secondLife` 面板。内部字段 `state.secondLife`，接口前缀 `/life/*`。
 

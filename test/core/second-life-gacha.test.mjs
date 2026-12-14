@@ -1,29 +1,34 @@
 /**
- * test/core/second-life-gacha.test.mjs —— Travel V3.1 旅行邮局（抽卡 / 保底 / 邮票 / 视图）
+ * test/core/second-life-gacha.test.mjs —— Travel V3.1/V3.2 旅行邮局（抽卡 / 保底 / 邮票 / 视图）
  *
  * 单独跑：node --test test/core/second-life-gacha.test.mjs
  * 不启宿主、不读写存档、不联网、不用真实随机；now / seed 全部固定，结果可重放。
+ * 唯一会碰磁盘的是卡池用例里只读检查 assets/travel/photos + assets/travel/v3 的图片文件存在。
  *
- * 覆盖 TRAVEL-V3.1 §4 / §6 验收：
- *   · 44 张卡（12 深度城 SSR / 16 朋友 SR / 16 物件 R），固定 ID、卡面字段与完整图片 URL；
- *   · 本期远方每 7 天桶轮换；投影与抽卡共用同一个函数；所有 12 张 SSR 始终在池中；
+ * 覆盖 TRAVEL-V3.1 §4 / V3.2 §2 验收：
+ *   · 132 张卡：SSR 12 深度城 / SR 38（22 标准城 tier1–2 + 16 朋友）/ R 82（66 标准城 tier3–4 + 16 物件）；
+ *     城市卡 100 张覆盖全部 100 城，ID `city:<id>`、图 /travel/photo/<id>.jpg；旧 44 个 ID 不变；
+ *   · 本期远方每 7 天桶轮换（仅 12 深度城）；投影与抽卡共用同一个函数；SSR 池仍只有 12 张；
  *   · 迁移/起始 10 邮票；已有 gacha 不重复送；坏档清洗（含原型键）；
  *   · 归来自动 +10（不重复、上限 9999）；单抽 1 / 十连 10；
- *   · 基础概率 SSR 3% / SR 17% / R 80%；当期 SSR 50/50；
+ *   · 基础概率 SSR 3% / SR 17% / R 80%；当期 SSR 50/50；132 张全部可达；
+ *   · 启程保底（V3.2）：账号累计前 10 抽内必出至少 1 张 SSR（第 10 抽强制；前 9 抽已出 SSR 不重复强塞；
+ *     pulls>=10 不生效；与 50/50、60 抽保底叠加）；
  *   · SR+ 10 抽硬保底、SSR 60 抽硬保底、计数跨调用/跨周延续；
  *   · 大保底：歪了下次必出、只在抽到当期时清除、跨周/跨期延续；
  *   · 重复卡 R+1 / SR+3 / SSR+10，×N 记录，NEW/重复，9999 上限与账目守恒；
  *   · 十连 = 连续 10 次单抽（逐张等价）；十连必含 SR+；不绕过/不重置 SSR 保底；
- *   · 视图 gacha 投影字段、owned/ownedCount、featured、catalog 44、rules、不泄露内部；
+ *   · 视图 gacha 投影字段、owned/ownedCount、featured、catalog 132、rules（含 beginnerSSR）、不泄露内部；
  *   · 没有付费/购买/每日重置/领取接口；抽卡只影响邮册与邮票。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import * as G from '../../core/second-life-gacha.js';
 import * as SL from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
 import { SL_CITY_MOMENTS, SL_FRIENDS, SL_OBJECTS } from '../../core/second-life-content.js';
-import { DEEP_IDS, cityById } from '../../core/cities.js';
+import { DEEP_IDS, CITY_LIST, cityById } from '../../core/cities.js';
 
 const {
   GACHA_RULES, SSR_CITY_IDS, SR_FRIEND_IDS, R_OBJECT_IDS, SL_CARDS, CARD_BY_ID,
@@ -73,6 +78,7 @@ const RULES_EXPECT = {
   costs: { single: 1, ten: 10 },
   srPity: 10,
   ssrPity: 60,
+  beginnerSSR: 10,
   dupStamps: { R: 1, SR: 3, SSR: 10 },
   tripStamps: 10,
   welcomeStamps: 10,
@@ -131,7 +137,7 @@ function assertPull(pull, { count, beforeStamps, now = T0 }) {
   for (const res of pull.results) {
     assert.deepEqual(Object.keys(res).sort(), [...RESULT_KEYS].sort(), 'result 字段必须严格符合 §4.5');
     const card = CARD_BY_ID[res.cardId];
-    assert.ok(card, '结果卡必须在 44 张卡里: ' + res.cardId);
+    assert.ok(card, '结果卡必须在 132 张卡里: ' + res.cardId);
     assert.equal(res.rarity, card.rarity, 'rarity 必须与卡面一致');
     assert.equal(typeof res.isNew, 'boolean');
     assert.ok(Number.isInteger(res.dupStamps) && res.dupStamps >= 0 && res.dupStamps <= GACHA_RULES.dupStamps[res.rarity]);
@@ -147,13 +153,14 @@ function assertPull(pull, { count, beforeStamps, now = T0 }) {
   assert.equal(typeof pull.guaranteed, 'boolean');
 }
 
-/* ── 1. 卡池：44 张（12 SSR / 16 SR / 16 R）──────────────────────────────── */
+/* ── 1. 卡池：132 张（SSR 12 / SR 38 / R 82；城市 100 / 旅伴 16 / 纪念 16）── */
 
-test('卡池 44 张：12 深度城 SSR / 16 朋友 SR / 16 物件 R；固定 ID、顺序、卡面与完整图片 URL', () => {
-  assert.equal(SL_CARDS.length, 44);
-  assert.equal(Object.keys(CARD_BY_ID).length, 44);
+test('卡池 132 张：SSR 12 深度城 / SR 22 城市+16 朋友 / R 66 城市+16 物件；100 城全覆盖、旧 ID 不变、图片文件都在', () => {
+  assert.equal(SL_CARDS.length, 132);
+  assert.equal(Object.keys(CARD_BY_ID).length, 132);
   assert.ok(Object.isFrozen(SL_CARDS));
   const byRarity = { SSR: [], SR: [], R: [] };
+  const byKind = { city: [], friend: [], object: [] };
   const ids = new Set();
   for (const c of SL_CARDS) {
     assert.ok(Object.isFrozen(c), '卡面应冻结（只读收藏数据）');
@@ -169,37 +176,84 @@ test('卡池 44 张：12 深度城 SSR / 16 朋友 SR / 16 物件 R；固定 ID�
     assert.ok(Array.from(c.line).length <= 36, '卡面短话要短: ' + c.id);
     assert.equal(/[\r\n]/.test(c.name + c.sub + c.line), false, '卡面必须单行: ' + c.id);
     byRarity[c.rarity].push(c);
+    byKind[c.kind].push(c);
   }
-  assert.deepEqual({ SSR: byRarity.SSR.length, SR: byRarity.SR.length, R: byRarity.R.length }, { SSR: 12, SR: 16, R: 16 });
-  // 顺序：SSR 12 → SR 16 → R 16
+  // 稀有度计数（V3.2：SSR 12 / SR 38 / R 82）与卡种计数（城市 100 / 旅伴 16 / 纪念 16）
+  assert.deepEqual({ SSR: byRarity.SSR.length, SR: byRarity.SR.length, R: byRarity.R.length }, { SSR: 12, SR: 38, R: 82 });
+  assert.deepEqual({ city: byKind.city.length, friend: byKind.friend.length, object: byKind.object.length }, { city: 100, friend: 16, object: 16 });
+  // 顺序：SSR 12 → SR 38 → R 82（按稀有度分组，与 V3.1 一致）
   assert.deepEqual(SL_CARDS.slice(0, 12).map((c) => c.rarity), Array(12).fill('SSR'));
-  assert.deepEqual(SL_CARDS.slice(12, 28).map((c) => c.rarity), Array(16).fill('SR'));
-  assert.deepEqual(SL_CARDS.slice(28).map((c) => c.rarity), Array(16).fill('R'));
+  assert.deepEqual(SL_CARDS.slice(12, 50).map((c) => c.rarity), Array(38).fill('SR'));
+  assert.deepEqual(SL_CARDS.slice(50).map((c) => c.rarity), Array(82).fill('R'));
 
-  // SSR：12 个深度城（与 DEEP_IDS 完全一致）；name=城名、sub=国家、line=stage1 caption、图=城市底图
-  assert.deepEqual([...SSR_CITY_IDS], [...DEEP_IDS], 'SSR 城集合/顺序 = cities.js 的 12 个深度城');
-  assert.deepEqual(byRarity.SSR.map((c) => c.id), DEEP_IDS.map((id) => 'city:' + id));
-  for (const c of byRarity.SSR) {
+  // ── 城市卡 100 张：全部 100 城；ID=city:<id>；图=/travel/photo/<id>.jpg；name/sub/line/rarity 分层 ──
+  const deepSet = new Set(DEEP_IDS);
+  assert.equal(byKind.city.length, 100);
+  assert.deepEqual(byKind.city.map((c) => c.id).sort(), CITY_LIST.map((c) => 'city:' + c.id).sort(), '100 城全部入池、ID 规范');
+  assert.equal(new Set(byKind.city.map((c) => c.id)).size, 100);
+  for (const c of byKind.city) {
     const cityId = c.id.slice('city:'.length);
     const city = cityById(cityId);
-    assert.ok(city && city.deep);
+    assert.ok(city, '城市卡必须是真城: ' + c.id);
     assert.equal(c.kind, 'city');
     assert.equal(c.name, city.name);
     assert.equal(c.sub, city.country);
-    assert.equal(c.line, SL_CITY_MOMENTS[cityId][1].caption, 'SSR line = 该城 stage 1 caption');
     assert.equal(c.image, '/sharkpig-games/travel/photo/' + cityId + '.jpg');
+    // 稀有度分层：深度城 → SSR；标准城 tier 1–2 → SR；标准城 tier 3–4 → R
+    const expectRarity = deepSet.has(cityId) ? 'SSR' : (city.tier <= 2 ? 'SR' : 'R');
+    assert.equal(c.rarity, expectRarity, '城市卡按深度城/标准城 tier 分层: ' + c.id);
+    if (deepSet.has(cityId)) {
+      assert.equal(c.line, SL_CITY_MOMENTS[cityId][1].caption, '深度城 line = stage 1 caption: ' + c.id);
+    } else {
+      const expectLine = (city.facts && city.facts[0]) || (city.premises && city.premises[0]) || city.name;
+      assert.equal(c.line, expectLine, '标准城 line = facts[0]（缺则 premises[0]）: ' + c.id);
+      assert.ok(Array.from(c.line).length <= 36);
+    }
     assert.equal(CARD_BY_ID[c.id], c);
   }
+  // 图片文件：100 城照片都在 assets/travel/photos；朋友/物件图在 assets/travel/v3；132 张全部本地存在
+  const localPath = (image) => {
+    if (image.startsWith('/sharkpig-games/travel/photo/')) {
+      return new URL('../../assets/travel/photos/' + image.slice('/sharkpig-games/travel/photo/'.length), import.meta.url);
+    }
+    if (image.startsWith('/sharkpig-games/life/art/')) {
+      return new URL('../../assets/travel/v3/' + image.slice('/sharkpig-games/life/art/'.length), import.meta.url);
+    }
+    throw new Error('未知图片前缀: ' + image);
+  };
+  const missing = [];
+  for (const c of SL_CARDS) {
+    if (!existsSync(localPath(c.image))) missing.push(c.id + ' → ' + c.image);
+  }
+  assert.deepEqual(missing, [], '132 张卡的主视觉文件必须全部存在');
+  for (const city of CITY_LIST) {
+    assert.ok(existsSync(new URL('../../assets/travel/photos/' + city.id + '.jpg', import.meta.url)), '100 城照片缺失: ' + city.id);
+  }
 
-  // SR：16 位 SL_FRIENDS；name=名字、sub=角色、图=朋友头像；客人 line 用原台词
+  // ── SSR：12 个深度城（与 DEEP_IDS 完全一致）；SSR 池只有这 12 张，不含任何标准城 ──
+  assert.deepEqual([...SSR_CITY_IDS], [...DEEP_IDS], 'SSR 城集合/顺序 = cities.js 的 12 个深度城');
+  assert.deepEqual(byRarity.SSR.map((c) => c.id), DEEP_IDS.map((id) => 'city:' + id));
+  assert.equal(byRarity.SSR.every((c) => c.kind === 'city' && c.rarity === 'SSR'), true);
+  assert.equal(byKind.city.filter((c) => c.rarity === 'SSR').length, 12);
+
+  // ── SR 38 = 标准城 tier 1–2（22）+ 16 位朋友；同稀有度内城市卡在前、朋友在后 ──
+  const srCity = byRarity.SR.filter((c) => c.kind === 'city');
+  const srFriend = byRarity.SR.filter((c) => c.kind === 'friend');
+  assert.equal(srCity.length, 22, 'SR 城市卡 = 标准城 tier 1–2（4 + 18 = 22）');
+  assert.equal(srFriend.length, 16, 'SR 旅伴卡 = 16 位 SL_FRIENDS');
+  assert.equal(srCity.every((c) => { const city = cityById(c.id.slice(5)); return city && !city.deep && (city.tier === 1 || city.tier === 2); }), true);
+  assert.equal(byRarity.SR.slice(0, 22).every((c) => c.kind === 'city'), true, 'SR 组内城市卡在前');
+  assert.equal(byRarity.SR.slice(22).every((c) => c.kind === 'friend'), true, 'SR 组内旅伴卡在后');
+  assert.equal(byKind.city.filter((c) => c.rarity === 'SR').length, 22);
+  // 朋友卡：16 位 SL_FRIENDS；name=名字、sub=角色、图=朋友头像；客人 line 用原台词（与 V3.1 相同）
   assert.deepEqual([...SR_FRIEND_IDS].sort(), Object.keys(SL_FRIENDS).sort(), 'SR 朋友集合 = SL_FRIENDS 16 位');
-  assert.deepEqual(byRarity.SR.map((c) => c.id), SR_FRIEND_IDS.map((id) => 'friend:' + id));
-  assert.equal(new Set(byRarity.SR.map((c) => c.id)).size, 16);
-  for (const c of byRarity.SR) {
+  assert.deepEqual(srFriend.map((c) => c.id), SR_FRIEND_IDS.map((id) => 'friend:' + id));
+  for (const c of srFriend) {
     const id = c.id.slice('friend:'.length);
     const def = SL_FRIENDS[id];
     assert.ok(def);
     assert.equal(c.kind, 'friend');
+    assert.equal(c.rarity, 'SR');
     assert.equal(c.name, def.name);
     assert.equal(c.sub, def.role);
     assert.equal(c.image, '/sharkpig-games/life/art/friend-' + id + '.jpg');
@@ -212,14 +266,24 @@ test('卡池 44 张：12 深度城 SSR / 16 朋友 SR / 16 物件 R；固定 ID�
     }
   }
 
-  // R：16 件 SL_OBJECTS；name=物件名、sub='小东西'、line=note 截短、图=物件图
+  // ── R 82 = 标准城 tier 3–4（66）+ 16 件 SL_OBJECTS；同稀有度内城市卡在前、物件在后 ──
+  const rCity = byRarity.R.filter((c) => c.kind === 'city');
+  const rObject = byRarity.R.filter((c) => c.kind === 'object');
+  assert.equal(rCity.length, 66, 'R 城市卡 = 标准城 tier 3–4（28 + 38 = 66）');
+  assert.equal(rObject.length, 16, 'R 纪念卡 = 16 件 SL_OBJECTS');
+  assert.equal(rCity.every((c) => { const city = cityById(c.id.slice(5)); return city && !city.deep && (city.tier === 3 || city.tier === 4); }), true);
+  assert.equal(byRarity.R.slice(0, 66).every((c) => c.kind === 'city'), true, 'R 组内城市卡在前');
+  assert.equal(byRarity.R.slice(66).every((c) => c.kind === 'object'), true, 'R 组内纪念卡在后');
+  assert.equal(byKind.city.filter((c) => c.rarity === 'R').length, 66);
+  // 物件卡：16 件 SL_OBJECTS；name=物件名、sub='小东西'、line=note 截短、图=物件图（与 V3.1 相同）
   assert.deepEqual([...R_OBJECT_IDS].sort(), Object.keys(SL_OBJECTS).sort(), 'R 物件集合 = SL_OBJECTS 16 件');
-  assert.deepEqual(byRarity.R.map((c) => c.id), R_OBJECT_IDS.map((id) => 'object:' + id));
-  for (const c of byRarity.R) {
+  assert.deepEqual(rObject.map((c) => c.id), R_OBJECT_IDS.map((id) => 'object:' + id));
+  for (const c of rObject) {
     const id = c.id.slice('object:'.length);
     const def = SL_OBJECTS[id];
     assert.ok(def);
     assert.equal(c.kind, 'object');
+    assert.equal(c.rarity, 'R');
     assert.equal(c.name, def.name);
     assert.equal(c.sub, '小东西');
     assert.equal(c.image, '/sharkpig-games/life/art/object-' + id + '.jpg');
@@ -227,6 +291,20 @@ test('卡池 44 张：12 深度城 SSR / 16 朋友 SR / 16 物件 R；固定 ID�
     assert.ok(def.note.startsWith(stripped), 'R 卡 line 必须是物件 note 的截短（不编新事实）: ' + id);
     assert.ok(Array.from(c.line).length <= 36);
     assert.ok(Array.from(c.line).length <= Array.from(def.note).length + 1, '截短后不应比原文更长: ' + id);
+  }
+
+  // ── 旧 V3.1 的 44 个 ID 一个不变：12 深度城 SSR + 16 朋友 SR + 16 物件 R ──
+  for (const id of DEEP_IDS) {
+    const c = CARD_BY_ID['city:' + id];
+    assert.ok(c && c.kind === 'city' && c.rarity === 'SSR', '旧深度城卡必须保留且仍为 SSR: city:' + id);
+  }
+  for (const id of SR_FRIEND_IDS) {
+    const c = CARD_BY_ID['friend:' + id];
+    assert.ok(c && c.kind === 'friend' && c.rarity === 'SR', '旧旅伴卡必须保留且仍为 SR: friend:' + id);
+  }
+  for (const id of R_OBJECT_IDS) {
+    const c = CARD_BY_ID['object:' + id];
+    assert.ok(c && c.kind === 'object' && c.rarity === 'R', '旧纪念卡必须保留且仍为 R: object:' + id);
   }
   // 没有 `__proto__` 之类混进卡池
   assert.equal(Object.prototype.hasOwnProperty.call(CARD_BY_ID, '__proto__'), false);
@@ -359,25 +437,27 @@ test('坏档清洗：stamps/pulls/pity/guaranteed/cards 全部夹紧；只留合
   assert.equal(normalizeGacha({ guaranteed: 1 }).guaranteed, false);
   assert.equal(normalizeGacha({ guaranteed: true }).guaranteed, true);
 
-  // cards：只留 44 张合法卡；次数取 1..9999 整数；0/负/坏值丢弃
+  // cards：只留 132 张合法卡（含标准城 city:<id>）；次数取 1..9999 整数；0/负/坏值丢弃
   const cards = normalizeGacha({
     stamps: 1,
     cards: {
       'object:ticket': 2,
       'object:nope': 5,
       'city:chengdu': '3',
+      'city:shanghai': 4, // 标准城（SR 城市卡）现在也是合法卡
       'friend:pigeon': 1.9,
       'friend:grandma': -1,
       'friend:barista': 0,
       'friend:tea_owner': 99999,
       'friend:firefly': 4,
       '': 4,
-      'city:shanghai': 2, // 标准城不是 SSR 卡 → 非法
+      'city:atlantis': 2, // 不存在的城 → 非法
     },
   }).cards;
   assert.deepEqual(cards, {
     'object:ticket': 2,
     'city:chengdu': 3,
+    'city:shanghai': 4,
     'friend:pigeon': 1,
     'friend:tea_owner': 9999,
   });
@@ -580,23 +660,30 @@ test('余额不足 no-stamps / 非法 count bad-count：不扣邮票、不改状
 
 /* ── 5. 基础概率 / 当期 50/50 / 全池可达（无保底首抽）────────────────────── */
 
-test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；44 张卡都能抽到', () => {
+test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；132 张卡都能抽到；SSR 只出 12 深度城', () => {
   const N = 6000;
   const rc = { SSR: 0, SR: 0, R: 0 };
   const ssrFeat = { yes: 0, no: 0 };
   const seen = new Map();
+  const ssrSeen = new Set();
+  const ssrNonDeep = new Set();
   for (let i = 0; i < N; i++) {
     // 每次都是全新无保底状态（pulls=0/srPity=0/ssrPity=0/guaranteed=false）→ 测的是基础概率
+    // （pulls 恒为 0 → 不会触发第 10 抽的启程保底；启程保底由后面的专门用例覆盖）
     const r = drawGacha({ gacha: FRESH_PULL, count: 1, now: T0, seed: 'rate-' + i });
     assert.equal(r.ok, true);
     const res = r.pull.results[0];
     rc[res.rarity] += 1;
     seen.set(res.cardId, (seen.get(res.cardId) || 0) + 1);
     if (res.rarity === 'SSR') {
+      ssrSeen.add(res.cardId);
+      if (!DEEP_IDS.includes(res.cardId.slice('city:'.length))) ssrNonDeep.add(res.cardId);
       if (res.featured) ssrFeat.yes += 1;
       else ssrFeat.no += 1;
     }
   }
+  assert.equal(ssrNonDeep.size, 0, 'SSR 只会出 12 个深度城（标准城不进 SSR 池）: ' + [...ssrNonDeep].join(','));
+  assert.equal(ssrSeen.size, 12, '12 张 SSR 都可抽到');
   const pSSR = rc.SSR / N;
   const pSR = rc.SR / N;
   const pR = rc.R / N;
@@ -612,9 +699,12 @@ test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；44 张卡都�
   const pFeat = ssrFeat.yes / ssrTotal;
   assert.ok(pFeat >= 0.32 && pFeat <= 0.68, 'SSR 当期概率应约 50%，实际 ' + (pFeat * 100).toFixed(1) + '%');
 
-  // 卡池可达：44 张都出现过（含本期 SSR 与其它 11 城；SR 16 位；R 16 件）
+  // 卡池可达：132 张都出现过（100 城 + 16 朋友 + 16 物件；含本期 SSR 与其它 11 城）
   for (const c of SL_CARDS) assert.ok(seen.get(c.id) > 0, '卡池里应能抽到: ' + c.id);
-  assert.equal(seen.size, 44);
+  assert.equal(seen.size, 132);
+  assert.equal([...seen.keys()].filter((id) => CARD_BY_ID[id].kind === 'city').length, 100, '100 城全部可达');
+  assert.equal([...seen.keys()].filter((id) => CARD_BY_ID[id].rarity === 'SR').length, 38);
+  assert.equal([...seen.keys()].filter((id) => CARD_BY_ID[id].rarity === 'R').length, 82);
 });
 
 /* ── 6. 硬保底：SR+ 10 抽 / SSR 60 抽；计数延续 ───────────────────────────── */
@@ -642,25 +732,27 @@ test('SR+ 10 抽硬保底：第 10 抽必 SR+（SSR 仍按 3% 判）；抽到 SR
   r = drawGacha({ gacha: g, count: 1, now: T0, seed: seedSR });
   assert.equal(r.pull.results[0].rarity, 'SR');
 
-  // 从零开始 10 连：找到「前 9 抽全 R」的 seed → 第 10 抽必 SR+
+  // 从零开始 10 连：找到「前 9 抽全 R」的 seed → 第 10 抽同时触发 SR+ 保底与启程保底 → 必 SSR
   let demo10 = null;
   for (let i = 0; i < 800 && !demo10; i++) {
     const rr = drawGacha({ gacha: { ...emptyGacha(), stamps: 10 }, count: 10, now: T0, seed: 'sr-pity-' + i });
     if (rr.pull.results.slice(0, 9).every((x) => x.rarity === 'R')) demo10 = rr;
   }
   assert.ok(demo10, '应能找到前 9 抽全 R 的十连 seed');
-  assert.equal(demo10.pull.results[9].rarity !== 'R', true, '连续 10 抽未出 SR+ → 第 10 抽必 SR+');
-  assert.ok(['SR', 'SSR'].includes(demo10.pull.results[9].rarity));
+  assert.equal(demo10.pull.results[9].rarity, 'SSR', '前 9 抽全 R → 第 10 抽触发启程保底（比 SR+ 保底更强）→ SSR');
   assert.equal(demo10.gacha.srPity, 0, '第 10 抽出了 SR+ → srPity 归零');
+  assert.equal(demo10.gacha.ssrPity, 0, '第 10 抽出 SSR → ssrPity 归零');
   assert.equal(demo10.pull.results.filter((x) => x.rarity !== 'R').length >= 1, true);
 
-  // 任意 200 个十连 seed：至少 1 张 SR+；若前 9 抽全 R，则第 10 抽必非 R
+  // 任意 200 个十连 seed（从零开始）：至少 1 张 SR+，且（V3.2 启程保底）必含 SSR；
+  // 若前 9 抽无 SSR，则第 10 抽必 SSR
   for (let i = 0; i < 200; i++) {
     const rr = drawGacha({ gacha: { ...emptyGacha(), stamps: 10 }, count: 10, now: T0, seed: 'ten-sr-' + i });
     assert.equal(rr.ok, true);
     assert.ok(rr.pull.results.some((x) => x.rarity === 'SR' || x.rarity === 'SSR'), '十连至少一张 SR+（seed ' + i + '）');
-    if (rr.pull.results.slice(0, 9).every((x) => x.rarity === 'R')) {
-      assert.notEqual(rr.pull.results[9].rarity, 'R', '前 9 抽全 R → 第 10 抽必 SR+');
+    assert.ok(rr.pull.results.some((x) => x.rarity === 'SSR'), '新手十连必含 SSR（seed ' + i + '）');
+    if (rr.pull.results.slice(0, 9).every((x) => x.rarity !== 'SSR')) {
+      assert.equal(rr.pull.results[9].rarity, 'SSR', '前 9 抽无 SSR → 第 10 抽必 SSR（启程保底）');
     }
     // 十连末 srPity 可以 > 0（例如第 1 抽出了 SR+，之后连续 9 抽 R → srPity=9，下一抽必 SR+），
     // 但绝不会留下「10 连无 SR+」；范围必须合法，且若为 9 则下一抽被硬保底。
@@ -669,6 +761,141 @@ test('SR+ 10 抽硬保底：第 10 抽必 SR+（SSR 仍按 3% 判）；抽到 SR
       const nxt = drawGacha({ gacha: { ...rr.gacha, stamps: 10 }, count: 1, now: T0, seed: 'after-9-' + i });
       assert.notEqual(nxt.pull.results[0].rarity, 'R', 'srPity=9 时下一抽必 SR+');
     }
+  }
+});
+
+/* ── 6b. V3.2 启程保底：账号累计前 10 抽内必出至少 1 张 SSR ─────────────────── */
+
+test('启程保底（V3.2）：累计前 10 抽内必出 SSR；前 9 抽已出 SSR 不重复强塞；pulls>=10 不生效；与 50/50、60 保底叠加', () => {
+  assert.equal(GACHA_RULES.beginnerSSR, 10, 'rules.beginnerSSR = 10');
+
+  // 1) 单抽路径：从零开始的 10 次单抽必含 SSR；前 9 抽无 SSR 时第 10 抽必 SSR
+  for (let i = 0; i < 150; i++) {
+    let g = { ...emptyGacha(), stamps: 10 };
+    const rarities = [];
+    for (let k = 0; k < 10; k++) {
+      const r = drawGacha({ gacha: g, count: 1, now: T0, seed: 'beginner-single-' + i });
+      assert.equal(r.ok, true);
+      rarities.push(r.pull.results[0].rarity);
+      g = r.gacha;
+    }
+    assert.ok(rarities.includes('SSR'), '10 次单抽内必含 SSR（seed ' + i + '）');
+    if (!rarities.slice(0, 9).includes('SSR')) assert.equal(rarities[9], 'SSR', '前 9 抽无 SSR → 第 10 抽必 SSR');
+    assert.equal(g.pulls, 10);
+  }
+
+  // 2) 模拟「前 9 抽已出过 SSR」：pulls=9 但 ssrPity=0（SSR 恰在第 9 抽）或 8（SSR 在第 1 抽、
+  //    之后 8 抽没出）→ 第 10 抽不额外强塞；找基础为 R 的 seed 验证仍出 R
+  const P0 = { ...emptyGacha(), stamps: 5, pulls: 9, ssrPity: 0, srPity: 0, guaranteed: false };
+  const seedR9 = findSeed(P0, 'R'); // 第 10 抽（pulls=9）基础稀有度 = R 的 seed
+  {
+    const r = drawGacha({ gacha: P0, count: 1, now: T0, seed: seedR9 });
+    assert.equal(r.pull.results[0].rarity, 'R', '前 9 抽已出 SSR（ssrPity=0）→ 第 10 抽不强制 SSR，照常出 R');
+    assert.equal(r.gacha.ssrPity, 1);
+    assert.equal(r.gacha.pulls, 10);
+  }
+  {
+    const P8 = { ...P0, ssrPity: 8 }; // 第 1 抽 SSR，之后 8 抽没出 → 第 9 抽后 ssrPity=8
+    const r = drawGacha({ gacha: P8, count: 1, now: T0, seed: seedR9 });
+    assert.equal(r.pull.results[0].rarity, 'R', '前 9 抽已出 SSR（ssrPity=8 < 9）→ 第 10 抽不强制 SSR');
+    assert.equal(r.gacha.ssrPity, 9);
+    assert.equal(r.gacha.pulls, 10);
+  }
+  // 端到端：真抽 9 次且其中出过 SSR → 第 10 抽用「基础 R」的 seed 仍出 R（不重复强塞）
+  {
+    let g = { ...emptyGacha(), stamps: 10 };
+    let first9 = [];
+    for (let i = 0; i < 200; i++) {
+      let gg = { ...emptyGacha(), stamps: 10 };
+      const arr = [];
+      for (let k = 0; k < 9; k++) {
+        const r = drawGacha({ gacha: gg, count: 1, now: T0, seed: 'first9-ssr-' + i });
+        arr.push(r.pull.results[0].rarity);
+        gg = r.gacha;
+      }
+      if (arr.includes('SSR')) { g = gg; first9 = arr; break; }
+    }
+    assert.ok(first9.includes('SSR'), '应能找到前 9 抽出过 SSR 的 seed');
+    assert.equal(g.pulls, 9);
+    assert.ok(g.ssrPity <= 8, '前 9 抽已出 SSR → ssrPity 最大 8');
+    const seedR = findSeed(g, 'R'); // 该状态（pulls=9, ssrPity<=8）下基础为 R 的 seed
+    const tenth = drawGacha({ gacha: g, count: 1, now: T0, seed: seedR });
+    assert.equal(tenth.pull.results[0].rarity, 'R', '前 9 抽已出过 SSR → 第 10 抽不再强制 SSR（基础 R 就出 R）');
+    assert.equal(tenth.gacha.pulls, 10);
+  }
+
+  // 3) 前 9 抽无 SSR（pulls=9, ssrPity=9）→ 第 10 抽即使基础是 R 也强制 SSR（与 SR+ 保底无关：
+  //    即使 srPity=0，也必 SSR；反之 srPity=9 时 SSR 也优先）
+  {
+    const B = { ...P0, ssrPity: 9 };
+    const r = drawGacha({ gacha: B, count: 1, now: T0, seed: seedR9 });
+    assert.equal(r.pull.results[0].rarity, 'SSR', '前 9 抽无 SSR → 第 10 抽必 SSR（即使基础 R、srPity=0）');
+    assert.equal(r.gacha.pulls, 10);
+    assert.equal(r.gacha.ssrPity, 0);
+    assert.equal(r.gacha.srPity, 0);
+    assert.equal(r.gacha.guaranteed, !r.pull.results[0].featured, '启程 SSR 也走 50/50 大保底规则：歪了 → guaranteed=true');
+    assert.ok(DEEP_IDS.includes(r.pull.results[0].cardId.slice('city:'.length)), '启程 SSR 只会是 12 个深度城之一');
+    // srPity=9 时同样 SSR 优先
+    const B2 = { ...B, srPity: 9 };
+    const r2 = drawGacha({ gacha: B2, count: 1, now: T0, seed: seedR9 });
+    assert.equal(r2.pull.results[0].rarity, 'SSR', '启程保底（SSR）优先于 SR+ 保底');
+    assert.equal(r2.gacha.srPity, 0);
+    assert.equal(r2.gacha.ssrPity, 0);
+  }
+
+  // 4) 与 50/50 大保底叠加：第 10 抽强制 SSR 的当期/歪了照常影响 guaranteed
+  {
+    const B = { ...P0, ssrPity: 9 }; // guaranteed=false
+    const missSeed = findSsrSeed(B, false, { now: T0 }); // 第 10 抽会歪的 seed（forced SSR）
+    const miss = drawGacha({ gacha: B, count: 1, now: T0, seed: missSeed });
+    assert.equal(miss.pull.results[0].rarity, 'SSR');
+    assert.equal(miss.pull.results[0].featured, false);
+    assert.equal(miss.gacha.guaranteed, true, '启程 SSR 歪了 → 下次 SSR 必为当期');
+    assert.notEqual(miss.pull.results[0].cardId, featuredCardId(T0));
+    const hitSeed = findSsrSeed(B, true, { now: T0 });
+    const hit = drawGacha({ gacha: B, count: 1, now: T0, seed: hitSeed });
+    assert.equal(hit.pull.results[0].featured, true);
+    assert.equal(hit.pull.results[0].cardId, featuredCardId(T0));
+    assert.equal(hit.gacha.guaranteed, false);
+    // 已带大保底（guaranteed=true）进入第 10 抽 → 启程 SSR 必为当期
+    const G = { ...B, guaranteed: true };
+    for (let i = 0; i < 8; i++) {
+      const r = drawGacha({ gacha: G, count: 1, now: T0, seed: 'beginner-guaranteed-' + i });
+      assert.equal(r.pull.results[0].rarity, 'SSR', '前 9 抽无 SSR → 第 10 抽必 SSR');
+      assert.equal(r.pull.results[0].featured, true, '大保底 + 启程 SSR → 必为当期');
+      assert.equal(r.pull.results[0].cardId, featuredCardId(T0));
+      assert.equal(r.gacha.guaranteed, false, '抽到当期后清除大保底');
+    }
+  }
+
+  // 5) pulls >= 10 后启程保底不生效：pulls=10 / 11、ssrPity=9（前 10 抽无 SSR？此处为边界构造）
+  //    且 srPity=0 → 基础 R 的 seed 出 R，不再强制 SSR；ssrPity 正常累加
+  {
+    const P10 = { ...P0, pulls: 10, ssrPity: 9 };
+    const seedR10 = findSeed(P10, 'R');
+    const r = drawGacha({ gacha: P10, count: 1, now: T0, seed: seedR10 });
+    assert.equal(r.pull.results[0].rarity, 'R', 'pulls=10 后启程保底失效：即使 ssrPity=9，基础 R 仍出 R');
+    assert.equal(r.gacha.pulls, 11);
+    assert.equal(r.gacha.ssrPity, 10);
+    const P11 = { ...P0, pulls: 11, ssrPity: 9 };
+    const seedR11 = findSeed(P11, 'R');
+    const r11 = drawGacha({ gacha: P11, count: 1, now: T0, seed: seedR11 });
+    assert.equal(r11.pull.results[0].rarity, 'R', 'pulls=11 后启程保底不生效');
+    assert.equal(r11.gacha.ssrPity, 10);
+  }
+
+  // 6) 与 60 抽硬保底叠加：pulls=9 时 ssrPity=59（异常/跨期构造）→ 仍必 SSR；
+  //    pulls=10 之后 ssrPity=59 的 60 抽硬保底照常生效
+  {
+    const B = { ...P0, ssrPity: 59, guaranteed: false };
+    const r = drawGacha({ gacha: B, count: 1, now: T0, seed: seedR9 });
+    assert.equal(r.pull.results[0].rarity, 'SSR', '启程保底与 60 抽保底叠加 → 必 SSR');
+    assert.equal(r.gacha.ssrPity, 0);
+    const P60 = { ...P0, pulls: 100, ssrPity: 59, guaranteed: false };
+    const seedR = findSeed({ ...P60, ssrPity: 0 }, 'R');
+    const r60 = drawGacha({ gacha: P60, count: 1, now: T0, seed: seedR });
+    assert.equal(r60.pull.results[0].rarity, 'SSR', 'pulls>=10 后 60 抽硬保底仍生效');
+    assert.equal(r60.gacha.ssrPity, 0);
   }
 });
 
@@ -697,10 +924,11 @@ test('SSR 60 抽硬保底：第 60 抽必 SSR；与 SR+ 保底叠加时 SSR 优�
   assert.equal(r2.gacha.ssrPity, 0);
   assert.equal(r2.gacha.srPity, 0);
 
-  // 从零开始 60 次单抽：必出 SSR；找到「前 59 抽无 SSR」的 seed → 第 60 抽必 SSR
+  // 过了新手期（pulls=10；启程保底不再生效）再连抽 60 次：必出 SSR；
+  // 找到「前 59 抽无 SSR」的 seed → 第 60 抽必 SSR（V3.2 启程保底不影响 60 抽硬保底）
   let demo60 = null;
   for (let i = 0; i < 300 && !demo60; i++) {
-    let gg = { ...emptyGacha(), stamps: 60 };
+    let gg = { ...emptyGacha(), stamps: 60, pulls: 10 };
     let firstSsrAt = -1;
     for (let k = 0; k < 60; k++) {
       const rr = drawGacha({ gacha: gg, count: 1, now: T0, seed: 'ssr-pity-' + i });
@@ -714,13 +942,14 @@ test('SSR 60 抽硬保底：第 60 抽必 SSR；与 SR+ 保底叠加时 SSR 优�
     assert.ok(firstSsrAt >= 0 && firstSsrAt <= 59, '60 抽内必出 SSR（seed ' + i + '）');
   }
   assert.ok(demo60, '应能找到前 59 抽无 SSR 的 seed');
+  assert.equal(demo60.before.pulls, 69, '抽前累计 10 + 59 = 69 抽（已过新手期）');
   assert.equal(demo60.before.ssrPity, 59, '前 59 抽无 SSR → ssrPity 累计到 59');
   assert.equal(demo60.last.pull.results[0].rarity, 'SSR', '第 60 抽必 SSR');
   assert.equal(demo60.last.gacha.ssrPity, 0);
 
-  // 任意 20 个 60 连：都至少 1 张 SSR
+  // 任意 20 个 60 连（从 pulls=10 开始）：都至少 1 张 SSR
   for (let i = 0; i < 20; i++) {
-    let gg = { ...emptyGacha(), stamps: 60 };
+    let gg = { ...emptyGacha(), stamps: 60, pulls: 10 };
     let ssr = 0;
     for (let k = 0; k < 60; k++) {
       const rr = drawGacha({ gacha: gg, count: 1, now: T0, seed: 'sixty-any-' + i });
@@ -910,7 +1139,7 @@ test('重复卡换邮票：R+1 / SR+3 / SSR+10；isNew 与 ×N 记录；十连�
   assert.equal(dup.gacha.cards[cardId], 2);
   assert.equal(dup.gacha.guaranteed, true, '歪了 → 大保底仍生效（与换邮票无关）');
 
-  // 全 44 张已拥有 → 十连十张全重复；gained/dupStamps/×N/账目守恒
+  // 全 132 张已拥有 → 十连十张全重复；gained/dupStamps/×N/账目守恒
   const allOwned = Object.fromEntries(SL_CARDS.map((c) => [c.id, 1]));
   const tenG = { ...emptyGacha(), stamps: 100, cards: allOwned };
   const ten = drawGacha({ gacha: tenG, count: 10, now: T0, seed: 'dup-ten' });
@@ -927,7 +1156,7 @@ test('重复卡换邮票：R+1 / SR+3 / SSR+10；isNew 与 ×N 记录；十连�
   assert.equal(ten.pull.stampsAfter, 100 - 10 + dupSum);
   assert.equal(ten.gacha.stamps, ten.pull.stampsAfter);
   for (const [id, n] of Object.entries(occ)) assert.equal(ten.gacha.cards[id], 1 + n, '×N 记录累加: ' + id);
-  assert.equal(Object.values(ten.gacha.cards).reduce((a, b) => a + b, 0), 44 + 10, '总获得次数 = 原 44 + 本次 10');
+  assert.equal(Object.values(ten.gacha.cards).reduce((a, b) => a + b, 0), 132 + 10, '总获得次数 = 原 132 + 本次 10');
 
   // 十连内出现同卡重复：第一张 NEW，后面的同卡 isNew:false + 换邮票
   let within = null;
@@ -940,7 +1169,7 @@ test('重复卡换邮票：R+1 / SR+3 / SSR+10；isNew 与 ×N 记录；十连�
       seenIdx.set(id, k);
     }
   }
-  assert.ok(within, '十连里应能找到同卡重复（仅 16 张 R 抽 10 次，概率很高）');
+  assert.ok(within, '十连里应能找到同卡重复（10 抽落在 82 张 R + 38 张 SR 的池子里，仍会出现同卡）');
   {
     const { rr, dupIdx, firstIdx } = within;
     const res = rr.pull.results[dupIdx];
@@ -1049,7 +1278,7 @@ test('归来 +10 邮票：自动入库、不重复、上限 9999；抽卡后归�
 
 /* ── 10. 视图 gacha 投影 ──────────────────────────────────────────────────── */
 
-test('视图 gacha 投影：字段严格、44 张 catalog/图片、featured 轮换、owned/ownedCount、rules；抽卡后同步；不泄露内部', () => {
+test('视图 gacha 投影：字段严格、132 张 catalog/图片、featured 轮换、owned/ownedCount、rules（含 beginnerSSR）；抽卡后同步；不泄露内部', () => {
   const fresh = { secondLife: emptySecondLife(), inventory: {} };
   const v = secondLifeView(fresh, T0);
   assert.deepEqual(Object.keys(v.gacha).sort(), [...GACHA_KEYS].sort(), 'gacha 投影字段必须严格符合 §4.5');
@@ -1061,18 +1290,22 @@ test('视图 gacha 投影：字段严格、44 张 catalog/图片、featured 轮�
   assert.equal(v.gacha.featuredId, featuredCardId(T0));
   assert.equal(v.gacha.ownedCount, 0);
   assert.deepEqual(v.gacha.owned, {});
-  assert.deepEqual(v.gacha.rules, RULES_EXPECT, 'rules 必须严格符合 §4.5');
-  assert.equal(v.gacha.catalog.length, 44);
+  assert.deepEqual(v.gacha.rules, RULES_EXPECT, 'rules 必须严格符合 §4.5 + V3.2 beginnerSSR');
+  assert.equal(v.gacha.rules.beginnerSSR, 10, 'rules.beginnerSSR = 10');
+  assert.equal(v.gacha.catalog.length, 132);
   assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SSR').length, 12);
-  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'R').length, 16);
-  // 每张卡：字段/图片 URL 完整
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'R').length, 82);
+  assert.equal(v.gacha.catalog.filter((c) => c.kind === 'city').length, 100);
+  assert.equal(v.gacha.catalog.filter((c) => c.kind === 'friend').length, 16);
+  assert.equal(v.gacha.catalog.filter((c) => c.kind === 'object').length, 16);
+  // 每张卡：字段/图片 URL 完整；卡种与稀有度是两维（城市卡有 SSR/SR/R；SR/R 不全是旅伴/纪念）
   for (const c of v.gacha.catalog) {
     assert.deepEqual(Object.keys(c).sort(), [...CARD_KEYS].sort());
     assert.ok(['city', 'friend', 'object'].includes(c.kind));
     assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
     if (c.kind === 'city') {
-      assert.equal(c.rarity, 'SSR');
+      assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
       assert.equal(c.image, '/sharkpig-games/travel/photo/' + c.id.slice(5) + '.jpg');
     } else if (c.kind === 'friend') {
       assert.equal(c.rarity, 'SR');
@@ -1082,6 +1315,12 @@ test('视图 gacha 投影：字段严格、44 张 catalog/图片、featured 轮�
       assert.equal(c.image, '/sharkpig-games/life/art/object-' + c.id.slice(7) + '.jpg');
     }
   }
+  // 卡种≠稀有度：SR 里既有城市也有旅伴；R 里既有城市也有纪念
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SR' && c.kind === 'city').length, 22);
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SR' && c.kind === 'friend').length, 16);
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'R' && c.kind === 'city').length, 66);
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'R' && c.kind === 'object').length, 16);
+  assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SSR' && c.kind === 'city').length, 12);
   const feat = v.gacha.catalog.find((c) => c.id === v.gacha.featuredId);
   assert.ok(feat, 'featured 必须在 catalog 里');
   assert.deepEqual(v.gacha.featured, feat, 'featured 是 catalog 里的同一张卡');
@@ -1106,14 +1345,18 @@ test('视图 gacha 投影：字段严格、44 张 catalog/图片、featured 轮�
     assert.ok(v2.gacha.catalog.some((c) => c.id === id));
   }
 
-  // 跨周：featured 换城；catalog 仍是同一 44 张（全池始终在，不是限定池）；计数/卡册/邮票不变
+  // 跨周：featured 换城；catalog 仍是同一 132 张（全池始终在，不是限定池）；计数/卡册/邮票不变
   const week2 = T0 + WEEK;
   const v3 = secondLifeView(st, week2);
   assert.notEqual(v3.gacha.featuredId, v2.gacha.featuredId, '跨周 → 本期换城');
   assert.equal(v3.gacha.featuredId, featuredCardId(week2));
   assert.equal(v3.gacha.featured.id, featuredCardId(week2));
   assert.deepEqual(v3.gacha.catalog.map((c) => c.id), v2.gacha.catalog.map((c) => c.id), 'catalog 不随期变化');
+  assert.equal(v3.gacha.catalog.length, 132);
   assert.equal(v3.gacha.catalog.filter((c) => c.rarity === 'SSR').length, 12, '12 张远方卡始终都在池中');
+  assert.equal(v3.gacha.catalog.filter((c) => c.rarity === 'SR').length, 38);
+  assert.equal(v3.gacha.catalog.filter((c) => c.rarity === 'R').length, 82);
+  assert.equal(DEEP_IDS.includes(v3.gacha.featuredId.slice('city:'.length)), true, 'featured 仍从 12 深度城轮换');
   assert.equal(v3.gacha.stamps, v2.gacha.stamps);
   assert.equal(v3.gacha.pulls, v2.gacha.pulls);
   assert.equal(v3.gacha.srPity, v2.gacha.srPity);
@@ -1141,10 +1384,11 @@ test('视图 gacha 投影：字段严格、44 张 catalog/图片、featured 轮�
   assert.equal(v4.gacha.rules.rates.SSR, 3);
   assert.equal(v4.gacha.owned[firstOwned], r.secondLife.gacha.cards[firstOwned]);
 
-  // 坏 now / 坏状态：视图照常给安全 gacha（不抛错、44 张、10 张起始）
+  // 坏 now / 坏状态：视图照常给安全 gacha（不抛错、132 张、10 张起始）
   for (const badState of [null, undefined, 42, 'x', [], {}, { secondLife: 'bad' }, { secondLife: { gacha: 'bad' } }]) {
     const vv = secondLifeView(badState, NaN);
-    assert.equal(vv.gacha.catalog.length, 44);
+    assert.equal(vv.gacha.catalog.length, 132);
+    assert.equal(vv.gacha.catalog.filter((c) => c.kind === 'city').length, 100);
     assert.equal(vv.gacha.stamps, 10, '缺 gacha/坏档 → 起始 10');
     assert.equal(vv.gacha.pulls, 0);
     assert.equal(vv.gacha.featuredId, featuredCardId(0));
