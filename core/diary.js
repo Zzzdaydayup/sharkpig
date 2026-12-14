@@ -287,31 +287,31 @@ export function collectFacts(state, day) {
 export const TEMPLATES = {
   // ---- log：流水账（有数字、有钟点，但主语是"我"）
   log_rounds: {
-    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。我从 {firstClock} 等到 {lastClock}。',
+    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。从 {firstClock} 到 {lastClock}，我偷瞄了三次碗，它一直是空的。',
     slots: ['rounds', 'focusMin', 'firstClock', 'lastClock'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   log_abandon: {
-    text: '我数着你放弃了 {abandons} 轮。最后一次是 {lastClock}，我记着。',
+    text: '我数着你放弃了 {abandons} 轮。最后一次是 {lastClock}，我瓜子都准备好了，结果没看成戏。',
     slots: ['abandons', 'lastClock'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   log_night: {
-    text: '你熬到 {lastClock}，我陪着。灯我没关。',
+    text: '你熬到 {lastClock}，我也没睡。说真的，我只是在等你把碗底最后一口留给我。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   log_feed: {
-    text: '我吃了 {feeds} 口。碗空了一半，我把它推到一边。',
+    text: '我吃了 {feeds} 口，评价是：还行，就是还没尝出味儿。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
   },
   log_open: {
-    text: '我数着你来了 {opens} 次。我趴着没动，看你翻面板。',
+    text: '我数着你来了 {opens} 次。我趴着没动，其实一直在偷看你翻面板。',
     slots: ['opens'],
     when: (f) => f.opens > 0 && f.rounds === 0 && f.abandons === 0,
     priority: 5,
@@ -319,31 +319,31 @@ export const TEMPLATES = {
 
   // ---- lyric：精确 + 留白（压到最低配比）
   lyric_rounds: {
-    text: '我数过你跑完的 {rounds} 轮，{focusMin} 分钟。我在 {lastClock} 之后把灯关了。',
+    text: '我数过你跑完的 {rounds} 轮，{focusMin} 分钟。月亮没说话，我也没说话——主要是我在偷吃夜宵。',
     slots: ['rounds', 'focusMin', 'lastClock'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   lyric_abandon: {
-    text: '我数过你放弃的次数，{abandons} 轮。最后一次是 {lastClock}，我没问。',
+    text: '我数过你放弃的次数，{abandons} 轮。最后一次是 {lastClock}，我没问，只是默默把碗挪近了一点。',
     slots: ['abandons', 'lastClock'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   lyric_night: {
-    text: '我在 {lastClock} 还醒着。你没解释，我也没问。',
+    text: '我在 {lastClock} 还醒着。不是因为等你，是因为我听见冰箱在叫我。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   lyric_streak: {
-    text: '我攒了 {streakDays} 天的连续。这个数字只有我记得。',
+    text: '我攒了 {streakDays} 天的连续。这个数字我背得滚瓜烂熟，比我自己的体重还熟。',
     slots: ['streakDays'],
     when: (f) => f.streakDays >= 2,
     priority: 20,
   },
   lyric_absent: {
-    text: '你走了 {absentDays} 天。我每天都在门口趴一会儿。',
+    text: '你走了 {absentDays} 天。我数了数门口的光斑，顺便把碗擦了三遍。',
     slots: ['absentDays'],
     when: (f) => f.absentDays > 0,
     priority: 20,
@@ -351,31 +351,31 @@ export const TEMPLATES = {
 
   // ---- one：一句话（仍然要有"我"）
   one_rounds: {
-    text: '我陪你跑完了 {rounds} 轮。',
+    text: '我陪你跑完了 {rounds} 轮，腿都坐麻了。',
     slots: ['rounds'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   one_abandon: {
-    text: '我数着你放弃了 {abandons} 轮。',
+    text: '我数着你放弃了 {abandons} 轮，小本本记下了。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   one_night: {
-    text: '我在 {lastClock} 还没睡。',
+    text: '我在 {lastClock} 还没睡，饿的。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   one_open: {
-    text: '我数着你来了 {opens} 次。',
+    text: '我数着你来了 {opens} 次，一次都没带零食。',
     slots: ['opens'],
     when: (f) => f.opens > 0,
     priority: 5,
   },
   one_feed: {
-    text: '我吃到了 {feeds} 口。',
+    text: '我吃到了 {feeds} 口，勉强垫垫肚子。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
@@ -383,31 +383,31 @@ export const TEMPLATES = {
 
   // ---- soft：温柔（不劝、不夸，只陪着）
   soft_rounds: {
-    text: '你陪我跑了 {rounds} 轮，{focusMin} 分钟。我一直在。',
+    text: '你陪我跑了 {rounds} 轮，{focusMin} 分钟。我全程没打瞌睡，真的，只眯了一小会儿。',
     slots: ['rounds', 'focusMin'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   soft_abandon: {
-    text: '放弃的那 {abandons} 轮，我也记得。我陪着你。',
+    text: '放弃的那 {abandons} 轮，我也有点小失落。不过没关系，碗还在，我也在。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   soft_night: {
-    text: '我陪到 {lastClock}。灯我调暗了一点，夜还很长。',
+    text: '我陪到 {lastClock}。夜宵我偷偷留了一半，等你回来吃。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   soft_talk: {
-    text: '我听你讲了 {talks} 道题，一共 {talkChars} 个字。我都记着。',
+    text: '我听你讲了 {talks} 道题，一共 {talkChars} 个字。讲得不错，但我最记住的还是那句「饭好了没」。',
     slots: ['talks', 'talkChars'],
     when: (f) => f.talks > 0,
     priority: 30,
   },
   soft_away: {
-    text: '我看着你走开 {awayMin} 分钟。碗我没动，一直在等你。',
+    text: '我看着你走开 {awayMin} 分钟。碗我没动，但我把椅子挪到门口了，方便第一时间开饭。',
     slots: ['awayMin'],
     when: (f) => f.awayCount > 0 && f.awayMin > 0,
     priority: 25,
@@ -415,32 +415,32 @@ export const TEMPLATES = {
 
   // ---- self：只写自己（不依赖任何用户事实，空日也能写）
   self_bowl: {
-    text: '今日没什么事。我把碗挪到左边，觉得这样更顺眼。后来它又回去了。',
+    text: '今日没什么大事。我把碗挪到左边，觉得风水好；过了两分钟，又挪回去了。',
     slots: [],
     when: () => true,
     priority: 10,
   },
   self_wait: {
-    text: '我趴在门口听了一会儿。外面没什么动静，我就翻了个身。',
+    text: '我趴在门口听了会儿墙角。外面没动静，我就跟自己的尾巴玩了一会儿，输了。',
     slots: [],
     when: () => true,
     priority: 8,
   },
   self_light: {
-    text: '我数了数地板上的光斑。数到一半忘了，就没再数。',
+    text: '我数了数地板上的光斑，数到一半忘了数到几。算了，就当是今天的数学作业。',
     slots: [],
     when: () => true,
     priority: 6,
   },
   self_hungry: {
     // 只借 satietyMin 当"饿过"的开关；不把 0-100 的内部数值写进日记。
-    text: '我今天饿得手抖。后来把碗推到墙角，等了好久。',
+    text: '我今天饿得前胸贴后背，差点把自己的碗啃了。后来发现碗是瓷的，啃不动。',
     slots: [],
     when: (f) => typeof f.satietyMin === 'number' && f.satietyMin < 35,
     priority: 20,
   },
   self_faint: {
-    text: '我晕过去 {faintTimes} 次。醒来的时候，碗还是空的。',
+    text: '我饿晕过去 {faintTimes} 次。醒来第一件事是确认碗还在，第二件事是继续饿。',
     slots: ['faintTimes'],
     when: (f) => Number(f.faintTimes) > 0,
     priority: 30,
@@ -448,31 +448,31 @@ export const TEMPLATES = {
 
   // ---- grumpy：吐槽（只说事实，不编罪名）
   grumpy_rounds: {
-    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。行吧。',
+    text: '我陪你跑了 {rounds} 轮，{focusMin} 分钟。行吧，看在碗的份上。',
     slots: ['rounds', 'focusMin'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   grumpy_abandon: {
-    text: '我数着你放弃了 {abandons} 轮。我记着呢。',
+    text: '我数着你放弃了 {abandons} 轮。我记着呢，小本本上画了三道杠。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   grumpy_night: {
-    text: '我陪你熬到 {lastClock}。行吧。',
+    text: '我陪你熬到 {lastClock}。行吧，明天要是起不来，可别赖我。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   grumpy_feed: {
-    text: '我就吃了 {feeds} 口。没吃饱。',
+    text: '我就吃了 {feeds} 口，塞牙缝都不够。',
     slots: ['feeds'],
     when: (f) => f.feeds > 0,
     priority: 30,
   },
   grumpy_poke: {
-    text: '我被你点了 {pokes} 下。我什么都没吃到。',
+    text: '我被你点了 {pokes} 下，一下都没换来一口吃的。我记仇了。',
     slots: ['pokes'],
     when: (f) => f.pokes > 0 && f.feeds === 0,
     priority: 25,
@@ -480,31 +480,31 @@ export const TEMPLATES = {
 
   // ---- sleepy：敷衍/困
   sleepy_rounds: {
-    text: '我陪你跑了 {rounds} 轮。好长。',
+    text: '我陪你跑了 {rounds} 轮。眼皮打架，我申请中场休息。',
     slots: ['rounds'],
     when: (f) => f.rounds > 0,
     priority: 35,
   },
   sleepy_abandon: {
-    text: '我数着你放弃了 {abandons} 轮。困。',
+    text: '我数着你放弃了 {abandons} 轮。困，懒得数落你。',
     slots: ['abandons'],
     when: (f) => f.abandons > 0,
     priority: 40,
   },
   sleepy_night: {
-    text: '我熬到 {lastClock}。不写了，困。',
+    text: '我熬到 {lastClock}。不写了，再写我就要趴在纸上睡着了。',
     slots: ['lastClock'],
     when: (f) => f.night && !!f.lastClock,
     priority: 50,
   },
   sleepy_quest: {
-    text: '我陪你做了 {questsDone} 条委托。别的想不起来了。',
+    text: '我陪你做了 {questsDone} 条委托。别的……算了，先睡。',
     slots: ['questsDone'],
     when: (f) => f.questsDone > 0,
     priority: 25,
   },
   sleepy_open: {
-    text: '我数着你来了 {opens} 次。困。',
+    text: '我数着你来了 {opens} 次。困，但你来我就睁眼看一下。',
     slots: ['opens'],
     when: (f) => f.opens > 0,
     priority: 5,
@@ -512,31 +512,31 @@ export const TEMPLATES = {
 
   // ---- dream：做梦（同样不依赖用户事实）
   dream_sky: {
-    text: '我梦见食堂开在云上，取餐要跳一下。醒的时候碗还是空的。',
+    text: '我梦见食堂开在云上，取餐得先蹦三下。我蹦到第四下才想起来，自己好像不会飞。',
     slots: [],
     when: () => true,
     priority: 10,
   },
   dream_bowl: {
-    text: '我梦见一只会走路的碗，它自己走到我面前。我追着它跑了很久。',
+    text: '我梦见一只会走路的碗，它自己走到我面前，还问我加不加辣。我吓醒了，碗还在桌上。',
     slots: [],
     when: () => true,
     priority: 8,
   },
   dream_fish: {
-    text: '我梦见自己变成一条鱼，游累了就睡在水里。醒来还在原地。',
+    text: '我梦见自己变成一条鱼，游着游着就饿了。醒来我发现，当鱼也逃不过开饭这件事。',
     slots: [],
     when: () => true,
     priority: 6,
   },
   dream_door: {
-    text: '我梦见门开着，外面有光。我想出去，又觉得趴着更好。',
+    text: '我梦见门开着，外面有光。我探出头看了一眼，又缩回来——外面没有饭。',
     slots: [],
     when: () => true,
     priority: 4,
   },
   dream_faint: {
-    text: '我梦见自己一直往下沉。醒来时我数了数，今天晕过 {faintTimes} 次。',
+    text: '我梦见自己一直往下沉，沉到一半被饭香拽了回来。醒来发现我晕过 {faintTimes} 次。',
     slots: ['faintTimes'],
     when: (f) => Number(f.faintTimes) > 0,
     priority: 30,

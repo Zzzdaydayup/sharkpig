@@ -102,31 +102,25 @@
     check('食堂面板出现', !!one('.spg'));
     check('标题为猪猪食堂', text(one('.spg-title')).indexOf('猪猪食堂') >= 0, text(one('.spg-title')));
     check('两条状态条', all('.spg-stat').length === 2, String(all('.spg-stat').length));
-    check('主厨是奶蛙厨师位图（不是鲨猪矢量，默认黏土 3D）',
+    var CHEF_STYLE_IDS = ['clay', 'ink', 'flat', 'chibi'];
+    var chefStyle0 = one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '';
+    check('主厨是奶蛙厨师位图（不是鲨猪矢量；打开时随机固定 4 款之一）',
       !!one('.spg-chef img.spg-chef-img') && !one('.spg-chef svg')
-        && one('.spg-chef').getAttribute('data-chef-style') === 'clay',
-      one('.spg-chef-img') ? (one('.spg-chef-img').getAttribute('src') || '') + ' style=' + (one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '') : '无主厨');
-    var styleBtn = one('.spg-chefstyle');
-    check('厨师有换装入口（4 款样式）', !!styleBtn && text(styleBtn).indexOf('换装') >= 0, styleBtn ? text(styleBtn) + ' / ' + styleBtn.getAttribute('title') : '无');
-    var styleSeq = [];
-    for (var sc = 0; sc < 4; sc++) {
-      if (styleBtn) { click(styleBtn); await wait(150); }
-      var scEl = one('.spg-chef');
-      styleSeq.push(scEl ? scEl.getAttribute('data-chef-style') : '?');
-      styleBtn = one('.spg-chefstyle');
-    }
-    check('换装按 clay→ink→flat→chibi→clay 循环（不碰业务状态）',
-      styleSeq.join('>') === 'ink>flat>chibi>clay' && one('.spg-chef').getAttribute('data-chef-style') === 'clay',
-      'seq=' + styleSeq.join('>'));
+        && CHEF_STYLE_IDS.indexOf(chefStyle0) >= 0,
+      one('.spg-chef-img') ? (one('.spg-chef-img').getAttribute('src') || '') + ' style=' + chefStyle0 : '无主厨');
+    check('已取消换装按钮（不再有 .spg-chefstyle / 「换装」字样 / localStorage 偏好）',
+      !one('.spg-chefstyle') && text(one('.spg')).indexOf('换装') < 0
+        && !window.localStorage.getItem('sharkpig-games:chef-style'),
+      'btn=' + !!one('.spg-chefstyle') + ' ls=' + window.localStorage.getItem('sharkpig-games:chef-style'));
     check('木牌只挂有货的（≤12 且窄牌一排）', all('.spg-sign').length > 0 && all('.spg-sign').length <= 12, String(all('.spg-sign').length));
     check('稀有度 class 齐全',
       all('.spg-sign.rare, .spg-sign.epic, .spg-sign.legendary').length > 0,
       'rare=' + all('.spg-sign.rare').length + ' epic=' + all('.spg-sign.epic').length + ' legendary=' + all('.spg-sign.legendary').length);
     // 真实点击回归：V4.2 的 .spg-scene 是 pointer-events:none，菜单/换装/气泡必须自己重新打开命中，
     // 否则 harness 的合成 click 能过、真浏览器却点不动（2026-12-15 用户反馈）。
-    check('真实点击可达：菜单 / 换装 / 木牌（命中自身，不被场景吞掉）',
-      hitOk('.spg-allbtn') && hitOk('.spg-chefstyle') && hitOk('.spg-sign'),
-      'menu=' + hitOk('.spg-allbtn') + ' style=' + hitOk('.spg-chefstyle') + ' sign=' + hitOk('.spg-sign'));
+    check('真实点击可达：菜单 / 木牌（命中自身，不被场景吞掉）',
+      hitOk('.spg-allbtn') && hitOk('.spg-sign'),
+      'menu=' + hitOk('.spg-allbtn') + ' sign=' + hitOk('.spg-sign'));
     var signNs = all('.spg-sign-n').map(text);
     var signPic = one('.spg-sign .spg-sign-pic');
     var signImg = one('.spg-sign .spg-sign-pic img');
@@ -200,16 +194,56 @@
     var menuBtn = one('.spg-allbtn');
     check('菜单入口常驻（不依赖有货）', !!menuBtn && text(menuBtn).indexOf('菜单') >= 0, menuBtn ? text(menuBtn) : '无');
     if (menuBtn) { click(menuBtn); await wait(450); }
-    check('菜单打开后 12 道菜全部可见',
-      !!one('.spg-allwrap') && all('.spg-slot').length === 12
-        && all('.spg-slot').every(function (s) { return !!s.querySelector('img') && !!s.querySelector('.spg-slot-name'); }),
-      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length);
+    var menuExpect = Object.keys(window.__state.catalog || {}).filter(function (k) {
+      return (Number(window.__state.inventory[k]) || 0) > 0 || Number((window.__state.unlocked || {})[k] || 0) > 0;
+    }).length;
+    check('菜单只摆拥有过的菜：未见过的不显示（无 .unseen、无「还没见过/未见过」）',
+      !!one('.spg-allwrap') && all('.spg-slot').length === menuExpect
+        && all('.spg-slot.unseen').length === 0
+        && all('.spg-slot').every(function (s) {
+          return !!s.querySelector('img') && !!s.querySelector('.spg-slot-name')
+            && (s.className.indexOf('owned') >= 0 || s.className.indexOf('seen') >= 0)
+            && text(s).indexOf('未见过') < 0 && text(s).indexOf('还没见过') < 0;
+        }),
+      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length + '/' + menuExpect
+        + ' unseen=' + all('.spg-slot.unseen').length);
     var menuSlot = all('.spg-slot')[0];
     if (menuSlot) { click(menuSlot); await wait(400); }
     check('点菜单卡片 → 关闭菜单并打开详情', !one('.spg-allwrap') && !!one('.spg-detail') && text(one('.spg-name')).length > 0,
       'wrap=' + !!one('.spg-allwrap') + ' detail=' + !!one('.spg-detail') + ' name=' + text(one('.spg-name')));
     deselect();
     await wait(250);
+
+    // 解锁过但暂时吃完了：保留卡片并标「吃完了」；没解锁的隐藏；旧的错位灰框（.unseen:after）不再出现。
+    window.__state = window.__mkState({ openAt: Date.now() + 8, openPanel: 'canteen' });
+    window.__state.inventory = { 'snack.corn': 1 };
+    window.__state.unlocked = {
+      'snack.corn': Date.now() - 4000, 'snack.chips': Date.now() - 3000, 'drink.mangopomelo': Date.now() - 2000,
+    };
+    poke();
+    await wait(1200);
+    if (one('.spg-allbtn')) { click(one('.spg-allbtn')); await wait(450); }
+    var threeSlots = all('.spg-slot');
+    var seenBadges = all('.spg-slot-seen');
+    var seenCard = seenBadges.length ? seenBadges[0].closest('.spg-slot') : null;
+    var seenR = seenBadges.length ? seenBadges[0].getBoundingClientRect() : null;
+    var seenCardR = seenCard ? seenCard.getBoundingClientRect() : null;
+    var firstSlotAfter = all('.spg-slot')[0];
+    check('解锁但吃完了的菜仍在菜单（3 张：1 在架 + 2 吃完了；未解锁的隐藏）',
+      all('.spg-slot').length === 3 && seenBadges.length === 2
+        && text(one('.spg-allwrap')).indexOf('酱香饼') < 0
+        && all('.spg-slot').some(function (s) { return text(s).indexOf('薯片') >= 0; })
+        && all('.spg-slot').some(function (s) { return text(s).indexOf('杨枝甘露') >= 0; }),
+      'slots=' + threeSlots.map(text).join('|') + ' seen=' + seenBadges.length);
+    check('「吃完了」角标贴在卡片右上角（不再是被旧扫光 :after 带歪的斜灰框）',
+      !!seenR && !!seenCardR
+        && seenR.left >= seenCardR.left && seenR.right <= seenCardR.right + 1
+        && seenR.top >= seenCardR.top && seenR.top <= seenCardR.bottom
+        && getComputedStyle(firstSlotAfter, '::after').content === 'none',
+      'badge=' + (seenR ? [Math.round(seenR.left), Math.round(seenR.top), Math.round(seenR.width), Math.round(seenR.height)].join(',') : '-')
+        + ' card=' + (seenCardR ? [Math.round(seenCardR.left), Math.round(seenCardR.top), Math.round(seenCardR.width), Math.round(seenCardR.height)].join(',') : '-')
+        + ' after=' + (firstSlotAfter ? getComputedStyle(firstSlotAfter, '::after').content : '-'));
+    if (one('.spg-all-x')) { click(one('.spg-all-x')); await wait(350); }
 
     // ---------- 饭票：0 张 ----------
     deselect();
@@ -218,6 +252,23 @@
     poke();
     await wait(1400);
     check('面板重新打开', !!one('.spg'));
+    // 每次点开食堂随机固定一套：关掉再开重新摇，且避开上一次；同一次打开内切菜单/等 tick 都不换。
+    var styleOpen1 = one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '';
+    var origRandom = Math.random;
+    Math.random = function () { return 0.99; };
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(450); }
+    window.__state = window.__mkState({ openAt: Date.now() + 11, openPanel: 'canteen' });
+    poke();
+    await wait(1400);
+    Math.random = origRandom;
+    var styleOpen2 = one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '';
+    if (one('.spg-allbtn')) { click(one('.spg-allbtn')); await wait(350); }
+    var styleStay = one('.spg-chef') ? one('.spg-chef').getAttribute('data-chef-style') : '';
+    if (one('.spg-all-x')) { click(one('.spg-all-x')); await wait(350); }
+    check('每次点开食堂随机固定一套（重开换一套、避开上一套；同一次打开内不换）',
+      CHEF_STYLE_IDS.indexOf(styleOpen2) >= 0 && styleOpen2 !== styleOpen1
+        && styleStay === styleOpen2 && !one('.spg-chefstyle'),
+      'open1=' + styleOpen1 + ' open2=' + styleOpen2 + ' stay=' + styleStay);
     var zeroBtn = all('.spg-actions .spg-btn')[0];
     check('0 张票：主按钮不可点', !!zeroBtn && zeroBtn.disabled === true, zeroBtn ? text(zeroBtn) : '无');
     check('0 张票：提示写下一次发放时间', !!zeroBtn && (text(zeroBtn).indexOf('12:00') >= 0 || text(zeroBtn).indexOf('17:30') >= 0), zeroBtn ? text(zeroBtn) : '无');
@@ -417,9 +468,11 @@
     check('空库存显示引导卡', !!one('.spg-empty'), text(one('.spg-empty-t')));
     var emptyMenuBtn = one('.spg-empty-menu');
     if (emptyMenuBtn) { click(emptyMenuBtn); await wait(450); }
-    check('空店也能翻菜单：12 道菜全部可见（未见过 12）',
-      !!one('.spg-allwrap') && all('.spg-slot').length === 12 && all('.spg-slot.unseen').length === 12,
-      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length + ' unseen=' + all('.spg-slot.unseen').length);
+    check('空店菜单：未解锁的全部隐藏，显示空菜单引导（不再摆 12 张「未见过」）',
+      !!one('.spg-allwrap') && all('.spg-slot').length === 0 && all('.spg-slot.unseen').length === 0
+        && !!one('.spg-menu-empty') && text(one('.spg-menu-empty')).indexOf('菜单还是空的') >= 0
+        && !!one('.spg-menu-empty .spg-empty-btn') && !!one('.spg-all-x'),
+      'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length + ' empty=' + !!one('.spg-menu-empty'));
     if (one('.spg-all-x')) { click(one('.spg-all-x')); await wait(350); }
     check('合上菜单回到空店', !one('.spg-allwrap') && !!one('.spg-empty') && !!one('.spg-empty-btn'),
       'wrap=' + !!one('.spg-allwrap') + ' empty=' + !!one('.spg-empty'));
@@ -1309,11 +1362,13 @@
     var dAllTxt = text(one('.spg'));
     var dDateTxt = text(one('.spg-diary-date'));
     var dRest = dPaper ? text(dPaper).replace(dDateTxt, '').replace('‹', '').replace('›', '').trim() : 'NOT-PAPER';
-    check('日记页签 · 7：空页只有日期、正文空白，DOM 不含「暂无/undefined/NaN」',
+    check('日记页签 · 7：空页纸面只有日期/正文空白（纸外一张摸鱼贴纸），DOM 不含「暂无/undefined/NaN」',
       dDateTxt === '12/01' && !!dPaper && dBody === '' && dRest === ''
         && !one('.spg-diary-writing')
+        && !!one('.spg-diary-blanknote') && text(one('.spg-diary-blanknote')).indexOf('摸鱼') >= 0
         && dAllTxt.indexOf('暂无') < 0 && dAllTxt.indexOf('undefined') < 0 && dAllTxt.indexOf('NaN') < 0,
       'date=' + dDateTxt + ' body=' + JSON.stringify(dBody) + ' rest=' + JSON.stringify(dRest)
+        + ' note=' + (one('.spg-diary-blanknote') ? text(one('.spg-diary-blanknote')) : '无')
         + ' bad=' + (dAllTxt.indexOf('暂无') >= 0 || dAllTxt.indexOf('undefined') >= 0 || dAllTxt.indexOf('NaN') >= 0));
 
     // 8) 空页仍然没有任何段落节点（不渲染空 div，也不出现占位字）
@@ -1365,7 +1420,7 @@
       'date=' + text(one('.spg-diary-date')) + ' disabled=' + (dPrevBtn ? dPrevBtn.disabled : '-')
         + ' calls=' + dBoundCalls + '→' + diaryComposeCalls);
 
-    // 11) 打开已有条目的日子：全程不该出现「它正在写…」
+    // 11) 打开已有条目的日子：全程不该出现「鲨猪正在咬笔头…」
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     diaryComposeCalls = 0;
     var dWritingSeen = 0;
@@ -1379,12 +1434,12 @@
     click(all('.spg-tab')[2]);
     await wait(900);
     dWritingObs.disconnect();
-    check('日记页签 · 11：打开已有条目的日子不出现「它正在写…」',
+    check('日记页签 · 11：打开已有条目的日子不出现「鲨猪正在咬笔头…」',
       dWritingSeen === 0 && !one('.spg-diary-writing') && diaryComposeCalls === 0
         && text(one('.spg-diary-body')).indexOf('你来了') >= 0,
       'seen=' + dWritingSeen + ' node=' + !!one('.spg-diary-writing') + ' compose=' + diaryComposeCalls);
 
-    // 12) 生成在 400ms 内返回：「它正在写…」全程不出现（mock 立即返回 + 10ms 采样）
+    // 12) 生成在 400ms 内返回：「鲨猪正在咬笔头…」全程不出现（mock 立即返回 + 10ms 采样）
     if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
     diaryComposeCalls = 0;
     window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
@@ -1406,7 +1461,7 @@
     await wait(600);
     clearInterval(dFastIv);
     dFastObs.disconnect();
-    check('日记页签 · 12：400ms 内返回的生成不出现「它正在写…」（延迟显示生效）',
+    check('日记页签 · 12：400ms 内返回的生成不出现「鲨猪正在咬笔头…」（延迟显示生效）',
       dFastSeen === 0 && dFastSamples >= 20 && diaryComposeCalls === 1
         && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0,
       'seen=' + dFastSeen + ' samples=' + dFastSamples + ' compose=' + diaryComposeCalls

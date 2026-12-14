@@ -466,7 +466,7 @@ test('renderBlocks：ai 段照抄、tpl 段查表填 slot、未知模板跳过�
   // 一个 block 一段（DIARY-DESIGN §5）：段间是空行，不是零间隔拼接。
   assert.equal(
     renderBlocks(blocks, facts),
-    '上午十点来了。\n\n我吃了 2 口。碗空了一半，我把它推到一边。\n\n我吃了 2 口。碗空了一半，我把它推到一边。',
+    '上午十点来了。\n\n我吃了 2 口，评价是：还行，就是还没尝出味儿。\n\n我吃了 2 口，评价是：还行，就是还没尝出味儿。',
   );
 });
 

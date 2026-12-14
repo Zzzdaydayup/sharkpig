@@ -164,10 +164,17 @@
     var dEntries = dMode === 'blank'
       ? [{ day: '2026-12-01', style: 'none', source: 'ai', text: '', at: 1 }]
       : [
-          { day: '2026-11-30', style: 'log', source: 'ai', text: '上午十点来了，点了两下。\n中午吃饭去了四十分钟。', at: 1 },
-          { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。\n桌上的橘子少了一个，它说是风。\n\n它把今天记在了围裙口袋里。', at: 2 },
+          { day: '2026-11-30', style: 'log', source: 'ai', text: '上午你来了，坐了没两分钟就跑了。\n我对着空碗思考了半天，最后决定：先把碗舔干净再说。', at: 1 },
+          { day: '2026-12-01', style: 'log', source: 'ai', text: '我数着你来了 2 次。我趴着没动，其实一直在偷看你翻面板。\n\n我吃了 1 口，评价是：还行，就是还没尝出味儿。\n\n今日没什么大事。我把碗挪到左边，觉得风水好；过了两分钟，又挪回去了。', at: 2 },
         ];
     window.__state.diary = { today: '2026-12-02', firstDay: '2026-11-30', entries: dEntries };
+  }
+  // 截图夹具：?seen=1 把薯片设成「解锁过但吃完了」，看菜单里的「吃完了」角标是否贴正
+  if (/[?&]seen=1/.test(location.search)) {
+    window.__state.inventory = window.__state.inventory || {};
+    window.__state.inventory['snack.chips'] = 0;
+    window.__state.unlocked = window.__state.unlocked || {};
+    window.__state.unlocked['snack.chips'] = Date.now() - 3600000;
   }
 
   window.fetch = (url, opts) => {
