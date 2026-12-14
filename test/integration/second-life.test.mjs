@@ -69,6 +69,29 @@ test('新存档自带 secondLife；/state 投影只有门口与记忆，没有�
   for (const key of ['dest', 'detail', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
     assert.equal(hasKeyDeep(sl, key), false, 'secondLife 不应泄露内部字段 ' + key);
   }
+  // Travel V3.1：/state 带旅行邮局投影（起始 10 张邮票、44 张卡、规则）；仍无归期/失败/属性字段
+  const gacha = sl.gacha;
+  assert.ok(gacha && typeof gacha === 'object', '/state.secondLife 必须带 gacha 投影');
+  assert.equal(gacha.stamps, 10, '新档起始 10 张邮票');
+  assert.equal(gacha.pulls, 0);
+  assert.equal(gacha.srPity, 0);
+  assert.equal(gacha.ssrPity, 0);
+  assert.equal(gacha.guaranteed, false);
+  assert.equal(gacha.ownedCount, 0);
+  assert.deepEqual(gacha.owned, {});
+  assert.equal(gacha.catalog.length, 44, 'catalog 44 张');
+  assert.equal(gacha.catalog.filter((c) => c.rarity === 'SSR').length, 12);
+  assert.equal(gacha.catalog.filter((c) => c.rarity === 'SR').length, 16);
+  assert.equal(gacha.catalog.filter((c) => c.rarity === 'R').length, 16);
+  assert.equal(gacha.featured.id, gacha.featuredId);
+  assert.deepEqual(gacha.rules, {
+    rates: { SSR: 3, SR: 17, R: 80 }, costs: { single: 1, ten: 10 },
+    srPity: 10, ssrPity: 60, dupStamps: { R: 1, SR: 3, SSR: 10 },
+    tripStamps: 10, welcomeStamps: 10,
+  });
+  for (const key of ['dest', 'detail', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
+    assert.equal(hasKeyDeep(gacha, key), false, 'gacha 不应泄露内部字段 ' + key);
+  }
 });
 
 test('门口篮子：放东西不预扣库存、最多两件、away 时拒放；/life/leave 不是接口', async () => {
@@ -154,6 +177,9 @@ test('归来自动入库：不要求领取；拆开只是看过；没有模型�
   const ret = home.secondLife.latestReturn;
   assert.equal(home.secondLife.away, false);
   assert.equal(home.secondLife.meta.trips >= 1, true);
+  // Travel V3.1：每趟归来自动 +10 张邮票（起始 10 → 20），不需要领取
+  assert.equal(home.secondLife.gacha.stamps, 20, '归来自动 +10 邮票（起始 10 → 20）');
+  assert.equal(home.secondLife.gacha.pulls, 0);
   assert.equal(ret.seen, false, '刚归来是没拆的包裹');
   assert.ok(ret.keepsake && ret.keepsake.id, '物件在归来时已入库');
   assert.ok(home.secondLife.keepsakes.some((k) => k.id === ret.keepsake.id));
@@ -164,6 +190,7 @@ test('归来自动入库：不要求领取；拆开只是看过；没有模型�
   await sleep(1300);
   const again = await get('/sharkpig-games/state');
   assert.equal(again.secondLife.returns.length, beforeCount, '未看归来不能重复结算');
+  assert.equal(again.secondLife.gacha.stamps, 20, '未看/再 tick 不会重复加邮票');
 
   const see = await post('/sharkpig-games/life/see', { id: ret.id });
   assert.equal(see.status, 200);
@@ -189,11 +216,47 @@ test('/life/tick 极轻量且无归期；/life/art 只服务 V3 安全文件名'
   assert.equal(typeof t.away, 'boolean');
   assert.equal(hasKeyDeep(t, 'remainMs'), false);
   assert.equal(hasKeyDeep(t, 'due'), false);
+  // Travel V3.1：/life/tick 仍只回存在感；不夹带邮局/卡册/邮票/卡面
+  assert.equal(JSON.stringify(t).length < 400, true, '/life/tick 应保持轻量（<400 字节）: ' + JSON.stringify(t).length);
+  for (const key of ['gacha', 'catalog', 'stamps', 'owned', 'featuredId', 'rules', 'srPity', 'ssrPity', 'pull']) {
+    assert.equal(hasKeyDeep(t, key), false, '/life/tick 不应包含 ' + key);
+  }
 
   const art = await fetch(host.url + '/sharkpig-games/life/art/friend-grandma.jpg');
   assert.equal(art.status, 200);
   assert.match(art.headers.get('content-type') || '', /image\/jpeg/);
-  for (const bad of ['../state', 'friend-grandma.png', 'no-such.jpg', 'friend-grandma%2F..%2Fstate']) {
+  // V3.1 修复：v3 素材文件名大量带下划线（friend-tram_cat / friend-spice_seller / object-toy_cat …），
+  // 白名单必须放行 `_`，否则这些图 404、十连/邮册只能退回 emoji。
+  for (const name of [
+    'friend-tram_cat.jpg', 'friend-spice_seller.jpg', 'friend-ferry_clerk.jpg', 'friend-dock_fisher.jpg',
+    'friend-market_auntie.jpg', 'friend-bookstore_owner.jpg', 'friend-lima_fisher.jpg', 'friend-beach_vendor.jpg',
+    'friend-ferry_captain.jpg', 'friend-station_cat.jpg', 'friend-little_dog.jpg', 'friend-old_traveler.jpg',
+    'object-toy_cat.jpg', 'object-bus_ticket.jpg', 'object-pressed_leaf.jpg', 'object-chipped_cup.jpg',
+    'object-paper_bag.jpg', 'object-map_scrap.jpg', 'scene-post.jpg',
+  ]) {
+    const r = await fetch(host.url + '/sharkpig-games/life/art/' + name);
+    assert.equal(r.status, 200, '带下划线的 v3 素材必须可服务：' + name);
+    assert.match(r.headers.get('content-type') || '', /image\/(jpeg|png)/, '必须是图片：' + name);
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.ok(buf.length > 1000, '图片内容不应为空：' + name);
+  }
+  // 全部 44 张卡的主视觉都能取到（SSR 城市底图走 /travel/photo，SR/R 走 /life/art）
+  {
+    const gacha = (await get('/sharkpig-games/state')).secondLife.gacha;
+    assert.equal(gacha.catalog.length, 44);
+    for (const c of gacha.catalog) {
+      const r = await fetch(host.url + c.image);
+      assert.equal(r.status, 200, '卡面图应可访问：' + c.image);
+      assert.match(r.headers.get('content-type') || '', /image\/(jpeg|png)/, '卡面图应是图片：' + c.image);
+      await r.arrayBuffer();
+    }
+  }
+  // 路径穿越 / 非法文件名仍 404（允许 `_` 不等于放开目录）
+  for (const bad of [
+    '../state', '..%2Fstate', 'friend-grandma.png', 'no-such.jpg', 'friend-grandma%2F..%2Fstate',
+    'friend-tram_cat.jpg%2F..%2Fstate', '..%2F..%2Fpackage.json', 'friend/spice_seller.jpg',
+    'friend-grandma.jpg/..', 'FRIEND-GRANDMA.JPG', '.jpg', 'friend-spice_seller.jpeg%00.png',
+  ]) {
     const r = await fetch(host.url + '/sharkpig-games/life/art/' + bad);
     assert.equal(r.status, 404, '应拒绝：' + bad);
   }

@@ -18,6 +18,20 @@
  *   exists, version, status, away, awaySince, day, offerings, basket, basketFull, notice,
  *   awayInfo, latestReturn, returns, unseenReturns, keepsakes, shelf, friends, visited,
  *   habits, promises, meta
+ *   + Travel V3.1（§4.5）：gacha（旅行邮局：邮票/保底/邮册/44 张卡面/规则）
+ *
+ * gacha 投影（§4.5；只读、可公开）：
+ *   { stamps, pulls, srPity, ssrPity, guaranteed, featuredId, ownedCount, owned,
+ *     featured, catalog(44), rules }
+ *   - `catalog` 固定 44 张，顺序 SSR 12 → SR 16 → R 16；卡面 { id, kind, rarity, name, sub, line, image }，
+ *     kind ∈ 'city'|'friend'|'object'（卡种），rarity ∈ 'SSR'|'SR'|'R'；image 是完整 URL。
+ *   - `featured` 是当期远方卡（与 `featuredId` 同 id），由 `featuredCardId(now)` 按 7 天桶轮换，
+ *     与抽卡算法共用同一个函数；所有 12 张远方卡始终在 catalog 里。
+ *   - `owned` 只含已拥有的合法卡（count>=1），`ownedCount` = 已拥有不同卡数。
+ *   - `srPity`/`ssrPity` 是「连续未出次数」（0..9 / 0..59）：UI 的「再抽 N 次必得」= 10-srPity / 60-ssrPity；
+ *     `guaranteed:true` 表示下张 SSR 必为当期（公开保底，可显示）。
+ *   - 不投影任何内部计时、随机种子、未公开的下一张结果；/life/tick 仍只回 status/away/day。
+ *   - 旅行/篮子/归来等投影字段不因 gacha 改变（抽卡只是收藏层）。
  *
  * 约定/取舍（实现可更丰富，但不违约；这里写明以免 UI/路由猜）：
  *   - 所有 URL 以 /sharkpig-games 开头：
@@ -44,6 +58,7 @@ import { cityPoint } from './city-geo.js';
 import {
   normalizeSecondLife, SL_TIMING, SL_RULES, _unwrapState,
 } from './second-life.js';
+import { SL_CARDS, GACHA_RULES, featuredCardId } from './second-life-gacha.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOOD_PIC_BASE = '/sharkpig-games/pic/';
@@ -302,6 +317,52 @@ export function secondLifeView(state, now = 0) {
   const meta = { trips: life.stats.trips };
   if (life.stats.trips === 0 && !away) meta.firstTime = true;
 
+  // ── Travel V3.1 旅行邮局投影（§4.5）────────────────────────────────────────
+  // 只读、可公开：邮票、累计抽数、两条硬保底计数、大保底、当期、已拥有、44 张卡面与规则。
+  // 不包含随机种子、内部计时或任何「下一张会是什么」的秘密状态；guaranteed 是公开保底。
+  const featuredId = featuredCardId(nowMs);
+  const cardView = (c) => ({
+    id: c.id,
+    kind: c.kind,
+    rarity: c.rarity,
+    name: c.name,
+    sub: c.sub,
+    line: c.line,
+    image: c.image,
+  });
+  const catalog = SL_CARDS.map(cardView);
+  const featuredSrc = SL_CARDS.find((c) => c.id === featuredId) || SL_CARDS[0];
+  const owned = {};
+  for (const [cardId, count] of Object.entries(life.gacha.cards)) {
+    // normalizeGacha 已保证只留合法卡 ID 与正整数次数；这里再复制一份，避免把 state 引用交出去。
+    if (count > 0) owned[cardId] = count;
+  }
+  const gacha = {
+    stamps: life.gacha.stamps,
+    pulls: life.gacha.pulls,
+    srPity: life.gacha.srPity,
+    ssrPity: life.gacha.ssrPity,
+    guaranteed: life.gacha.guaranteed,
+    featuredId,
+    ownedCount: Object.keys(owned).length,
+    owned,
+    featured: cardView(featuredSrc),
+    catalog,
+    rules: {
+      rates: { SSR: GACHA_RULES.rates.SSR, SR: GACHA_RULES.rates.SR, R: GACHA_RULES.rates.R },
+      costs: { single: GACHA_RULES.costs.single, ten: GACHA_RULES.costs.ten },
+      srPity: GACHA_RULES.srPity,
+      ssrPity: GACHA_RULES.ssrPity,
+      dupStamps: {
+        R: GACHA_RULES.dupStamps.R,
+        SR: GACHA_RULES.dupStamps.SR,
+        SSR: GACHA_RULES.dupStamps.SSR,
+      },
+      tripStamps: GACHA_RULES.tripStamps,
+      welcomeStamps: GACHA_RULES.welcomeStamps,
+    },
+  };
+
   return {
     exists: true,
     version: 3,
@@ -324,5 +385,6 @@ export function secondLifeView(state, now = 0) {
     habits,
     promises,
     meta,
+    gacha,
   };
 }

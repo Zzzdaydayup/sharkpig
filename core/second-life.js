@@ -70,9 +70,22 @@
  *   applyLifeVoice(state, { id, note?, ok? })          → { ok, secondLife, changed, reason? }
  *       成功写 note + noteSource:'model'、voicePending:false；失败（ok:false / 空 / 超 80 字）
  *       消耗该趟唯一一次机会（voicePending:false），note 保持模板原样。
- *   secondLifeView(state, now)                         → §5 只读投影（见 second-life-view.js）
+ *   pullGacha(state, { count, now, seed? })            → { ok, secondLife, pull, changed, reason? }
+ *       Travel V3.1 旅行邮局抽卡（§4）：count 只收 1 | 10；花邮票、写卡册、推进保底；
+ *       失败 reason ∈ 'bad-count' | 'no-stamps'（不改状态）。规则全在 core/second-life-gacha.js。
+ *       只改 secondLife.gacha，不动旅行/篮子/归来；入参不被修改；成功时 changed:true。
+ *   secondLifeView(state, now)                         → §5 只读投影 + V3.1 的 gacha 投影（见 second-life-view.js）
  *
  *   key 约定：`food:<catalogKey>` / `keepsake:<objectId>`；篮子最多 2 件、key 不重复。
+ *
+ * ── Travel V3.1：旅行邮局（gacha）──────────────────────────────────────────
+ *   `state.secondLife.gacha` 是收藏层（见 core/second-life-gacha.js）：不改变它去哪、带什么、
+ *   什么时候回来，也不提供任何属性/概率加成。本模块只负责三件事：
+ *     1) 默认状态带 `gacha`（新档/缺 gacha 对象时送 10 张起始邮票）；
+ *     2) normalize 时清洗 gacha（已有对象不再重复送）；
+ *     3) 每次归来结算时自动 +10 张邮票（无领取动作；上限 9999）；以及把路由的抽卡请求
+ *        转成一次纯状态转移 `pullGacha`。
+ *   状态 `version` 仍为 3；抽卡不改其它字段。
  */
 import { CATALOG } from './economy.js';
 import { cityById, CITY_LIST } from './cities.js';
@@ -80,6 +93,9 @@ import {
   SL_OBJECTS, SL_FRIENDS, SL_HABITS, SL_STARTER_CITIES,
   buildMidMaterial, buildReturnMaterial,
 } from './second-life-content.js';
+import {
+  GACHA_RULES, emptyGacha, normalizeGacha, addGachaStamps, drawGacha,
+} from './second-life-gacha.js';
 
 /* ── 常量 ─────────────────────────────────────────────────────────────────── */
 
@@ -357,6 +373,8 @@ export function emptySecondLife() {
     friends: {},
     habits: [],
     promises: [],
+    // Travel V3.1 旅行邮局：起始 10 张邮票；缺 gacha 对象的旧档首次迁移也走这里。
+    gacha: emptyGacha(),
     stats: { trips: 0, returns: 0, postcards: 0 },
     // 以下为内部节奏字段，绝不出现在对外投影里：
     // 下一次「可以自己出门」的时刻；归来的那趟用 seed 决定休息多久。
@@ -563,6 +581,10 @@ export function normalizeSecondLife(raw) {
     if (at > 0 && t) notice = { at, text: t };
   }
 
+  // 10b) 旅行邮局：缺 gacha 对象 → 起始 10 张（旧档第一次迁移/新档）；已有对象 → 只清洗不重送。
+  //      注意必须在 src 还是原始入参时取 src.gacha；归一化后的状态带 gacha，重复 normalize 不会多送。
+  const gacha = normalizeGacha(src.gacha);
+
   // 11) 内部节奏字段 + 诊断统计
   const rawStats = isObj(src.stats) ? src.stats : {};
   const returnsCount = returns.length;
@@ -591,6 +613,7 @@ export function normalizeSecondLife(raw) {
     friends,
     habits,
     promises,
+    gacha,
     stats: { trips: statTrips, returns: statReturns, postcards: statPostcards },
     nextEligibleAt,
     lastReturnAt,
@@ -1345,6 +1368,30 @@ export function applyLifeVoice(state, { id, note, ok } = {}) {
   return { ok: true, secondLife: { ...life, returns }, changed: true };
 }
 
+/* ── 旅行邮局：抽卡状态转移（V3.1 §4；纯规则在 second-life-gacha.js）────────── */
+
+/**
+ * 抽卡：花邮票 → 写卡册/保底 → 返回新的 secondLife 与对外 pull 摘要。
+ *   - count 只收数字 1 或 10；否则 `{ ok:false, reason:'bad-count' }`，状态不变；
+ *   - 余额不足 → `{ ok:false, reason:'no-stamps' }`，不扣邮票、不改计数；
+ *   - 成功只改 `secondLife.gacha`，其它字段（trip/returns/basket/…）原样保留；入参不被修改；
+ *   - 随机 seed 由宿主生成后传入（纯函数可重放）；`now` 决定本期远方（每 7 天桶）。
+ * 路由（GET /life/gacha 的 POST 壳）只负责生成 seed、写回 state、persist 一次、回快照 + pull。
+ * @returns {{ok:true, secondLife:object, pull:object, changed:true}|{ok:false, reason:string, secondLife:object, changed:false}}
+ */
+export function pullGacha(state, { count, now, seed } = {}) {
+  const ctx = contextOf(state);
+  const life = ctx.life;
+  const r = drawGacha({ gacha: life.gacha, count, now, seed });
+  if (!r || !r.ok) return fail((r && r.reason) || 'bad-count', life);
+  return {
+    ok: true,
+    secondLife: { ...life, gacha: r.gacha },
+    pull: r.pull,
+    changed: true,
+  };
+}
+
 /* ── 主时钟：它自己的节奏 ─────────────────────────────────────────────────── */
 
 /**
@@ -1562,6 +1609,9 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         visited,
         habits,
         promises,
+        // Travel V3.1：每趟归来自动 +10 张邮票（直接入库、无需领取；上限 9999）。
+        // 同一 now 再 tick 不会重复结算 → 不会重复加；其它 gacha 字段（卡册/保底/累计抽数）原样保留。
+        gacha: addGachaStamps(life.gacha, GACHA_RULES.tripStamps),
         notice: null,
         stats: { ...life.stats, returns: life.stats.returns + 1 },
         nextEligibleAt: roundAt + rest,

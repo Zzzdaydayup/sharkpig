@@ -153,7 +153,25 @@ const TOP_KEYS = [
   'exists', 'version', 'status', 'away', 'awaySince', 'day', 'offerings', 'basket',
   'basketFull', 'notice', 'awayInfo', 'latestReturn', 'returns', 'unseenReturns',
   'keepsakes', 'shelf', 'friends', 'visited', 'habits', 'promises', 'meta',
+  // Travel V3.1：旅行邮局投影（§4.5）
+  'gacha',
 ];
+const GACHA_KEYS = [
+  'catalog', 'featured', 'featuredId', 'guaranteed', 'owned', 'ownedCount', 'pulls',
+  'rules', 'srPity', 'ssrPity', 'stamps',
+];
+const GACHA_CARD_KEYS = ['id', 'image', 'kind', 'line', 'name', 'rarity', 'sub'];
+/** 写死的公开规则（不从实现里读，防止实现改了规则而测试跟着变绿）。 */
+const GACHA_RULES_EXPECT = {
+  rates: { SSR: 3, SR: 17, R: 80 },
+  costs: { single: 1, ten: 10 },
+  srPity: 10,
+  ssrPity: 60,
+  dupStamps: { R: 1, SR: 3, SSR: 10 },
+  tripStamps: 10,
+  welcomeStamps: 10,
+};
+const GACHA_RARITY_COUNT = { SSR: 12, SR: 16, R: 16 };
 const RETURN_KEYS = [
   'id', 'at', 'cityId', 'cityName', 'stage', 'seen', 'title', 'lines', 'note',
   'noteSource', 'photo', 'friend', 'guest', 'keepsake', 'change', 'promise', 'voicePending',
@@ -372,6 +390,83 @@ function assertViewShape(view) {
     assert.equal(typeof p.at, 'number');
     if (p.cityId !== undefined) assert.ok(cityById(p.cityId));
   }
+
+  // ── Travel V3.1 旅行邮局投影（§4.5）────────────────────────────────────
+  const g = view.gacha;
+  assert.ok(isObj(g), '视图必须有 gacha 投影');
+  assert.deepEqual(Object.keys(g).sort(), [...GACHA_KEYS].sort(), 'gacha 投影字段必须严格符合 §4.5');
+  assert.ok(Number.isInteger(g.stamps) && g.stamps >= 0 && g.stamps <= 9999, 'stamps 0..9999 整数');
+  assert.ok(Number.isInteger(g.pulls) && g.pulls >= 0);
+  assert.ok(Number.isInteger(g.srPity) && g.srPity >= 0 && g.srPity <= 9);
+  assert.ok(Number.isInteger(g.ssrPity) && g.ssrPity >= 0 && g.ssrPity <= 59);
+  assert.equal(typeof g.guaranteed, 'boolean');
+  assert.ok(Array.isArray(g.catalog) && g.catalog.length === 44, 'catalog 必须是 44 张');
+  const gachaIds = new Set();
+  const rarityCount = { SSR: 0, SR: 0, R: 0 };
+  for (const c of g.catalog) {
+    assert.ok(isObj(c));
+    assert.deepEqual(Object.keys(c).sort(), [...GACHA_CARD_KEYS].sort(), '卡面字段必须严格为 7 项');
+    assert.equal(typeof c.id, 'string');
+    const sep = c.id.indexOf(':');
+    assert.ok(sep > 0, '卡 ID 形如 kind:<id>: ' + c.id);
+    const prefix = c.id.slice(0, sep);
+    const rawId = c.id.slice(sep + 1);
+    assert.equal(c.kind, prefix, '卡 kind 必须与 ID 前缀一致');
+    assert.ok(['city', 'friend', 'object'].includes(c.kind));
+    assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
+    rarityCount[c.rarity] += 1;
+    assert.ok(!gachaIds.has(c.id), '卡 ID 不能重复: ' + c.id);
+    gachaIds.add(c.id);
+    assert.ok(typeof c.name === 'string' && c.name.length > 0);
+    assert.ok(typeof c.sub === 'string' && c.sub.length > 0);
+    assert.ok(typeof c.line === 'string' && c.line.length > 0, '卡面短句不能为空: ' + c.id);
+    assert.ok(Array.from(c.line).length <= 36, '卡面短句要短: ' + c.id);
+    if (c.kind === 'city') {
+      const city = cityById(rawId);
+      assert.ok(city && city.deep, 'SSR 必须是 12 个深度城之一: ' + rawId);
+      assert.equal(c.rarity, 'SSR');
+      assert.equal(c.name, city.name);
+      assert.equal(c.sub, city.country);
+      assert.equal(c.image, '/sharkpig-games/travel/photo/' + rawId + '.jpg');
+    } else if (c.kind === 'friend') {
+      const f = SL_FRIENDS[rawId];
+      assert.ok(f, 'SR 必须是 SL_FRIENDS 里的朋友: ' + rawId);
+      assert.equal(c.rarity, 'SR');
+      assert.equal(c.name, f.name);
+      assert.equal(c.sub, f.role);
+      assert.equal(c.image, '/sharkpig-games/life/art/friend-' + rawId + '.jpg');
+    } else {
+      const o = SL_OBJECTS[rawId];
+      assert.ok(o, 'R 必须是 SL_OBJECTS 里的物件: ' + rawId);
+      assert.equal(c.rarity, 'R');
+      assert.equal(c.name, o.name);
+      assert.equal(c.sub, '小东西');
+      assert.equal(c.image, '/sharkpig-games/life/art/object-' + rawId + '.jpg');
+      // 纪念卡 line 是物件 note 截短（取第一句或截断加 …），不能凭空编
+      const stripped = c.line.endsWith('…') ? c.line.slice(0, -1) : c.line;
+      assert.ok((o.note || '').startsWith(stripped), 'R 卡 line 必须来自物件 note: ' + rawId);
+    }
+  }
+  assert.deepEqual(rarityCount, GACHA_RARITY_COUNT, '卡池 12 SSR / 16 SR / 16 R');
+  assert.deepEqual(g.catalog.slice(0, 12).map((c) => c.rarity), Array(12).fill('SSR'), 'catalog 顺序 SSR 在前');
+  assert.deepEqual(g.catalog.slice(12, 28).map((c) => c.rarity), Array(16).fill('SR'), 'catalog 顺序 SR 居中');
+  assert.deepEqual(g.catalog.slice(28).map((c) => c.rarity), Array(16).fill('R'), 'catalog 顺序 R 在后');
+
+  assert.ok(gachaIds.has(g.featuredId), 'featuredId 必须是 44 张之一');
+  assert.equal(g.featured.id, g.featuredId);
+  assert.deepEqual(g.featured, g.catalog.find((c) => c.id === g.featuredId), 'featured 必须是 catalog 里同一张卡');
+  assert.equal(g.featured.rarity, 'SSR', '本期远方永远是 SSR 远方卡');
+  assert.equal(g.featured.kind, 'city');
+
+  assert.ok(isObj(g.owned));
+  for (const [cardId, count] of Object.entries(g.owned)) {
+    assert.ok(gachaIds.has(cardId), 'owned 只能包含合法卡 ID: ' + cardId);
+    assert.ok(Number.isInteger(count) && count >= 1 && count <= 9999, 'owned 次数是正整数');
+  }
+  assert.equal(g.ownedCount, Object.keys(g.owned).length, 'ownedCount = 已拥有不同卡数');
+  assert.ok(g.ownedCount <= 44);
+
+  assert.deepEqual(g.rules, GACHA_RULES_EXPECT, 'rules 必须严格符合 §4.5（概率/消耗/保底/重复/归来/起始）');
 }
 
 /* ── 1. 默认值 / 清洗幂等 / 没有玩家出发接口 ──────────────────────────────── */
@@ -389,8 +484,13 @@ test('空状态默认值、normalize 幂等、无共享引用、没有选城/出
   assert.deepEqual(e.friends, {});
   assert.deepEqual(e.habits, []);
   assert.deepEqual(e.promises, []);
+  // Travel V3.1：新档起始 10 张邮票；邮册/保底从零开始
+  assert.deepEqual(e.gacha, { stamps: 10, pulls: 0, srPity: 0, ssrPity: 0, guaranteed: false, cards: {} }, '新档起始 10 张邮票');
   assert.deepEqual(e.stats, { trips: 0, returns: 0, postcards: 0 });
   assert.deepEqual(normalizeSecondLife(e), e, 'normalize(empty) 必须等于 empty');
+  // 迁移：缺 gacha 对象（旧档）→ 送 10；已有 gacha 对象（哪怕 0 张）→ 不重复送
+  assert.equal(normalizeSecondLife({ ...e, gacha: undefined }).gacha.stamps, 10, '旧档缺 gacha 首次迁移送 10');
+  assert.equal(normalizeSecondLife({ ...e, gacha: { stamps: 0 } }).gacha.stamps, 0, '已有 gacha（0 张）不重复送');
   assert.deepEqual(normalizeSecondLife(undefined), e);
   assert.deepEqual(normalizeSecondLife(null), e);
   assert.deepEqual(normalizeSecondLife(42), e);
@@ -524,6 +624,8 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   assert.deepEqual(s.secondLife.basket, [], '带走的从篮子移除');
   assert.equal(s.secondLife.stats.trips, 1);
   assert.equal(s.secondLife.stats.returns, 0);
+  assert.equal(s.secondLife.gacha.stamps, 10, '出发/在途不改邮票');
+  assert.equal(s.secondLife.gacha.pulls, 0);
 
   // 对输出再 tick 同一 now：不再出发/扣库存
   const dAgain = tickSecondLife(s, { now: tDepart, seed: 'depart-1' });
@@ -590,6 +692,10 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   assert.equal(back.secondLife.awaySince, 0);
   assert.equal(back.secondLife.returns.length, 1);
   assert.equal(back.secondLife.stats.returns, 1);
+  // Travel V3.1：归来事件自动 +10 张邮票（起始 10 → 20），无需领取；其它邮局字段不动
+  assert.equal(back.secondLife.gacha.stamps, 20, '首趟归来自动 +10 邮票');
+  assert.equal(back.secondLife.gacha.pulls, 0);
+  assert.deepEqual(back.secondLife.gacha.cards, {});
   assert.ok(back.secondLife.nextEligibleAt >= tBack + SL_TIMING.restMinMs && back.secondLife.nextEligibleAt <= tBack + SL_TIMING.restMaxMs, '归来后有休息窗口');
   s = merge(s, back);
 
@@ -661,6 +767,8 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   if (ret.promise) assert.ok(vRet.promises.some((p) => p.id === ret.promise.id));
   assert.equal(vRet.meta.trips, 1);
   assert.equal(vRet.meta.firstTime, undefined);
+  assert.equal(vRet.gacha.stamps, 20, '视图反映归来的 +10 邮票（10 → 20）');
+  assert.equal(vRet.gacha.pulls, 0);
   assert.equal(vRet.basket.length, 0);
   assert.equal(vRet.offerings.length, 2, '库存只剩 1 份 corn + 1 件新物件 → 1 食物 + 1 旧物');
   assert.equal(vRet.offerings.filter((o) => o.kind === 'food').length, 1);
@@ -708,6 +816,7 @@ test('未看归来不重复结算；markReturnSeen 幂等且不发奖励；物�
   assert.equal(r1.secondLife.returns.length, 1);
   assert.equal(r1.secondLife.visited[base.trip.cityId].visits, 1);
   assert.equal(Object.keys(r1.secondLife.keepsakes).length, Object.keys(base.state.secondLife.keepsakes).length);
+  assert.equal(r1.secondLife.gacha.stamps, 20, '未看/再 tick 不会重复加邮票');
 
   // 未知 id / 空 id：安全失败，不改状态
   for (const bad of [{ id: 'r-nope' }, { id: '' }, {}]) {
@@ -728,6 +837,7 @@ test('未看归来不重复结算；markReturnSeen 幂等且不发奖励；物�
   assert.deepEqual(m1.secondLife.visited, visitedBefore);
   assert.equal(m1.secondLife.returns.length, 1);
   assert.equal(m1.secondLife.stats.returns, 1);
+  assert.equal(m1.secondLife.gacha.stamps, 20, '看过归来不改邮票（邮票在归来时已入账）');
 
   // 幂等：再标一次 ok 且不变
   const m2 = markReturnSeen({ secondLife: m1.secondLife, inventory: base.state.inventory }, { id: ret.id });
@@ -1769,6 +1879,10 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
       assert.equal(s.secondLife.returns.length, trips);
       assert.equal(s.secondLife.stats.returns, trips);
       assert.equal(s.secondLife.stats.trips, trips);
+      // Travel V3.1：每趟归来自动 +10 张邮票（本 soak 不抽卡 → 起始 10 + 10×趟数；无领取动作）
+      assert.equal(s.secondLife.gacha.stamps, 10 + 10 * trips, '每趟归来自动 +10 邮票');
+      assert.equal(s.secondLife.gacha.pulls, 0);
+      assert.deepEqual(s.secondLife.gacha.cards, {}, '只归来不抽卡 → 邮册为空');
       assert.equal(s.secondLife.visited[trip.cityId].visits, (visitsBefore[trip.cityId] || 0) + 1);
       assert.equal(s.secondLife.visited[trip.cityId].lastAt, trip.dueAt);
       assert.equal(ret.keepsake.isNew, !ownedBefore.has(ret.keepsake.id), 'isNew = 此前没有这件');
@@ -1809,6 +1923,8 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
       const vRet = secondLifeView(s, trip.dueAt + 1);
       assertViewShape(vRet);
       assert.equal(vRet.latestReturn.id, ret.id);
+      assert.equal(vRet.gacha.stamps, 10 + 10 * trips, '视图里的邮票 = 起始 10 + 每趟归来 10');
+      assert.equal(vRet.gacha.ownedCount, 0);
       assert.equal(vRet.returns.length, Math.min(trips, 20));
       assert.equal(vRet.unseenReturns, trips, '都没看过 → 全部未看');
       assert.equal(vRet.keepsakes.length, Object.keys(s.secondLife.keepsakes).length);
@@ -1828,6 +1944,7 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
   assert.equal(s.secondLife.stats.returns, TARGET);
   assert.equal(s.secondLife.stats.trips, TARGET);
   assert.equal(s.secondLife.status, 'home');
+  assert.equal(s.secondLife.gacha.stamps, 10 + 10 * TARGET, '30 趟归来：起始 10 + 30×10 = 310 张邮票');
   assert.equal(postcards, TARGET, '每趟至多一张，且这里每趟都寄到一张');
   assert.equal(new Set(postcardIds).size, TARGET);
   assert.ok(firstDuration > 0, '首趟有时长');

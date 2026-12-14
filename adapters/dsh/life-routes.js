@@ -2,12 +2,14 @@
  * adapters/dsh/life-routes.js —— Travel V3「它不在家的时候」的 HTTP 壳
  *
  * 只做：body → core/second-life 状态机 → 写回 state → persist → snapshot。
- * 规则全部在 core/second-life.js；这里不决定何时出发、去哪、带什么，也不做奖励。
+ * 规则全部在 core/second-life.js（旅行邮局在 core/second-life-gacha.js）；这里不决定何时出发、
+ * 去哪、带什么、抽到哪张卡，也不做奖励。
  * 没有「出发/选城/路线」入口：玩家只能把东西放到门口，看它回来。
+ * V3.1 新增 POST /life/gacha（正式用户操作，不需要 x-dsh-games-dev 头）。
  */
 import { readFile, stat } from 'node:fs/promises';
 import {
-  addBasket, removeBasket, clearBasket, markReturnSeen, toggleShelf, applyLifeVoice,
+  addBasket, removeBasket, clearBasket, markReturnSeen, toggleShelf, applyLifeVoice, pullGacha,
 } from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
 import { cityById } from '../../core/cities.js';
@@ -26,7 +28,11 @@ function takeResult(state, r) {
 }
 
 async function serveArt(req, res, name) {
-  if (!/^[a-z0-9][a-z0-9-]*\.(jpg|jpeg|png)$/.test(name)) {
+  // 只服务 assets/travel/v3 下的安全文件名：小写字母/数字/连字符/下划线 + 图片后缀。
+  // 注意：v3 素材里大量文件名带下划线（friend-tram_cat.jpg / object-toy_cat.jpg /
+  // object-bus_ticket.jpg…），白名单必须允许 `_`，否则这些图 404、UI 只能退回 emoji。
+  // 仍然禁止 `/`、`\`、`..`、大写/空格/其它字符：基名里不允许出现点，路径穿越一律 404。
+  if (!/^[a-z0-9][a-z0-9_-]*\.(jpg|jpeg|png)$/.test(name)) {
     res.statusCode = 404;
     res.end();
     return;
@@ -158,6 +164,25 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
       if (changed) persist();
     }
     return json(res, 200, snapshot()), true;
+  }
+
+  // Travel V3.1 旅行邮局：抽卡。正式用户操作，不需要 x-dsh-games-dev 头。
+  // 规则/保底/随机序列全在 core/second-life-gacha.js；这里只做三件事：
+  //   1) 生成随机 seed（宿主负责随机源，core 保持纯函数可重放）；
+  //   2) 调 pullGacha（只改 secondLife.gacha；余额不足/非法 count 不扣不改）；
+  //   3) 成功写回 state 并 persist 一次，回「完整快照 + 顶层 pull」。
+  // 失败：400 { ok:false, reason:'no-stamps' | 'bad-count' }；不会重复扣邮票。
+  if (rest === '/life/gacha' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return bad(res, json, 'bad-request');
+    const count = body.count;
+    // 宿主随机源：每抽一次都换新 seed；不做可预测的按时间种子（避免连点同结果）。
+    const seed = 'gacha:' + now + ':' + Math.random().toString(36).slice(2) + ':' + Math.random().toString(36).slice(2);
+    const r = pullGacha(state, { count, now, seed });
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'gacha-failed');
+    state.secondLife = r.secondLife;
+    persist();
+    return json(res, 200, { ...snapshot(), pull: r.pull }), true;
   }
 
   return false;
