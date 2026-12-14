@@ -91,3 +91,16 @@ V3 把「旅行青蛙内核」误读成了「删掉旅行的一切操作，只�
 - 截图（真实宿主 + 真实构建 + 真实素材 + 真实存档状态）：`home-room`（鲨猪 + 房间）、`home-yard`（鲨猪 + 院子）、`away-train`（火车上的鲨猪）、`away-city`（目的地里的鲨猪 + 明信片）、`return-parcel`（鲨猪 + 包裹）、`post`、`gacha-seal`、`gacha-flip`、`gacha-ten`、`post-album`；至少覆盖 5 个场景。
 - 测试：`npm test`、`test/client`、staging `test/run.ps1`、`probe-http`、`build-client --check`；新增世界/动作/热点/包裹/明信片/可达性测试；原有 120 条客户端测试不回归。
 - 上线：3080 构建自证；强刷后打开旅行可见鲨猪场景；用户存档保持；不清理抽卡/归来状态。
+
+### 落地结果（2026-12-15）
+
+- 真实舞台：`SlWorld` 用 `TgStage` + `TgHot` + `/runtime/atlas` 图集；room/yard/train/city 四种场景均见真实 24fps 鲨猪；
+  `react/hop/shy/celebrate/lookup` 动作帧由 stage-smith 临时预览逐帧验证（idle 57 帧、react 44、hop 48）。
+- 五状态：`home-room`（默认）、`home-yard`（门）、`away-train`（无明信片）、`away-city`（明信片到达）、`return-parcel`（未读归来）；
+  `story` / `story-open` 为包裹打开后的紧凑手账浮层与展开态；`post` / `gacha-seal` / `gacha-flip` / `gacha-ten` / `post-album` 为 V3.2 邮局回归。
+- 13 张真机截图在 [`design/second-life/`](../design/second-life/README.md)；废弃的静态 home/away/return 三张已删除。
+- 测试：`npm test` **815/815**；`test/client` **118/118**；`away-panel` **55/55**；`build-client --check` 通过；
+  staging 前端 harness **184/184**、构建自证通过；staging 宿主 API 与并行 staging 抢 3099/状态时 104/114（SPEC-A1/faint 前置，与旅行无关；V3.2 独立跑为 114/114）。
+- 构建：最终 build `0324f8d9…`（24 片段、20,657 行；含并行 fight 最新提交）；`/runtime` 自证通过；`probe-http` 38/38。
+- 线上：`/state` = `home`、`gacha.stamps=10`、`pulls=0`、`owned=0`、`rules.beginnerSSR=10`、`catalog=132`；
+  用户首十连处于启程保底范围。当前用户存档保留，不清档。
