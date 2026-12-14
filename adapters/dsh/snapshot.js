@@ -21,6 +21,7 @@ import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
 import { MEME_NAMES } from '../../core/memes.js';
 import { travelView } from '../../core/travel-view.js';
+import { secondLifeView } from '../../core/second-life-view.js';
 
 // 展示字段（text/how/where/doneLine）是数据表里的契约；纸条实例由 core/quests.makeQuest 生成时
 // 只带判定字段，所以投影按 id 回查定义表，顺便让旧存档里已 roll 的纸条也能立刻用上新文案。
@@ -277,6 +278,8 @@ export function createSnapshot(deps) {
       })),
       // 旅行/属性/护照：100 城投影；只读，规则在 core/travel.js
       travel: travelView(deps.state, nowMs()),
+      // Travel V3「它不在家的时候」：自主出行/篮子/归来/记忆；只读，规则在 core/second-life.js
+      secondLife: secondLifeView(deps.state, nowMs()),
       inventory: deps.state.inventory,
       unlocked: deps.state.unlocked || {},
       lastReward: deps.state.lastReward,

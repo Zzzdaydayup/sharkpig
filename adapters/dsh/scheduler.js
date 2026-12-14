@@ -62,7 +62,12 @@ export function createScheduler(deps) {
     {
       const c = deps.state.canteen;
       const nowT = Date.now();
-      const decayed = decayCanteen(c, { now: nowT });   // 8 小时封顶 / 时间回拨 都在 core 里
+      // 它不在家时自己会张罗吃的：不进衰减（lastDecayAt 仍前移，避免一回来就补扣 8 小时）。
+      const awayNow = !!(deps.state.secondLife && deps.state.secondLife.status === 'away')
+        || !!(deps.state.travel && deps.state.travel.status === 'away');
+      const decayed = awayNow
+        ? { patch: { lastDecayAt: nowT }, decayed: false }
+        : decayCanteen(c, { now: nowT });   // 8 小时封顶 / 时间回拨 都在 core 里
       Object.assign(c, decayed.patch);
       if (decayed.decayed) {
         // —— 关系层：每天第一次见面，说一句"它记得你"的话 ——

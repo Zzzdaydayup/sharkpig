@@ -16,6 +16,7 @@ import {
 import { CATALOG } from './economy.js';
 import { dayOf } from './travel-mid.js';
 import { isSeasonOpen, seasonLabel } from './season.js';
+import { secondLifeView } from './second-life-view.js';
 
 const STYLE_TEXT = Object.freeze({
   rush: '它没怎么停，想把路走完。',
@@ -149,7 +150,7 @@ export function travelView(state, now) {
       atLabel: p.at ? new Date(p.at).toLocaleDateString('zh-CN') : '',
     }))
     .reverse();
-  return {
+  const result = {
     trip: {
       status: t.status,
       dest: t.dest,
@@ -239,4 +240,11 @@ export function travelView(state, now) {
     tastes: Object.fromEntries(Object.keys(CATALOG).map((k) => [k, tasteOf(k)])),
     styleGain: styleGain(t.style || 'wander'),
   };
+  // Travel V3 的在途态借用旧投影的 trip 给桌面/菜单当「存在感」用：
+  // 只给 status/day，不把 due/remaining/城市泄露出去（旧旅行还在途时仍以旧为准）。
+  const life = secondLifeView(s, now);
+  if (t.status !== 'away' && life.away) {
+    result.trip = { status: 'away', dest: '', city: null, day: life.day, resting: false };
+  }
+  return result;
 }

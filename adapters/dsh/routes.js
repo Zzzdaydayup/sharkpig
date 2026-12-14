@@ -7,7 +7,7 @@
  * 从 lib/index.js 里整段搬出来的，逐行保持原行为；不要在这里加规则。
  */
 import { readFile } from 'node:fs/promises';
-import { createDesktopRoutes } from './desktop-routes.js';
+import { createDesktopRoutes } from './desktop-routes.js'; import { handleCanteenArtRoute } from './canteen-art.js';
 // /backup/restore 用到：路由从 lib/index.js 搬到 adapters/dsh/ 时，这三个 import 没跟着搬过来，
 // 导致 restore 一调用就 ReferenceError（被兜底 catch 压成 500），而备份路径恰恰是数据安全的兜底。
 import { copyFileSync, existsSync } from 'node:fs';
@@ -58,7 +58,6 @@ const MOVE_LINES = Object.freeze({
   wrap: ['行，我记住了', '我记下了，今日够了', '收工，我去躺会儿', '好，那我不问了'],
   sleepy: ['…（它把头搁在桌上）', '（打了个哈欠）我听着呢…', '眼皮有点沉…'],
 });
-
 /** 每个收场动作上一次真正选中的句子；用来跳过"连续两次同一句" */
 const lastLineByMove = Object.create(null);
 
@@ -532,25 +531,7 @@ export function createRouteHandler(deps) {
               return json(res, 404, { ok: false, error: 'not found' });
             }
           }
-          // 猪猪食堂 V4 插画（设计期生成、已裁切压缩）：只认白名单，防目录穿越。
-          //   /canteen/art/bg-dusk.jpg
-          //   /canteen/art/food/<catalogKey>.jpg（snack.* / drink.*）
-          if (rest.startsWith('/canteen/art/') && req.method === 'GET') {
-            let name = '';
-            try { name = decodeURIComponent(rest.slice('/canteen/art/'.length)); } catch { name = ''; }
-            if (!/^(?:bg-dusk\.jpg|food\/(?:snack|drink)\.[a-z]+\.jpg)$/.test(name)) {
-              return json(res, 404, { ok: false, error: 'not found' });
-            }
-            try {
-              const buf = await readFile(new URL('../../assets/canteen/' + name, import.meta.url));
-              res.statusCode = 200;
-              res.setHeader('content-type', 'image/jpeg');
-              res.setHeader('cache-control', 'public, max-age=86400');
-              return res.end(buf);
-            } catch {
-              return json(res, 404, { ok: false, error: 'not found' });
-            }
-          }
+          if (await handleCanteenArtRoute(req, res, rest, json)) return;
           // 点击音效（R69）：从 assets/sound/ 读，只放 wav；客户端按 path 直接 <audio> 播。
           if (rest.startsWith('/sound/') && req.method === 'GET') {
             const name = decodeURIComponent(rest.slice(7)).replace(/[^A-Za-z0-9._-]/g, '');
@@ -687,7 +668,7 @@ export function createRouteHandler(deps) {
 
           // ---------- 旅行 / 属性 / 护照（100 城）----------
           // 具体壳在 adapters/dsh/travel-routes.js；规则全在 core/travel.js。
-          if (rest.startsWith('/travel/')) {
+          if (rest.startsWith('/travel/') || rest.startsWith('/life/')) {
             const handled = await handleTravelRoutes(req, res, rest, {
               state, persist, nowMs, snapshot, json, readJsonBody, llmCtx,
             });

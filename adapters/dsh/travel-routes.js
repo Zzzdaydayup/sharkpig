@@ -10,6 +10,8 @@ import { applyDayChoice } from '../../core/travel-days.js';
 import { CITY_BY_CARD, cityById } from '../../core/cities.js';
 import { fallbackBrief } from '../../core/travel-brief.js';
 import { planRoute } from '../../core/travel-route.js';
+import { secondLifeView } from '../../core/second-life-view.js';
+import { handleLifeRoutes } from './life-routes.js';
 import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine, composeWanderNote } from './travel-llm.js';
 
 /**
@@ -17,10 +19,20 @@ import { composeTravelPs, composeTravelBrief, composeMidLine, composeFailLine, c
  */
 export async function handleTravelRoutes(req, res, rest, ctx) {
   const { state, persist, nowMs, snapshot, json, readJsonBody, llmCtx } = ctx;
+  // Travel V3「它不在家的时候」也走同一个分发口，避免 routes.js 再长一行。
+  if (rest.startsWith('/life/')) return handleLifeRoutes(req, res, rest, ctx);
   // 运行时/桌面浮窗只需要"出没出门 + 勿扰"，不需要 100 城投影（/state 实测 184KB）。
   // 这个端点只回几百字节，避免每 3 秒拉一份整状态。
   if (rest === '/travel/tick' && req.method === 'GET') {
     const trip = normalizeTravel(state.travel);
+    const life = secondLifeView(state, nowMs());
+    // 新 V3 在途且旧旅行不在途：浮窗只拿「不在家/第几天」，不拿归期和目的地。
+    if (trip.status !== 'away' && life.away) {
+      return json(res, 200, {
+        ok: true, serverNow: nowMs(), dnd: !!(state.settings && state.settings.dnd),
+        trip: { status: 'away', day: life.day, city: null, resting: false },
+      }), true;
+    }
     return json(res, 200, {
       ok: true,
       serverNow: nowMs(),
