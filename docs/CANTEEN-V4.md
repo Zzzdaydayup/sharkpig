@@ -185,12 +185,14 @@ V4.1 已把主视觉切回旧 12 张实拍产品抠图（更真实、品牌辨�
 - 核心单测：**592/592** 通过（`node --test --test-isolation=none "test/core/*.test.mjs"`）。
 - 素材/路由：**6/6** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
 - `test/client`：**97/97** 通过（含旅行面板源码守卫与 `/pic/` 飞食 URL 断言）。
-- 全量 `npm test`：见下方“最终验证”行（本轮修改后在干净 worktree 重跑）。
+- 全量 `npm test`：**781/781** 通过（`5c38cca` 之后在工作树重跑；含宿主接线、旅行集成、路由 fuzz、素材/路由 6 项等）。
 - 路由实测（standalone host）：旧主视觉 `/pic/snack.corn.png` 200；`bg-dusk.jpg`/`food/snack.corn.jpg` 200 + `image/jpeg`；
   `chef/{ok,faint,hungry,thirsty,full}.webp` 200 + `image/webp`；`bg-dusk.png`、`../secret`、双重编码穿越、
   未知 key、`chef/ok.png` 均 404。
-- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/canteen/art/bg-dusk.jpg` 与 `/canteen/art/chef/ok.webp` 200；
-  `/state.catalog['snack.corn'].desc` 已带风味；live client hash 与仓库一致；用户真实存档保持（faint / 2 票 / 3 种库存）。
+- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/pic/snack.corn.png` 200 `image/png`（123531B）、
+  `/canteen/art/bg-dusk.jpg` 200 `image/jpeg`、`/canteen/art/chef/ok.webp` / `full.webp` 200 `image/webp`（57374B / 62804B）；
+  `/state.catalog['snack.corn'].desc` 已带风味；live client hash `3378f1e5…` 与仓库一致（746452B）。
+  部署未改用户存档：部署时 faint / 2 票 / 3 种库存；随后用户自行用掉 1 张票（当前 1 票），库存与 faint 状态未变。
   浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
 - 真机截图（`design/canteen-v4/`）：
   `before-after-rich.png`（并排对比）、`food-old-vs-new.png`（旧/新食材对比）、`chef-pig-moods.png`（5 表情）；

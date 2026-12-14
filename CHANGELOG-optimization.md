@@ -3055,8 +3055,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 布局：厨师猪按柜台高度自适应（`chefH = clamp(counterY-98, 116, 196)`），空店退场；木牌 48→50px、圆碟承托实拍图；
   菜单/详情/转盘/圆碟/奖品卡保留奶油卡与稀有度体系。
 - 验证：前端 harness **176/176**（+1 厨师猪位图非鲨猪断言）；素材/路由 **6/6**；核心 **592/592**；`test/client` **97/97**；
-  DOM 857→**109**；旧主视觉加载 3/3（木牌）与 12/12（菜单）；截图重拍（`v4-*`、`chef-pig-moods.png`、`food-old-vs-new.png`、`before-after-rich.png`）；
-  `docs/CANTEEN-V4.md` 已同步 V4.1 口径。
+  全量 `npm test` **781/781**；DOM 857→**109**；旧主视觉加载 3/3（木牌）与 12/12（菜单）；
+  截图重拍（`v4-*`、`chef-pig-moods.png`、`food-old-vs-new.png`、`before-after-rich.png`）；`docs/CANTEEN-V4.md` 已同步 V4.1 口径。
+- 上线：`deploy.ps1` 自证通过（54 入口 / 38 探针）；`/pic/snack.corn.png` 200 `image/png`、`chef/ok.webp` 200 `image/webp`；
+  live client `3378f1e5…`（746452B）与仓库一致；部署未改存档（faint / 库存 3 种；饭票 2→1 是用户自行用掉）。浏览器 `Ctrl+Shift+R` 强刷。
 
 ### 2026-12-14 旅行 V3：它不在家的时候（secondLife）
 
