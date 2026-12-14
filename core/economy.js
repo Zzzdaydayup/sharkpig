@@ -15,18 +15,18 @@
 export const FEED_VALUE = { common: 22, rare: 30, epic: 38, legendary: 48 };
 
 export const CATALOG = {
-  'snack.corn': { kind: 'snack', name: '水果玉米', rarity: 'rare', emoji: '🌽' },
-  'snack.jianbing': { kind: 'snack', name: '酱香饼', rarity: 'epic', emoji: '🥞' },
-  'snack.noodle': { kind: 'snack', name: '方便面', rarity: 'common', emoji: '🍜' },
-  'snack.chips': { kind: 'snack', name: '薯片', rarity: 'rare', emoji: '🍟' },
-  'snack.rice': { kind: 'snack', name: '油饭', rarity: 'legendary', emoji: '🍚' },
-  'snack.chicken': { kind: 'snack', name: '椒麻鸡', rarity: 'legendary', emoji: '🍗' },
-  'snack.hotpot': { kind: 'snack', name: '火锅', rarity: 'legendary', emoji: '🍲' },
-  'drink.water': { kind: 'drink', name: '矿泉水', rarity: 'common', emoji: '💧' },
-  'drink.tea': { kind: 'drink', name: '东方树叶', rarity: 'epic', emoji: '🍵' },
-  'drink.mangopomelo': { kind: 'drink', name: '杨枝甘露', rarity: 'rare', emoji: '🥭' },
-  'drink.chagee': { kind: 'drink', name: '霸王茶姬', rarity: 'epic', emoji: '🧋' },
-  'drink.luckin': { kind: 'drink', name: '瑞幸', rarity: 'common', emoji: '☕' },
+  'snack.corn': { kind: 'snack', name: '水果玉米', rarity: 'rare', emoji: '🌽', desc: '烤得焦香，咬下去会爆汁。' },
+  'snack.jianbing': { kind: 'snack', name: '酱香饼', rarity: 'epic', emoji: '🥞', desc: '刷了两遍酱，芝麻掉了一桌。' },
+  'snack.noodle': { kind: 'snack', name: '方便面', rarity: 'common', emoji: '🍜', desc: '深夜的坏主意，但真的香。' },
+  'snack.chips': { kind: 'snack', name: '薯片', rarity: 'rare', emoji: '🍟', desc: '咔嚓一声，烦恼少一半。' },
+  'snack.rice': { kind: 'snack', name: '油饭', rarity: 'legendary', emoji: '🍚', desc: '外婆灶台上的味道，油亮亮一碗。' },
+  'snack.chicken': { kind: 'snack', name: '椒麻鸡', rarity: 'legendary', emoji: '🍗', desc: '麻到舌头跳舞，还是停不下筷子。' },
+  'snack.hotpot': { kind: 'snack', name: '火锅', rarity: 'legendary', emoji: '🍲', desc: '咕嘟咕嘟，什么都能往里涮。' },
+  'drink.water': { kind: 'drink', name: '矿泉水', rarity: 'common', emoji: '💧', desc: '最不起眼，却最解渴。' },
+  'drink.tea': { kind: 'drink', name: '东方树叶', rarity: 'epic', emoji: '🍵', desc: '不甜，但回甘很长。' },
+  'drink.mangopomelo': { kind: 'drink', name: '杨枝甘露', rarity: 'rare', emoji: '🥭', desc: '芒果和西柚，夏天装在杯子里。' },
+  'drink.chagee': { kind: 'drink', name: '霸王茶姬', rarity: 'epic', emoji: '🧋', desc: '奶香很轻，茶味很稳。' },
+  'drink.luckin': { kind: 'drink', name: '瑞幸', rarity: 'common', emoji: '☕', desc: '今天的续命水，冰块还没化。' },
 };
 
 export const RARITY_LABEL = { legendary: '传说', epic: '史诗', rare: '稀有', common: '普通' };
