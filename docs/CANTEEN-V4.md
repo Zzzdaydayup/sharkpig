@@ -249,7 +249,7 @@
 | `design/canteen/refs/naiwa.png`、`generated/naiwa-*.jpg`、`prompts/chef-naiwa-*.txt`、`build-chef.py` | 奶蛙参考图 / 4 样式源图 / 提示词 / 可复现构建脚本 |
 | `design/canteen-v4/` | 基线/V4 真机截图（660×920 @2x；短屏 500×640）+ `before-after-rich.png`、`food-old-vs-new.png`、`naiwa-chef-styles.png`、`v4-signs-detail.png`、`v4-chef-{ink,flat,chibi}.png`、`v4-menu{,-seen,-empty,-rich}.png`、`v4-quests{,-grow,-talk,-empty,-done}.png`、`v4-diary{,-empty}.png`、`v4-short-quests.png`、`v4-short-diary.png` |
 
-## 6. 验证记录（2026-12-14 / V4.4 更新于 2026-12-15）
+## 6. 验证记录（2026-12-14 / V4.5 更新于 2026-12-15）
 
 - 前端真机 harness：**184/184** 通过（基线 162 + 新增 22；含「奶蛙位图非鲨猪」「每次点开随机固定一套 / 无换装 / 无 localStorage」、
   「厨师不跟着鲨猪饿晕/吃撑」「菜单只摆拥有过的」「吃完了角标贴正 + 旧扫光关闭」「空页纸外摸鱼贴纸」「真实点击可达」
