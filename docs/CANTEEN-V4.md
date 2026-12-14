@@ -147,8 +147,13 @@
 - 前端真机 harness：**175/175** 通过（基线 162 + 新增 13；用无头 Chrome + 真 React，`test/harness/index.html`）。
 - 核心单测：**592/592** 通过（`node --test --test-isolation=none "test/core/*.test.mjs"`）。
 - 素材/路由：**4/4** 通过（`node --test --test-isolation=none test/integration/canteen-assets.test.mjs`）。
+- 全量 `npm test`：**779/779** 通过（干净提交 `529ff41`；含宿主接线、旅行集成、路由 fuzz 等）；
+  `test/client` **97/97** 通过（最终 `main`，含旅行面板源码守卫）。
 - 路由实测（standalone host）：`bg-dusk.jpg`/`food/snack.corn.jpg`/`food/drink.chagee.jpg` 均 200 + `image/jpeg`；
   `bg-dusk.png`、`../secret`、编码穿越、未知 key 均 404。
+- 线上 3080：`deploy.ps1` 自证通过（54 入口 / 38 项探针）；`/canteen/art/bg-dusk.jpg` 200 `image/jpeg`（124472B）；
+  `/state.catalog['snack.corn'].desc` 已带风味；live client hash 与仓库一致；用户真实存档保持（faint / 2 票 / 3 种库存）。
+  浏览器需 `Ctrl+Shift+R` 强刷一次以换新客户端脚本。
 - 真机截图（`design/canteen-v4/`）：
   `before-after-rich.png`（并排对比）；
   `base-rich / base-empty / base-wheel / base-sel`（改造前）对比

@@ -3037,6 +3037,8 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   PIL 裁切压缩；12 张贴纸单张 8~16KB，底图 121KB。新增白名单静态路由 `/canteen/art/*`。
 - 可维护性：`foodPic` 统一走新素材（三级降级：新图→旧 `/pic/`→emoji）；新增一道菜 = catalog 一行 + 1 张图；
   外显样式独立成 `32-canteen-v4.js` 并在 `PANEL_CSS` 之后注入，不动旧像素 CSS。
-- 验证：前端 harness **175/175**（162 + 13 条外显断言）；核心 **592/592**；素材/路由 **4/4**；
-  `doc-gate` 通过；基线/新版截图与 CDP 实测见 `design/canteen-v4/` 与 `docs/CANTEEN-V4.md`。
+- 验证：前端 harness **175/175**（162 + 13 条外显断言）；核心 **592/592**；素材/路由 **4/4**；全量 `npm test` **779/779**；
+  `test/client` **97/97**；`doc-gate` 通过；基线/新版截图与 CDP 实测见 `design/canteen-v4/` 与 `docs/CANTEEN-V4.md`。
+- 上线：`deploy.ps1` 自证通过（54 入口 / 38 探针）；线上 `/canteen/art/*` 200、catalog 带 `desc`、live build 与仓库一致；
+  真实存档保持（faint / 2 票 / 3 种库存）。浏览器需 Ctrl+Shift+R 强刷换客户端脚本。
 - 说明：食堂面板 280→340、委托/日记 320→380（保持「子页签比场景宽」）；宿主 114 段未在本轮执行（需 staging）。
