@@ -213,3 +213,12 @@
 - 真机截图：在家（摆件可见）、不在家、归来包裹、默认手账（1 句）、翻开后的手账、邮局首页、十连结果、邮册。
 - 全量：`npm test`、`test/client`、staging `test/run.ps1` 前端/宿主、`probe-http`、`build-client --check`、`load-plugin`。
 - 线上：3080 构建自证与仓库一致；刷新后可见邮局；用户存档不被清空。
+
+### 落地结果（2026-12-15）
+
+- `npm test` **813/813**；`test/client` **114/114**；`second-life-gacha` 16/16、`life-gacha` 6/6。
+- staging `test/run.ps1`：前端 harness **178/178** + 宿主 **114/114**；构建自证 `client=20695c9b…` 通过。
+- 真实 staging HTTP 十连：`POST /life/gacha {count:10}` → 10 张结果、扣 10 邮票、重复换 1 邮票、9 张新卡、SSR 里斯本；`/state` 同步。
+- `/life/art` 下划线素材修复：`friend-tram_cat.jpg`、`friend-spice_seller.jpg`、`object-toy_cat.jpg`、`scene-post.jpg` 均 200；白名单仍拒绝穿越/大写/多段路径。
+- 真机截图 9 张在 [`design/second-life/`](../design/second-life/README.md)：home / away / return / story / story-open / memory / post / gacha-ten / post-album。
+- 3080 线上 build `5bd95dba…` 与会话仓库一致；`/state.secondLife.gacha` 已存在，起始迁移送 10 邮票；用户存档保留。

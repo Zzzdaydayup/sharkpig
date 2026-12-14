@@ -3113,3 +3113,36 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   `design/second-life/shots.mjs`；build `165b1b33…`。
 - **上线**：线上 3080 `/runtime` 自证 build `165b1b33…` 与仓库一致，`/state` 已带 `secondLife`；
   浏览器需 Ctrl+Shift+R 强刷换客户端脚本。用户存档保持，不清档。
+
+### 2026-12-15 旅行 V3.1：轻文本、摆件与「旅行邮局」抽卡
+
+- **用户反馈**：上一版「文字还是太多，交互和游玩内容太少」，并希望加入流行手游式抽卡与保底。
+  设计判断见 `docs/TRAVEL-V3.1-SPEC.md §1`：旅行青蛙的交互也不多，但它的内容是画面/收集/轻仪式，
+  不是长文；它有轻量抽奖券，但没有十连与大保底。V3.1 保留留白，补上现代抽卡的可玩性。
+- **轻文本**：拆开后默认只显示「照片 + 题名 + 1 句便条 + 同伴/物件小图 + 翻开手账」；
+  3 条短句、同行者台词、物件注脚、变化与约定都收进「翻开手账」。默认隐藏重复的场景大标题、
+  「从X回来」kicker 与便条大纸；首页去掉重复的篮子说明；记忆卡片只留照片/标题/日期；规则默认折叠。
+- **摆出来**：`shelf` 前 3 件摆出的物件出现在在家/不在家场景的玄关小架；包裹拆开有轻量开箱反馈。
+- **旅行邮局**：`POST /life/gacha {count:1|10}`。卡池 44 张：12 深度城 SSR「远方卡」、16 朋友 SR「旅伴卡」、
+  16 物件 R「纪念卡」。SSR 3% / SR 17% / R 80%；10 抽内必得 SR+；60 抽内必得 SSR；本期远方 SSR 50% 当期，
+  歪了下次必出；计数跨周/跨会话延续。重复卡自动换邮票（R+1 / SR+3 / SSR+10，卡册留 ×N）。
+  单抽 1、十连 10；起始/旧档迁移送 10；每趟归来 +10。没有充值、每日任务、限时绝版、排行榜；不改变它去哪/带什么。
+- **可玩性**：新增「邮局」页签（本期远方大卡、单抽/十连、SR+ 与 SSR 保底、当期状态、规则折页）、
+  十连/单抽结果 overlay（稀有度光效、NEW、重复→邮票、本次获得与余额）与 44 张「旅行邮册」（筛选/已收集/详情）。
+  抽卡只影响邮册与邮票，不是旅行数值。
+- **素材**：新增 `assets/travel/v3/scene-post.jpg`（960×600，邮局木桌场景，Seedream，72KB）；V3 素材共 36 张、
+  1.72MB。修复 `/life/art/*` 白名单不允许下划线的既有 bug（`friend-tram_cat`、`friend-spice_seller`、
+  `object-toy_cat` 等 19 个文件此前 404、只能回退 emoji）；新增下划线素材 + 穿越守卫集成测试。
+- **迁移与投影**：`state.secondLife.gacha = {stamps,pulls,srPity,ssrPity,guaranteed,cards}`；
+  `/state.secondLife.gacha` 暴露 stamps/owned/catalog/featured/rules，`/life/tick` 仍不含邮局；
+  旧档缺 gacha 首次送 10，已有 gacha（含 0 张）不重送；归来 +10 在引擎内完成、无领取动作。
+- **UI 维护**：87-away 增至约 2.2k 行、31-away-css 约 650 行；仍单文件 `AwayPanel`，未动 50/80 入口与旧 TravelGame；
+  客户端 24 片段、build `5bd95dba…`。与并行食堂 V4.2、打鲨猪同树构建；只提交旅行相关文件。
+- **验证（2026-12-15）**：`npm test` **813/813**；`test/client` **114/114**；V3.1 专项 41/41 + UI 51/51；
+  staging `test/run.ps1` 前端 harness **178/178** + 宿主 **114/114**，构建自证 `client=20695c9b…` 通过；
+  真实 staging `POST /life/gacha` 十连：10 结果/扣 10 邮票/重复 +1/9 新卡/SSR 里斯本；
+  `probe-http` 38/38；`/life/art` 下划线素材全部 200；9 张真机截图在 `design/second-life/`。
+- **上线**：3080 `/runtime` 自证 build `5bd95dba…` 与仓库一致；`/state.secondLife.gacha` 已存在（起始 10 邮票，
+  开普敦归来与旧档迁移），用户存档保持；浏览器 Ctrl+Shift+R 强刷。
+- **备注**：`docs/STATUS.md` 仍保留旧旅行 V1/V2 描述（本轮未重写全局状态页）；当前旅行契约以
+  `docs/TRAVEL-V3-SPEC.md` + `docs/TRAVEL-V3.1-SPEC.md` 为准。
