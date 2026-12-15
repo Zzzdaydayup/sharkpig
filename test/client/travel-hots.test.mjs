@@ -95,3 +95,45 @@ test('V5.2 日记本样式：床边纸本与房间纸感一致、夜间可见、
   assert.ok(css.includes('.v5w-diary-ribbon{') && css.includes('clip-path'), '书签带是 CSS 画的');
 });
 
+/* ───────── V5.3：旧日旅行 —— 旧物进屋（room）/ 旧识小卡（post），独立按钮不进 V5W_HOTSPOTS ───────── */
+
+test('V5.3 旧日回忆：oldObjects/oldFriends 走独立按钮 + onHotspot 前缀，不混进 HOTSPOTS 清单', () => {
+  const src = read('88-world-stage.js');
+  assert.ok(src.includes('oldObjects') && src.includes('oldFriends'), 'WorldStage 要接 oldObjects / oldFriends props');
+  assert.ok(src.includes("'data-v5-old-object': o.id"), '旧物按钮 data-v5-old-object');
+  assert.ok(src.includes("'data-v5-old-friend': o.id"), '旧识按钮 data-v5-old-friend');
+  assert.ok(src.includes("'data-v5-old-slot': o.slot"), '旧物带 data-v5-old-slot（wall/floor）');
+  assert.ok(src.includes("'data-v5-old-times': String(o.times)"), '旧识带 data-v5-old-times');
+  assert.ok(src.includes("fire('old-object:' + o.id)"), '旧物 click → onHotspot("old-object:" + id)');
+  assert.ok(src.includes("fire('old-friend:' + o.id)"), '旧识 click → onHotspot("old-friend:" + id)');
+  assert.ok(src.includes("'旧物 · ' + o.name") && src.includes("'旧识 · ' + o.name"), 'aria-label/title 用 旧物/旧识 · 名字');
+  assert.ok(src.includes("title: '旧物 · ' + o.name"), '旧物 button 带 title');
+  assert.ok(src.includes("aria-label': '旧物 · ' + o.name"), '旧物 button 带 aria-label');
+  // 关键：不写进 V5W_HOTSPOTS 清单（独立按钮，避免热点碰撞/计数断言被改）
+  const hs = src.slice(src.indexOf('const V5W_HOTSPOTS = {'), src.indexOf('const V5W_INTERNAL_IDS'));
+  assert.ok(hs.includes("id: 'diary'"), 'V5.2 diary 仍在');
+  assert.ok(!hs.includes('old-object') && !hs.includes('old-friend'), 'V5W_HOTSPOTS 不应出现旧物/旧识');
+  assert.ok(src.includes("const V5W_INTERNAL_IDS = ['window', 'radio', 'pond', 'tree', 'pigeon'];"), 'INTERNAL_IDS 保持 5 个');
+  // 无数据不渲染：归一化返回空 + 条件渲染
+  assert.ok(src.includes("if (scene === 'room' && oldObjectList.length)"), 'room 旧物：无数据不渲染');
+  assert.ok(src.includes("if (scene === 'post' && oldFriendList.length)"), 'post 旧识：无数据不渲染');
+  assert.ok(src.includes('V5W_OLD_MAX = 3'), '最多 3 件/位');
+});
+
+test('V5.3 旧日回忆样式：纸卡 + 缺图首字兜底 + 夜间可见 + 不挡（选位在留白区）', () => {
+  const css = read('33-world-stage-css.js');
+  for (const sel of ['.v5w-oldobj{', '.v5w-oldobj-card{', '.v5w-oldobj-img{', '.v5w-oldobj-fallback{', '.v5w-oldobj-tape{',
+    '.v5w-oldfriends{', '.v5w-oldfriends-line{', '.v5w-oldfriend{', '.v5w-oldfriend-card{', '.v5w-oldfriend-img{',
+    '.v5w-oldfriend-fallback{', '.v5w-oldfriend-pin{']) {
+    assert.ok(css.includes(sel), 'CSS 缺 ' + sel);
+  }
+  assert.ok(css.includes('.v5w-oldobj.is-missing .v5w-oldobj-fallback{display:flex}'), '旧物缺图显示首字纸卡');
+  assert.ok(css.includes('.v5w-oldfriend.is-missing .v5w-oldfriend-fallback{display:flex}'), '旧识缺图显示首字纸卡');
+  assert.ok(css.includes('.v5w[data-v5-daypart="night"] .v5w-oldobj-card'), '旧物夜间可见（纸卡+暖边）');
+  assert.ok(css.includes('.v5w[data-v5-daypart="night"] .v5w-oldfriend-card'), '旧识夜间可见（照片+暖边）');
+  assert.ok(css.includes('@keyframes v5wOldGlow'), '旧物/旧识暖晕动画');
+  assert.ok(/\.v5w-oldobj\{[^}]*z-index:8/.test(css), '旧物 z-index 8（纸卡浮在场景上）');
+  assert.ok(/\.v5w-oldfriends\{[^}]*pointer-events:none/.test(css), '挂绳组不挡点击，只有照片按钮可点');
+  assert.ok(/\.v5w-oldfriend\{[^}]*pointer-events:auto/.test(css), '旧照片按钮可点');
+});
+

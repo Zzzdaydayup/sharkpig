@@ -618,6 +618,36 @@ export function normalizeSecondLife(raw) {
     gacha = addGachaStamps(gacha, CAPSULE_RULES.welcomeStamps);
   }
 
+  // 10c) Travel V5.3：旧日旅行记忆种子 —— 旧卡不是收藏，是它以前去过的地方 / 认识的人。
+  //      从（清洗后的）gacha.cards 读取已拥有的旧卡：city:<id> → visited「以前去过」
+  //      {id, visits:1, lastAt:0}；friend:<id> → friends 旧识记录（metAt:0, lastMetAt:0, times:1）。
+  //      只补缺：已有 visited / friends 保留真实值，不覆盖；不 seed keepsakes（旧物由旧卡展示）；
+  //      不增加 stats、不碰 trip/status/awaySince；不修改 gacha.cards；重复 normalize 幂等。
+  for (const [cardKey, count] of Object.entries(gacha.cards)) {
+    if (!(Number(count) > 0)) continue;
+    if (cardKey.startsWith('city:')) {
+      const cid = cardKey.slice('city:'.length);
+      if (!cityOf(cid) || own(visited, cid)) continue;
+      visited[cid] = { id: cid, visits: 1, lastAt: 0 };
+    } else if (cardKey.startsWith('friend:')) {
+      const fid = cardKey.slice('friend:'.length);
+      const def = friendDefOf(fid);
+      if (!def || own(friends, fid)) continue;
+      const fc = def.cityId ? cityOf(def.cityId) : null;
+      friends[fid] = {
+        id: fid,
+        name: text(def.name, 40) || fid,
+        role: text(def.role, 40),
+        image: artUrl(def.image, 'friend', fid),
+        placeName: fc ? fc.name : '',
+        cityId: fc ? fc.id : '',
+        metAt: 0,
+        lastMetAt: 0,
+        times: 1,
+      };
+    }
+  }
+
   // 11) 内部节奏字段 + 诊断统计
   const rawStats = isObj(src.stats) ? src.stats : {};
   const returnsCount = returns.length;
@@ -865,11 +895,47 @@ function pickBySeed(pool, seed, salt) {
 }
 
 /**
+ * 旧 gacha 卡册里的旧城 id（city:<id>，有效城，次数 > 0）。Travel V5.3：只作为「重访」分支的优先候选，
+ * 不增加概率/路线；无旧城卡 → 空数组，选城与旧版完全一致。
+ */
+function oldCityIdsFromGacha(gacha) {
+  const cards = isObj(gacha) && isObj(gacha.cards) ? gacha.cards : null;
+  if (!cards) return [];
+  const ids = [];
+  for (const [key, count] of Object.entries(cards)) {
+    if (!(Number(count) > 0) || !key.startsWith('city:')) continue;
+    const id = key.slice('city:'.length);
+    if (cityOf(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * 旧友卡里的「本地旧友」：friend:<id> 已拥有、friendDefOf 有效、非 guest、且朋友定义的城市就是本次返回的城。
+ * 没有 → ''（旧友重逢不触发，既有 friend/guest 逻辑照旧）。
+ */
+function oldLocalFriendForCity(gacha, cityId) {
+  const cards = isObj(gacha) && isObj(gacha.cards) ? gacha.cards : null;
+  if (!cards || !cityOf(cityId)) return '';
+  const ids = [];
+  for (const [key, count] of Object.entries(cards)) {
+    if (!(Number(count) > 0) || !key.startsWith('friend:')) continue;
+    const fid = key.slice('friend:'.length);
+    const def = friendDefOf(fid);
+    if (!def || def.guest === true) continue;
+    if (def.cityId === cityId) ids.push(fid);
+  }
+  ids.sort();
+  return ids[0] || '';
+}
+
+/**
  * 它自己选下一座城（内部函数，不导出——玩家没有选城接口）。
  * 首趟：SL_STARTER_CITIES 里挑一座还没去过的深度城（内容库的「首趟优先」）。
  * 之后：按 SL_RULES 的三条分支（赴约 / 重访 / 探索）从候选里确定性挑一座。
+ * Travel V5.3：重访分支里若 oldCityIds 非空，优先旧城（visits<3 优先；否则旧城）；无旧城卡时与旧版一致。
  */
-function chooseTripCity({ visited, promises, seed, first }) {
+function chooseTripCity({ visited, promises, seed, first, oldCityIds }) {
   const allIds = CITY_LIST.map((c) => c.id);
   if (first) {
     const starters = (Array.isArray(SL_STARTER_CITIES) ? SL_STARTER_CITIES : [])
@@ -892,8 +958,26 @@ function chooseTripCity({ visited, promises, seed, first }) {
   if (promiseCities.length && roll < SL_RULES.promiseRouteChance) {
     pool = promiseCities;
   } else if (visitedIds.length && roll < SL_RULES.promiseRouteChance + SL_RULES.revisitRouteChance) {
-    const deepen = visitedIds.filter((id) => (visited[id].visits || 0) < 3);
-    pool = deepen.length ? deepen : (unvisited.length ? unvisited : visitedIds);
+    // Travel V5.3：重访分支（既有 25% 区间）里，旧城卡城市优先「旧地重游」。
+    //  - 旧城且 visits<3 → 只从这些里挑；
+    //  - 否则若还有旧城（都到访 ≥3）→ 仍从旧城里挑（旧卡优先，不新增概率）；
+    //  - 无旧城卡 / 旧城已不在 visited（坏档）→ 完全走旧逻辑。
+    const oldSet = new Set((Array.isArray(oldCityIds) ? oldCityIds : [])
+      .map((v) => {
+        const s = typeof v === 'string' ? v.trim() : '';
+        return s.startsWith('city:') ? s.slice('city:'.length) : s;
+      })
+      .filter((id) => cityOf(id)));
+    const oldVisited = oldSet.size ? visitedIds.filter((id) => oldSet.has(id)) : [];
+    const oldDeepen = oldVisited.filter((id) => (visited[id].visits || 0) < 3);
+    if (oldDeepen.length) {
+      pool = oldDeepen;
+    } else if (oldVisited.length) {
+      pool = oldVisited;
+    } else {
+      const deepen = visitedIds.filter((id) => (visited[id].visits || 0) < 3);
+      pool = deepen.length ? deepen : (unvisited.length ? unvisited : visitedIds);
+    }
   } else {
     pool = unvisited.length ? unvisited : (visitedIds.length ? visitedIds : allIds);
   }
@@ -1038,7 +1122,7 @@ function chooseTake({ basket, inventory, keepsakes, seed, first }) {
  * 卡片、人物、物件、变化、约定一律按内容库给的 id 落库；id 不合法就安全降级（null/兜底）。
  * 不要求玩家领取：物品与记忆在归来这一刻就已入库，seen 只表示有没有打开看过。
  */
-function makeReturnRecord(work, trip, city, at) {
+function makeReturnRecord(work, trip, city, at, oldFriendId = '') {
   const { keepsakes, friends, habits, promises } = work;
   const seed = trip.seed;
   const stage = trip.stage;
@@ -1048,6 +1132,11 @@ function makeReturnRecord(work, trip, city, at) {
   );
   const mat = isObj(rawMaterial) ? rawMaterial : {};
   const rawPhoto = isObj(mat.photo) ? mat.photo : {};
+  // Travel V5.3 旧友重逢：已拥有该城本地旧友卡（非 guest；friendDefOf(id).cityId === city.id）时，
+  // 这次 return 的 friend 换成该旧友（覆盖内容材料给的 mat.friendId）。不新增卡/奖励；guest 逻辑不变。
+  const oldFriendWanted = idText(oldFriendId, 60);
+  const oldFriendDef = friendDefOf(oldFriendWanted);
+  const oldFriendUsed = !!(oldFriendDef && oldFriendDef.guest !== true && oldFriendDef.cityId === city.id);
 
   // 标题 / 短句 / 便条：内容优先；缺字段时用城市事实兜底（不编新事实）
   const title = text(mat.title, 60) || (city.name + ' · 第 ' + stage + ' 次');
@@ -1077,9 +1166,10 @@ function makeReturnRecord(work, trip, city, at) {
     caption,
   };
 
-  // 朋友（本地熟人）：首次遇见 metBefore=false；每次相遇 times+1
+  // 朋友（本地熟人）：首次遇见 metBefore=false；每次相遇 times+1。
+  // 旧友重逢（oldFriendUsed）：friend 用旧友卡的人，metBefore 必为 true；times 仍按现有 friends 记录 +1。
   let friend = null;
-  const friendId = idText(mat.friendId, 60);
+  const friendId = oldFriendUsed ? oldFriendWanted : idText(mat.friendId, 60);
   if (friendDefOf(friendId)) {
     const def = friendDefOf(friendId);
     const prev = own(friends, friendId) ? friends[friendId] : null;
@@ -1099,7 +1189,7 @@ function makeReturnRecord(work, trip, city, at) {
       name: friends[friendId].name,
       role: friends[friendId].role,
       image: friends[friendId].image,
-      metBefore: !!prev,
+      metBefore: oldFriendUsed || !!prev,
     };
   }
 
@@ -1576,6 +1666,8 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         promises: life.promises,
         seed: seedStr,
         first,
+        // Travel V5.3：旧城卡城市只作为「重访」分支的优先候选；首趟/赴约/探索分支不变。
+        oldCityIds: oldCityIdsFromGacha(life.gacha),
       });
       const city = cityOf(cityId);
       if (city) {
@@ -1668,7 +1760,9 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
       const friends = { ...life.friends };
       const habits = life.habits.map((h) => ({ ...h }));
       const promises = life.promises.map((p) => ({ ...p }));
-      let ret = makeReturnRecord({ keepsakes, friends, habits, promises }, trip, city, roundAt);
+      // Travel V5.3：返回到该城时若拥有本地旧友卡 → 本次 return 的 friend 换成该旧友（metBefore:true / times+1）。
+      const oldFriendId = oldLocalFriendForCity(life.gacha, city.id);
+      let ret = makeReturnRecord({ keepsakes, friends, habits, promises }, trip, city, roundAt, oldFriendId);
       // 极坏档：同一时刻同一城已有同 id 归来 → 加后缀，绝不覆盖记忆
       if (life.returns.some((r) => r.id === ret.id)) {
         let n = 2;

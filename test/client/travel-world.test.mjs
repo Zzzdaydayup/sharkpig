@@ -196,11 +196,17 @@ function makeCaps(over = {}) {
 }
 function makeOldGacha(stamps = 11) {
   const old = [
-    ['city:lisbon', '里斯本', 'SSR', 'city'], ['city:newyork', '纽约', 'SSR', 'city'], ['friend:grandma', '织毛衣的奶奶', 'SR', 'friend'],
-    ['friend:tea_owner', '茶馆老板', 'SR', 'friend'], ['object:ticket', '旧车票', 'SR', 'object'], ['object:coin', '旧硬币', 'R', 'object'],
-    ['object:shell', '小贝壳', 'R', 'object'], ['object:key', '旧钥匙', 'R', 'object'], ['object:ribbon', '红丝带', 'R', 'object'],
+    ['city:lisbon', '里斯本', 'SSR', 'city', '旧日的里斯本，电车比现在慢。', '', '/travel/photo/lisbon.jpg'],
+    ['city:newyork', '纽约', 'SSR', 'city', '旧日的纽约，霓虹灯还没睡。', '', '/travel/photo/newyork.jpg'],
+    ['friend:grandma', '织毛衣的奶奶', 'SR', 'friend', '她总在窗边织毛衣。', '邻居', ''],
+    ['friend:tea_owner', '茶馆老板', 'SR', 'friend', '茶馆的灯亮到很晚。', '旧识', ''],
+    ['object:ticket', '旧车票', 'SR', 'object', '目的地被磨得看不清了。', '', '/travel/art/object-ticket.jpg'],
+    ['object:coin', '旧硬币', 'R', 'object', '硬币背面有一道划痕。', '', '/travel/art/object-coin.jpg'],
+    ['object:shell', '小贝壳', 'R', 'object', '贴近耳朵有海的声音。', '', '/travel/art/object-shell.jpg'],
+    ['object:key', '旧钥匙', 'R', 'object', '不知道开哪一扇门。', '', '/travel/art/object-key.jpg'],
+    ['object:ribbon', '红丝带', 'R', 'object', '系在旧箱子上的红丝带。', '', '/travel/art/object-ribbon.jpg'],
   ];
-  const catalog = old.map(([id, name, rarity, kind]) => ({ id, name, rarity, kind, image: '', sub: '', line: '' }));
+  const catalog = old.map(([id, name, rarity, kind, line, sub, image]) => ({ id, name, rarity, kind, image: image || '', sub: sub || '', line: line || '' }));
   const owned = { 'city:lisbon': 2, 'city:newyork': 1, 'friend:grandma': 1, 'friend:tea_owner': 1, 'object:ticket': 1, 'object:coin': 1, 'object:shell': 1, 'object:key': 1, 'object:ribbon': 1 };
   return { stamps, pulls: 10, srPity: 3, ssrPity: 17, guaranteed: false, featuredId: 'city:lisbon', owned, ownedCount: 9,
     featured: catalog[0], catalog, rules: makeRules() };
@@ -337,6 +343,16 @@ function makeHarness(initialSt, server, extra = {}) {
         onClick: () => props.onHotspot && props.onHotspot(id),
       }, id)),
       wall,
+      (scene === 'room' ? (props.oldObjects || []) : []).map((o) => fake.React.createElement('button', {
+        key: 'oldobj-' + o.id, type: 'button', className: 'v5w-oldobj', 'data-v5-hot': 'old-object:' + o.id,
+        'data-v5-old-object': o.id, 'aria-label': '旧物：' + o.name,
+        onClick: () => props.onHotspot && props.onHotspot('old-object:' + o.id),
+      }, o.name)),
+      (scene === 'post' ? (props.oldFriends || []) : []).map((o) => fake.React.createElement('button', {
+        key: 'oldfr-' + o.id, type: 'button', className: 'v5w-oldfriend', 'data-v5-hot': 'old-friend:' + o.id,
+        'data-v5-old-friend': o.id, 'aria-label': '旧识：' + o.name,
+        onClick: () => props.onHotspot && props.onHotspot('old-friend:' + o.id),
+      }, o.name)),
     );
   };
   vm.runInNewContext(SRC_82 + '\n' + SRC_89A + '\n' + SRC_89 + '\n;globalThis.__TravelWorld = TravelWorld;\n', sandbox, { filename: '89-travel-world.js' });
@@ -425,6 +441,16 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(SRC_80.includes('CanteenBento'), 'away 便当组件接进食堂');
   assert.ok(SRC_80.includes('if (awayNow && sel)') && SRC_80.includes('disabled: awayNow || !sel'), 'away 时不能走 /feed、不能放桌上');
   assert.ok(SRC_80.includes("act('/feed'"), '在家喂食原逻辑保留');
+  // V5.3：旧邮册格页彻底删除；旧城卡→旧日明信片；object/friend 旧卡→旧物/旧识（不加入册子）
+  assert.ok(!SRC_89.includes('data-v5-old-album') && !SRC_89.includes('data-v5-old-card') && !SRC_89.includes('twOldAlbum'), '旧邮册格页/旧逻辑已删除');
+  assert.ok(!SRC_89.includes('旧邮册'), '不再出现旧邮册旧文案');
+  assert.ok(SRC_89.includes('twOldCityPostcards') && SRC_89.includes("source: 'old'") && SRC_89.includes("'old:' + c.id"), '旧城卡 → source old 的旧日明信片');
+  assert.ok(SRC_89.includes('twOldObjects') && SRC_89.includes('twOldFriends') && SRC_89.includes("hot.indexOf('old-object:') === 0") && SRC_89.includes("hot.indexOf('old-friend:') === 0"), '89 派生 oldObjects/oldFriends 并接 old-object:/old-friend: 热点');
+  assert.ok(SRC_89.includes('oldObjects,') && SRC_89.includes('oldFriends,') && SRC_89.includes('wallPcs = allPcs.filter'), 'oldObjects/oldFriends 传 88；墙上只钉新明信片');
+  assert.ok(SRC_89.includes("pc.source !== 'old' && (pc.source === 'away'") && SRC_89.includes('!isOldPc'), 'old 明信片不显示“在路上”/不出现展开这趟小记');
+  assert.ok(SRC_89.includes("data-v5-old-day") && SRC_89.includes("data-v5-return-revisit"), '旧日页/旧地重游锚点');
+  assert.ok(SRC_89A.includes('function TwOldMemory') && SRC_89A.includes('data-v5-old-memory') && SRC_89A.includes('旧物 · 一直留在屋里') && SRC_89A.includes('重逢 ×'), '89a 旧物/旧识小卡');
+  assert.ok(!SRC_89A.includes('data-v5-old-album') && !SRC_89A.includes('data-v5-old-card'), '89a 不复活旧邮册');
   assert.ok(SRC_89.includes('/life/capsule') && SRC_89.includes('/life/clover') && SRC_89.includes('/life/see'), '新接口走 act');
   assert.ok(SRC_89.includes('await actFn(req.path, req.body)') || SRC_89.includes("await actFn('/life/capsule'"), '所有请求经 act');
   assert.ok(!SRC_89.includes('fetch(') && !SRC_89.includes('XMLHttpRequest'), '不自己 fetch');
@@ -624,7 +650,7 @@ test('明信片翻转：3D 类与 reduced-motion；非 24 城插画缺失回退�
 
 // ═════════════════════════════ 5. 手账书 ═════════════════════════════
 
-test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）；点缩略卡开单张、合上回原页；翻页/旧邮册末页/键盘', async () => {
+test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）；旧日明信片同册 4 张/页；无旧邮册格页；点旧日卡开单张回原页；键盘', async () => {
   const six = [
     makeRet({ id: 'ret-1', cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车', note: '书店门口有只猫。', at: T1 }),
     makeRet({ id: 'ret-2', cityId: 'capetown', cityName: '开普敦', title: '桌山的云', note: '山顶的云跑得很快。', at: T2 }),
@@ -639,10 +665,11 @@ test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）�
   await hh.click(hh.hot('desk'));
   let book = hh.oneAttr('data-v5-overlay', 'book');
   assert.equal(book.props['data-v5-book-page'], '0');
-  assert.equal(book.props['data-v5-book-total'], '3', '6 张 = 2 页册页 + 1 页旧邮册');
+  assert.equal(book.props['data-v5-book-total'], '2', '6 张新明信片 + 2 张旧日明信片 = 8 张 = 2 页册页（不再有旧邮册独立页）');
   assert.equal(book.props['data-v5-book-spread'], '1');
   assert.equal(book.props['data-v5-book-kind'], 'spread');
   assert.equal(book.props['data-v5-book-side'], undefined, '册页没有书页翻面');
+  assert.equal(book.props['data-v5-old-day'], undefined, '第 1 页没有旧日卡');
   assert.equal(hh.byAttr('data-v5-book-card').length, 4, '一页摊开 4 张缩略卡');
   assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-1', 'ret-2', 'ret-3', 'ret-4']);
   assert.equal(hh.byAttr('data-v5-book-card').filter((n) => clsOf(n).includes('tw-bk-card')).length, 4);
@@ -650,7 +677,7 @@ test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）�
   assert.equal(hh.byClass('tw-book-page-right').length, 1);
   assert.equal(hh.byClass('tw-book-gutter').length, 1, '有中缝');
   let text = hh.text();
-  for (const phrase of ['它带回来的手账', '旅行明信片册', '第 1–4 张 / 共 6 张', '1 / 3', '点一张，拿起来看', '里斯本', '开普敦', '波尔图', '京都', '9月13日', '9月12日']) assert.ok(text.includes(phrase), '册页应出现：' + phrase);
+  for (const phrase of ['它带回来的手账', '旅行明信片册', '第 1–4 张 / 共 8 张', '1 / 2', '点一张，拿起来看', '里斯本', '开普敦', '波尔图', '京都', '9月13日', '9月12日']) assert.ok(text.includes(phrase), '册页应出现：' + phrase);
   assert.equal(hh.byClass('tw-bk-stamp').length, 4, '每张有小邮票');
   assert.equal(hh.byClass('tw-bk-tape').length, 4, '每张有小胶带');
   assert.ok(hh.byClass('tw-bk-mark').length >= 4, '朋友/小物小记号');
@@ -659,19 +686,23 @@ test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）�
   assert.equal(hh.byAttr('data-v5-action', 'book-flip').length, 0, '册页没有翻到背面');
   assert.equal(hh.byAttr('data-v5-action', 'book-more').length, 0, '册页没有展开手账按钮');
   assert.ok(!hh.text().includes('翻到背面') && !hh.text().includes('展开手账'), '册页底部无旧按钮');
+  assert.ok(!hh.text().includes('旧邮册'), '旧邮册独立页已删');
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0, '不再有 data-v5-old-album 旧格子页');
+  assert.equal(hh.byAttr('data-v5-old-card').length, 0, '不再有 data-v5-old-card 旧格');
+  assert.equal(hh.byClass('tw-old-card').length, 0, '不再渲染旧邮册格子');
   assertClean(hh, '手账册页第 1 页');
 
   // 点任意一张缩略卡 → 同一套单张明信片详情；不是循环替换书
   await hh.click(hh.oneAttr('data-v5-book-card', 'ret-2'));
   assert.equal(hh.byAttr('data-v5-overlay', 'book').length, 0);
-  const modal = hh.oneAttr('data-v5-overlay', 'postcard');
+  let modal = hh.oneAttr('data-v5-overlay', 'postcard');
   assert.equal(modal.props['data-v5-pc-modal'], 'ret-2');
   assert.equal(modal.props['data-v5-pc-from-book'], '1', '从册页拿起来看的');
   assert.equal(hh.byAttr('data-v5-postcard', 'ret-2').length, 1, '同一套 data-v5-postcard 锚点');
   assert.equal(hh.one('tw-pc').props['data-v5-side'], 'front');
   await hh.click(hh.oneAttr('data-v5-action', 'postcard-flip'));
   assert.equal(hh.one('tw-pc').props['data-v5-side'], 'back');
-  assert.ok(hh.text().includes('展开这趟小记'), '明信片背面叫小记');
+  assert.ok(hh.text().includes('展开这趟小记'), '新明信片背面仍叫小记');
   assert.ok(hh.text().includes('山顶的云跑得很快。'));
   await hh.click(hh.oneAttr('data-v5-action', 'postcard-more'));
   assert.ok(hh.text().includes('收起小记') && !hh.text().includes('手账'), '明信片小记不叫手账');
@@ -683,83 +714,94 @@ test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）�
   assert.equal(book.props['data-v5-book-page'], '0');
   assert.equal(hh.byAttr('data-v5-book-card').length, 4);
 
-  // 下一页：第 5–6 张（右页只 1 张；左页空位）
+  // 下一页：第 5–8 张（2 张新 + 2 张旧日明信片）；旧日卡有「旧日」标与「重游 ×N」
   await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
   book = hh.oneAttr('data-v5-overlay', 'book');
   assert.equal(book.props['data-v5-book-page'], '1');
   assert.equal(book.props['data-v5-book-spread'], '2');
-  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-5', 'ret-6']);
-  assert.equal(hh.byAttr('data-v5-book-card').length, 2);
+  assert.equal(book.props['data-v5-old-day'], '1', '本页有旧日明信片');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-5', 'ret-6', 'old:city:lisbon', 'old:city:newyork']);
   text = hh.text();
-  for (const phrase of ['第 5–6 张 / 共 6 张', '2 / 3', '巴黎', '霍巴特']) assert.ok(text.includes(phrase), '第 2 页应出现：' + phrase);
-  assertClean(hh, '手账册页第 2 页');
+  for (const phrase of ['第 5–8 张 / 共 8 张', '2 / 2', '巴黎', '霍巴特', '里斯本', '纽约', '旧日', '重游 ×1', '旧日 · 它以前去过的地方，重游会盖新戳']) assert.ok(text.includes(phrase), '第 2 页应出现：' + phrase);
+  const oldLisbonCard = hh.oneAttr('data-v5-book-card', 'old:city:lisbon');
+  assert.equal(oldLisbonCard.props['data-v5-old-postcard'], 'city:lisbon', '旧日卡带旧卡 id');
+  assert.equal(oldLisbonCard.props['data-v5-revisit'], '1', '里斯本 returns 同城 1 条 → 重游 ×1');
+  assert.ok(clsOf(oldLisbonCard).includes('tw-bk-old'));
+  assert.ok(!clsOf(oldLisbonCard).includes('tw-bk-away'), '旧日卡不是在途卡');
+  assert.ok(text.includes('重游 ×1'));
+  const oldNyCard = hh.oneAttr('data-v5-book-card', 'old:city:newyork');
+  assert.equal(oldNyCard.props['data-v5-revisit'], undefined, '纽约没有新 return → 不显示重游次数');
+  assert.equal(hh.byAttr('data-v5-old-mark', '1').length, 2, '两张旧日卡都有旧日标');
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0);
+  assert.equal(hh.byAttr('data-v5-old-card').length, 0);
+  assertClean(hh, '手账册页第 2 页（含旧日）');
 
-  // 从第 2 页拿一张、合上 → 回第 2 页（bookPage 不丢）
-  await hh.click(hh.oneAttr('data-v5-book-card', 'ret-6'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'postcard').props['data-v5-pc-modal'], 'ret-6');
+  // 点旧日明信片 → 同一套单张明信片 overlay（source old）；关闭回原册页
+  await hh.click(oldLisbonCard);
+  modal = hh.oneAttr('data-v5-overlay', 'postcard');
+  assert.equal(modal.props['data-v5-pc-modal'], 'old:city:lisbon');
+  assert.equal(modal.props['data-v5-pc-from-book'], '1');
+  let pc = hh.one('tw-pc');
+  assert.equal(pc.props['data-v5-postcard'], 'old:city:lisbon');
+  assert.equal(pc.props['data-v5-old-postcard'], 'city:lisbon');
+  assert.equal(pc.props['data-v5-pc-source'], 'old');
+  assert.equal(pc.props['data-v5-side'], 'front');
+  text = hh.text();
+  for (const phrase of ['里斯本', '旧日的里斯本，电车比现在慢。', '旧日', '重游 ×1']) assert.ok(text.includes(phrase), '旧日明信片正面：' + phrase);
+  assert.ok(!text.includes('在路上'), '旧日明信片不显示「在路上」');
+  assert.ok(!text.includes('收起小记') && !text.includes('展开这趟小记'), '旧日明信片没有新小记按钮');
+  // 翻面：背面日期「旧日」，仍不出“在路上”，也没有展开小记
+  await hh.click(hh.oneAttr('data-v5-action', 'postcard-flip'));
+  assert.equal(hh.one('tw-pc').props['data-v5-side'], 'back');
+  text = hh.text();
+  for (const phrase of ['旧日 · 里斯本', '旧日的里斯本，电车比现在慢。', '旧日']) assert.ok(text.includes(phrase), '旧日明信片背面：' + phrase);
+  assert.ok(!text.includes('在路上') && !text.includes('寄自远方'), 'old 不显示在路上/寄自远方小条');
+  assert.equal(hh.byAttr('data-v5-back-away').length, 0, '旧日背面没有 away 小条');
+  assert.equal(hh.byAttr('data-v5-action', 'postcard-more').length, 0, 'old 不出现展开这趟小记');
+  assert.ok(!hh.text().includes('收起小记') && !hh.text().includes('展开这趟小记'));
+  assertClean(hh, '旧日明信片背面');
+  // 合上 → 回第 2 页（原册页）
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1', '回原第 2 页');
-  assert.equal(hh.byAttr('data-v5-book-card', 'ret-6').length, 1);
-
-  // 下一页：末页旧邮册只列旧 9 卡（无 132 空表）；没有缩略卡
-  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
+  assert.equal(hh.byAttr('data-v5-overlay', 'book').length, 1);
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1', '合上旧日明信片回原第 2 页');
+  assert.equal(hh.byAttr('data-v5-book-card', 'old:city:lisbon').length, 1);
+  // 键盘翻页 + 关书
   book = hh.oneAttr('data-v5-overlay', 'book');
-  assert.equal(book.props['data-v5-book-page'], '2');
-  assert.equal(book.props['data-v5-book-kind'], 'old');
-  assert.equal(hh.byAttr('data-v5-book-card').length, 0);
-  assert.equal(hh.byClass('tw-old').length, 1);
-  assert.equal(hh.byClass('tw-old-card').length, 9, '旧邮册只有旧 gacha 已拥有的 9 张');
-  assert.equal(hh.byAttr('data-v5-old-card').length, 9);
-  assert.equal(hh.byAttr('data-v5-old-card', 'city:lisbon').length, 1);
-  assert.equal(hh.byAttr('data-v5-old-card', 'object:ribbon').length, 1);
-  assert.ok(hh.text().includes('旧邮册') && hh.text().includes('共 9 张') && hh.text().includes('3 / 3'));
-  assert.ok(hh.text().includes('里斯本') && hh.text().includes('红丝带'));
-  assert.ok(!hh.text().includes('132'), '不出现 132 空卡表');
-  assert.equal(hh.byAttr('data-v5-filter').length, 0, '无筛选表');
-  assert.equal(hh.oneAttr('data-v5-action', 'book-next').props.disabled, true, '末页下一页禁用');
-  assert.equal(hh.byAttr('data-v5-action', 'book-flip').length, 0);
-  assert.equal(hh.byAttr('data-v5-action', 'book-more').length, 0);
-  assertClean(hh, '手账旧邮册');
-
-  // 键盘：左回第 2 页；右回旧邮册；按钮也可翻
-  assert.equal(typeof book.props.onKeyDown, 'function');
   book.props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
   hh.paint();
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
-  assert.equal(hh.byAttr('data-v5-book-card').length, 2);
-  hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
-  hh.paint();
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '2');
-  await hh.click(hh.oneAttr('data-v5-action', 'book-prev'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
-  await hh.click(hh.oneAttr('data-v5-action', 'book-prev'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '0');
   assert.equal(hh.oneAttr('data-v5-action', 'book-prev').props.disabled, true, '首页上一页禁用');
-  // Esc 合上；合上回场景
+  hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  hh.paint();
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
+  assert.equal(hh.oneAttr('data-v5-action', 'book-next').props.disabled, true, '8 张 = 2 页；末页下一页禁用');
+  await hh.click(hh.oneAttr('data-v5-action', 'book-prev'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '0');
   hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'Escape', preventDefault() {} });
   hh.paint();
-  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '合上手账回场景');
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, 'Esc 合上手账回场景');
   assert.equal(hh.stageProps().scene, 'room');
-  assert.equal(hh.state.calls.length, 0, '翻书/看单张不发请求');
+  assert.equal(hh.state.calls.length, 0, '翻书/看旧日明信片不发请求');
 });
 
-test('手账册页边界：N=0 空页+旧邮册；N=1 单卡单页；N=4 单页；N=5 两页；都没有翻面', async () => {
-  // 无 return：第一页空态，下一页旧邮册
+test('手账册页边界：N=0 空页（无旧邮册页）；N=1 单卡；N=4 单页；N=5 两页；都没有翻面', async () => {
+  // 无新明信片、无旧城卡：只有一页空态（旧邮册独立页已删）
   const s0 = worldHome({ returns: [], unseenReturns: 0 });
+  s0.gacha = Object.assign({}, s0.gacha, { owned: {}, ownedCount: 0, catalog: [] });
   const h0 = makeHarness({ phase: 'idle', secondLife: s0 }, null);
   h0.paint();
   await h0.click(h0.hot('desk'));
   let b = h0.oneAttr('data-v5-overlay', 'book');
-  assert.equal(b.props['data-v5-book-total'], '2', '空册页 + 旧邮册');
+  assert.equal(b.props['data-v5-book-total'], '1', 'N=0 只有 1 页空册页，不再有旧邮册页');
   assert.equal(h0.byAttr('data-v5-book-card').length, 0);
   assert.equal(h0.byClass('tw-book-empty-page').length, 1);
   assert.ok(h0.text().includes('这本明信片册还空着') && h0.text().includes('还没有明信片'));
+  assert.equal(h0.byAttr('data-v5-old-day').length, 0);
+  assert.equal(h0.byAttr('data-v5-old-album').length, 0);
+  assert.equal(h0.oneAttr('data-v5-action', 'book-next').props.disabled, true);
   assertClean(h0, '手账 N=0');
-  await h0.click(h0.oneAttr('data-v5-action', 'book-next'));
-  assert.equal(h0.oneAttr('data-v5-overlay', 'book').props['data-v5-book-kind'], 'old');
-  assert.equal(h0.byClass('tw-old-card').length, 9);
 
-  // N=1：单卡单页；左页 1 张、右页空位提示；没有旧邮册时总页数 1
+  // N=1：单卡单页；左页 1 张、右页空位提示
   const s1 = worldHome({ returns: [makeRet({ id: 'ret-one', cityName: '里斯本' })] });
   s1.gacha = Object.assign({}, s1.gacha, { owned: {}, ownedCount: 0, catalog: [] });
   const h1 = makeHarness({ phase: 'idle', secondLife: s1 }, null);
@@ -787,7 +829,7 @@ test('手账册页边界：N=0 空页+旧邮册；N=1 单卡单页；N=4 单页�
   assert.equal(h4.byClass('tw-pc').length, 0);
   assertClean(h4, '手账 N=4');
 
-  // N=5：两页（4 + 1），没有旧邮册
+  // N=5：两页（4 + 1）
   const five = [1, 2, 3, 4, 5].map((n) => makeRet({ id: 'ret-' + n, cityId: ['lisbon', 'capetown', 'porto', 'kyoto', 'paris'][n - 1], cityName: ['里斯本', '开普敦', '波尔图', '京都', '巴黎'][n - 1] }));
   const s5 = worldHome({ returns: five });
   s5.gacha = Object.assign({}, s5.gacha, { owned: {}, ownedCount: 0, catalog: [] });
@@ -806,6 +848,232 @@ test('手账册页边界：N=0 空页+旧邮册；N=1 单卡单页；N=4 单页�
   assert.equal(h5.byAttr('data-v5-action', 'book-flip').length, 0);
   assert.equal(h5.byAttr('data-v5-action', 'book-more').length, 0);
   assertClean(h5, '手账 N=5');
+});
+
+test('旧日明信片：无新明信片时只有旧城卡也成册；7 城 + 2 旧物（用户形状）→ 3 页、旧城卡在末页、旧物不入册；重游 ×N 来自 returns', async () => {
+  const cityRows = [['lisbon', '里斯本'], ['newyork', '纽约'], ['paris', '巴黎'], ['kyoto', '京都'], ['hobart', '霍巴特'], ['capetown', '开普敦'], ['porto', '波尔图']];
+  const objRows = [['key', '旧钥匙'], ['postcard', '旧明信片']];
+  const catalog = cityRows.map(([id, name], i) => ({ id: 'city:' + id, name, rarity: i < 6 ? 'SSR' : 'SR', kind: 'city', line: '旧日的' + name + '，慢慢走。', sub: '', image: API_BASE + '/travel/photo/' + id + '.jpg' }))
+    .concat(objRows.map(([id, name]) => ({ id: 'object:' + id, name, rarity: 'R', kind: 'object', line: name + '的一点旧话。', sub: '', image: API_BASE + '/travel/art/object-' + id + '.jpg' })));
+  const owned = {};
+  cityRows.forEach(([id], i) => { owned['city:' + id] = i < 6 ? 1 : 2; });
+  objRows.forEach(([id]) => { owned['object:' + id] = 1; });
+  const g = Object.assign({}, makeOldGacha(), { owned, ownedCount: Object.keys(owned).length, catalog });
+  const returns = [
+    makeRet({ id: 'ret-a', cityId: 'lisbon', cityName: '里斯本' }),
+    makeRet({ id: 'ret-b', cityId: 'capetown', cityName: '开普敦' }),
+    makeRet({ id: 'ret-c', cityId: 'lisbon', cityName: '里斯本' }),
+  ];
+  const initial = worldHome({ returns, gacha: g });
+  const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
+  hh.paint();
+  // 旧物传 88；旧城卡不进旧物；用户形状无旧友
+  assert.deepEqual(Array.from(hh.stageProps().oldObjects, (o) => o.id), ['object:key', 'object:postcard'], '7 城 + 2 旧物：oldObjects 只含 object: 旧卡');
+  assert.equal(hh.stageProps().oldFriends.length, 0, '没有 friend: 旧卡 → oldFriends 为空');
+  assert.ok(hh.stageProps().oldObjects.every((o) => o.name && o.line && o.image != null));
+  await hh.click(hh.hot('desk'));
+  let b = hh.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '3', '3 张新 + 7 城旧日 = 10 张 → 3 页；旧物不占册页');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-a', 'ret-b', 'ret-c', 'old:city:lisbon']);
+  assert.equal(hh.oneAttr('data-v5-book-card', 'old:city:lisbon').props['data-v5-revisit'], '2', '里斯本同城 return 2 条 → 重游 ×2');
+  assert.ok(hh.text().includes('重游 ×2'));
+  assert.ok(!hh.byAttr('data-v5-book-card').some((n) => /object:/.test(String(n.props['data-v5-book-card']))), '旧物不进明信片册');
+  // 第 2 页：纽约/巴黎/京都/霍巴特（都无 return → 无重游标）
+  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['old:city:newyork', 'old:city:paris', 'old:city:kyoto', 'old:city:hobart']);
+  assert.equal(hh.byAttr('data-v5-revisit').length, 0, '这四城没有 return → 不显示重游');
+  assert.ok(!hh.text().includes('重游 ×'));
+  // 第 3 页：开普敦（×1）/波尔图（0）
+  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
+  b = hh.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-page'], '2');
+  assert.equal(hh.oneAttr('data-v5-action', 'book-next').props.disabled, true, '10 张 = 3 页');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['old:city:capetown', 'old:city:porto']);
+  assert.equal(hh.oneAttr('data-v5-book-card', 'old:city:capetown').props['data-v5-revisit'], '1', '开普敦 return 1 条 → 重游 ×1');
+  assert.equal(hh.oneAttr('data-v5-book-card', 'old:city:porto').props['data-v5-revisit'], undefined);
+  assert.ok(hh.text().includes('重游 ×1'));
+  let bookText = textOf(hh.oneAttr('data-v5-overlay', 'book'));
+  assert.ok(!bookText.includes('旧钥匙') && !bookText.includes('旧明信片'), '旧物名字不进册页');
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0);
+  assert.equal(hh.byAttr('data-v5-old-card').length, 0);
+  assertClean(hh, '用户形状旧日册页');
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+
+  // 只有旧城卡、没有新明信片：册子正常显示旧日页（不空）
+  const only = worldHome({ returns: [], unseenReturns: 0 });
+  const ho = makeHarness({ phase: 'idle', secondLife: only }, null);
+  ho.paint();
+  await ho.click(ho.hot('desk'));
+  b = ho.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '1');
+  assert.equal(b.props['data-v5-old-day'], '1');
+  assert.deepEqual(ho.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['old:city:lisbon', 'old:city:newyork']);
+  assert.ok(ho.text().includes('第 1–2 张 / 共 2 张 · 1 / 1'));
+  assert.ok(ho.text().includes('里斯本') && ho.text().includes('纽约') && ho.text().includes('旧日'));
+  assert.equal(ho.byClass('tw-book-empty-page').length, 0, '有旧日卡就不是空册');
+  assert.equal(ho.byAttr('data-v5-revisit').length, 0, '没有 return → 无重游标');
+  assertClean(ho, '只有旧日卡');
+});
+
+test('旧地重游：新 return 到旧城卡城市 → 册页/单张「旧地重游」标；旧日卡仍只显示「旧日」与重游次数', async () => {
+  const initial = worldHome(); // 默认 returns：里斯本（旧城卡城市）+ 开普敦
+  const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
+  hh.paint();
+  await hh.click(hh.hot('desk'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-total'], '1', '2 新 + 2 旧城 = 4 张 / 1 页');
+  const newCard = hh.oneAttr('data-v5-book-card', 'ret-lisbon');
+  assert.equal(newCard.props['data-v5-revisit'], 'new', '新 return 到旧城 → 旧地重游');
+  assert.ok(clsOf(newCard).includes('tw-bk-revisit-new'));
+  assert.ok(hh.text().includes('旧地重游'));
+  const oldCard = hh.oneAttr('data-v5-book-card', 'old:city:lisbon');
+  assert.equal(oldCard.props['data-v5-revisit'], '1');
+  assert.ok(hh.text().includes('重游 ×1'));
+  // 打开新明信片：正面旧地重游标；不是 old；没有「在路上」
+  await hh.click(newCard);
+  let pc = hh.one('tw-pc');
+  assert.equal(pc.props['data-v5-pc-source'], 'return');
+  assert.equal(pc.props['data-v5-return-revisit'], '1');
+  assert.ok(hh.text().includes('旧地重游'));
+  assert.ok(!hh.text().includes('重游 ×'));
+  assert.ok(!hh.text().includes('在路上'));
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  // 打开旧日里斯本：只有旧日同城重游次数，不显示「旧地重游」
+  await hh.click(hh.oneAttr('data-v5-book-card', 'old:city:lisbon'));
+  pc = hh.one('tw-pc');
+  assert.equal(pc.props['data-v5-pc-source'], 'old');
+  assert.equal(pc.props['data-v5-return-revisit'], undefined);
+  assert.equal(hh.byAttr('data-v5-revisit-mark', '1').length, 1, '旧日卡重游 ×1 标');
+  assert.ok(hh.text().includes('重游 ×1'));
+  assert.ok(!hh.text().includes('旧地重游'), '旧日卡不冒充新 return');
+  assertClean(hh, '旧地重游单张');
+});
+
+test('旧物/旧识：oldObjects/oldFriends 传 88；old-object/old-friend → 小卡 overlay；ESC/遮罩/× 可关；不进册子；旧友 fixture 重逢次数', async () => {
+  const initial = worldHome({ friends: [{ id: 'grandma', name: '织毛衣的奶奶', role: '邻居', image: '', metAt: T1, times: 3 }] });
+  const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
+  hh.paint();
+  // 旧物传 88：object: 旧卡；旧友传 88：friend: 旧卡 + friends.times
+  const objs = hh.stageProps().oldObjects;
+  assert.deepEqual(Array.from(objs, (o) => o.id), ['object:ticket', 'object:coin', 'object:shell', 'object:key', 'object:ribbon']);
+  for (const o of objs) for (const k of ['id', 'name', 'image', 'line']) assert.ok(o[k] != null, 'oldObject 字段 ' + k);
+  const frs = hh.stageProps().oldFriends;
+  assert.deepEqual(Array.from(frs, (o) => o.id), ['friend:grandma', 'friend:tea_owner']);
+  let grandma = frs.find((o) => o.id === 'friend:grandma');
+  assert.equal(grandma.name, '织毛衣的奶奶');
+  assert.equal(grandma.role, '邻居');
+  assert.equal(grandma.line, '她总在窗边织毛衣。');
+  assert.equal(grandma.times, 3, '重逢次数来自 secondLife.friends.times');
+  assert.equal(frs.find((o) => o.id === 'friend:tea_owner').times, 1, '没有 friends 记录的旧识至少 1 次');
+
+  // 旧物小卡（room）
+  const keyBtn = hh.oneAttr('data-v5-old-object', 'object:key');
+  assert.equal(keyBtn.props['data-v5-hot'], 'old-object:object:key', '旧物热点 id');
+  await hh.click(keyBtn);
+  let ov = hh.oneAttr('data-v5-overlay', 'old-object');
+  assert.equal(ov.props['data-v5-old-memory'], 'object');
+  assert.equal(ov.props['data-v5-old-object'], 'object:key');
+  let text = hh.text();
+  for (const phrase of ['旧钥匙', '不知道开哪一扇门。', '旧日', '旧物 · 一直留在屋里', '旧日的小东西 · 合上回小屋']) assert.ok(text.includes(phrase), '旧物小卡应出现：' + phrase);
+  assert.equal(hh.byClass('tw-oldmem-img').length, 1, '旧物图');
+  assert.equal(hh.stageProps().paused, true);
+  assert.equal(hh.byAttr('data-v5-old-card').length, 0);
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0);
+  assertClean(hh, '旧物小卡');
+  // × 关闭
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '× 合上旧物');
+  assert.equal(hh.stageProps().paused, false);
+  assert.equal(hh.stageProps().scene, 'room');
+  // 遮罩关闭
+  await hh.click(hh.oneAttr('data-v5-old-object', 'object:key'));
+  ov = hh.oneAttr('data-v5-overlay', 'old-object');
+  ov.props.onClick({ target: ov, currentTarget: ov });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '遮罩合上旧物');
+  // ESC 关闭
+  await hh.click(hh.oneAttr('data-v5-old-object', 'object:key'));
+  hh.oneAttr('data-v5-overlay', 'old-object').props.onKeyDown({ key: 'Escape', preventDefault() {} });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, 'ESC 合上旧物');
+
+  // 旧友小卡（post 邮局）
+  await hh.click(hh.hot('door'));
+  await hh.click(hh.hot('gate'));
+  assert.equal(hh.stageProps().scene, 'post');
+  const frBtn = hh.oneAttr('data-v5-old-friend', 'friend:grandma');
+  assert.equal(frBtn.props['data-v5-hot'], 'old-friend:friend:grandma', '旧友热点 id');
+  await hh.click(frBtn);
+  ov = hh.oneAttr('data-v5-overlay', 'old-friend');
+  assert.equal(ov.props['data-v5-old-memory'], 'friend');
+  assert.equal(ov.props['data-v5-old-friend'], 'friend:grandma');
+  text = hh.text();
+  for (const phrase of ['织毛衣的奶奶', '邻居', '她总在窗边织毛衣。', '重逢 ×3', '旧日', '旧识 · 以前在路上认识的朋友', '旧日认识的人 · 合上回邮局']) assert.ok(text.includes(phrase), '旧识小卡应出现：' + phrase);
+  assert.equal(hh.byAttr('data-v5-oldmem-times', '3').length, 1, '重逢次数锚点');
+  assert.equal(hh.stageProps().paused, true);
+  assertClean(hh, '旧识小卡');
+  // 遮罩关闭
+  ov.props.onClick({ target: ov, currentTarget: ov });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '遮罩合上旧识');
+  // 再开：ESC
+  await hh.click(hh.oneAttr('data-v5-old-friend', 'friend:grandma'));
+  hh.oneAttr('data-v5-overlay', 'old-friend').props.onKeyDown({ key: 'Escape', preventDefault() {} });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, 'ESC 合上旧识');
+  // 再开：×
+  await hh.click(hh.oneAttr('data-v5-old-friend', 'friend:tea_owner'));
+  text = hh.text();
+  assert.ok(text.includes('茶馆老板') && text.includes('旧识') && text.includes('茶馆的灯亮到很晚。') && text.includes('重逢 ×1'));
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0);
+  assert.equal(hh.stageProps().scene, 'post');
+
+  // 旧物/旧友不进明信片册（回屋打开书：2 新 + 2 旧城 = 4 张，1 页）
+  await hh.click(hh.hot('door')); // post -> garden
+  await hh.click(hh.hot('door')); // garden -> room
+  await hh.click(hh.hot('desk'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-total'], '1');
+  const ids = hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']);
+  assert.deepEqual(ids, ['ret-lisbon', 'ret-capetown', 'old:city:lisbon', 'old:city:newyork']);
+  assert.ok(!ids.some((x) => x.startsWith('object:') || x.startsWith('friend:')), '旧物/旧友不加入册子');
+  const bookText = textOf(hh.oneAttr('data-v5-overlay', 'book'));
+  assert.ok(!bookText.includes('旧钥匙') && !bookText.includes('织毛衣的奶奶'));
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.state.calls.length, 0, '旧物/旧友/册页全程不发 act');
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0);
+
+  // 无旧卡：oldObjects/oldFriends 为空；无旧物热点；册子无旧日页
+  const plain = worldHome();
+  plain.gacha = Object.assign({}, plain.gacha, { owned: {}, ownedCount: 0, catalog: [] });
+  plain.friends = [];
+  const hp = makeHarness({ phase: 'idle', secondLife: plain }, null);
+  hp.paint();
+  assert.equal(hp.stageProps().oldObjects.length, 0);
+  assert.equal(hp.stageProps().oldFriends.length, 0);
+  assert.equal(hp.byAttr('data-v5-old-object').length, 0);
+  assert.equal(hp.byAttr('data-v5-old-friend').length, 0);
+  await hp.click(hp.hot('desk'));
+  assert.equal(hp.oneAttr('data-v5-overlay', 'book').props['data-v5-book-total'], '1');
+  assert.equal(hp.oneAttr('data-v5-overlay', 'book').props['data-v5-old-day'], undefined);
+  assert.deepEqual(hp.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-lisbon', 'ret-capetown']);
+  assert.equal(hp.byClass('tw-bk-old').length, 0);
+  assertClean(hp, '无旧卡');
+
+  // 只有旧物/旧友、没有旧城卡：旧物/旧友仍传给 88，但册子没有旧日页
+  const oc = makeOldGacha();
+  oc.owned = { 'object:key': 1, 'friend:grandma': 1 };
+  oc.ownedCount = 2;
+  const onlyOf = worldHome({ gacha: oc });
+  const hof = makeHarness({ phase: 'idle', secondLife: onlyOf }, null);
+  hof.paint();
+  assert.equal(hof.stageProps().oldObjects.length, 1);
+  assert.equal(hof.stageProps().oldFriends.length, 1);
+  await hof.click(hof.hot('desk'));
+  assert.equal(hof.oneAttr('data-v5-overlay', 'book').props['data-v5-old-day'], undefined, '无旧城卡 → 无旧日页');
+  assert.deepEqual(hof.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-lisbon', 'ret-capetown']);
+  assert.equal(hof.byClass('tw-bk-old').length, 0);
+  assertClean(hof, '只有旧物旧友');
 });
 // ═════════════════════════════ 6. 小生灵柜 ═════════════════════════════
 
@@ -1306,8 +1574,10 @@ test('数据缺失/旧字段：无 secondLife、无 capsules/clovers、旧状态
   assert.equal(hh.one('tw-root').props['data-v5-shell-stamps'], '11', '邮票罐读 capsules/gacha 共享票罐');
   assert.equal(hh.one('tw-root').props['data-v5-shell-clovers'], '3');
   await hh.click(hh.hot('desk'));
-  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
-  assert.equal(hh.byClass('tw-old-card').length, 9, '旧 9 卡仍在手账末页');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-total'], '1', '2 新 + 2 旧城 = 4 张 / 1 页（无旧邮册页）');
+  assert.equal(hh.byClass('tw-old-card').length, 0, '旧邮册格页已删');
+  assert.equal(hh.byAttr('data-v5-old-album').length, 0);
+  assert.equal(hh.byAttr('data-v5-old-postcard').length, 2, '旧城卡以旧日明信片进册');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   await hh.click(hh.hot('shelf'));
   assert.equal(hh.byAttr('data-v5-charm').length, 40, 'capsules 空也有 40 项柜子');
@@ -1432,6 +1702,7 @@ test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34 的 PANEL_CSS �
   assert.ok(css.includes('.tw-pc-modal{') && css.includes('.tw-book{') && css.includes('.tw-cab{') && css.includes('.tw-gacha{'), '四类浮层都有视口限高');
   assert.ok(css.includes('.tw-bk-card{') && css.includes('.tw-gacha-world{') && css.includes('.tw-tender-coin{'), 'V5.1 册页/真机器/真票币样式存在');
   assert.ok(css.includes('.tw-diary-book{') && css.includes('.tw-diary-sheet .spg-diary-page{') && css.includes('.spg-tiffin-veil{') && css.includes('.spg-tiffin-slot{'), 'V5.2 日记本/便当样式存在');
+  assert.ok(css.includes('.tw-bk-oldmark{') && css.includes('.tw-bk-revisit{') && css.includes('.tw-pc-oldmark{') && css.includes('.tw-oldmem-card{') && css.includes('.tw-oldmem-veil{') && css.includes('.tw-pc-revisit{'), 'V5.3 旧日明信片/旧物旧识小卡样式存在');
   // 35 的 class 前缀守卫：只许 tw-（V5 外壳）与 spg-tiffin-/spg-diary-（复用食堂纸面/便当），不能污染别家
   const raw35 = SRC_35.slice(SRC_35.indexOf('`') + 1, SRC_35.lastIndexOf('`'));
   assert.ok(!SRC_35.includes('${') && !raw35.includes('`'), '35 模板安全');

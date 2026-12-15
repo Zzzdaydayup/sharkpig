@@ -58,6 +58,8 @@ test('源码守卫：data-v5-* 锚点齐全，默认不常显文字（只有 .v5
     'data-v5-hot', 'data-v5-wall-card', 'data-v5-wall-new', 'data-v5-parcel', 'data-v5-clover',
     'data-v5-clover-bare', 'data-v5-charm', 'data-v5-charm-rarity', 'data-v5-bg', 'data-v5-fg',
     'data-v5-far', 'data-v5-bubble', 'data-v5-note', 'data-v5-machine', 'data-v5-postbox', 'data-v5-diary',
+    'data-v5-old-object', 'data-v5-old-slot', 'data-v5-old-friend', 'data-v5-old-times',
+    'data-v5-old-objects', 'data-v5-old-friends',
   ]) {
     assert.ok(SRC_88.includes(attr), '缺少锚点 ' + attr);
   }
@@ -82,9 +84,22 @@ test('源码守卫：CSS 覆盖 88 用到的全部 v5w- 类；关键氛围/降�
   const missing = tokens.filter((t) => !SRC_33.includes('.' + t) && !SRC_33.includes('--' + t));
   assert.deepEqual(missing, [], '这些类在 33 里没有样式：' + missing.join(', '));
   for (const k of ['v5wDust', 'v5wSteam', 'v5wLeaf', 'v5wSmoke', 'v5wRipple', 'v5wTrain', 'v5wRain', 'v5wWallGlow',
-    'v5wCharmFloat', 'v5wParcelGlow', 'v5wDiaryGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
+    'v5wCharmFloat', 'v5wParcelGlow', 'v5wDiaryGlow', 'v5wOldGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
     assert.ok(SRC_33.includes('@keyframes ' + k), '缺少动画 ' + k);
   }
+  // V5.3 旧日回忆纸卡（旧物/旧识）
+  for (const sel of ['.v5w-oldobj{', '.v5w-oldobj::after', '.v5w-oldobj-card{', '.v5w-oldobj-img{', '.v5w-oldobj-fallback{',
+    '.v5w-oldobj-tape{', '.v5w-oldfriends{', '.v5w-oldfriends-line{', '.v5w-oldfriend{', '.v5w-oldfriend-card{',
+    '.v5w-oldfriend-img{', '.v5w-oldfriend-fallback{', '.v5w-oldfriend-pin{']) {
+    assert.ok(SRC_33.includes(sel), '33 缺旧日回忆样式：' + sel);
+  }
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-oldobj-card'), '旧物纸卡夜间要亮出来');
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-oldfriend-card'), '旧识照片夜间要亮出来');
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-oldobj::after'), '旧物夜间暖晕');
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-oldfriend::after'), '旧识夜间暖晕');
+  assert.ok(SRC_33.includes('.v5w-oldobj.is-missing .v5w-oldobj-fallback'), '旧物缺图退首字纸卡');
+  assert.ok(SRC_33.includes('.v5w-oldfriend.is-missing .v5w-oldfriend-fallback'), '旧识缺图退首字纸卡');
+  assert.ok(SRC_33.includes('.v5w-hot.v5w-oldobj::before') && SRC_33.includes('.v5w-hot.v5w-oldfriend::before'), '旧物/旧识用自己的纸卡暖晕，不叠通用高亮块');
   // V5.2 日记本小道具（CSS 画的纸本）：样式/夜间提亮/不挡猪层级
   for (const sel of ['.v5w-diary{', '.v5w-diary::after', '.v5w-diary-book{', '.v5w-diary-pages{', '.v5w-diary-cover{',
     '.v5w-diary-spine{', '.v5w-diary-band{', '.v5w-diary-mark{', '.v5w-diary-ribbon{', '.v5w-diary-pencil{']) {
@@ -249,6 +264,121 @@ test('V5.2 日记本 hotspot：床边软垫、不与已有热点/前景/站位�
   }
   assert.ok(/\.v5w-diary-cover\{[^}]*background:linear-gradient/.test(SRC_33), '书封用 CSS 渐变画，不依赖图片素材');
   assert.ok(/\.v5w-diary-ribbon\{[^}]*clip-path/.test(SRC_33), '书签带用 CSS 裁剪画');
+});
+
+test('V5.3 oldObjects 归一化：≤3、去重、去 object: 前缀、缺图推导 /life/art/object-<id>.jpg、首字兜底', () => {
+  assert.deepEqual(J(W.normalizeOldObjects(null)), []);
+  assert.deepEqual(J(W.normalizeOldObjects('x')), []);
+  assert.deepEqual(J(W.normalizeOldObjects({})), []);
+  assert.deepEqual(J(W.normalizeOldObjects([{}, null, 'bad', { name: '没 id' }])), []);
+  const list = J(W.normalizeOldObjects([
+    { id: 'object:key', name: '旧钥匙', image: '/sharkpig-games/life/art/object-key.jpg', line: '留在屋里' },
+    { id: 'object:postcard', name: '旧明信片', image: '', line: '' },
+    { id: 'key', name: '重复' }, // 去重（object: 前缀剥掉后同 key）
+    { id: 'object:ticket', name: '', image: 'https://example.com/t.jpg' },
+    { id: 'object:fourth', name: '第四件' },
+  ]));
+  assert.equal(list.length, 3, '最多 3 件');
+  assert.deepEqual(list.map((o) => o.id), ['object:key', 'object:postcard', 'object:ticket'], '保留 89 的原 id（data 锚点/回调都用它）');
+  assert.deepEqual(list.map((o) => o.key), ['key', 'postcard', 'ticket'], '去前缀 key 用于推导缺省图/纸类判断');
+  assert.equal(list[0].name, '旧钥匙');
+  assert.equal(list[0].image, '/sharkpig-games/life/art/object-key.jpg');
+  assert.equal(list[0].line, '留在屋里');
+  assert.equal(list[1].image, '/sharkpig-games/life/art/object-postcard.jpg', '缺 image 时推导旧物图 URL');
+  assert.equal(list[1].name, '旧明信片');
+  assert.equal(list[2].image, 'https://example.com/t.jpg');
+  assert.equal(list[2].name, 'ticket', '缺 name 时用 key');
+  // 相对路径补 /life/art；/sharkpig-games 前缀不重复
+  const rel = J(W.normalizeOldObjects([{ id: 'button', image: 'object-button.jpg' }, { id: 'bell', image: '/life/art/object-bell.jpg' }]));
+  assert.equal(rel[0].image, '/sharkpig-games/life/art/object-button.jpg');
+  assert.equal(rel[1].image, '/sharkpig-games/life/art/object-bell.jpg');
+  assert.equal(W.initialOf('旧钥匙'), '钥');
+  assert.equal(W.initialOf('旧明信片'), '明');
+  assert.equal(W.initialOf('旧日车票'), '车');
+  assert.equal(W.initialOf('钥匙'), '钥');
+  assert.equal(W.initialOf(''), '·');
+  assert.equal(W.OLD_MAX, 3);
+});
+
+test('V5.3 旧物摆位：纸类上左墙、其余落 3 个地面留白位；与 room 热点/日记本/明信片墙/包裹/猪/前景零重叠', () => {
+  const key = W.oldObjectLayout([{ id: 'object:key', name: '旧钥匙' }, { id: 'object:postcard', name: '旧明信片' }]);
+  assert.deepEqual(J(key.map((o) => [o.id, o.slot])), [['object:key', 'floor'], ['object:postcard', 'wall']]);
+  const wall = key.find((o) => o.slot === 'wall');
+  assert.deepEqual([wall.x, wall.y, wall.w, wall.h], [15.2, 27.2, 6.8, 10.8], '旧明信片钉左墙（门与窗之间）');
+  assert.equal(wall.rot, -4);
+  const floor0 = key.find((o) => o.id === 'object:key');
+  assert.deepEqual([floor0.x, floor0.y, floor0.w, floor0.h], [20, 88.5, 6.2, 9.9], '旧钥匙落门口左下地面');
+  assert.equal(floor0.rot, 5);
+  // 3 件非纸类不撞位；4 件只留 3
+  const floors = W.oldObjectLayout([{ id: 'object:key' }, { id: 'object:button' }, { id: 'object:shell' }, { id: 'object:fourth' }]);
+  assert.equal(floors.length, 3);
+  assert.deepEqual(J(floors.map((o) => o.slot)), ['floor', 'floor', 'floor']);
+  assert.equal(new Set(floors.map((o) => o.x + ',' + o.y)).size, 3, '3 个地面位互不重叠');
+  // 两张纸类：第一张上墙，第二张去地面
+  const papers = W.oldObjectLayout([{ id: 'object:postcard' }, { id: 'object:ticket' }]);
+  assert.deepEqual(J(papers.map((o) => o.slot)), ['wall', 'floor']);
+  // 所有留白位都在舞台内，且与 room 既有热点/日记本/明信片墙/包裹/猪/前景零重叠
+  const slots = [W.OLD_OBJECT_SLOTS.wall, ...W.OLD_OBJECT_SLOTS.floor];
+  assert.equal(slots.length, 4);
+  for (const s of slots) {
+    assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= 100 && s.y + s.h <= 100, '旧物槽越界');
+    const rect = { x: s.x, y: s.y, w: s.w, h: s.h };
+    for (const h of W.HOTSPOTS.room) assert.equal(rectInter(rect, h), 0, '旧物槽与 ' + h.id + ' 热点重叠');
+    assert.equal(rectInter(rect, W.PROPS.room.wall), 0, '旧物槽压明信片墙');
+    assert.equal(rectInter(rect, PARCEL_RECT), 0, '旧物槽压包裹位');
+    for (const a of W.ANCHORS.room.concat([W.ROOM_SPECIAL.wall, W.ROOM_SPECIAL.parcel])) {
+      assert.equal(rectInter(rect, pigHitRect(a)), 0, '旧物槽压在 ' + a.id + ' 站的猪命中框上');
+    }
+    // 前景安全：左藤蔓 x<17,y<24；左下椅背 x<19,y>72；右下叶 x>81.4,y>73
+    assert.ok(!(s.x < 17 && s.y < 24), '旧物槽压左上藤蔓');
+    assert.ok(!(s.x < 19 && s.y + s.h > 72), '旧物槽压左下椅背');
+    assert.ok(!(s.x + s.w > 81.4 && s.y + s.h > 73), '旧物槽压右下大叶');
+  }
+});
+
+test('V5.3 oldFriends 归一化与邮局右墙摆位：≤3 位、去 friend: 前缀、times；不挡机器/货架/门/鸽子/猪/前景', () => {
+  assert.deepEqual(J(W.normalizeOldFriends(null)), []);
+  assert.deepEqual(J(W.normalizeOldFriends('x')), []);
+  assert.deepEqual(J(W.normalizeOldFriends([{}, 'bad'])), []);
+  const norm = J(W.normalizeOldFriends([
+    { id: 'friend:grandma', name: '阿婆', role: '邻居', image: '/sharkpig-games/life/art/friend-grandma.jpg', line: '旧话', times: 2 },
+    { id: 'friend:bookstore_owner', name: '旧书店老板', image: '', times: 'x' },
+    { id: 'grandma', name: '重复' },
+    { id: 'friend:tea_owner', name: '茶馆老板', times: 0 },
+    { id: 'friend:fourth', name: '第四位' },
+  ]));
+  assert.equal(norm.length, 3, '最多 3 位');
+  assert.deepEqual(norm.map((f) => f.id), ['friend:grandma', 'friend:bookstore_owner', 'friend:tea_owner'], '保留 89 的原 id');
+  assert.deepEqual(norm.map((f) => f.key), ['grandma', 'bookstore_owner', 'tea_owner']);
+  assert.equal(norm[0].role, '邻居');
+  assert.equal(norm[0].times, 2);
+  assert.equal(norm[0].line, '旧话');
+  assert.equal(norm[1].image, '/sharkpig-games/life/art/friend-bookstore_owner.jpg', '缺 image 推导旧友图 URL');
+  assert.equal(norm[1].name, '旧书店老板');
+  assert.equal(norm[1].times, 1, '坏 times 退回 1');
+  assert.equal(norm[2].times, 1);
+  const layout = J(W.oldFriendLayout(OLD_FRIENDS));
+  assert.equal(layout.length, 3, '传 4 位只显示 3 位');
+  assert.deepEqual(layout.map((f) => f.id), ['friend:grandma', 'friend:bookstore_owner', 'friend:tea_owner']);
+  const g = W.OLD_FRIEND_GROUP;
+  for (const f of layout) {
+    assert.ok(f.x >= 0 && f.y >= 0 && f.x + f.w <= 100 && f.y + f.h <= 100, f.id + ' 摆位越界');
+    assert.ok(Math.abs(g.x + (f.relLeft / 100) * g.w - f.x) < 1e-6, 'relLeft 与 stage 坐标一致');
+    assert.ok(Math.abs(g.y + (f.relTop / 100) * g.h - f.y) < 1e-6, 'relTop 与 stage 坐标一致');
+    assert.ok(Math.abs((f.relW / 100) * g.w - f.w) < 1e-6 && Math.abs((f.relH / 100) * g.h - f.h) < 1e-6);
+    const rect = { x: f.x, y: f.y, w: f.w, h: f.h };
+    for (const h of W.HOTSPOTS.post) assert.equal(rectInter(rect, h), 0, '旧识卡与 ' + h.id + ' 热点重叠');
+    assert.equal(rectInter(rect, MACHINE_RECT), 0, '旧识卡压扭蛋机');
+    for (const a of W.ANCHORS.post) assert.equal(rectInter(rect, pigHitRect(a)), 0, '旧识卡压 ' + a.id + ' 站的猪命中框');
+    assert.ok(f.x + f.w <= 89.2, '旧识卡不压右侧藤蔓前景（x≥90）');
+    assert.ok(f.y + f.h < 51, '旧识卡在扭蛋机（y≥51）之上');
+    assert.ok(!(f.x < 11 && f.y < 14), '不压左上干花');
+    assert.ok(!(f.x < 22.6 && f.y + f.h > 70), '不压左下柜台角');
+    assert.ok(!(f.x + f.w > 84 && f.y + f.h > 73), '不压右下叶片');
+  }
+  const one = J(W.oldFriendLayout([OLD_FRIENDS[0]]));
+  assert.equal(one.length, 1);
+  assert.deepEqual([one[0].x, one[0].y], [72.6, 26.4]);
 });
 
 test('选路 chooseNext：首次去窗边/池塘/柜台；有包裹先看包裹；新明信片去墙边；否则换点换事', () => {
@@ -609,6 +739,28 @@ const POSTCARDS = [
   { id: 'return-tokyo', image: '/sharkpig-games/life/art/postcard-tokyo.jpg', title: '东京', cityId: 'tokyo', seen: false },
 ];
 
+// V5.3 旧日回忆夹具（当前用户：旧物 key/postcard；旧友为夹具，当前用户还没有旧友卡）
+// 89 实际传的 id 是旧卡 id（object:key / friend:grandma）——88 保留原 id 作 data 锚点/回调，另存去前缀 key 推导缺省图
+const OLD_OBJECTS = [
+  { id: 'object:key', name: '旧钥匙', image: '/sharkpig-games/life/art/object-key.jpg', line: '那把旧钥匙一直留在屋里。' },
+  { id: 'object:postcard', name: '旧明信片', image: '/sharkpig-games/life/art/object-postcard.jpg', line: '旧明信片还留着。' },
+  { id: 'object:ticket', name: '旧车票', image: '', line: '' },
+];
+const OLD_FRIENDS = [
+  { id: 'friend:grandma', name: '阿婆', role: '巷口邻居', image: '/sharkpig-games/life/art/friend-grandma.jpg', line: '它总记得你。', times: 2 },
+  { id: 'friend:bookstore_owner', name: '旧书店老板', role: '旧识', image: '', line: '', times: 1 },
+  { id: 'friend:tea_owner', name: '茶馆老板', role: '旧识', image: '/sharkpig-games/life/art/friend-tea_owner.jpg', line: '', times: 3 },
+  { id: 'friend:fourth', name: '第四位', role: '', image: '', line: '', times: 1 },
+];
+const rectInter = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+// 猪站位命中框：与 CSS 同一套（wrapper 22.1354%×31.25%；hit 盒 left/right 26%、top 9%、bottom 3%）
+const pigHitRect = (a) => ({ x: a.x - 5.3125, y: a.y - 26.3542, w: 10.625, h: 27.5 });
+// 包裹贴图实际占位（x63 中心、底 86.5、宽 8.6、512×512 方图）
+const PARCEL_RECT = { x: 58.7, y: 72.7, w: 8.6, h: 13.8 };
+// 扭蛋机贴图（x81.6, y51, w14.8, 640×800；高度 = 14.8%*1536*800/640/960 = 29.6%）
+const MACHINE_RECT = { x: 81.6, y: 51, w: 14.8, h: 29.6 };
+
 test('渲染 · room 在家+归来+新明信片：热点/墙/包裹/小生灵/根锚点一次看全', () => {
   const r = loadStageForRender({
     scene: 'room', away: false, returning: true, newPostcard: true,
@@ -923,6 +1075,144 @@ test('渲染 · 小生灵缺图：img.onError 隐藏图片、显示 emoji 兜底
   assert.ok(/\.v5w-charm\{[^}]*pointer-events:none/.test(SRC_33), '小生灵不能挡热点点击');
   assert.ok(/\.v5w-particles\{[^}]*pointer-events:none/.test(SRC_33), '粒子层不能挡点击');
   assert.ok(/\.v5w-fg\{[^}]*pointer-events:none/.test(SRC_33), '前景层不能挡点击');
+});
+
+test('渲染 · V5.3 旧物进屋（room）：可见 button[data-v5-old-object]、旧明信片钉墙/旧钥匙落地、点击 old-object:<id>、不进热点清单', () => {
+  const got = [];
+  const r = loadStageForRender({
+    scene: 'room', oldObjects: OLD_OBJECTS.slice(0, 2), oldFriends: OLD_FRIENDS,
+    onHotspot: (id) => got.push(id), hour: 15,
+  });
+  const root = r.one('data-v5-world', '1');
+  assert.equal(root.props['data-v5-old-objects'], '2', 'room 显示 2 件旧物（当前用户 key/postcard）');
+  assert.equal(root.props['data-v5-old-friends'], '0', 'room 不显示旧识');
+  const btns = r.attr('data-v5-old-object');
+  assert.equal(btns.length, 2);
+  assert.deepEqual(btns.map((b) => b.props['data-v5-old-object']), ['object:key', 'object:postcard'], 'data 锚点用 89 传来的原 id');
+  assert.deepEqual(btns.map((b) => b.props['data-v5-old-slot']), ['floor', 'wall'], '旧钥匙落地、旧明信片钉墙');
+  const key = btns[0];
+  const pc = btns[1];
+  assert.equal(key.tag, 'button');
+  assert.equal(key.props['data-v5-hot'], undefined, '旧物是独立按钮，不能混进 data-v5-hot 热点');
+  assert.equal(key.props['aria-label'], '旧物 · 旧钥匙');
+  assert.equal(key.props.title, '旧物 · 旧钥匙');
+  assert.ok(key.props.className.includes('v5w-oldobj'));
+  assert.deepEqual([key.props.style.left, key.props.style.top, key.props.style.width, key.props.style.height],
+    ['20%', '88.5%', '6.2%', '9.9%'], '旧钥匙在门口左下地面留白位');
+  assert.equal(key.props.style['--v5w-rot'], '5deg');
+  assert.deepEqual([pc.props.style.left, pc.props.style.top, pc.props.style.width, pc.props.style.height],
+    ['15.2%', '27.2%', '6.8%', '10.8%'], '旧明信片在左墙（门与窗之间）');
+  assert.equal(pc.props.style['--v5w-rot'], '-4deg');
+  const keyCard = key.children.find((c) => c.props.className === 'v5w-oldobj-card');
+  assert.ok(keyCard, '旧物要有可见纸卡（不是隐形热区）');
+  assert.equal(keyCard.children.find((c) => c.props.className === 'v5w-oldobj-img').props.src, '/sharkpig-games/life/art/object-key.jpg');
+  assert.equal(keyCard.children.find((c) => c.props.className === 'v5w-oldobj-fallback').props.children, '钥');
+  assert.ok(keyCard.children.some((c) => c.props.className === 'v5w-oldobj-tape'));
+  assert.ok(key.children.some((c) => c.props.className === 'v5w-tip' && c.props.children === '旧物 · 旧钥匙'));
+  const pcCard = pc.children.find((c) => c.props.className === 'v5w-oldobj-card');
+  assert.equal(pcCard.children.find((c) => c.props.className === 'v5w-oldobj-img').props.src, '/sharkpig-games/life/art/object-postcard.jpg');
+  assert.equal(pcCard.children.find((c) => c.props.className === 'v5w-oldobj-fallback').props.children, '明');
+  // 热点清单保持原样（旧物不进 data-v5-hot / HOTSPOTS）
+  assert.deepEqual(J(r.hots()), ['door', 'window', 'shelf', 'radio', 'desk', 'diary', 'pig']);
+  assert.ok(!J(W.HOTSPOTS.room).some((s) => s.id.indexOf('old') === 0), 'V5W_HOTSPOTS 不能新增旧物项');
+  // 点击 → onHotspot('old-object:' + id)（id = 89 的原 id → 89 的 old-object: 查找能命中）
+  key.props.onClick();
+  pc.props.onClick();
+  assert.deepEqual(got, ['old-object:object:key', 'old-object:object:postcard']);
+  // 第 3 件（缺 image）→ 推导 object-ticket.jpg；最多 3 件
+  const three = loadStageForRender({ scene: 'room', oldObjects: OLD_OBJECTS, onHotspot: () => {}, hour: 15 });
+  assert.equal(three.attr('data-v5-old-object').length, 3);
+  const ticketBtn = three.one('data-v5-old-object', 'object:ticket');
+  assert.equal(ticketBtn.props['data-v5-old-slot'], 'floor');
+  assert.ok(ticketBtn.children.find((c) => c.props.className === 'v5w-oldobj-card')
+    .children.find((c) => c.props.className === 'v5w-oldobj-img').props.src.includes('/life/art/object-ticket.jpg'));
+  // away 时旧物仍在屋里（可点）
+  const seen = [];
+  const away = loadStageForRender({ scene: 'room', away: true, oldObjects: OLD_OBJECTS.slice(0, 2), onHotspot: (id) => seen.push(id), hour: 22.5 });
+  assert.equal(away.attr('data-v5-old-object').length, 2);
+  away.one('data-v5-old-object', 'object:key').props.onClick();
+  assert.deepEqual(seen, ['old-object:object:key']);
+  // 无旧物 → 不渲染、根计数 0；其他场景不渲染
+  const none = loadStageForRender({ scene: 'room', onHotspot: () => {}, hour: 15 });
+  assert.equal(none.attr('data-v5-old-object').length, 0);
+  assert.equal(none.all((n) => n.props && typeof n.props.className === 'string' && n.props.className.includes('v5w-oldobj')).length, 0);
+  assert.equal(none.one('data-v5-world', '1').props['data-v5-old-objects'], '0');
+  for (const sc of ['garden', 'post']) {
+    const x = loadStageForRender({ scene: sc, oldObjects: OLD_OBJECTS, onHotspot: () => {}, hour: 15 });
+    assert.equal(x.attr('data-v5-old-object').length, 0, sc + ' 不显示旧物');
+    assert.equal(x.one('data-v5-world', '1').props['data-v5-old-objects'], '0');
+  }
+  // 异常入参不崩
+  const weird = loadStageForRender({ scene: 'room', oldObjects: 'bad', oldFriends: {}, onHotspot: () => {}, hour: 15 });
+  assert.equal(weird.attr('data-v5-old-object').length, 0);
+  // 缺图：onError → is-missing → CSS 显示首字纸卡
+  const keyImg = keyCard.children.find((c) => c.props.className === 'v5w-oldobj-img');
+  const cls = new Set();
+  keyImg.props.onError({ currentTarget: { closest: () => ({ classList: { add: (c) => cls.add(c) } }) } });
+  assert.ok(cls.has('is-missing'));
+  // 回调抛错不拖垮
+  const boom = loadStageForRender({ scene: 'room', oldObjects: OLD_OBJECTS.slice(0, 1), onHotspot: () => { throw new Error('boom'); }, hour: 15 });
+  assert.doesNotThrow(() => boom.attr('data-v5-old-object')[0].props.onClick());
+});
+
+test('渲染 · V5.3 旧识小卡（post）：最多 3 位、data-v5-old-friend、挂绳组、点击 old-friend:<id>、无数据不渲染', () => {
+  const got = [];
+  const r = loadStageForRender({ scene: 'post', oldFriends: OLD_FRIENDS, oldObjects: OLD_OBJECTS, onHotspot: (id) => got.push(id), hour: 15 });
+  const root = r.one('data-v5-world', '1');
+  assert.equal(root.props['data-v5-old-friends'], '3', '传 4 位只显示 3 位');
+  assert.equal(root.props['data-v5-old-objects'], '0', 'post 不显示旧物');
+  const btns = r.attr('data-v5-old-friend');
+  assert.equal(btns.length, 3);
+  assert.deepEqual(btns.map((b) => b.props['data-v5-old-friend']), ['friend:grandma', 'friend:bookstore_owner', 'friend:tea_owner'], 'data 锚点用 89 传来的原 id');
+  assert.deepEqual(btns.map((b) => b.props['data-v5-old-times']), ['2', '1', '3']);
+  const first = btns[0];
+  assert.equal(first.tag, 'button');
+  assert.equal(first.props['aria-label'], '旧识 · 阿婆');
+  assert.equal(first.props.title, '旧识 · 阿婆');
+  assert.equal(first.props['data-v5-hot'], undefined, '旧识是独立按钮，不是 data-v5-hot 热点');
+  assert.ok(first.props.className.includes('v5w-oldfriend'));
+  const card = first.children.find((c) => c.props.className === 'v5w-oldfriend-card');
+  assert.ok(card, '旧识要有可见旧照片小卡');
+  const img = card.children.find((c) => c.props.className === 'v5w-oldfriend-img');
+  assert.equal(img.props.src, '/sharkpig-games/life/art/friend-grandma.jpg');
+  assert.ok(card.children.some((c) => c.props.className === 'v5w-oldfriend-pin'), '旧照片带图钉');
+  assert.equal(card.children.find((c) => c.props.className === 'v5w-oldfriend-fallback').props.children, '阿');
+  assert.ok(first.children.some((c) => c.props.className === 'v5w-tip' && c.props.children === '旧识 · 阿婆'));
+  // 第 2 位缺 image → 推导 friend-<id>.jpg
+  const img1 = btns[1].children.find((c) => c.props.className === 'v5w-oldfriend-card')
+    .children.find((c) => c.props.className === 'v5w-oldfriend-img');
+  assert.ok(img1.props.src.includes('/life/art/friend-bookstore_owner.jpg'));
+  // 挂绳组（右墙；data-v5-old-friends 计数在组上）
+  const group = r.all((n) => n.props && n.props.className === 'v5w-oldfriends')[0];
+  assert.ok(group, '旧照片要挂在 .v5w-oldfriends 挂绳组里');
+  assert.equal(group.props['data-v5-old-friends'], '3');
+  assert.deepEqual([group.props.style.left, group.props.style.top, group.props.style.width, group.props.style.height],
+    ['71.4%', '22.2%', '18.2%', '18.4%']);
+  assert.ok(group.children.some((c) => c.props.className === 'v5w-oldfriends-line'), '挂绳/细线');
+  assert.equal(group.children.filter((c) => c.tag === 'button').length, 3);
+  // 不在 data-v5-hot 清单里；既有 post 热点不变
+  assert.deepEqual(J(r.hots()), ['door', 'rack', 'pigeon', 'pig', 'machine']);
+  assert.ok(!J(W.HOTSPOTS.post).some((s) => s.id.indexOf('old') === 0), 'V5W_HOTSPOTS 不能新增旧识项');
+  // 点击 → onHotspot('old-friend:' + id)（id = 89 的原 id → 89 的 old-friend: 查找能命中）
+  btns[0].props.onClick();
+  btns[2].props.onClick();
+  assert.deepEqual(got, ['old-friend:friend:grandma', 'old-friend:friend:tea_owner']);
+  // away 的邮局仍显示旧识
+  const away = loadStageForRender({ scene: 'post', away: true, oldFriends: OLD_FRIENDS.slice(0, 2), onHotspot: () => {}, hour: 15 });
+  assert.equal(away.attr('data-v5-old-friend').length, 2);
+  // 无数据 → 不渲染旧照片组 / 旧识按钮
+  const none = loadStageForRender({ scene: 'post', onHotspot: () => {}, hour: 15 });
+  assert.equal(none.attr('data-v5-old-friend').length, 0);
+  assert.equal(none.all((n) => n.props && n.props.className === 'v5w-oldfriends').length, 0);
+  assert.equal(none.one('data-v5-world', '1').props['data-v5-old-friends'], '0');
+  // room 不渲染 oldFriends
+  const room = loadStageForRender({ scene: 'room', oldFriends: OLD_FRIENDS, onHotspot: () => {}, hour: 15 });
+  assert.equal(room.attr('data-v5-old-friend').length, 0);
+  assert.equal(room.one('data-v5-world', '1').props['data-v5-old-friends'], '0');
+  // 缺图 fallback：onError → is-missing
+  const cls = new Set();
+  img.props.onError({ currentTarget: { closest: () => ({ classList: { add: (c) => cls.add(c) } }) } });
+  assert.ok(cls.has('is-missing'));
 });
 
 test('集成（只读对照）：89 传入的 props 形状与 88 的正常化兼容（charms 为 id 数组；postcards 含 cityName/cityId/seen）', () => {

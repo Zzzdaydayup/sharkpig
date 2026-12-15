@@ -3432,3 +3432,24 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   - staging 3099 浅色宿主（1280×900，真实鼠标）：100/67/100/100 → **367**；首踢即进；`reward=92`，`applied.food=90.1, applied.drink=92`，食堂 10/5 → **100/96.9**（bounded，overflow 1.9），`lastFeastRewardDay=2026-12-16`；再次 POST → `already:true,reward:0` 不加；截图 `_audit/stg-feast-p4-aim.png` 可见新大金锅无粉色/无绿边，力度条在猪头顶，锅与猪随机左右分离。
   - 失败分支/老模式回归沿用上一版验证（逻辑未改）；build `33e90d556fb2b6404e4310bd31c64039f527c36bb0cdaf149b0d8be88b1c3bf1`（26,401 行 / 1,414,393 B）。
 - **取舍**：新锅采用暖金/橙铜色 + 食材原色，锅体高光柔和，避免粉色系；锅放大后把命中半径由 80→96（口沿内径大致对应），略宽容但更直观；力度条上移避免遮挡；食堂热锅图保持原样（用户只反馈游戏金锅）。真实 3080 需要刷新页面/重载插件后加载新客户端与素材（assets 新文件通过 `/pic/` no-cache 提供）。
+
+### 2026-12-16 凌晨 · 旅行 V5.3「旧日旅行」：旧邮册死页删掉，旧卡用进旅行
+
+- **用户反馈**：V5.2 的「旧邮册」只是把 V3 旧卡摆成一页死格子；用户发来旧邮册截图问「就是这些吗？」，并明确「这个你要想个办法利用起来啊？放在旅行里去？不然放在这很奇怪，用户不知道干嘛的」「按你说的改造」。
+- **定稿**：**旧卡不是收藏，是它的旧日旅行记忆**——旧城卡=它记得的旧地方（会被重游）；旧物卡=留在屋里的旧物；旧友卡=旧识。**「旧邮册」旧格子页彻底删除**，不再有独立页签/格子。不新增货币/奖励/抽池/选城/每日。
+- **核心（`core/second-life.js`，core-smith）**：
+  - `normalizeSecondLife` 在 gacha 清洗后 seed 旧日记忆：`gacha.cards` 的 `city:<id>` → `visited` 缺则 `{id,visits:1,lastAt:0}`；`friend:<id>` → `friends` 缺则补旧识记录（name/role/image/cityId/placeName；metAt:0,lastMetAt:0,times:1）；只补缺、保留真实值、幂等、不动 gacha.cards/keepsakes/stats/trip/status/away；不 seed object。
+  - `chooseTripCity` 新增 `oldCityIds`（由 gacha.cards 的 city: 派生）：first/promise/explore 逻辑不变；**仅既有 revisit 25% 分支**里，若有旧城卡则优先旧城（visits<3 优先；全≥3 仍选旧城；无旧城卡时与旧逻辑完全相同）；不新增概率/选城入口。
+  - 旧友重逢：返回到某城时，若拥有本地旧友卡（非 guest、`friendDefOf(id).cityId===city.id`）→ 本次 return 的 `friend` 用该旧友（覆盖 mat.friendId；metBefore:true；times 走现有 +1）；guest/无卡行为不变。
+  - **旧城重游**：现有归来 visits+1、tripStamps +10、三叶草补 3；旧卡不消耗、无额外奖励。在途 queenstown 的 stage 保持（不事后重算），visited 自然 1→2，旧卡由 returns 计数显示重游。
+- **客户端（panel-maker / world-smith）**：
+  - **旧日明信片**：旧城卡由 gacha.owned/catalog 转成 `source:'old'` 明信片（`oldCardId`、`cityId`、`title:'旧日 · <城>'`、`line` 来自旧卡；`dateText:'旧日'`；插画/照片用城市图）。追加在 V5 新明信片之后、同一本 4 张/页 spread；卡面带「旧日」标，重游过「重游 ×N」；新 return 到旧城标「旧地重游」；点开复用单张明信片（`data-v5-pc-source="old"`；不显示「在路上」/「展开这趟小记」）；关闭回原册页。`TwBook` 删除 oldCards/oldIndex/旧格子页；旧邮册无 DOM/文案残留。7 旧城 + 3 新 + 1 重游 = 11 张/3 页（预览）；无旧城卡时册子无旧日页。
+  - **旧物进屋（88/33）**：room 新增 `oldObjects` 独立按钮（最多 3 件；不占 V5W_HOTSPOTS）；当前用户 `object:key`（门口左下地面）、`object:postcard`（左墙门与窗之间旧纸卡）；`data-v5-old-object="object:key"` → 89 打开 `TwOldMemory` 旧物小卡（图/名/旧话/「旧日」标/「旧物 · 一直留在屋里」）；与既有热点/日记本/猪/明信片墙零重叠，昼/夜可见。
+  - **旧友（88/33 + 89）**：post 邮局右墙 3 张旧照片 `data-v5-old-friend="friend:<id>"` → 旧识小卡（名字/身份/旧话/重逢次数）；当前用户无旧友卡 → 不渲染；测试用 fixture 覆盖。
+  - 旧物/旧友卡不加入明信片册；当前用户旧物 2 张（key/postcard）；旧日卡 7 张（纽约/柏林/布达佩斯/皇后镇/雷克雅未克/珀斯/亚松森）。
+- **验证**：
+  - `npm test` **882/882**（新增 `test/core/second-life-old-memory.test.mjs` 9 条；旧 life-gacha 测试因旧城卡种子补 visited 最小适配 1 条断言）；`node --test test/client/*.test.mjs` **187/187**（V5.3 新 2 项 + 并行的金锅新原画 2 项）；`build-client --check` 30 片段 / 26,914 行 / 1,447,466 B / build `855b2652…` / fileSha `d6db1263…`。
+  - 预览新增/更新：`book.png`（皇后镇新卡「旧地重游」）、`book-later.png`（旧日页 4 城）、`book-old-end.png`（旧日末页：皇后镇旧卡「重游 ×1」）、`book-old-card.png`/`book-old-card-close.png`（旧明信片正反面/回原页）、`book-old-short.png`/`book-old-end-short.png`（856×495）、`old-object.png`/`old-object-short.png`（旧钥匙小卡）、`home-room.png`（旧明信片在左墙、旧钥匙在左下地面）；README 共 41 张（另 2 张 charms-b 对比）。
+  - **在线（3080，未重启宿主）**：HMR 已自动/经 plugin_manager 重载到 V5.3 后端；`/state` 显示用户仍 **away 去 queenstown**（awaySince=1797351429765、day=1、stamps=16、clovers=2、pulls=10/8、diary=6、old=9）；`visited` 已补 7 个旧城（asuncion/berlin/budapest/newyork/perth/queenstown/reykjavik）；原始存档 trip（city=queenstown, start 1797351429765, due 1797552933956, stage=1）未动，留给当前行程自然归来（visited 1→2、旧卡重游×1、新卡旧地重游）；`debug.build.client.hash = d6db12633dce2da7` 与仓库一致（1,447,466 B）。用户刷新页面即可看到 V5.3 旧日明信片页 + 房间旧物。
+- **契约/文档**：新增 `docs/TRAVEL-V5.3-SPEC.md`；更新 `README.md`、`docs/TRAVEL-V5.2-SPEC.md`（指向 V5.3）、`design/travel-v5/README.md`、`design/travel-v5/shots.mjs`（9 旧卡同形 + 合成重游 + 新场景）；`lib/index.js` 在并行 fight 提交超棘轮后压回 1500 行（只压等价表达式+3 空行，architecture-ratchet 通过）。
+- **取舍/后续**：旧友只做本地旧友（有 cityId）重逢；guest 旧友暂不强行触发；旧物暂只进屋展示，未做“重游携带”；旧城优先只发生在既有 revisit 分支（不新增概率）；旧物/旧识不占 V5H_HOTSPOTS；旧日明信片在册末、与新卡共用 spread，无单独“旧日”页签；旧邮册里的其他 123 张未拥有旧卡不补发。
