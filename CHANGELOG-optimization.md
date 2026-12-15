@@ -3376,3 +3376,4 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   真机截图 `bugfix-intro/start/miss/miss-return/kick1` 确认猪与宿主页全程可见、横幅暗底清晰；build/client/core/doc-gate 通过。
 - **教训（写进 FIGHT-SLICE §11）**：金锅层绝不能铺整屏背景（不论深浅）；猪在宿主 renderer，不在游戏 FX 层。回归必须先看真机截图里猪和宿主页是否还在，再查 page/nav。
 - **落盘**：`adedcea`；文档随后；staging 数据/截图保存在 `_audit/bugfix-*`。
+- **当前构建**：并行夜景提交把 client 重建为 `213c3deafb21…`（24630 行 / 1,312,469 B，fileSha `14b8d5b91977…`）；已确认 `lib/client.js` 仍含本修复（无 `.fg-root.fg-kickboss{background…}`，有 `.fg-kickboss .fg-banner` 暗底），与 38bac7c 在 83 上相同；staging 证据来自 38bac7c。
