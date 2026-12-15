@@ -250,8 +250,10 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   完整通关 345 → `reward=86`，`applied.food=86, drink=86`；食堂 10/5 → 95.9/90.9；`lastFeastRewardDay=2026-12-16`；
   立即再 `POST /feast/reward {win:true,total:400}` → `already:true, reward:0`，数值不变（每天仅首次成功）。
 - 联调台：②打料放空 3 次 → 整局重来；③掌火烧焦 → 整局重来；切回乐恩脚纯揍/老七拳 BOSS 旧 HUD 正常；再进金锅从①开始；无未捕获异常。
-- 奖励单测 `test/core/feast-reward.test.mjs` **5/5**；`core/fight.test.mjs` 8/8；`test/client/*.test.mjs` 全绿；`build-client --check` / `doc-gate` 通过。
-- 已知边界：上菜踢空后保留同一组随机位置/目标（便于练习）；新一局重新随机。奖励路由是服务端新增，已运行的 3080 需要重载插件后生效（纯静态刷新不够）。
+- **金锅原画重做（2026-12-16 用户返图：旧锅粉色脏污 + 太小）**：不再复用 `snack.hotpot.png`，新做独立素材 `assets/food/fight.goldpot.png`（768×482、256色、约 103KB；`design/fight/pot-gen1.jpg` 原创生成 + `key-pot.py` 去绿幕/去双耳孔 4540px/量化）；游戏 `potW = r×3.35`、`potR=96` → 约 322×202（旧 142 的 2.3 倍）；光晕/蒸汽/目标圈/“金 锅”随锅放大；上菜力度条改挂鲨猪头顶；锅位按宽度夹紧；缺图兜底不复用旧 hotpot。
+  - 联调台 95/67/97/85（踢空 1 次）→ 344；staging 浅色宿主 100/67/100/100 → **367**，reward 92，`applied.food=90.1, drink=92`，食堂 10/5→100/96.9，二次 already；无粉色/绿边；新 `test/client/feast-goldpot.test.mjs` 2 项，当前 client **177/177**、合计 **190/190**；build-check / doc-gate 通过（build `33e90d55…`）。
+- 奖励单测 `test/core/feast-reward.test.mjs` **5/5**；`core/fight.test.mjs` 8/8；`test/client/*.test.mjs` 177/177；`build-client --check` / `doc-gate` 通过。
+- 已知边界：上菜踢空后保留同一组随机位置/目标（便于练习）；新一局重新随机。奖励路由是服务端新增，已运行的 3080 需要重载插件后生效（纯静态刷新不够）。金锅专用新素材不是食堂图；旧 `snack.hotpot.png` 保留给食堂。
 
 ## 4. 验收矩阵（全部由本机自证，不需要用户参与）
 

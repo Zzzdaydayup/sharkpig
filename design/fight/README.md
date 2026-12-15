@@ -53,3 +53,24 @@ python design/fight/tools/clean-boot.py
 >
 > 用 `讨厌工作.jpg` 做图生图参考会被版权策略拒（`OutputImageSensitiveContentDetected`），
 > 所以改成只描述造型的原创生成；配色、手型、渐变都按参考写进了提示词。
+
+## 金锅 v2 原画：金锅大满贯专用大金锅（2026-12-16）
+
+用户返回游戏截图反馈：旧 `assets/food/snack.hotpot.png` 复用为金锅时，锅顶有粉色“脏污”（原图自带粉色飞溅/底色残留），
+而且金锅只有约 142px 宽、太小、造型也不像一口“金锅”。决定**不再复用食堂热锅图，单独出新素材**。
+
+- **原创生成**：`design/fight/gen2.py`（`doubao-seedream-5-0-pro-260628`，1024×1024，seed 20261216）→ `pot-gen1.jpg`。
+  提示词（定稿）：原创 3D 卡通游戏道具，一只金灿灿的中式双耳铜火锅，略俯视 3/4 视角，锅口宽大、外翻锅沿带浮雕云纹与金色铆钉，
+  左右金色环形锅耳，圆润锅身正面有凸起的小金元宝和云纹徽记（无文字），锅内金红汤底 + 玉米/香菇/金针菇/豆腐/肉丸/大虾/青菜/莲藕/辣椒；
+  厚涂卡通渲染、盲盒手办质感；**纯绿幕 #00FF00**；无阴影、无文字、无 logo、无蒸汽、无烟雾、不要粉色/紫红、不要飞溅。
+  （原图 `pot-gen1.jpg` 已入库；这次没有粉色残留，生成时明确禁粉。）
+- **抠像**：`key-pot.py`（基于 `key2.py`）——从四边泛洪去绿幕 + **额外删掉被双耳包围的纯绿孔洞 4540px**（`g−max(r,b)>80 且 g>170`；不会伤到锅内青菜），
+  边缘去绿、缩 1px + 高斯羽化、裁 alpha 包围盒；最后 **768 宽 + 256 色 FASTOCTREE 量化**（保留透明），控制在约 103KB。
+  - 复现：`python design/fight/key-pot.py design/fight/pot-gen1.jpg assets/food/fight.goldpot.png`
+  - 产物 `assets/food/fight.goldpot.png`：**768×482**、透明调色板 PNG、约 103KB；**无文字/蒸汽/投影/粉色**，双耳孔透明。
+- **游戏内用法**（`lib/client/parts/83-fight.js`）：
+  - `loadAssets` 单独加载 `/pic/fight.goldpot.png` → `images.food.goldpot`；`feastDrawPot` 只读这个新 key；旧 `snack.hotpot.png` 仍归猪猪食堂，金锅模式不加载/不绘制（缺图时只画简化金锅兜底）。
+  - 新图纸尺寸 768×482；`potW = potR × 3.35`、`potR=96` → 约 **322×202px**（旧 142px 的约 2.3 倍）；蒸汽/光晕/目标圈（`r+12`）与 25px “金 锅”字随锅放大。
+  - 落点判定半径同步 `potR=96`；锅位按锅宽左右夹紧（`feastPotMargin = potR×1.75+12`），随机锅只会完整落在屏内。
+  - 上菜的力度条改挂到**鲨猪头顶上方**（原底部居中位置会被放大的锅挡住）；方向箭头不变，仍无落点影子。
+  - 回归：`test/client/feast-goldpot.test.mjs` 2 项（不引用旧 hotpot / 素材与尺寸 / 2.3 倍放大公式）；harness 与 staging 浅色宿主截图确认无粉、无绿边；staging 367 分通关并正常发每日首次奖励（build `33e90d55…`）。
