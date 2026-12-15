@@ -550,6 +550,7 @@ async function main() {
       { name: 'home-room', fixture: 'home', auto: '', hour: 15 },
       { name: 'home-night', fixture: 'home', auto: '', hour: 21 },
       { name: 'home-garden', fixture: 'home', auto: 'door', hour: 16 },
+      { name: 'garden-night', fixture: 'home', auto: 'door', hour: 22, size: '876,550' },
       { name: 'post-office', fixture: 'home', auto: 'door,gate', hour: 15 },
       { name: 'away', fixture: 'away', auto: '', hour: 18 },
       { name: 'away-postcard', fixture: 'away', auto: 'postcard', hour: 18 },

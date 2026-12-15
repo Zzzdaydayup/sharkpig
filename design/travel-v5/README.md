@@ -10,7 +10,8 @@
 | 文件 | 内容 |
 |---|---|
 | [home-room.png](home-room.png) | 白天的暖色阁楼：自主鲨猪站在地毯上，窗边糖霜云、窗台月光猫、书架上的纸鹤/星屑蜗牛/小物；墙上的明信片、书桌、书架、门都是可点物件（无页签/无文字标签） |
-| [home-garden.png](home-garden.png) | 小院：鲨猪走到树/池塘/屋门间，三叶草、落叶、池塘涟漪、小邮筒 |
+| [home-garden.png](home-garden.png) | 小院（白天）：鲨猪走到树/池塘/屋门间，三叶草、落叶、池塘涟漪、小邮筒 |
+| [garden-night.png](garden-night.png) | 小院夜景（876×550，用户真机同尺寸）：修复「灰蒙蒙」后的夜院——天空压深蓝、草地保留绿色、窗灯更暖、萤火虫；不再整屏蓝灰罩 |
 | [post-office.png](post-office.png) | 小邮局：柜台后的鸽子邮差、明信片架、右侧扭蛋机、柜台边的鲨猪 |
 | [away.png](away.png) | 不在家：屋里没有猪；窗里是「远方的窗」——图集小猪、雨、缓行火车、夜城；明信片钉在墙上；小生灵留在家里 |
 | [away-postcard.png](away-postcard.png) | 途中明信片正面：原创水彩插画 + 手写题名 + 邮票/邮戳/日期/胶带（这张是突尼斯；霍巴特在 `postcard-hobart.jpg`） |
@@ -42,7 +43,7 @@
 node scripts/build-client.mjs
 $env:SPG_SHOT_CLIENT = "$env:TEMP\spg-v5-client.js"
 Copy-Item lib/client.js $env:SPG_SHOT_CLIENT -Force
-node design/travel-v5/shots.mjs                 # 全部 25 张（含 856×495 短视口 4 张）
+node design/travel-v5/shots.mjs                 # 全部 26 张（含 856×495 短视口 4 张 + 876×550 夜院）
 node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
 node design/travel-v5/shots.mjs --only=gacha-short --size=856,495
 ```
@@ -69,8 +70,9 @@ node design/travel-v5/shots.mjs --only=gacha-short --size=856,495
 
 - `npm test` **841/841**（V5 新增：capsules core 16 + capsules 集成 9；旧 132 卡/旧 gacha 测试不回归）。
 - `node --test test/client/*.test.mjs` **165/165**（旧 118 + `travel-world.test.mjs` 16 + `world-stage.test.mjs` 31）。
-- `node scripts/build-client.mjs --check`：28 片段、24605 行、1,309,695 B、`build 147f9550…`、fileSha `2f58c022…`（V5.1 手账册页 + 真扭蛋机 + 票币标签修复）。
+- `node scripts/build-client.mjs --check`：28 片段、24630 行、1,312,469 B、`build 213c3dea…`、fileSha `14b8d5b9…`（V5.2 夜院去灰；含 V5.1 手账册页 + 真扭蛋机 + 票币标签修复）。
+- **V5.2 夜院去灰**：用户 22:49 截图院子「灰蒙蒙」。根因：`night` 全局叠蓝灰（`brightness(.8) saturate(.9)` + 蓝灰 tint），院子没有室内暖灯 → 暖绿草地/晚霞被压灰。现给 `garden` 独立夜景：只把天空压深蓝、草地保绿（`saturate(1.12)`）、窗灯 glow 加强、加萤火虫粒子；`room`/`post` 夜景不变。见 `garden-night.png`（876×550）与 `home-garden.png` 对照。
 - **关闭浮层 bug 回归**：修复前用真实 `mousedown` 点关闭会触发 DSH `panelOutside` 把整块旅行面板关掉（`parcel-close.png` 曾是「开始专注」主界面）；修复后 `parcel-close.png` / `postcard-close.png` 回到相应小屋且面板保持打开，`parcel-open.png` / `book.png` 等浮层依旧全屏完整。根因：portal 到 `document.body` 的浮层不在 `.spg` 内；现改为 portal 到旅行面板 `.spg.spg-travelpanel`（`.tw-veil` 仍 `position:fixed` 全屏居中，不受 500px 面板裁剪）。
 - **V5.1 票币标签修复**：`tw-tender-roll` 同时用在按钮和内层币卷 span 上，按钮被压成 32px 高的 block，第二枚标签溢出托盘/面板底边（856×495 裁切）。按钮移除该后缀类后，两枚标签均完整落在票币盘内；短视口复拍无裁切。
-- **真实 3080**：`/state.debug.build.client.hash = 2f58c022c0654178` 与仓库 `lib/client.js` 前 16 位、bytes 1,309,695 一致（纯客户端，无需重启宿主）；`/life/art` v5 关键图全 200；用户档案：home、stamps=21、最新霍巴特已看、旧 9 卡保留、capsules 0 抽、clovers=3。
+- **真实 3080**：`/state.debug.build.client.hash = 14b8d5b91977d8f8` 与仓库 `lib/client.js` 前 16 位、bytes 1,312,469 一致（纯客户端，无需重启宿主）；`/life/art` v5 关键图全 200；用户档案：home、stamps=21、最新霍巴特已看、旧 9 卡保留、capsules 0 抽、clovers=3。
 - 真实 3080 部署与用户存档迁移见 [docs/TRAVEL-V5-SPEC.md](../../docs/TRAVEL-V5-SPEC.md) 的「落地验证」；真机截图全部来自真实 `lib/client.js`、真实宿主与真实素材。

@@ -3351,3 +3351,15 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **深蓝场景复跑（build ce2bc92 / staging 3099）**：同脚本再通过；故意 miss（预览 210 vs 锅 1007）→ 回位 → 按预览进 3 锅（锅位 1007/735/1105）1425→3441→6733 → **A / 金锅大满贯 / 新纪录 / 6733**；
   再来一局不再弹卡、退出画布回 1；浅色宿主上脚 FX/横幅/锅名/飘字清晰。构建 24606 行 / 1,309,967 B，fileSha 以 `lib/client-build.json` 为准。
 - **落盘**：代码与素材 859ddf9；玩法/素材文档 97fa18a；并行会话期间仍保持已提交 WIP + `%TEMP%/fight-wip-backup-v10` 备份。
+
+### 2026-12-15 晚 · 旅行 V5.2：院子夜景不再「灰蒙蒙」（用户真机反馈）
+
+- **用户反馈**：22:49 发来 876×550 院子截图问「为什么感觉灰蒙蒙的背景」。
+- **原因**：不是背景图坏了，是 V5 按真实本地小时自动套的 `night` 滤镜：全局 `brightness(.8) saturate(.9) hue-rotate(-4deg)` + 蓝灰 tint（alpha `.42/.28/.46`）。小屋有台灯/暖灯所以压暗后仍暖；**院子没有室内暖灯**，暖绿草地和晚霞被蓝灰叠加后变成灰褐色（`yard.jpg` 平涂暖色被整屏压灰尤其明显）。
+- **修复（`33-world-stage-css.js`，只动 garden 夜景；room/post 夜景不动）**：
+  - tint 改「只压天空的蓝」：顶部 `rgba(20,34,78,.58)` → 中段 `.07` → 底部 `.30`；背景 `brightness(.94) saturate(1.12) contrast(1.02) hue-rotate(-3deg)`；猪 `brightness(.97) saturate(1.04)`；fg `.92`。
+  - 院子窗灯 glow `opacity:1`；新增 10 个暖黄**萤火虫**（`.v5w-inner::after`，6.8s 呼吸）。
+  - 不换素材、不关闭日夜：仍是同一张 `yard.jpg`，夜景从「整屏灰罩」改为深蓝天空 + 绿草地 + 暖窗 + 萤火。
+- **验证**：`garden-night.png`（876×550，22 点）与 `home-garden.png`（16 点）对照；`node --test test/client/*.test.mjs` **165/165**；`precommit` 通过；`build 213c3dea…`、fileSha `14b8d5b9…`、24630 行 / 1,312,469 B。
+- **上线**：3080 `/state.debug.build.client.hash = 14b8d5b91977d8f8` 与仓库一致（纯客户端，无重启）；用户状态保持 home / stamps=21 / 霍巴特 seen / 旧 9 卡 / capsules 0 抽 / clovers=3。截图 `design/travel-v5/garden-night.png`（README 增至 26 张）。
+- **取舍**：夜景比原先亮、更像傍晚/moonlit（为了不灰）；若想让院子晚上保持白天原色，下一步可加「白天/夜晚」偏好或给 garden 关掉 night 调色。

@@ -206,3 +206,16 @@
 - **截图（共 25 张）**：新增/更新 `book`（册页）、`book-card`（从册页拿单张）、`book-card-close`（回册页）、`book-later`（旧邮册末页）、`gacha`（真机器 + 实物票币）、`gacha-insert`（已投 10 枚/摇柄亮）、`gacha-capsules`（木托盘胶囊）、`gacha-open`（十连结果）、`gacha-short` / `gacha-open-short` / `book-short` / `book-card-short`（856×495）。
 - **取舍**：保留 `crank-again` 小字（机器牌也写「再摇一次」）；旧 132 卡/旧 gacha 数据、40 小生灵、24 明信片、头像/旧测试全保留。
 
+### 8.6 真机反馈修复：院子夜景不再「灰蒙蒙」（2026-12-15 22:49）
+
+- **用户反馈**：附图（876×550）——22:49 的院子整体像蒙了一层灰；问「为什么感觉灰蒙蒙的背景」。
+- **原因**：这是**按真实本地小时自动套的夜景**（22:49 → `night`），不是背景图坏了。`33-world-stage-css.js` 原先对全部场景统一：
+  - `brightness(.8) saturate(.9) hue-rotate(-4deg)` + 蓝灰 tint（`.42/.28/.46` alpha）。
+  - 小屋有室内台灯/发光暖灯，压暗后仍有暖色；**院子没有室内暖灯**，暖绿草地和晚霞被蓝灰叠加后变成灰褐色——`yard.jpg` 是一张平涂暖色图，被整屏压灰尤其明显。
+- **修复（`33-world-stage-css.js`，只动 garden 夜景；room/post 夜景不动）**：
+  - 夜景改为「只压天空的蓝，保留草地的绿」：tint 顶部深蓝 `rgba(20,34,78,.58)` → 中段近透明 `.07` → 底部轻压 `.30`；背景 `brightness(.94) saturate(1.12) contrast(1.02) hue-rotate(-3deg)`；猪 `brightness(.97) saturate(1.04)`。
+  - 院子窗灯 glow 提到 `opacity:1`；新增院子夜晚的**萤火虫**（`.v5w-inner::after` 10 个暖黄光点，6.8s 呼吸）。
+  - 没有换背景素材，也不是关闭日夜；仍是同一张 `yard.jpg`，只是夜色不再把它压灰。
+- **验证**：`garden-night.png`（876×550，夜 22 点）与 `home-garden.png`（白天 16 点）对照；`node --test test/client/*.test.mjs` **165/165**；`precommit` 通过；`build 213c3dea…`、fileSha `14b8d5b9…`、24630 行 / 1,312,469 B。
+- **上线**：3080 `/state.debug.build.client.hash = 14b8d5b91977d8f8` 与仓库一致（纯客户端，无重启）；用户状态保持 home / stamps=21 / 霍巴特 seen / 旧 9 卡 / capsules 0 抽 / clovers=3。刷新后 22:49 的院子应为：深蓝天空、绿草地、暖窗灯、点点萤火虫。
+- **取舍**：夜景比原先亮一些、更像傍晚/moonlit（为了不灰）；若用户更想让院子晚上保持白天原色，可下一步给 `garden` 关闭 night 调色，或加一个「白天/夜晚」偏好开关——不擅自改变已验证的 room/post 夜景。
