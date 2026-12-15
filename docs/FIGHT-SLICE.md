@@ -296,7 +296,7 @@ HUD 按钮沿用各自的 `pointer`；空区域、KO 演出期与结算卡背景
 | `node --test test/client/runtime-mount.test.mjs` | 49/49 |
 | `node --test test/client/runtime-away.test.mjs` | 8/8 |
 | `node --test test/client/away-panel.test.mjs test/client/travel-hots.test.mjs` | 57/57（并行会话改动后的当前客户端套件） |
-| `node --test test/client/*.test.mjs` | 118/118（完整客户端套件） |
+| `node --test test/client/*.test.mjs` | 165/165（当前完整客户端套件，含并行会话新增测试） |
 | `node scripts/build-client.mjs --check` | 产物与当前 28 个片段 + fight 规则一致；fileSha256 对得上 |
 | `node scripts/atlas-gate.mjs` | PASS（386 条检查；55 动作 / 2289 帧，无越界） |
 

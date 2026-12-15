@@ -209,7 +209,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 |---|---|
 | 规则单测 | `node --test test/core/fight.test.mjs` **8/8** |
 | 宿主接线单测 | `test/client/runtime-mount.test.mjs` **49/49**（含 P2b：同 renderer、游戏态忽略宿主快照、退出补播） |
-| 菜单/away | `test/client/runtime-away.test.mjs` **8/8**；`away-panel + travel-hots` 57/57；完整 `test/client/*.test.mjs` **118/118** |
+| 菜单/away | `test/client/runtime-away.test.mjs` **8/8**；`away-panel + travel-hots` 57/57；当前完整 `test/client/*.test.mjs` **165/165** |
 | 构建/图集 | `build-client --check` 通过（当前 build 见 `lib/client-build.json`）；`atlas-gate` PASS（55 动作/46 页/2289 帧/25.04 MiB） |
 | staging 真机 | 右键 9 项 → 同页进入（画布 1→2、`/menu/action` 0 请求）；纯揍真点击 2013 伤 → 结算 **B 2113 + 新纪录**；`再来一局` 清场保留最高分；`✕` 退出画布回 1；刷新后纯揍读回 2113；乐恩脚真按住/拖方向/松手进入 `flying`，`Esc` 中途退出恢复；0 未捕获异常 |
 | 金锅真机（staging） | 右键 → 乐恩脚 BOSS：真实鼠标按预览落点连进 3 锅（锅位 678/342/585，落点 652/361/567），分数 2719→4983→7302；Boss 起手 1 次被真鼠标弹反、3 心未掉；结算 **S / 金锅大满贯 / 新纪录 / 7302**；`再来一局` 清回 0 锅 3 心新锅位；`✕` 退出层删除、画布 1；无 build 不一致/异常。较早 build 的一次真机被 Boss 打空 3 心 → `你被打倒了/败/3016`，重开/退出正常 |
