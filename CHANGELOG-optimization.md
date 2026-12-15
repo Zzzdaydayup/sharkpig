@@ -3400,3 +3400,22 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **截图（新增 8 张，README 34 张）**：`diary.png` / `diary-short.png`（真实 createHost + 真实 88 舞台/真实 build）；`canteen-bento-away/open/picked/sent/receipt/short.png`（真实 80-canteen 340 面板 + 当前 build，`shot.html` 桩非线上档）；`design/travel-v5/shots.mjs` 加 diary 夹具/场景；`test/harness/shot.html` 加 away/sent/receipt/bento 预览夹具，`shot.ps1` 加 `-Query`（并恢复其 UTF-8 BOM）。
 - **契约/文档**：新增 `docs/TRAVEL-V5.2-SPEC.md`；更新 `README.md`、`docs/TRAVEL-V5-SPEC.md`（指向 V5.2）、`docs/DIARY-DESIGN.md`、`docs/CANTEEN-V4.md`、`design/travel-v5/README.md`；`test/run.ps1` 断言下限注释同步。
 - **取舍/后续**：away 时底部便当 banner 会盖住「菜单」按钮与发饭票小牌（两页签/库存/装盒/回执正常；next 可收进 action 行）；回执纸条放灶台/围裙前（不盖食材格、不挡点击）；未做可选首次「鸽邮便当」邮戳（遵守无额外货币/随机奖励）；homeLife 未新增点击埋点；真实用户「出门→寄便当→回来」待它下一次离家或 staging 实测（集成测试已用真路由/档/调度覆盖），线上 3080 当前 home 不便打扰。`test/run.ps1` 未整体跑（会碰真实宿主），harness 已独立本地跑通。
+
+### 2026-12-16 凌晨 · 乐恩脚 BOSS v2「金锅大满贯 · 一锅到底」+ 每日首次食堂奖励
+
+- **用户决策**：2026-12-15 v1（三锅 + 3 心 + 弹幕 + 右键弹反 + 落点预览 + 隐藏计分 + 不发奖）试玩后被认为“还是不好玩”。经多轮方案脑暴，用户 2026-12-16 凌晨拍板最终方案：
+  **一锅到底四段：①切配 → ②打料 → ③掌火 → ④上菜 → 结算**；1/2/3 各有独立失败线，任一失败**整局从切配重来**；上菜不失败，可无限试，**每次 −15 上菜分**（封底 0）；**去掉落点影子/弹道预览**，只留方向箭头（上下摆）+ 力度条（大小摆），**点鲨猪锁当前值出脚**；四段各 0–100，总分 400。
+  **成功上菜按总分恢复猪猪食堂饱食与渴度**（`round(total/400×100)`，满分各 +100；不按环节拆分），**每天只有第一次成功有奖励**；失败/重来不发奖。v1 的旧奖励禁令、三心、弹幕、右键弹反、三锅、隐藏计分、落点预览在乐恩脚 BOSS 退役；老七拳与乐恩脚纯揍不动。
+- **实现（`lib/client/parts/83-fight.js`，`FEAST_C`/`startFeast`）**：
+  - ①切配：10 好料 + 2 炸弹抛起（0.5s/个），按住鼠标划切（刀光轨迹+连切）；8 好料成功；炸弹/漏 3/22s 超时失败；分 `60+40×(.55好料比例+.25连击+.20零漏)`。
+  - ②打料：6 料（2 硬料）；节奏圈 1180ms（硬料 1380ms 且必须按住 ≥360ms 再松手重踩；0.52–0.95 完美）；漏 3/20s 超时失败；分 `60+40×((完美+.5重踩)/6)−8×漏`。
+  - ③掌火：星露谷式拉条；按住抬火（+.92/s）、松开降温（−.86/s），金区随机变速/变向/变宽；金内 +30/s、金外 −16/s；进度 0 烧焦失败、100 成功；分 `60+40×金内占比`。
+  - ④上菜：猪（左 14–36%）与锅（右 58–88%，r=80）随机；方向/力度以命中解为中心摆动（周期 2.6s/1.7s）；点猪锁定并立即出脚（重力 2300，`v=620+power×1260`）；**无落点影子**；没进 −15、保留同布局重试（重摆方向/力度）；进锅才结束；分 100 起每空 −15。
+  - 结果卡四段分项 + 总分；帮助/顶栏步骤条/进度/横幅；`debug().feast` 暴露阶段、计分与上菜 target（供联调/自动化，不显示给玩家）；`feastFail` 1.1s 后 `startRound('kick','boss')` 整局重开；`resetRoundVisuals` 清 `fg-feast`/叠层，旧模式切回正常；保持透明叠层，无整屏背景。
+  - **奖励**：新文件 `adapters/dsh/feast-reward.js`（纯函数 `computeFeastReward` + handler）+ `lib/index.js` 前缀包装 `POST /sharkpig-games/feast/reward`；仅成功调用；`applied={food,drink,overflow}` 如实封顶；`canteen.lastFeastRewardDay` 每日首次；`already:true` 二次不发；`away` 拒绝；`persist + reconcileMood + syncMenu`；新增 `test/core/feast-reward.test.mjs` **5/5**。
+- **验证**：`core/fight.test.mjs` 8/8 + `feast-reward.test.mjs` 5/5 + `test/client/*.test.mjs` 175/175 = **188/188**；`build-client --check`；`doc-gate`；`atlas-gate` 不变。
+  - 联调台（同页）：四段 100/67/99/85（踢空 1 次）→ 351；①失败 → gen+1 回①；②放空 3 次/③烧焦 → 整局重来；切回乐恩脚纯揍/老七拳 BOSS 旧 HUD 正常；再进金锅从①开始；0 未捕获异常。
+  - staging 3099（headless Chrome 1280×900，真实鼠标/CDP，**build 83200950**）：①放空 3 份 → 翻车「好料漏太多了！整锅重来」→ gen 1→2、回①、食堂未变；重开通关 **93/67/100/85（踢空 1 次）= 345** → `reward=86`，`applied.food=86, applied.drink=86`，食堂 10/5 → **95.9/90.9**，`lastFeastRewardDay=2026-12-16`；立即再 POST `{win:true,total:400}` → `already:true, reward:0`，数值不变；前一逻辑跑 100/67/99/85 → 351 → reward 88 → 97.9/92.9；help 开/关正常；截图 `_audit/stg-feast-{p1,help,fail,p2,p3-active,p4-aim,miss,result}.png`，日志 `_audit/staging-feast.json`。
+  - 上菜截图确认：只有箭头 + 力度条 + 金锅，**无落点影子/弹道**；猪随机在左、锅随机在右；踢空后同布局重试并显示“落点偏左/右 Npx · 上菜分 −15”；`Escape`/退出/旧模式回归正常。
+- **构建/落盘**：build `8320095009887c7d09419019cecf9fabb092ae749993b1cea98a28280ef2a6eb`（26,377 行 / 1,412,880 B / fileSha `98911231…`）；代码 `4032498`；文档更新 `FIGHT-SLICE.md` §0/§6 历史标注、`STATUS.md`、`ROADMAP.md` F10；新奖励路由服务端生效需重载插件（staging 已重启验证；3080 走 `plugin_manager set_plugin(no-op)` HMR，按既往上线方式，不重启宿主进程）；用户刷新页面后生效。
+- **取舍/未做**：上菜踢空保留同一组随机位置与目标（便于练习、避免无落点影子的纯运气；新一局重新随机）；四段难度/时间/圈速手感受真人多轮试玩后可调 `FEAST_C`；触屏未单独 QA；`lastFeastRewardDay` 为本地自然日；不写日记/库存/食材；老七拳与乐恩脚纯揍的旧最高分记录不动。
