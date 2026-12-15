@@ -5,11 +5,15 @@
  * 规则全部在 core/second-life.js（旅行邮局在 core/second-life-gacha.js）；这里不决定何时出发、
  * 去哪、带什么、抽到哪张卡，也不做奖励。
  * 没有「出发/选城/路线」入口：玩家只能把东西放到门口，看它回来。
- * V3.1 新增 POST /life/gacha（正式用户操作，不需要 x-dsh-games-dev 头）。
+ * V3.1 新增 POST /life/gacha（正式用户操作，不需要 x-dsh-games-dev 头；V5 保留，前端不再调用）。
+ * V5 新增 POST /life/capsule {count:1|10}（40 小生灵扭蛋，共享 gacha.stamps）与 POST /life/clover
+ * （采一株三叶草 +1 邮票）；/life/art 先服务 assets/travel/v5、回落 v3、再回落 assets/travel 根旧图。
+ * /life/tick 仍只回 {ok,serverNow,dnd,status,away,day}，不含 gacha/capsules/catalog/clovers。
  */
 import { readFile, stat } from 'node:fs/promises';
 import {
-  addBasket, removeBasket, clearBasket, markReturnSeen, toggleShelf, applyLifeVoice, pullGacha,
+  addBasket, removeBasket, clearBasket, markReturnSeen, toggleShelf, applyLifeVoice,
+  pullGacha, pullCapsules, harvestClover,
 } from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
 import { cityById } from '../../core/cities.js';
@@ -28,8 +32,8 @@ function takeResult(state, r) {
 }
 
 async function serveArt(req, res, name) {
-  // 只服务 assets/travel/v3 下的安全文件名：小写字母/数字/连字符/下划线 + 图片后缀。
-  // 注意：v3 素材里大量文件名带下划线（friend-tram_cat.jpg / object-toy_cat.jpg /
+  // 只服务安全文件名：小写字母/数字/连字符/下划线 + 图片后缀。
+  // 注意：素材里大量文件名带下划线（friend-tram_cat.jpg / object-toy_cat.jpg /
   // object-bus_ticket.jpg…），白名单必须允许 `_`，否则这些图 404、UI 只能退回 emoji。
   // 仍然禁止 `/`、`\`、`..`、大写/空格/其它字符：基名里不允许出现点，路径穿越一律 404。
   if (!/^[a-z0-9][a-z0-9_-]*\.(jpg|jpeg|png)$/.test(name)) {
@@ -37,27 +41,41 @@ async function serveArt(req, res, name) {
     res.end();
     return;
   }
-  try {
-    const file = new URL('../../assets/travel/v3/' + name, import.meta.url);
-    const st = await stat(file);
-    const etag = '"v3-' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
-    if (req.headers['if-none-match'] === etag) {
-      res.statusCode = 304;
-      res.setHeader('etag', etag);
+  // Travel V5：同一 URL /life/art/<name> 先找 assets/travel/v5（新素材：room-v5/post-v5/
+  // capsule-machine/charm-*/postcard-* 等），找不到回落 assets/travel/v3（旧 132 卡与旧场景），
+  // 最后回落 assets/travel 根目录的旧图（room.jpg/yard.jpg/train.jpg/map-world.jpg…，给 V5 舞台
+  // 直接走 /life/art/ 取旧场景用）。先命中的目录优先；都不存在 → 404。
+  const dirs = [
+    ['v5', '../../assets/travel/v5/'],
+    ['v3', '../../assets/travel/v3/'],
+    ['travel', '../../assets/travel/'],
+  ];
+  for (const [tag, base] of dirs) {
+    try {
+      const file = new URL(base + name, import.meta.url);
+      const st = await stat(file);
+      if (!st.isFile()) continue;
+      const etag = '"' + tag + '-' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304;
+        res.setHeader('etag', etag);
+        res.setHeader('cache-control', 'no-cache');
+        res.end();
+        return;
+      }
+      const buf = await readFile(file);
+      res.statusCode = 200;
+      res.setHeader('content-type', name.endsWith('.png') ? 'image/png' : 'image/jpeg');
       res.setHeader('cache-control', 'no-cache');
-      res.end();
+      res.setHeader('etag', etag);
+      res.end(buf);
       return;
+    } catch {
+      /* 这个目录没有/不可读 → 试下一个 */
     }
-    const buf = await readFile(file);
-    res.statusCode = 200;
-    res.setHeader('content-type', name.endsWith('.png') ? 'image/png' : 'image/jpeg');
-    res.setHeader('cache-control', 'no-cache');
-    res.setHeader('etag', etag);
-    res.end(buf);
-  } catch {
-    res.statusCode = 404;
-    res.end();
   }
+  res.statusCode = 404;
+  res.end();
 }
 
 /**
@@ -183,6 +201,33 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     state.secondLife = r.secondLife;
     persist();
     return json(res, 200, { ...snapshot(), pull: r.pull }), true;
+  }
+
+  // Travel V5 扭蛋机：POST /life/capsule { count: 1 | 10 }（正式用户，不需要 dev 头）。
+  // 规则/保底/50-50/启程全在 core/second-life-capsules.js；邮票与旧 gacha 共享同一罐 gacha.stamps。
+  // 只做：宿主随机 seed → pullCapsules（只改 capsules + gacha.stamps）→ 写回 → persist 一次 → 快照 + pull。
+  // 失败：400 { ok:false, reason:'no-stamps' | 'bad-count' }（不扣不改不落盘）；非对象 body → bad-request。
+  if (rest === '/life/capsule' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return bad(res, json, 'bad-request');
+    const count = body.count;
+    const seed = 'capsule:' + now + ':' + Math.random().toString(36).slice(2) + ':' + Math.random().toString(36).slice(2);
+    const r = pullCapsules(state, { count, now, seed });
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'capsule-failed');
+    state.secondLife = r.secondLife;
+    persist();
+    return json(res, 200, { ...snapshot(), pull: r.pull }), true;
+  }
+
+  // Travel V5 三叶草：POST /life/clover（无 body；采一株 → clovers-1、gacha.stamps+1）。
+  // 成功 {...snapshot(), clover:{harvested:1,left}}；0 株 → 400 { ok:false, reason:'no-clover' }。
+  // 不设每日/冷却/倒计时；归来补到 3 由 tickSecondLife 的归来结算完成，这里只负责采。
+  if (rest === '/life/clover' && req.method === 'POST') {
+    const r = harvestClover(state);
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'clover-failed');
+    state.secondLife = r.secondLife;
+    persist();
+    return json(res, 200, { ...snapshot(), clover: r.clover }), true;
   }
 
   return false;

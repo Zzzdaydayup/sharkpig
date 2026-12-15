@@ -74,7 +74,12 @@
  *       Travel V3.1 旅行邮局抽卡（§4）：count 只收 1 | 10；花邮票、写卡册、推进保底；
  *       失败 reason ∈ 'bad-count' | 'no-stamps'（不改状态）。规则全在 core/second-life-gacha.js。
  *       只改 secondLife.gacha，不动旅行/篮子/归来；入参不被修改；成功时 changed:true。
- *   secondLifeView(state, now)                         → §5 只读投影 + V3.1 的 gacha 投影（见 second-life-view.js）
+ *   pullCapsules(state, { count, now, seed? })         → { ok, secondLife, pull, changed, reason? }
+ *       Travel V5 扭蛋（§3.4）：40 只小生灵；与旧 gacha 共享同一罐邮票（gacha.stamps）；
+ *       只改 secondLife.capsules 与 gacha.stamps；规则在 core/second-life-capsules.js。
+ *   harvestClover(state)                               → { ok, secondLife, clover:{harvested:1,left}, changed }
+ *       Travel V5 三叶草：clovers>0 → 减 1 株、gacha.stamps +1（上限 9999）；0 → { ok:false, reason:'no-clover' }。
+ *   secondLifeView(state, now)                         → §5 只读投影 + V3.1 gacha + V5 capsules/clovers 投影
  *
  *   key 约定：`food:<catalogKey>` / `keepsake:<objectId>`；篮子最多 2 件、key 不重复。
  *
@@ -86,6 +91,17 @@
  *     3) 每次归来结算时自动 +10 张邮票（无领取动作；上限 9999）；以及把路由的抽卡请求
  *        转成一次纯状态转移 `pullGacha`。
  *   状态 `version` 仍为 3；抽卡不改其它字段。
+ *
+ * ── Travel V5：扭蛋（capsules）与三叶草（clovers）──────────────────────────
+ *   - 新收藏层 `state.secondLife.capsules`（规则见 core/second-life-capsules.js）：40 只原创小生灵；
+ *     `{ pulls, srPity, ssrPity, guaranteed, owned, welcome }`，本模块额外只读/写共享的 gacha.stamps。
+ *     旧 gacha（132 张卡/owned/pulls/pity）原样保留；旧 `/life/gacha` 仍可用。
+ *   - 迁移（只一次）：`capsules` 缺失 且 旧 `gacha` 对象存在（V3.1/V3.2/V4 老玩家首次进入 V5）→
+ *     初始化 capsules、`gacha.stamps += 10`（开张邮票，上限 9999）；已有 capsules 不重送。
+ *     新档/空档 `emptySecondLife()` 起始仍是 10 张（不双送）；缺 gacha 的极旧档仍按 V3.1 送 10。
+ *   - `state.secondLife.clovers` 0..3（初始/迁移 3）；每次归来补到 3（不叠加，不设每日/倒计时）；
+ *     `harvestClover` 采一株 -1 并给 gacha.stamps +1。
+ *   - 抽卡/采草不改旅行、篮子、归来；`version` 仍为 3。
  */
 import { CATALOG } from './economy.js';
 import { cityById, CITY_LIST } from './cities.js';
@@ -96,6 +112,9 @@ import {
 import {
   GACHA_RULES, emptyGacha, normalizeGacha, addGachaStamps, drawGacha,
 } from './second-life-gacha.js';
+import {
+  CAPSULE_RULES, emptyCapsules, normalizeCapsules, normalizeClovers, drawCapsules,
+} from './second-life-capsules.js';
 
 /* ── 常量 ─────────────────────────────────────────────────────────────────── */
 
@@ -375,6 +394,11 @@ export function emptySecondLife() {
     promises: [],
     // Travel V3.1 旅行邮局：起始 10 张邮票；缺 gacha 对象的旧档首次迁移也走这里。
     gacha: emptyGacha(),
+    // Travel V5 扭蛋：40 只小生灵的收藏层；邮票仍是 gacha.stamps（capsules 不另存邮票）。
+    // welcome:true = 开张 10 张已结清（新档/空档不再多送；老玩家缺 capsules 时由 normalize 补发一次）。
+    capsules: emptyCapsules(),
+    // Travel V5 三叶草：0..3 株；初始/迁移 3，每次归来补到 3；采一株 +1 邮票。
+    clovers: CAPSULE_RULES.cloverMax,
     stats: { trips: 0, returns: 0, postcards: 0 },
     // 以下为内部节奏字段，绝不出现在对外投影里：
     // 下一次「可以自己出门」的时刻；归来的那趟用 seed 决定休息多久。
@@ -583,7 +607,16 @@ export function normalizeSecondLife(raw) {
 
   // 10b) 旅行邮局：缺 gacha 对象 → 起始 10 张（旧档第一次迁移/新档）；已有对象 → 只清洗不重送。
   //      注意必须在 src 还是原始入参时取 src.gacha；归一化后的状态带 gacha，重复 normalize 不会多送。
-  const gacha = normalizeGacha(src.gacha);
+  //      Travel V5：老玩家（旧 gacha 对象存在）第一次进入 V5 且还没有 capsules → 开张邮票 +10，
+  //      仅一次（之后有 capsules 就不再送）；新档/空档没有旧 gacha → 不双送（仍是 V3.1 的 10 张）。
+  const hadGachaObject = isObj(src.gacha);
+  const hadCapsulesObject = isObj(src.capsules);
+  let gacha = normalizeGacha(src.gacha);
+  const capsules = normalizeCapsules(src.capsules);
+  const clovers = normalizeClovers(src.clovers);
+  if (hadGachaObject && !hadCapsulesObject) {
+    gacha = addGachaStamps(gacha, CAPSULE_RULES.welcomeStamps);
+  }
 
   // 11) 内部节奏字段 + 诊断统计
   const rawStats = isObj(src.stats) ? src.stats : {};
@@ -614,6 +647,8 @@ export function normalizeSecondLife(raw) {
     habits,
     promises,
     gacha,
+    capsules,
+    clovers,
     stats: { trips: statTrips, returns: statReturns, postcards: statPostcards },
     nextEligibleAt,
     lastReturnAt,
@@ -1392,6 +1427,65 @@ export function pullGacha(state, { count, now, seed } = {}) {
   };
 }
 
+/* ── Travel V5 扭蛋机 + 三叶草（纯规则在 second-life-capsules.js）──────────── */
+
+/**
+ * 扭蛋：花邮票 → 写小人册/保底 → 返回新的 secondLife 与对外 pull 摘要。
+ *   - count 只收数字 1 或 10；否则 `{ ok:false, reason:'bad-count' }`，状态不变；
+ *   - 余额不足（共享 gacha.stamps < 1/10）→ `{ ok:false, reason:'no-stamps' }`，不扣邮票、不改计数；
+ *   - 成功只改 `secondLife.capsules` 与 `secondLife.gacha.stamps`（旧 gacha 的 owned/pulls/pity 不动，
+ *     旧 132 卡原样保留）；旅行/篮子/归来/三叶草不动；入参不被修改；
+ *   - 随机 seed 由宿主生成后传入（纯函数可重放）；`now` 决定本期 UP 小生灵（每 7 天桶）。
+ * 路由只负责生成 seed、写回 state、persist 一次、回快照 + pull。
+ * @returns {{ok:true, secondLife:object, pull:object, changed:true}|{ok:false, reason:string, secondLife:object, changed:false}}
+ */
+export function pullCapsules(state, { count, now, seed } = {}) {
+  const ctx = contextOf(state);
+  const life = ctx.life;
+  const r = drawCapsules({
+    capsules: life.capsules,
+    stamps: life.gacha.stamps,
+    count,
+    now,
+    seed,
+  });
+  if (!r || !r.ok) return fail((r && r.reason) || 'bad-count', life);
+  return {
+    ok: true,
+    secondLife: {
+      ...life,
+      // 邮票唯一权威仍是 gacha.stamps；capsules 不另存邮票（视图 capsules.stamps 只是镜像）。
+      gacha: { ...life.gacha, stamps: r.stamps },
+      capsules: r.capsules,
+    },
+    pull: r.pull,
+    changed: true,
+  };
+}
+
+/**
+ * 采一株三叶草：clovers>0 → 减 1 株、gacha.stamps +1（上限 9999）；0 → no-clover（不改状态）。
+ * 不设每日/冷却/倒计时；不碰扭蛋保底/卡册、旧 gacha 卡册、旅行/篮子/归来；入参不被修改。
+ * @returns {{ok:true, secondLife:object, clover:{harvested:1,left:number}, changed:true}|{ok:false, reason:'no-clover', secondLife:object, changed:false}}
+ */
+export function harvestClover(state) {
+  const ctx = contextOf(state);
+  const life = ctx.life;
+  if (life.clovers <= 0) return fail('no-clover', life);
+  const stamps = Math.min(GACHA_RULES.maxStamps, life.gacha.stamps + CAPSULE_RULES.cloverStamps);
+  const next = {
+    ...life,
+    clovers: life.clovers - 1,
+    gacha: { ...life.gacha, stamps },
+  };
+  return {
+    ok: true,
+    secondLife: next,
+    clover: { harvested: 1, left: next.clovers },
+    changed: true,
+  };
+}
+
 /* ── 主时钟：它自己的节奏 ─────────────────────────────────────────────────── */
 
 /**
@@ -1612,6 +1706,8 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         // Travel V3.1：每趟归来自动 +10 张邮票（直接入库、无需领取；上限 9999）。
         // 同一 now 再 tick 不会重复结算 → 不会重复加；其它 gacha 字段（卡册/保底/累计抽数）原样保留。
         gacha: addGachaStamps(life.gacha, GACHA_RULES.tripStamps),
+        // Travel V5：每次归来三叶草补到 3 株（不叠加、不设每日/倒计时；采完归来就又长好）。
+        clovers: CAPSULE_RULES.cloverMax,
         notice: null,
         stats: { ...life.stats, returns: life.stats.returns + 1 },
         nextEligibleAt: roundAt + rest,

@@ -1,6 +1,6 @@
 # Travel V4：「旅行小院」——把世界和鲨猪还回来
 
-> 状态：2026-12-15 设计并落地。本文是 [TRAVEL-V3-SPEC.md](TRAVEL-V3-SPEC.md)、[TRAVEL-V3.1-SPEC.md](TRAVEL-V3.1-SPEC.md)、[TRAVEL-V3.2-SPEC.md](TRAVEL-V3.2-SPEC.md) 的体验层增补。
+> 状态：2026-12-15 设计并落地；体验层已被 [TRAVEL-V5-SPEC.md](TRAVEL-V5-SPEC.md) 整体重构取代（V4 的页签/标签/固定站桩/同图明信片/132 张表格抽卡为历史设计，本页仅存档）。本文是 [TRAVEL-V3-SPEC.md](TRAVEL-V3-SPEC.md)、[TRAVEL-V3.1-SPEC.md](TRAVEL-V3.1-SPEC.md)、[TRAVEL-V3.2-SPEC.md](TRAVEL-V3.2-SPEC.md) 的体验层增补。
 > 用户 2026-12-15 反馈（原话要点）：**「你把所有可交互的界面全部删掉了，而且鲨猪也无法在场景里出现了……它变得不像一个游戏了。即使是旅行青蛙，它也是有很多场景和可交互的。但是你做的就变成了一个文字游戏，只有一堆文字、一张静态的图和一堆按钮。这根本就算不上游戏，非常的无聊！」**
 
 ## 1. 反思：错在哪

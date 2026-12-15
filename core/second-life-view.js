@@ -19,6 +19,7 @@
  *   awayInfo, latestReturn, returns, unseenReturns, keepsakes, shelf, friends, visited,
  *   habits, promises, meta
  *   + Travel V3.1（§4.5）/ V3.2（§2）：gacha（旅行邮局：邮票/保底/邮册/132 张卡面/规则）
+ *   + Travel V5（§3.4）：capsules（扭蛋：40 只小生灵的邮票/保底/卡面/规则/启程）、clovers（0..3 株）
  *
  * gacha 投影（§4.5；只读、可公开）：
  *   { stamps, pulls, srPity, ssrPity, guaranteed, featuredId, ownedCount, owned,
@@ -39,6 +40,19 @@
  *     `guaranteed:true` 表示下张 SSR 必为当期（公开保底，可显示）。
  *   - 不投影任何内部计时、随机种子、未公开的下一张结果；/life/tick 仍只回 status/away/day。
  *   - 旅行/篮子/归来等投影字段不因 gacha 改变（抽卡只是收藏层）。
+ *
+ * V5 新投影（TRAVEL-V5 §3.4）：
+ *   - `capsules`：`{ stamps, pulls, srPity, ssrPity, guaranteed, beginnerSSR, featuredId, ownedCount, owned,
+ *     featured, catalog(40), rules }`
+ *       · `stamps` 只是 `gacha.stamps` 的镜像（两者恒等；唯一权威仍是 gacha.stamps）；
+ *       · `catalog` 固定 40 张：SSR 8 小生灵 → SR 16 小物 → R 16 小贴纸；卡面严格 `{ id, name, rarity, quip, image }`
+ *         （`id` 为纯 charm id，无前缀；`quip` = 怪癖短句；`image` = /life/art/charm-<id>.png）；
+ *       · `featuredId` = 本期 UP 的 charm id（8 只 SSR 按 7 天桶轮换）；`featured` = 对应卡面；
+ *       · `pulls` 是扭蛋累计抽数（不是旧 gacha.pulls）；`beginnerSSR`=10 同时在顶层与 `rules.beginnerSSR`；
+ *       · `rules`：rates/costs/srPity/ssrPity/beginnerSSR/dupStamps/tripStamps/welcomeStamps/cloverStamps/cloverMax；
+ *       · 不投影 `welcome`（持久化标记，仅状态层）；不投影任何种子/下一张。
+ *   - `clovers`：0..3 的整数（三叶草株数）；不投影每日/冷却/倒计时。
+ *   - 旧 `gacha` 投影（132 张旧卡）原样保留；`capsules` 与 `gacha` 共享同一罐邮票（stamps 恒等）。
  *
  * 约定/取舍（实现可更丰富，但不违约；这里写明以免 UI/路由猜）：
  *   - 所有 URL 以 /sharkpig-games 开头：
@@ -66,6 +80,9 @@ import {
   normalizeSecondLife, SL_TIMING, SL_RULES, _unwrapState,
 } from './second-life.js';
 import { SL_CARDS, GACHA_RULES, featuredCardId } from './second-life-gacha.js';
+import {
+  SL_CHARMS, CAPSULE_RULES, featuredCharmId,
+} from './second-life-capsules.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOOD_PIC_BASE = '/sharkpig-games/pic/';
@@ -371,6 +388,55 @@ export function secondLifeView(state, now = 0) {
     },
   };
 
+  // ── Travel V5 扭蛋 / 三叶草投影（§3.4）──────────────────────────────────────
+  // 只读、可公开：邮票（镜像 gacha.stamps）、扭蛋累计抽数、两条硬保底、大保底、本期 UP、
+  // 已拥有、40 张 charm 卡面与规则；不投影 welcome 标记、种子或下一张。
+  const charmFeaturedId = featuredCharmId(nowMs);
+  const charmView = (c) => ({
+    id: c.id,
+    name: c.name,
+    rarity: c.rarity,
+    quip: c.quip,
+    image: c.image,
+  });
+  const charmCatalog = SL_CHARMS.map(charmView);
+  const charmFeaturedSrc = SL_CHARMS.find((c) => c.id === charmFeaturedId) || SL_CHARMS[0];
+  const charmsOwned = {};
+  for (const [charmId, count] of Object.entries(life.capsules.owned)) {
+    // normalizeCapsules 已保证只留合法 charm id 与正整数次数；这里再复制一份，避免交 state 引用。
+    if (count > 0) charmsOwned[charmId] = count;
+  }
+  const capsules = {
+    // 邮票唯一权威是 gacha.stamps；capsules 视图只做镜像（两者恒等）。
+    stamps: life.gacha.stamps,
+    pulls: life.capsules.pulls,
+    srPity: life.capsules.srPity,
+    ssrPity: life.capsules.ssrPity,
+    guaranteed: life.capsules.guaranteed,
+    beginnerSSR: CAPSULE_RULES.beginnerSSR,
+    featuredId: charmFeaturedId,
+    ownedCount: Object.keys(charmsOwned).length,
+    owned: charmsOwned,
+    featured: charmView(charmFeaturedSrc),
+    catalog: charmCatalog,
+    rules: {
+      rates: { SSR: CAPSULE_RULES.rates.SSR, SR: CAPSULE_RULES.rates.SR, R: CAPSULE_RULES.rates.R },
+      costs: { single: CAPSULE_RULES.costs.single, ten: CAPSULE_RULES.costs.ten },
+      srPity: CAPSULE_RULES.srPity,
+      ssrPity: CAPSULE_RULES.ssrPity,
+      beginnerSSR: CAPSULE_RULES.beginnerSSR,
+      dupStamps: {
+        R: CAPSULE_RULES.dupStamps.R,
+        SR: CAPSULE_RULES.dupStamps.SR,
+        SSR: CAPSULE_RULES.dupStamps.SSR,
+      },
+      tripStamps: CAPSULE_RULES.tripStamps,
+      welcomeStamps: CAPSULE_RULES.welcomeStamps,
+      cloverStamps: CAPSULE_RULES.cloverStamps,
+      cloverMax: CAPSULE_RULES.cloverMax,
+    },
+  };
+
   return {
     exists: true,
     version: 3,
@@ -394,5 +460,7 @@ export function secondLifeView(state, now = 0) {
     promises,
     meta,
     gacha,
+    capsules,
+    clovers: life.clovers,
   };
 }

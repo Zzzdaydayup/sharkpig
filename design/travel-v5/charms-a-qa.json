@@ -1,0 +1,1165 @@
+{
+  "generatedAt": "2026-12-15T19:06:17+08:00",
+  "target": {
+    "size": 512,
+    "mode": "RGBA",
+    "bytes": [
+      30720,
+      153600
+    ],
+    "transparent_pct_min": 18
+  },
+  "summary": {
+    "total": 20,
+    "ok": 20,
+    "failed": 0,
+    "ssr": 8,
+    "sr": 12,
+    "total_bytes": 2701044,
+    "total_kb": 2637.7,
+    "min_kb": 74.0,
+    "max_kb": 149.5
+  },
+  "rows": [
+    {
+      "id": "cloud",
+      "rarity": "SSR",
+      "name": "糖霜云",
+      "path": "assets/travel/v5/charm-cloud.png",
+      "bytes": 132359,
+      "kb": 129.3,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 63.7,
+        "semi_pct": 2.8,
+        "opaque_pct": 33.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 127511,
+      "hidden_magenta_px": 7460,
+      "edge_lum": 152.0,
+      "bbox": [
+        41,
+        74,
+        471,
+        438
+      ],
+      "content_pct": {
+        "w": 84.0,
+        "h": 71.1
+      },
+      "margins_px": [
+        41,
+        74,
+        41,
+        74
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 3,
+        "largest_px": 2,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "moon_cat",
+      "rarity": "SSR",
+      "name": "月光猫",
+      "path": "assets/travel/v5/charm-moon_cat.png",
+      "bytes": 145928,
+      "kb": 142.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 63.4,
+        "semi_pct": 2.5,
+        "opaque_pct": 34.1,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 112680,
+      "hidden_magenta_px": 5740,
+      "edge_lum": 114.2,
+      "bbox": [
+        36,
+        103,
+        476,
+        408
+      ],
+      "content_pct": {
+        "w": 85.9,
+        "h": 59.6
+      },
+      "margins_px": [
+        36,
+        103,
+        36,
+        104
+      ],
+      "center_offset_px": [
+        0.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 53,
+        "largest_px": 51,
+        "pct_of_bbox": 0.04
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "crane",
+      "rarity": "SSR",
+      "name": "纸鹤邮差",
+      "path": "assets/travel/v5/charm-crane.png",
+      "bytes": 147096,
+      "kb": 143.6,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 66.2,
+        "semi_pct": 3.1,
+        "opaque_pct": 30.7,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 138175,
+      "hidden_magenta_px": 10874,
+      "edge_lum": 171.5,
+      "bbox": [
+        44,
+        66,
+        467,
+        443
+      ],
+      "content_pct": {
+        "w": 82.6,
+        "h": 73.6
+      },
+      "margins_px": [
+        44,
+        66,
+        45,
+        69
+      ],
+      "center_offset_px": [
+        -0.5,
+        -1.5
+      ],
+      "interior_holes": {
+        "total_px": 148,
+        "largest_px": 147,
+        "pct_of_bbox": 0.09
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "sun_lamp",
+      "rarity": "SSR",
+      "name": "小太阳灯",
+      "path": "assets/travel/v5/charm-sun_lamp.png",
+      "bytes": 151947,
+      "kb": 148.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 62.4,
+        "semi_pct": 2.5,
+        "opaque_pct": 35.1,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 139552,
+      "hidden_magenta_px": 12725,
+      "edge_lum": 140.4,
+      "bbox": [
+        45,
+        41,
+        463,
+        471
+      ],
+      "content_pct": {
+        "w": 81.6,
+        "h": 84.0
+      },
+      "margins_px": [
+        45,
+        41,
+        49,
+        41
+      ],
+      "center_offset_px": [
+        -2.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "dew",
+      "rarity": "SSR",
+      "name": "露水精灵",
+      "path": "assets/travel/v5/charm-dew.png",
+      "bytes": 140325,
+      "kb": 137.0,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 73.6,
+        "semi_pct": 3.0,
+        "opaque_pct": 23.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 4,
+      "hidden_rgb_nonzero": 139221,
+      "hidden_magenta_px": 9848,
+      "edge_lum": 141.1,
+      "bbox": [
+        41,
+        106,
+        471,
+        405
+      ],
+      "content_pct": {
+        "w": 84.0,
+        "h": 58.4
+      },
+      "margins_px": [
+        41,
+        106,
+        41,
+        107
+      ],
+      "center_offset_px": [
+        0.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 91,
+        "largest_px": 88,
+        "pct_of_bbox": 0.07
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "star_snail",
+      "rarity": "SSR",
+      "name": "星屑蜗牛",
+      "path": "assets/travel/v5/charm-star_snail.png",
+      "bytes": 128458,
+      "kb": 125.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 69.3,
+        "semi_pct": 3.1,
+        "opaque_pct": 27.5,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 137943,
+      "hidden_magenta_px": 4755,
+      "edge_lum": 101.6,
+      "bbox": [
+        41,
+        78,
+        471,
+        433
+      ],
+      "content_pct": {
+        "w": 84.0,
+        "h": 69.3
+      },
+      "margins_px": [
+        41,
+        78,
+        41,
+        79
+      ],
+      "center_offset_px": [
+        0.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 48,
+        "largest_px": 27,
+        "pct_of_bbox": 0.03
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "chime_ray",
+      "rarity": "SSR",
+      "name": "风铃鳐",
+      "path": "assets/travel/v5/charm-chime_ray.png",
+      "bytes": 129680,
+      "kb": 126.6,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 73.9,
+        "semi_pct": 3.9,
+        "opaque_pct": 22.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 172368,
+      "hidden_magenta_px": 16233,
+      "edge_lum": 125.7,
+      "bbox": [
+        79,
+        42,
+        435,
+        471
+      ],
+      "content_pct": {
+        "w": 69.5,
+        "h": 83.8
+      },
+      "margins_px": [
+        79,
+        42,
+        77,
+        41
+      ],
+      "center_offset_px": [
+        1.0,
+        0.5
+      ],
+      "interior_holes": {
+        "total_px": 48,
+        "largest_px": 27,
+        "pct_of_bbox": 0.03
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "tea_time",
+      "rarity": "SSR",
+      "name": "时间茶壶",
+      "path": "assets/travel/v5/charm-tea_time.png",
+      "bytes": 120671,
+      "kb": 117.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 68.2,
+        "semi_pct": 3.0,
+        "opaque_pct": 28.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 157751,
+      "hidden_magenta_px": 9020,
+      "edge_lum": 79.8,
+      "bbox": [
+        80,
+        41,
+        433,
+        471
+      ],
+      "content_pct": {
+        "w": 68.9,
+        "h": 84.0
+      },
+      "margins_px": [
+        80,
+        41,
+        79,
+        41
+      ],
+      "center_offset_px": [
+        0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 2309,
+        "largest_px": 2309,
+        "pct_of_bbox": 1.52
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "snore_pot",
+      "rarity": "SR",
+      "name": "打鼾茶壶",
+      "path": "assets/travel/v5/charm-snore_pot.png",
+      "bytes": 128645,
+      "kb": 125.6,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 73.3,
+        "semi_pct": 2.5,
+        "opaque_pct": 24.1,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 138675,
+      "hidden_magenta_px": 4219,
+      "edge_lum": 151.1,
+      "bbox": [
+        64,
+        103,
+        449,
+        408
+      ],
+      "content_pct": {
+        "w": 75.2,
+        "h": 59.6
+      },
+      "margins_px": [
+        64,
+        103,
+        63,
+        104
+      ],
+      "center_offset_px": [
+        0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 1587,
+        "largest_px": 1586,
+        "pct_of_bbox": 1.35
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "salt",
+      "rarity": "SR",
+      "name": "海盐瓶",
+      "path": "assets/travel/v5/charm-salt.png",
+      "bytes": 138328,
+      "kb": 135.1,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 72.8,
+        "semi_pct": 2.4,
+        "opaque_pct": 24.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 5,
+      "hidden_rgb_nonzero": 159163,
+      "hidden_magenta_px": 10012,
+      "edge_lum": 104.4,
+      "bbox": [
+        90,
+        63,
+        422,
+        449
+      ],
+      "content_pct": {
+        "w": 64.8,
+        "h": 75.4
+      },
+      "margins_px": [
+        90,
+        63,
+        90,
+        63
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 16,
+        "largest_px": 14,
+        "pct_of_bbox": 0.01
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "postmark",
+      "rarity": "SR",
+      "name": "邮戳印章",
+      "path": "assets/travel/v5/charm-postmark.png",
+      "bytes": 146981,
+      "kb": 143.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 76.6,
+        "semi_pct": 2.2,
+        "opaque_pct": 21.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 167786,
+      "hidden_magenta_px": 9955,
+      "edge_lum": 104.4,
+      "bbox": [
+        84,
+        64,
+        428,
+        448
+      ],
+      "content_pct": {
+        "w": 67.2,
+        "h": 75.0
+      },
+      "margins_px": [
+        84,
+        64,
+        84,
+        64
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "snowball",
+      "rarity": "SR",
+      "name": "雪球",
+      "path": "assets/travel/v5/charm-snowball.png",
+      "bytes": 116494,
+      "kb": 113.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 62.6,
+        "semi_pct": 2.5,
+        "opaque_pct": 34.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 130955,
+      "hidden_magenta_px": 6639,
+      "edge_lum": 114.7,
+      "bbox": [
+        88,
+        64,
+        424,
+        449
+      ],
+      "content_pct": {
+        "w": 65.6,
+        "h": 75.2
+      },
+      "margins_px": [
+        88,
+        64,
+        88,
+        63
+      ],
+      "center_offset_px": [
+        0.0,
+        0.5
+      ],
+      "interior_holes": {
+        "total_px": 47,
+        "largest_px": 23,
+        "pct_of_bbox": 0.04
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "music_box",
+      "rarity": "SR",
+      "name": "音乐盒",
+      "path": "assets/travel/v5/charm-music_box.png",
+      "bytes": 143538,
+      "kb": 140.2,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 66.2,
+        "semi_pct": 3.4,
+        "opaque_pct": 30.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 5,
+      "hidden_rgb_nonzero": 139708,
+      "hidden_magenta_px": 10020,
+      "edge_lum": 161.4,
+      "bbox": [
+        75,
+        64,
+        437,
+        448
+      ],
+      "content_pct": {
+        "w": 70.7,
+        "h": 75.0
+      },
+      "margins_px": [
+        75,
+        64,
+        75,
+        64
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 5,
+        "largest_px": 1,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "cactus",
+      "rarity": "SR",
+      "name": "小盆栽",
+      "path": "assets/travel/v5/charm-cactus.png",
+      "bytes": 131942,
+      "kb": 128.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 67.4,
+        "semi_pct": 2.1,
+        "opaque_pct": 30.5,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 141421,
+      "hidden_magenta_px": 0,
+      "edge_lum": 133.2,
+      "bbox": [
+        88,
+        64,
+        429,
+        448
+      ],
+      "content_pct": {
+        "w": 66.6,
+        "h": 75.0
+      },
+      "margins_px": [
+        88,
+        64,
+        83,
+        64
+      ],
+      "center_offset_px": [
+        2.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 4,
+        "largest_px": 2,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "candle",
+      "rarity": "SR",
+      "name": "烛台",
+      "path": "assets/travel/v5/charm-candle.png",
+      "bytes": 148298,
+      "kb": 144.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 77.9,
+        "semi_pct": 3.5,
+        "opaque_pct": 18.6,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 172456,
+      "hidden_magenta_px": 12792,
+      "edge_lum": 108.4,
+      "bbox": [
+        126,
+        59,
+        385,
+        453
+      ],
+      "content_pct": {
+        "w": 50.6,
+        "h": 77.0
+      },
+      "margins_px": [
+        126,
+        59,
+        127,
+        59
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 971,
+        "largest_px": 960,
+        "pct_of_bbox": 0.95
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "magnifier",
+      "rarity": "SR",
+      "name": "放大镜",
+      "path": "assets/travel/v5/charm-magnifier.png",
+      "bytes": 153071,
+      "kb": 149.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 75.7,
+        "semi_pct": 2.5,
+        "opaque_pct": 21.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 163645,
+      "hidden_magenta_px": 5530,
+      "edge_lum": 159.8,
+      "bbox": [
+        68,
+        64,
+        443,
+        448
+      ],
+      "content_pct": {
+        "w": 73.2,
+        "h": 75.0
+      },
+      "margins_px": [
+        68,
+        64,
+        69,
+        64
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 269,
+        "largest_px": 151,
+        "pct_of_bbox": 0.19
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "compass",
+      "rarity": "SR",
+      "name": "小罗盘",
+      "path": "assets/travel/v5/charm-compass.png",
+      "bytes": 145975,
+      "kb": 142.6,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 70.2,
+        "semi_pct": 2.6,
+        "opaque_pct": 27.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 149503,
+      "hidden_magenta_px": 7704,
+      "edge_lum": 138.7,
+      "bbox": [
+        89,
+        64,
+        422,
+        448
+      ],
+      "content_pct": {
+        "w": 65.0,
+        "h": 75.0
+      },
+      "margins_px": [
+        89,
+        64,
+        90,
+        64
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 1317,
+        "largest_px": 1317,
+        "pct_of_bbox": 1.03
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "pudding",
+      "rarity": "SR",
+      "name": "布丁",
+      "path": "assets/travel/v5/charm-pudding.png",
+      "bytes": 127560,
+      "kb": 124.6,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 71.6,
+        "semi_pct": 1.8,
+        "opaque_pct": 26.7,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 144341,
+      "hidden_magenta_px": 6140,
+      "edge_lum": 83.4,
+      "bbox": [
+        64,
+        83,
+        448,
+        429
+      ],
+      "content_pct": {
+        "w": 75.0,
+        "h": 67.6
+      },
+      "margins_px": [
+        64,
+        83,
+        64,
+        83
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "wind_chime",
+      "rarity": "SR",
+      "name": "风铃",
+      "path": "assets/travel/v5/charm-wind_chime.png",
+      "bytes": 75735,
+      "kb": 74.0,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 91.5,
+        "semi_pct": 2.3,
+        "opaque_pct": 6.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 2,
+      "hidden_rgb_nonzero": 206588,
+      "hidden_magenta_px": 6304,
+      "edge_lum": 88.3,
+      "bbox": [
+        111,
+        61,
+        401,
+        449
+      ],
+      "content_pct": {
+        "w": 56.6,
+        "h": 75.8
+      },
+      "margins_px": [
+        111,
+        61,
+        111,
+        63
+      ],
+      "center_offset_px": [
+        0.0,
+        -1.0
+      ],
+      "interior_holes": {
+        "total_px": 12,
+        "largest_px": 4,
+        "pct_of_bbox": 0.01
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "id": "knit_spider",
+      "rarity": "SR",
+      "name": "织毛线的小蜘蛛",
+      "path": "assets/travel/v5/charm-knit_spider.png",
+      "bytes": 148013,
+      "kb": 144.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 70.8,
+        "semi_pct": 2.4,
+        "opaque_pct": 26.7,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 2,
+      "hidden_rgb_nonzero": 143276,
+      "hidden_magenta_px": 3475,
+      "edge_lum": 174.5,
+      "bbox": [
+        64,
+        81,
+        451,
+        429
+      ],
+      "content_pct": {
+        "w": 75.6,
+        "h": 68.0
+      },
+      "margins_px": [
+        64,
+        81,
+        61,
+        83
+      ],
+      "center_offset_px": [
+        1.5,
+        -1.0
+      ],
+      "interior_holes": {
+        "total_px": 494,
+        "largest_px": 235,
+        "pct_of_bbox": 0.37
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    }
+  ]
+}

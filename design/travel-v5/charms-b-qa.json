@@ -1,0 +1,1068 @@
+{
+  "ok": true,
+  "count": 20,
+  "total_bytes": 2196144,
+  "total_kb": 2144.7,
+  "rows": [
+    {
+      "path": "assets/travel/v5/charm-shell_radio.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 108345,
+      "alpha_pct": {
+        "transparent": 60.9,
+        "semi": 1.9,
+        "opaque": 37.1
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        70,
+        27,
+        440,
+        484
+      ],
+      "margins": [
+        70,
+        27,
+        72,
+        28
+      ],
+      "content_pct": [
+        72.3,
+        89.3
+      ],
+      "center_offset": [
+        -1.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        236,
+        186,
+        150
+      ],
+      "unique_rgb": 24,
+      "problems": [],
+      "ok": true,
+      "id": "shell_radio",
+      "rarity": "SR"
+    },
+    {
+      "path": "assets/travel/v5/charm-star_jar.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 112289,
+      "alpha_pct": {
+        "transparent": 57.3,
+        "semi": 2.5,
+        "opaque": 40.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        65,
+        27,
+        446,
+        484
+      ],
+      "margins": [
+        65,
+        27,
+        66,
+        28
+      ],
+      "content_pct": [
+        74.4,
+        89.3
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        230,
+        185,
+        134
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "star_jar",
+      "rarity": "SR"
+    },
+    {
+      "path": "assets/travel/v5/charm-ink.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 115632,
+      "alpha_pct": {
+        "transparent": 68.7,
+        "semi": 2.5,
+        "opaque": 28.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        51,
+        27,
+        461,
+        484
+      ],
+      "margins": [
+        51,
+        27,
+        51,
+        28
+      ],
+      "content_pct": [
+        80.1,
+        89.3
+      ],
+      "center_offset": [
+        0.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        143,
+        104,
+        88
+      ],
+      "unique_rgb": 48,
+      "problems": [],
+      "ok": true,
+      "id": "ink",
+      "rarity": "SR"
+    },
+    {
+      "path": "assets/travel/v5/charm-travel_pillow.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 104647,
+      "alpha_pct": {
+        "transparent": 50.5,
+        "semi": 2.5,
+        "opaque": 47.1
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        30,
+        57,
+        482,
+        455
+      ],
+      "margins": [
+        30,
+        57,
+        30,
+        57
+      ],
+      "content_pct": [
+        88.3,
+        77.7
+      ],
+      "center_offset": [
+        0.0,
+        0.0
+      ],
+      "rgb_mean": [
+        240,
+        213,
+        170
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "travel_pillow",
+      "rarity": "SR"
+    },
+    {
+      "path": "assets/travel/v5/charm-stamp.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 115146,
+      "alpha_pct": {
+        "transparent": 48.9,
+        "semi": 3.5,
+        "opaque": 47.6
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        52,
+        40,
+        460,
+        471
+      ],
+      "margins": [
+        52,
+        40,
+        52,
+        41
+      ],
+      "content_pct": [
+        79.7,
+        84.2
+      ],
+      "center_offset": [
+        0.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        241,
+        220,
+        193
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "stamp",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-paper_boat.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 116076,
+      "alpha_pct": {
+        "transparent": 63.7,
+        "semi": 2.6,
+        "opaque": 33.7
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        40,
+        54,
+        471,
+        457
+      ],
+      "margins": [
+        40,
+        54,
+        41,
+        55
+      ],
+      "content_pct": [
+        84.2,
+        78.7
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        226,
+        214,
+        206
+      ],
+      "unique_rgb": 40,
+      "problems": [],
+      "ok": true,
+      "id": "paper_boat",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-keyring.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 114959,
+      "alpha_pct": {
+        "transparent": 79.3,
+        "semi": 4.1,
+        "opaque": 16.7
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        71,
+        38,
+        440,
+        474
+      ],
+      "margins": [
+        71,
+        38,
+        72,
+        38
+      ],
+      "content_pct": [
+        72.1,
+        85.2
+      ],
+      "center_offset": [
+        -0.5,
+        0.0
+      ],
+      "rgb_mean": [
+        215,
+        143,
+        91
+      ],
+      "unique_rgb": 96,
+      "problems": [],
+      "ok": true,
+      "id": "keyring",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-badge.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 103153,
+      "alpha_pct": {
+        "transparent": 48.7,
+        "semi": 2.0,
+        "opaque": 49.3
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        46,
+        45,
+        466,
+        466
+      ],
+      "margins": [
+        46,
+        45,
+        46,
+        46
+      ],
+      "content_pct": [
+        82.0,
+        82.2
+      ],
+      "center_offset": [
+        0.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        227,
+        156,
+        111
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "badge",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-shell.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 114694,
+      "alpha_pct": {
+        "transparent": 61.8,
+        "semi": 2.0,
+        "opaque": 36.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        77,
+        43,
+        435,
+        469
+      ],
+      "margins": [
+        77,
+        43,
+        77,
+        43
+      ],
+      "content_pct": [
+        69.9,
+        83.2
+      ],
+      "center_offset": [
+        0.0,
+        0.0
+      ],
+      "rgb_mean": [
+        242,
+        196,
+        170
+      ],
+      "unique_rgb": 32,
+      "problems": [],
+      "ok": true,
+      "id": "shell",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-button.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 105805,
+      "alpha_pct": {
+        "transparent": 53.0,
+        "semi": 2.3,
+        "opaque": 44.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        45,
+        61,
+        466,
+        450
+      ],
+      "margins": [
+        45,
+        61,
+        46,
+        62
+      ],
+      "content_pct": [
+        82.2,
+        76.0
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        230,
+        159,
+        89
+      ],
+      "unique_rgb": 12,
+      "problems": [],
+      "ok": true,
+      "id": "button",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-feather.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106433,
+      "alpha_pct": {
+        "transparent": 62.2,
+        "semi": 4.5,
+        "opaque": 33.3
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        43,
+        38,
+        468,
+        474
+      ],
+      "margins": [
+        43,
+        38,
+        44,
+        38
+      ],
+      "content_pct": [
+        83.0,
+        85.2
+      ],
+      "center_offset": [
+        -0.5,
+        0.0
+      ],
+      "rgb_mean": [
+        236,
+        203,
+        166
+      ],
+      "unique_rgb": 20,
+      "problems": [],
+      "ok": true,
+      "id": "feather",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-pebble.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 112976,
+      "alpha_pct": {
+        "transparent": 65.2,
+        "semi": 1.6,
+        "opaque": 33.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        45,
+        112,
+        466,
+        399
+      ],
+      "margins": [
+        45,
+        112,
+        46,
+        113
+      ],
+      "content_pct": [
+        82.2,
+        56.1
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        211,
+        187,
+        160
+      ],
+      "unique_rgb": 64,
+      "problems": [],
+      "ok": true,
+      "id": "pebble",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-candy_wrap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 113777,
+      "alpha_pct": {
+        "transparent": 75.8,
+        "semi": 2.4,
+        "opaque": 21.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        40,
+        124,
+        471,
+        388
+      ],
+      "margins": [
+        40,
+        124,
+        41,
+        124
+      ],
+      "content_pct": [
+        84.2,
+        51.6
+      ],
+      "center_offset": [
+        -0.5,
+        0.0
+      ],
+      "rgb_mean": [
+        239,
+        183,
+        146
+      ],
+      "unique_rgb": 64,
+      "problems": [],
+      "ok": true,
+      "id": "candy_wrap",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-dried_flower.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 111180,
+      "alpha_pct": {
+        "transparent": 75.0,
+        "semi": 6.8,
+        "opaque": 18.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        106,
+        40,
+        405,
+        471
+      ],
+      "margins": [
+        106,
+        40,
+        107,
+        41
+      ],
+      "content_pct": [
+        58.4,
+        84.2
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        216,
+        171,
+        138
+      ],
+      "unique_rgb": 12,
+      "problems": [],
+      "ok": true,
+      "id": "dried_flower",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-ticket.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 113239,
+      "alpha_pct": {
+        "transparent": 54.1,
+        "semi": 2.6,
+        "opaque": 43.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        38,
+        116,
+        474,
+        396
+      ],
+      "margins": [
+        38,
+        116,
+        38,
+        116
+      ],
+      "content_pct": [
+        85.2,
+        54.7
+      ],
+      "center_offset": [
+        0.0,
+        0.0
+      ],
+      "rgb_mean": [
+        246,
+        217,
+        186
+      ],
+      "unique_rgb": 24,
+      "problems": [],
+      "ok": true,
+      "id": "ticket",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-map_scrap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 102844,
+      "alpha_pct": {
+        "transparent": 37.3,
+        "semi": 2.3,
+        "opaque": 60.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        40,
+        51,
+        471,
+        459
+      ],
+      "margins": [
+        40,
+        51,
+        41,
+        53
+      ],
+      "content_pct": [
+        84.2,
+        79.7
+      ],
+      "center_offset": [
+        -0.5,
+        -1.0
+      ],
+      "rgb_mean": [
+        238,
+        223,
+        194
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "map_scrap",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-bell.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106771,
+      "alpha_pct": {
+        "transparent": 63.6,
+        "semi": 3.8,
+        "opaque": 32.6
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        40,
+        49,
+        471,
+        462
+      ],
+      "margins": [
+        40,
+        49,
+        41,
+        50
+      ],
+      "content_pct": [
+        84.2,
+        80.7
+      ],
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        221,
+        160,
+        96
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "bell",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-cap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 101800,
+      "alpha_pct": {
+        "transparent": 51.2,
+        "semi": 1.8,
+        "opaque": 46.9
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        45,
+        62,
+        466,
+        450
+      ],
+      "margins": [
+        45,
+        62,
+        46,
+        62
+      ],
+      "content_pct": [
+        82.2,
+        75.8
+      ],
+      "center_offset": [
+        -0.5,
+        0.0
+      ],
+      "rgb_mean": [
+        219,
+        132,
+        107
+      ],
+      "unique_rgb": 16,
+      "problems": [],
+      "ok": true,
+      "id": "cap",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-clothespin.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 109796,
+      "alpha_pct": {
+        "transparent": 61.8,
+        "semi": 2.7,
+        "opaque": 35.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        56,
+        32,
+        456,
+        479
+      ],
+      "margins": [
+        56,
+        32,
+        56,
+        33
+      ],
+      "content_pct": [
+        78.1,
+        87.3
+      ],
+      "center_offset": [
+        0.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        239,
+        207,
+        161
+      ],
+      "unique_rgb": 32,
+      "problems": [],
+      "ok": true,
+      "id": "clothespin",
+      "rarity": "R"
+    },
+    {
+      "path": "assets/travel/v5/charm-sticker.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106582,
+      "alpha_pct": {
+        "transparent": 48.3,
+        "semi": 2.3,
+        "opaque": 49.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "corner16_max": 0,
+      "border8_max": 0,
+      "magenta_left": 0,
+      "fringe_semi": 0,
+      "fringe_all": 0,
+      "bbox": [
+        45,
+        65,
+        467,
+        446
+      ],
+      "margins": [
+        45,
+        65,
+        45,
+        66
+      ],
+      "content_pct": [
+        82.4,
+        74.4
+      ],
+      "center_offset": [
+        0.0,
+        -0.5
+      ],
+      "rgb_mean": [
+        246,
+        217,
+        180
+      ],
+      "unique_rgb": 28,
+      "problems": [],
+      "ok": true,
+      "id": "sticker",
+      "rarity": "R"
+    }
+  ]
+}

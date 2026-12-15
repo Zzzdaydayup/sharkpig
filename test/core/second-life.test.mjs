@@ -155,6 +155,37 @@ const TOP_KEYS = [
   'keepsakes', 'shelf', 'friends', 'visited', 'habits', 'promises', 'meta',
   // Travel V3.1：旅行邮局投影（§4.5）
   'gacha',
+  // Travel V5：40 小生灵扭蛋投影 + 三叶草株数（§3.4）
+  'capsules', 'clovers',
+];
+const CAPSULE_KEYS = [
+  'beginnerSSR', 'catalog', 'featured', 'featuredId', 'guaranteed', 'owned', 'ownedCount',
+  'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+];
+const CAPSULE_CARD_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
+/** V5 写死的扭蛋公开规则（独立于实现，防止规则被悄悄改掉还能变绿）。 */
+const CAPSULE_RULES_EXPECT = {
+  rates: { SSR: 3, SR: 17, R: 80 },
+  costs: { single: 1, ten: 10 },
+  srPity: 10,
+  ssrPity: 60,
+  beginnerSSR: 10,
+  dupStamps: { R: 1, SR: 3, SSR: 10 },
+  tripStamps: 10,
+  welcomeStamps: 10,
+  cloverStamps: 1,
+  cloverMax: 3,
+};
+const CAPSULE_RARITY_COUNT = { SSR: 8, SR: 16, R: 16 };
+/** spec §6.1 的 40 个 charm id（顺序即 catalog 顺序：SSR 8 → SR 16 → R 16）。 */
+const CHARM_SSR_IDS = ['cloud', 'moon_cat', 'crane', 'sun_lamp', 'dew', 'star_snail', 'chime_ray', 'tea_time'];
+const CHARM_SR_IDS = [
+  'snore_pot', 'salt', 'postmark', 'snowball', 'music_box', 'cactus', 'candle', 'magnifier',
+  'compass', 'pudding', 'wind_chime', 'knit_spider', 'shell_radio', 'star_jar', 'ink', 'travel_pillow',
+];
+const CHARM_R_IDS = [
+  'stamp', 'paper_boat', 'keyring', 'badge', 'shell', 'button', 'feather', 'pebble',
+  'candy_wrap', 'dried_flower', 'ticket', 'map_scrap', 'bell', 'cap', 'clothespin', 'sticker',
 ];
 const GACHA_KEYS = [
   'catalog', 'featured', 'featuredId', 'guaranteed', 'owned', 'ownedCount', 'pulls',
@@ -488,6 +519,56 @@ function assertViewShape(view) {
   assert.ok(g.ownedCount <= 132);
 
   assert.deepEqual(g.rules, GACHA_RULES_EXPECT, 'rules 必须严格符合 §4.5 + V3.2 beginnerSSR');
+
+  // ── Travel V5 扭蛋 / 三叶草投影（§3.4）────────────────────────────────────
+  assert.ok(Number.isInteger(view.clovers) && view.clovers >= 0 && view.clovers <= 3, 'clovers 必须是 0..3 整数');
+  const cap = view.capsules;
+  assert.ok(isObj(cap), '视图必须有 capsules 投影');
+  assert.deepEqual(Object.keys(cap).sort(), [...CAPSULE_KEYS].sort(), 'capsules 投影字段必须严格符合 §3.4');
+  assert.equal(cap.stamps, g.stamps, 'capsules.stamps 必须镜像 gacha.stamps（共享同一罐邮票）');
+  assert.ok(Number.isInteger(cap.pulls) && cap.pulls >= 0);
+  assert.ok(Number.isInteger(cap.srPity) && cap.srPity >= 0 && cap.srPity <= 9);
+  assert.ok(Number.isInteger(cap.ssrPity) && cap.ssrPity >= 0 && cap.ssrPity <= 59);
+  assert.equal(typeof cap.guaranteed, 'boolean');
+  assert.equal(cap.beginnerSSR, 10, 'capsules.beginnerSSR = 10');
+  assert.ok(Array.isArray(cap.catalog) && cap.catalog.length === 40, 'capsules.catalog 必须 40 张');
+  const charmIds = new Set();
+  const charmRarity = { SSR: 0, SR: 0, R: 0 };
+  for (const c of cap.catalog) {
+    assert.ok(isObj(c));
+    assert.deepEqual(Object.keys(c).sort(), [...CAPSULE_CARD_KEYS].sort(), 'charm 卡面字段严格为 5 项');
+    assert.equal(typeof c.id, 'string');
+    assert.ok(c.id && !c.id.includes(':'), 'charm id 必须是纯 id（无前缀）: ' + c.id);
+    assert.ok(['SSR', 'SR', 'R'].includes(c.rarity));
+    assert.ok(typeof c.name === 'string' && c.name.length > 0, 'charm 必须有名字: ' + c.id);
+    assert.ok(typeof c.quip === 'string' && c.quip.length > 0, 'charm 必须有怪癖短句: ' + c.id);
+    assert.ok(Array.from(c.quip).length <= 24, 'charm 短句要短: ' + c.id);
+    assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png');
+    assert.ok(!charmIds.has(c.id), 'charm id 不能重复: ' + c.id);
+    charmIds.add(c.id);
+    charmRarity[c.rarity] += 1;
+  }
+  assert.deepEqual(charmRarity, CAPSULE_RARITY_COUNT, 'charm 池必须 8 SSR / 16 SR / 16 R');
+  assert.deepEqual(
+    cap.catalog.map((c) => c.id),
+    [...CHARM_SSR_IDS, ...CHARM_SR_IDS, ...CHARM_R_IDS],
+    'charm id/顺序必须 = spec §6.1（SSR 8 → SR 16 → R 16）',
+  );
+  assert.ok(charmIds.has(cap.featuredId), 'featuredId 必须是 40 只之一');
+  assert.equal(cap.featured.id, cap.featuredId);
+  assert.deepEqual(cap.featured, cap.catalog.find((c) => c.id === cap.featuredId), 'featured 必须是 catalog 里同一张卡');
+  assert.equal(cap.featured.rarity, 'SSR', '本期 UP 永远是 SSR 小生灵');
+  assert.ok(CHARM_SSR_IDS.includes(cap.featuredId), '本期 UP 只从 8 只 SSR 小生灵里轮换');
+
+  assert.ok(isObj(cap.owned));
+  for (const [charmId, count] of Object.entries(cap.owned)) {
+    assert.ok(charmIds.has(charmId), 'capsules.owned 只能包含合法 charm id: ' + charmId);
+    assert.ok(Number.isInteger(count) && count >= 1 && count <= 9999, 'charm 获得次数是正整数');
+  }
+  assert.equal(cap.ownedCount, Object.keys(cap.owned).length, 'capsules.ownedCount = 已拥有不同 charm 数');
+  assert.ok(cap.ownedCount <= 40);
+  assert.deepEqual(cap.rules, CAPSULE_RULES_EXPECT, 'capsules.rules 必须严格符合 §3.4（概率/消耗/保底/启程/重复/邮票/三叶草）');
+  assert.equal(cap.rules.beginnerSSR, cap.beginnerSSR, '顶层 beginnerSSR 与 rules.beginnerSSR 同值');
 }
 
 /* ── 1. 默认值 / 清洗幂等 / 没有玩家出发接口 ──────────────────────────────── */

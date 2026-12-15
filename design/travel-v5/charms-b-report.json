@@ -1,0 +1,967 @@
+{
+  "generatedAt": "2026-12-15T10:55:16.762Z",
+  "total": 2196144,
+  "ok": true,
+  "rows": [
+    {
+      "id": "shell_radio",
+      "name": "贝壳收音机",
+      "rarity": "SR",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-shell_radio.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 108345,
+      "rgba": true,
+      "alpha": {
+        "transparent": 159697,
+        "semi": 5070,
+        "opaque": 97377
+      },
+      "alpha_pct": {
+        "transparent": 60.9,
+        "semi": 1.9,
+        "opaque": 37.1
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        70,
+        27,
+        440,
+        484
+      ],
+      "content_pct": {
+        "w": 72.3,
+        "h": 89.3
+      },
+      "center_offset": [
+        -1,
+        -0.5
+      ],
+      "rgb_mean": [
+        236,
+        186,
+        150
+      ],
+      "problems": []
+    },
+    {
+      "id": "star_jar",
+      "name": "星星罐",
+      "rarity": "SR",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-star_jar.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 112289,
+      "rgba": true,
+      "alpha": {
+        "transparent": 150217,
+        "semi": 6621,
+        "opaque": 105306
+      },
+      "alpha_pct": {
+        "transparent": 57.3,
+        "semi": 2.5,
+        "opaque": 40.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        65,
+        27,
+        446,
+        484
+      ],
+      "content_pct": {
+        "w": 74.4,
+        "h": 89.3
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        230,
+        186,
+        134
+      ],
+      "problems": []
+    },
+    {
+      "id": "ink",
+      "name": "墨水瓶",
+      "rarity": "SR",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-ink.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 115632,
+      "rgba": true,
+      "alpha": {
+        "transparent": 180110,
+        "semi": 6589,
+        "opaque": 75445
+      },
+      "alpha_pct": {
+        "transparent": 68.7,
+        "semi": 2.5,
+        "opaque": 28.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        51,
+        27,
+        461,
+        484
+      ],
+      "content_pct": {
+        "w": 80.1,
+        "h": 89.3
+      },
+      "center_offset": [
+        0,
+        -0.5
+      ],
+      "rgb_mean": [
+        144,
+        104,
+        88
+      ],
+      "problems": []
+    },
+    {
+      "id": "travel_pillow",
+      "name": "旅行枕",
+      "rarity": "SR",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-travel_pillow.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 104647,
+      "rgba": true,
+      "alpha": {
+        "transparent": 132323,
+        "semi": 6456,
+        "opaque": 123365
+      },
+      "alpha_pct": {
+        "transparent": 50.5,
+        "semi": 2.5,
+        "opaque": 47.1
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        30,
+        57,
+        482,
+        455
+      ],
+      "content_pct": {
+        "w": 88.3,
+        "h": 77.7
+      },
+      "center_offset": [
+        0,
+        0
+      ],
+      "rgb_mean": [
+        240,
+        213,
+        170
+      ],
+      "problems": []
+    },
+    {
+      "id": "stamp",
+      "name": "小邮票",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-stamp.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 115146,
+      "rgba": true,
+      "alpha": {
+        "transparent": 128155,
+        "semi": 9098,
+        "opaque": 124891
+      },
+      "alpha_pct": {
+        "transparent": 48.9,
+        "semi": 3.5,
+        "opaque": 47.6
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        52,
+        40,
+        460,
+        471
+      ],
+      "content_pct": {
+        "w": 79.7,
+        "h": 84.2
+      },
+      "center_offset": [
+        0,
+        -0.5
+      ],
+      "rgb_mean": [
+        240,
+        219,
+        192
+      ],
+      "problems": []
+    },
+    {
+      "id": "paper_boat",
+      "name": "纸船",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-paper_boat.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 116076,
+      "rgba": true,
+      "alpha": {
+        "transparent": 166886,
+        "semi": 6864,
+        "opaque": 88394
+      },
+      "alpha_pct": {
+        "transparent": 63.7,
+        "semi": 2.6,
+        "opaque": 33.7
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        40,
+        54,
+        471,
+        457
+      ],
+      "content_pct": {
+        "w": 84.2,
+        "h": 78.7
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        226,
+        214,
+        206
+      ],
+      "problems": []
+    },
+    {
+      "id": "keyring",
+      "name": "钥匙圈",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-keyring.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 114959,
+      "rgba": true,
+      "alpha": {
+        "transparent": 207776,
+        "semi": 10718,
+        "opaque": 43650
+      },
+      "alpha_pct": {
+        "transparent": 79.3,
+        "semi": 4.1,
+        "opaque": 16.7
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        71,
+        38,
+        440,
+        474
+      ],
+      "content_pct": {
+        "w": 72.1,
+        "h": 85.2
+      },
+      "center_offset": [
+        -0.5,
+        0
+      ],
+      "rgb_mean": [
+        214,
+        143,
+        91
+      ],
+      "problems": []
+    },
+    {
+      "id": "badge",
+      "name": "小徽章",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-badge.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 103153,
+      "rgba": true,
+      "alpha": {
+        "transparent": 127632,
+        "semi": 5205,
+        "opaque": 129307
+      },
+      "alpha_pct": {
+        "transparent": 48.7,
+        "semi": 2,
+        "opaque": 49.3
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        46,
+        45,
+        466,
+        466
+      ],
+      "content_pct": {
+        "w": 82,
+        "h": 82.2
+      },
+      "center_offset": [
+        0,
+        -0.5
+      ],
+      "rgb_mean": [
+        227,
+        156,
+        111
+      ],
+      "problems": []
+    },
+    {
+      "id": "shell",
+      "name": "贝壳",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-shell.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 114694,
+      "rgba": true,
+      "alpha": {
+        "transparent": 161965,
+        "semi": 5229,
+        "opaque": 94950
+      },
+      "alpha_pct": {
+        "transparent": 61.8,
+        "semi": 2,
+        "opaque": 36.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        77,
+        43,
+        435,
+        469
+      ],
+      "content_pct": {
+        "w": 69.9,
+        "h": 83.2
+      },
+      "center_offset": [
+        0,
+        0
+      ],
+      "rgb_mean": [
+        243,
+        196,
+        170
+      ],
+      "problems": []
+    },
+    {
+      "id": "button",
+      "name": "纽扣",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-button.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 105805,
+      "rgba": true,
+      "alpha": {
+        "transparent": 138862,
+        "semi": 5923,
+        "opaque": 117359
+      },
+      "alpha_pct": {
+        "transparent": 53,
+        "semi": 2.3,
+        "opaque": 44.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        45,
+        61,
+        466,
+        450
+      ],
+      "content_pct": {
+        "w": 82.2,
+        "h": 76
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        230,
+        159,
+        89
+      ],
+      "problems": []
+    },
+    {
+      "id": "feather",
+      "name": "羽毛",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-feather.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106433,
+      "rgba": true,
+      "alpha": {
+        "transparent": 163083,
+        "semi": 11753,
+        "opaque": 87308
+      },
+      "alpha_pct": {
+        "transparent": 62.2,
+        "semi": 4.5,
+        "opaque": 33.3
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        43,
+        38,
+        468,
+        474
+      ],
+      "content_pct": {
+        "w": 83,
+        "h": 85.2
+      },
+      "center_offset": [
+        -0.5,
+        0
+      ],
+      "rgb_mean": [
+        235,
+        202,
+        165
+      ],
+      "problems": []
+    },
+    {
+      "id": "pebble",
+      "name": "小石子",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-pebble.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 112976,
+      "rgba": true,
+      "alpha": {
+        "transparent": 170863,
+        "semi": 4171,
+        "opaque": 87110
+      },
+      "alpha_pct": {
+        "transparent": 65.2,
+        "semi": 1.6,
+        "opaque": 33.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        45,
+        112,
+        466,
+        399
+      ],
+      "content_pct": {
+        "w": 82.2,
+        "h": 56.1
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        211,
+        187,
+        161
+      ],
+      "problems": []
+    },
+    {
+      "id": "candy_wrap",
+      "name": "糖纸",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-candy_wrap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 113777,
+      "rgba": true,
+      "alpha": {
+        "transparent": 198640,
+        "semi": 6277,
+        "opaque": 57227
+      },
+      "alpha_pct": {
+        "transparent": 75.8,
+        "semi": 2.4,
+        "opaque": 21.8
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        40,
+        124,
+        471,
+        388
+      ],
+      "content_pct": {
+        "w": 84.2,
+        "h": 51.6
+      },
+      "center_offset": [
+        -0.5,
+        0
+      ],
+      "rgb_mean": [
+        239,
+        182,
+        146
+      ],
+      "problems": []
+    },
+    {
+      "id": "dried_flower",
+      "name": "干花",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-dried_flower.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 111180,
+      "rgba": true,
+      "alpha": {
+        "transparent": 196595,
+        "semi": 17824,
+        "opaque": 47725
+      },
+      "alpha_pct": {
+        "transparent": 75,
+        "semi": 6.8,
+        "opaque": 18.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        106,
+        40,
+        405,
+        471
+      ],
+      "content_pct": {
+        "w": 58.4,
+        "h": 84.2
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        216,
+        170,
+        137
+      ],
+      "problems": []
+    },
+    {
+      "id": "ticket",
+      "name": "车票",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-ticket.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 113239,
+      "rgba": true,
+      "alpha": {
+        "transparent": 141849,
+        "semi": 6924,
+        "opaque": 113371
+      },
+      "alpha_pct": {
+        "transparent": 54.1,
+        "semi": 2.6,
+        "opaque": 43.2
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        38,
+        116,
+        474,
+        396
+      ],
+      "content_pct": {
+        "w": 85.2,
+        "h": 54.7
+      },
+      "center_offset": [
+        0,
+        0
+      ],
+      "rgb_mean": [
+        245,
+        216,
+        185
+      ],
+      "problems": []
+    },
+    {
+      "id": "map_scrap",
+      "name": "地图碎片",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-map_scrap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 102844,
+      "rgba": true,
+      "alpha": {
+        "transparent": 97904,
+        "semi": 5971,
+        "opaque": 158269
+      },
+      "alpha_pct": {
+        "transparent": 37.3,
+        "semi": 2.3,
+        "opaque": 60.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        40,
+        51,
+        471,
+        459
+      ],
+      "content_pct": {
+        "w": 84.2,
+        "h": 79.7
+      },
+      "center_offset": [
+        -0.5,
+        -1
+      ],
+      "rgb_mean": [
+        238,
+        223,
+        194
+      ],
+      "problems": []
+    },
+    {
+      "id": "bell",
+      "name": "小铃铛",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-bell.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106771,
+      "rgba": true,
+      "alpha": {
+        "transparent": 166693,
+        "semi": 9930,
+        "opaque": 85521
+      },
+      "alpha_pct": {
+        "transparent": 63.6,
+        "semi": 3.8,
+        "opaque": 32.6
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        40,
+        49,
+        471,
+        462
+      ],
+      "content_pct": {
+        "w": 84.2,
+        "h": 80.7
+      },
+      "center_offset": [
+        -0.5,
+        -0.5
+      ],
+      "rgb_mean": [
+        220,
+        159,
+        96
+      ],
+      "problems": []
+    },
+    {
+      "id": "cap",
+      "name": "瓶盖",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-cap.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 101800,
+      "rgba": true,
+      "alpha": {
+        "transparent": 134252,
+        "semi": 4836,
+        "opaque": 123056
+      },
+      "alpha_pct": {
+        "transparent": 51.2,
+        "semi": 1.8,
+        "opaque": 46.9
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        45,
+        62,
+        466,
+        450
+      ],
+      "content_pct": {
+        "w": 82.2,
+        "h": 75.8
+      },
+      "center_offset": [
+        -0.5,
+        0
+      ],
+      "rgb_mean": [
+        219,
+        132,
+        108
+      ],
+      "problems": []
+    },
+    {
+      "id": "clothespin",
+      "name": "小木夹",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-clothespin.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 109796,
+      "rgba": true,
+      "alpha": {
+        "transparent": 162130,
+        "semi": 7157,
+        "opaque": 92857
+      },
+      "alpha_pct": {
+        "transparent": 61.8,
+        "semi": 2.7,
+        "opaque": 35.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        56,
+        32,
+        456,
+        479
+      ],
+      "content_pct": {
+        "w": 78.1,
+        "h": 87.3
+      },
+      "center_offset": [
+        0,
+        -0.5
+      ],
+      "rgb_mean": [
+        239,
+        207,
+        161
+      ],
+      "problems": []
+    },
+    {
+      "id": "sticker",
+      "name": "贴纸",
+      "rarity": "R",
+      "path": "D:/pet/dsh-pet-games/assets/travel/v5/charm-sticker.png",
+      "w": 512,
+      "h": 512,
+      "mode": "RGBA",
+      "bytes": 106582,
+      "rgba": true,
+      "alpha": {
+        "transparent": 126594,
+        "semi": 5926,
+        "opaque": 129624
+      },
+      "alpha_pct": {
+        "transparent": 48.3,
+        "semi": 2.3,
+        "opaque": 49.4
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "magenta_left": 0,
+      "bbox": [
+        45,
+        65,
+        467,
+        446
+      ],
+      "content_pct": {
+        "w": 82.4,
+        "h": 74.4
+      },
+      "center_offset": [
+        0,
+        -0.5
+      ],
+      "rgb_mean": [
+        246,
+        217,
+        180
+      ],
+      "problems": []
+    }
+  ]
+}
