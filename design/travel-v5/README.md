@@ -54,11 +54,12 @@ node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
 生成可复现：
 - 场景/前景/扭蛋机：`gen-v5-art.mjs` + `cutout-v5.py` + `compose-v5.py`；提示词 `prompt-*.txt`；坐标 `coords-v5.md`、`coord-room-v5.jpg`、`coord-post-v5.jpg`。
 - 明信片：`gen-postcards.mjs` + `postcards-manifest.mjs` + `shrink-postcards.py`；`postcards.md` 有 24 条 prompt/验收。
-- 小生灵：`gen-charms-a.mjs`（A 组 prompt 内嵌）/ `gen-charms-b.mjs` + `charms-b.md`；`cutout-charms-a.py` / `cutout-charms-b.py` / `qa-charms-a.py` / `qa-charms-b.py`；QA 报告 `charms-a-report.json` / `charms-b-report.json`；暗底证据 `charms-b-fringe-dark.png`、`charms-b-contact.png`。
+- 小生灵：A 组 `gen-charms-a.mjs` + `charms-a.md` + `cutout-charms-a.py` / `optimize-charms-a.py` / `qa-charms-a.py`；B 组 `gen-charms-b.mjs` + `charms-b.md` + `cutout-charms-b.py` / `qa-charms-b.py`；QA 报告 `charms-a-report.json` / `charms-b-report.json`；暗底证据 `charms-b-fringe-dark.png`、`charms-b-contact.png`。
 
 ## 验证（2026-12-15）
 
 - `npm test` **841/841**（V5 新增：capsules core 16 + capsules 集成 9；旧 132 卡/旧 gacha 测试不回归）。
 - `node --test test/client/*.test.mjs` **164/164**（旧 118 + `travel-world.test.mjs` 15 + `world-stage.test.mjs` 31）。
-- `node scripts/build-client.mjs --check`：28 片段、24105 行、`build f16acb69…`。
+- `node scripts/build-client.mjs --check`：28 片段、24105 行、1,268,944 B、`build f16acb69…`、fileSha `783dfb0c…`。
+- **真实 3080**：`/state.debug.build.client.hash = 783dfb0c82eed9ae` 与仓库 `lib/client.js` 前 16 位一致；`/life/art` v5 关键图全 200；用户档案从旧存档迁移为 stamps 1→11、capsules 空/首十连保底、clovers=3、旧 9 卡/旧 pulls/away 霍巴特明信片全部保留。
 - 真实 3080 部署与用户存档迁移见 [docs/TRAVEL-V5-SPEC.md](../../docs/TRAVEL-V5-SPEC.md) 的「落地验证」；真机截图全部来自真实 `lib/client.js`、真实宿主与真实素材。

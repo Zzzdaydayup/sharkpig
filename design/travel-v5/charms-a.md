@@ -13,7 +13,7 @@
 - 全部 **512×512、PNG、RGBA**；**四角 alpha = 0**；透明区域 62.4–91.5%；半透明抗锯齿边 1.8–3.9%；不透明主体 6.2–35.1%。
 - 可见区残留品红 **0**；可见边缘粉边（alpha>16 且品红度>30）**0–5 像素**（无彩边）；透明像素与画布四角无杂色。
 - 体积 **74.0–149.5KB**，总 **2637.7KB**（20 张，平均 131.9KB），全部落在 30–150KB。
-- 主体居中（bbox 中心偏移 ≤ 2.5px）、四边留透明边（最小留边 36–64px）；SSR 主体占比更大（长边 84–86%），SR 略小（长边 75–77%）。
+- 主体居中（bbox 中心偏移 ≤ 2.5px）、四边留透明边（最小留边 36–64px）；SSR 主体占比更大（长边 82.6–85.9%），SR 略小（长边 75.0–77.0%）。
 - 每张都经过 `read_image` 实看（20 张最终 PNG + 3 张预览拼图）；无文字/字母/数字、无边框、无水印、无角色或多余杂物；内容与 id 设定对应。
 - 未改动 `assets/travel/v5` 与 `design/travel-v5` 以外的任何文件，未跑 git/提交。未动其他 agent 的 `charm-*` 素材。
 
@@ -160,7 +160,7 @@ Seedream 1024×1024 品红底原图
 
 - 原因：512 水彩贴片无损 PNG 约 200–270KB（超过 30–150KB）。做法：**alpha 逐像素原样保留**，只对 RGB 从高到低尝试：
   `lossless(zopfli) → poster7 → poster6 → poster5 → median3+quantize(160/128/96/64) → poster4`，选第一个 ≤150KB 的候选。
-- 压缩用 `zopfli.png.optimize`（`lossy_transparent=True`、8/4 迭代）。本批实际用到的档位：poster7 ×3（postmark、magnifier、candle 曾用）、poster6 ×11、poster5 ×6、lossless ×1（wind_chime）。
+- 压缩用 `zopfli.png.optimize`（`lossy_transparent=True`、8/4 迭代）。最终 20 张实际用到的档位：poster7 ×2（postmark、magnifier）、poster6 ×11（cloud、moon_cat、crane、sun_lamp、dew、chime_ray、snore_pot、salt、compass、pudding、knit_spider）、poster5 ×5（star_snail、tea_time、snowball、music_box、cactus）、lossless ×2（wind_chime、candle）。
 - 每张写盘前回读校验：`mode=RGBA`、尺寸不变、**alpha 与压缩前逐像素相等**、四角 alpha=0。
 - 说明：zopfli 会在 **alpha=0 的不可见像素** 下填充隐藏 RGB（记录在 QA JSON 的 `hidden_rgb_nonzero` / `hidden_magenta_px`，不可见、不影响合成）；所有 **alpha>16 的可见边缘** 粉边仅 0–5 像素，`magenta_left(alpha>64)` 全为 0。
 - `wind_chime` 线稿细、颜色少，无损即 74.0KB；`postmark/magnifier/sun_lamp` 等接近 150KB 上限（143.5–149.5KB），未超限。
@@ -207,7 +207,7 @@ $env:PYTHONIOENCODING='utf-8'; python design/travel-v5/optimize-charms-a.py asse
 | knit_spider | SR | 织毛线的小蜘蛛 | 148013 | 144.5 | 70.8 / 2.4 / 26.7 | 75.6×68.0 | 61 | 2 | 235 |
 
 - 内部透明洞均已核对：`tea_time`（壶把环 2309px）、`snore_pot`（壶把环 1586px）、`compass`（挂环/流苏间 1317px）、`candle`（杯把环 960px）、`knit_spider`（腿间 235px）等是造型自身的镂空/腿缝，不是抠图误伤；其余为小星点/叶脉间的极窄缝（≤151px）。QA 阈值：洞占 bbox >4% 才告警，20 张均未告警。
-- `candle`（50.6% 宽）与 `wind_chime`（56.6% 宽）是细长造型；长边 75–77%，画面居中；`chime_ray`、`tea_time` 也是高度占满、宽度略窄的造型。SSR 主体长边 84–86%（`chime_ray` 83.8% / `tea_time` 84.0%），符合“SSR 略大、SR 小巧”。
+- `candle`（50.6% 宽）与 `wind_chime`（56.6% 宽）是细长造型；长边 75–77%，画面居中；`chime_ray`、`tea_time` 也是高度占满、宽度略窄的造型。SSR 主体长边 82.6–85.9%（`crane` 82.6%、`chime_ray` 83.8%、`tea_time` 84.0%），SR 长边 75.0–77.0%，符合“SSR 略大、SR 小巧”。
 
 ## 5. 实际画面（`read_image` 实看记录，20/20）
 
@@ -249,5 +249,5 @@ $env:PYTHONIOENCODING='utf-8'; python design/travel-v5/optimize-charms-a.py asse
 - **candle 光晕**：初版火苗外有一小圈很淡的暖粉紫光晕（是插画内水彩光感，不是抠图彩边；可见边缘粉边 0 像素、残留品红 0）。如后续统一审图要求严格暖黄，可重生成或局部调色（当前接受）。
 - **透明边缘**：alpha 0→255 是 256 级平滑过渡（半透明 1.8–3.9%），四角与透明区 RGB 全 0（压缩后隐藏 RGB 由 zopfli 填充，不可见）。QA 的 `edge_lum`（边界平均亮度）20 张为 80–175，无 >200 的疑似白边。
 - **旧素材/其他范围**：未改 `design/scene/cutout-v4.py`、未改 `assets/travel/room.jpg`/`yard.jpg` 或 v3/v4 素材；未碰 core/客户端/测试/docs；未跑 git。`design/travel-v5` 下其他 agent 的 `charms-b*`、场景、明信片等文件未触碰。
-- 本组 raw 原图保留在 `design/travel-v5/raw-charms-a/`（19 张;jpg），可重现除 moon_cat 外的重抠/压缩。
+- 本组 raw 原图保留在 `design/travel-v5/raw-charms-a/`（19 张 .jpg），可重现除 moon_cat 外的重抠/压缩。
 - 视觉一致性：SSR 偏“有表情的小生灵”（云/猫/纸鹤/太阳灯/露芽/蜗牛/鳐鱼/茶壶），SR 偏“有性格的小物”（茶壶/盐瓶/邮戳/雪球/音乐盒/盆栽/烛台/放大镜/罗盘/布丁/风铃/蜘蛛）；统一暖奶油+赭石+砖红+鼠尾草绿+少量蓝绿，深棕细描边；SSR 带 2–4 颗小星，SR 点缀更克制。

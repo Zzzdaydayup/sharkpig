@@ -3273,3 +3273,31 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **对标名作**：高尔夫一杆进洞/干净利落、弹射与高尔夫落点预览、街机投食+阶段提速、Cuphead 式 Boss 阶段与“上菜/大满贯”演出。
 - **验证**：core 8/8、完整 client 118/118、build/atlas/doc-gate 通过；staging 真机（build 95acf29）3 锅命中（锅位 678/342/585，分数 2719→4983→7302，Boss 起手被弹反 1 次、3 心）→ 结算 **S/金锅大满贯/新纪录/7302** → 再来一局清空 → ✕ 退出画布回 1；另一次较早 build 真机打空 3 心 → 你被打倒了/败/3016，重开/退出正常；联调台自然锅位自动瞄准 3/3（约 7305、S）、踢空、Boss 起手/左键弹反 +90/右键蓄力弹反不松手/pots=2 三连发、3 心归零败局+再来一局、纯揍回归。
 - **过程记录**：并行会话的 `git reset`/暂存一度把未提交的 WIP 冲掉；已从 `fight-wip-v4` 暂存恢复并补齐右键 mousedown，最终落在 6ed86ad、490d45a、446571f、3650f98 等提交，并另存 `%TEMP%/fight-wip-backup-v*` 备份。
+
+### 2026-12-15 旅行 V5：鲨猪的慢日子——自主世界、原创明信片、扭蛋小生灵
+
+- **用户反馈（最高优先级）**：V4 上线后用户直接否定：①《旅行青蛙》好玩恰在反游戏——不要求操作、不控主角、不给胜负；旅行面板仍是按钮+文字，不优美，不是游戏；②「旅游页面只是一张图片+一只鲨猪站在那，而且两者根本不融合」；③「明信片的内容和展示的页面一模一样，偷懒、无聊、重复」；④抽卡「内容无聊、没有新意、重复，过程像填表，点两下没了」。明确授权从第一性原理质疑模块架构并重构。
+- **复盘**：V3 把反游戏误做成删世界；V4 又把世界加回来却仍是 5 页签 + 常显标签 + 固定站桩猪 + 与目的地同图的明信片 + 132 张旧图表格卡。问题不在交互数量，而在**没有活的主体、没有新内容**；继续在旧 `AwayPanel` 上加按钮/标签只会更糟。见 [docs/TRAVEL-V5-SPEC.md](docs/TRAVEL-V5-SPEC.md) §0–§2 的真实代码/运行数据审计（87-away 3012 行、31-away-css 841 行、5 tabs、`data-tg-hot` 标签、3000+ 字卡表格、用户 9 老卡/1 邮票/away 霍巴特明信片）。
+- **世界架构（新文件，非修补）**：
+  - `88-world-stage.js`（~67KB）+ `33-world-stage-css.js`：新 `WorldStage` / `PigActor`，真实 `/runtime/atlas`；**猪自己走**（room 6 站、garden 4 站、post 2 站），自己看窗/写信/打盹/发呆/嗅点心/追叶子；点击才 `react/hop/shy` + ≤22 字气泡；`prefers-reduced-motion` 静态帧+气泡；`paused` 冻结；hover/focus 才有小字提示，默认无标签。
+  - `89-travel-world.js`（~70KB，1231 行）+ `34-travel-css.js`：`TravelWorld` 唯一入口；`80-canteen` 挂 `TravelWorld`；标题「鲨猪的慢日子」；travel 面板由 660 收到 **500**（16:10 舞台一屏完整，不再大片空白）；`.tw-veil` 改 `position:fixed` + portal 到 body + `max-height:calc(100vh - 32px)` 内部滚动，修掉浮层被面板裁剪。
+  - **无页签/无常显标签/无 HUD 清单**：点门/院门/邮筒走 room↔garden↔post；桌→手账、架→小生灵柜、机器→扭蛋机、墙卡→明信片、包裹→拆；窗/池塘/树/唱片机/鸽子由引擎内小反馈。
+  - 新画 `room-v5.jpg`、`post-v5.jpg`（1536×960）+ 真 RGBA 前景层 + `capsule-machine.png`；room 有窗/矮床/书架/书桌/地毯/门；post 有鸽子邮差/明信片架/柜台/机器；garden 沿用旧 yard（新画与旧图风格协调）。
+  - 氛围：日夜真实本地小时（15 暖阳 / 18 黄昏 / 21 夜灯，night 亮度调到仍能看清暖灯与小生灵）、阳光光柱、尘埃、蒸汽、落叶、池塘涟漪、雨；新 `home-night.png`。环境声用 WebAudio 合成（房间底噪/风/纸页/风铃/邮戳/胶囊滚落），小喇叭开关 + localStorage，首次操作后起，关闭停节点；无外部音频文件。
+  - **不在家不再有目的地大图页**：room/garden 无猪；窗里开「远方的窗」——真实图集迷你猪 + 雨/火车/夜城；墙卡微光；小生灵留在屋里；user 当前 away 时第一眼就是霍巴特原创明信片 + 远窗里的小猪。
+- **明信片（替换「页面同图」）**：
+  - 24 张**原创水彩/彩铅明信片插画**（1024×768，每张都藏一只小鲨猪；12 深度城 + 12 精选城，含霍巴特/突尼斯/开普敦/亚松森/皇后镇/雷克雅未克/柏林/布达佩斯/珀斯）；其余城市用城市图 + 纸框/邮票/邮戳排版兜底。
+  - 正面：插画 + 手写体城名/一句 + 邮票 + 邮戳/日期 + 胶带/纸边；背面：便条、几行字、同行朋友/纪念物/一点变化、可展开旅行手账；3D 翻面（reduced 直接换面）；away 的背面有「在路上」小签。
+  - **拆包→新明信片 + 纪念物**；**手账**整本可翻页看全部正反面（末页「旧邮册」保留旧 132 卡中已拥有的 9 张）；墙上钉最新 3–4 张；不再出现「目的地页与明信片同图」。
+- **扭蛋机（替换 132 张表格抽卡）**：
+  - 邮局机器近景：机器/摇柄/投币口/本期 UP/小票；**投 1 枚或一小卷 10 枚 → 摇柄（可拖/点）→ 胶囊滚落 → 点开/拧开 → 小生灵揭示** → 托盘；十颗逐个/全部打开/再摇一次重新请求；余额不足或失败不扣票、不开蛋。
+  - **40 个原创小生灵/小物**：8 SSR 小生灵 + 16 SR 小物 + 16 R 贴纸（`core/second-life-capsules.js` 目录；每只原创贴片 512×512 真 RGBA，名字+怪癖短句）。SSR/SR 住进小屋（糖霜云、月光猫、纸鹤邮差、小太阳灯…），R 成手账贴纸；木柜 40 格、未拥有剪影、右侧图鉴/UP。
+  - 规则保留：SSR 3% / SR 17% / R 80%；SR+ 10 抽、SSR 60 抽、当期 50/50 歪了必中、前 10 抽启程保底 SSR；重复 R+1 / SR+3 / SSR+10 邮票；单抽 1 / 十连 10；无充值/每日/排行。
+  - 旧 132 卡数据与旧 gacha 保留；**旧卡旧邮册**；迁移只一次 `gacha.stamps += 10`（welcome 标记）；邮票唯一权威仍是 `gacha.stamps`，`capsules` 视图镜像。
+- **三叶草**：`secondLife.clovers` 0..3；初始/迁移/归来补到 3（不叠加）；院中点击采一株 → -1 草 +1 邮票（`POST /life/clover`）；无每日/倒计时；无草时短句。
+- **后端**：新增 `core/second-life-capsules.js`；`second-life.js` 接 `capsules` 初始化/迁移、`pullCapsules`、`harvestClover`、归来补草；`second-life-view.js` 投影 `capsules`/`clovers`；`life-routes.js` 加 `POST /life/capsule`、`POST /life/clover`；`/life/art` v5→v3→travel 根回退（v5 优先、白名单/穿越守卫保留）；`/life/tick` 仍轻量。
+- **测试**：`npm test` **841/841**（旧 815 + 新 26）；`node --test test/client/*.test.mjs` **164/164**（旧 118 + travel-world 15 + world-stage 31）；`build-client --check` 通过（`build f16acb69…`、fileSha `783dfb0c…`、24105 行/1,268,944 B）；`precommit` 通过（doc-gate/atlas-gate 386 项）。
+- **真机截图**：`design/travel-v5/` 15 张（home-room / home-night / home-garden / post-office / away / away-postcard / away-postcard-back / return / parcel-open / parcel-back / book / book-later / cabinet / gacha / gacha-open），真实构建+真实宿主状态(临时 home)+真实图集/v5 素材；`shots.mjs` 可复现（固定小时、真实 core 预计算十连、真实路由/静态资源；仅截图期停 CSS 入场动画）。
+- **上线（3080）**：加载 V5 后 `/state.debug.build.client.hash=783dfb0c82eed9ae` 与仓库 `lib/client.js` 前 16 位、bytes 1,268,944 一致；`/life/art` v5 全 200（room/post/hobart/capetown/charm-cloud/capsule-machine/fg），未登录 401。用户档案：away + 霍巴特明信片保留；旧 9 张卡（Reykjavik×2 等）/pulls=10 原样保留；stamps 1→11；capsules `{pulls:0, owned:0, featured:sun_lamp, beginnerSSR:10, catalog:40}`；clovers=3；开普敦 latestReturn(seen) 保留。用户刷新后第一眼：霍巴特水彩明信片 + 远窗雨夜小猪 + 亮着灯的小屋；首十连启程保底；院中 3 株三叶草。
+- **提交**：代码+素材+截图+文档 `3bbbf15 feat(travel): V5 慢日子——自主鲨猪世界、原创明信片与扭蛋小生灵`；后续只补验证记录/文档。
+- **诚实边界**：auth 改造中，`test/run.ps1`/`probe-http.mjs` 尚未全部带新 token，staging 整脚本未另跑；用真实宿主预览 + 3080 build/state/asset 自证覆盖（不伪报）。旧 `AwayPanel`/`TgStage`/132 卡 UI 代码保留不入口（旧测试保护），清理留后续。24 张明信片未覆盖全部 100 城，余城用城市图+明信片排版兜底。40 小生灵为静态贴片+CSS 轻动画，不做运行时生图。

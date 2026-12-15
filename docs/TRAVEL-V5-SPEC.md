@@ -147,3 +147,40 @@
 - **三叶草**：院子 3 株；点一株 +1 邮票；归来补到 3；不设每日/倒计时。
 - **无回归**：不选城/无倒计时/无失败/四项属性不出现；V3 内容、V3.2/V4 旧测试不回归（旧 API、旧 gacha 状态保留）；`/life/tick` 仍轻量。
 - **验证**：`npm test`、`test/client`、staging `test/run.ps1`、`probe-http`、`build-client --check`、真实 3080 部署自证；新真机截图至少覆盖 home(room)、garden、post/gashapon、postcard flip、scrapbook、cabinet、return parcel、away；移动端不要求，但 720 宽一屏内完整。
+
+## 8. 落地验证（2026-12-15）
+
+### 8.1 测试与门禁
+
+- `npm test`：**841 / 841**（旧 815 + V5 新 26；旧 132 卡、旧 gacha、旅程/归来/旧邮册全保留）。
+  - `test/core/second-life-capsules.test.mjs` 16/16、`test/integration/life-capsules.test.mjs` 9/9。
+  - 旧 `second-life` 核心 14/14、旧 gacha 核心 17/17、旧 V3/V3.2 集成 12/12 不回归。
+- `node --test test/client/*.test.mjs`：**164 / 164**（旧 118 + `travel-world.test.mjs` 15 + `world-stage.test.mjs` 31；另 `away-panel` 55/55 在旧套件内）。
+- `node scripts/build-client.mjs --check`：28 片段、24105 行、`build id f16acb691263…`、`fileSha256 783dfb0c82ee…`、1,268,944 B。
+- `scripts/precommit.ps1`：通过（BOM、doc-gate、ESM 语法、atlas-gate 386 项等）。
+- 真实 3080 部署自证：`/state.debug.build.client.hash = 783dfb0c82eed9ae` 与仓库 `lib/client.js` 的 sha256 前 16 位一致，bytes 1,268,944 一致 → 线上加载的就是本次 V5 构建（build id `f16acb69…`）。
+- 说明：auth 改造期间 `test/run.ps1` / `probe-http.mjs` 尚未全部带新 token，staging 整脚本未另跑；改用「真实宿主预览（临时 home，/life 路由与真实素材/图集）+ 3080 真机 build hash/state/asset 自证」覆盖，不伪报绿灯。如浏览器会话因重启失效，刷新页面或从启动日志的最新 `?token=` URL 重开即可。
+
+### 8.2 线上真实用户档案（3080，重启加载 V5 后）
+
+| 字段 | V5 部署前 | 加载 V5 后 |
+|---|---|---|
+| build client | 旧 build | `783dfb0c82eed9ae`（= 仓库 V5） |
+| status / awayInfo | away；霍巴特明信片已到 | away；霍巴特明信片保留 |
+| 旧 gacha cards | 9 张（Reykjavik ×2、New York、Berlin、Budapest、Perth、Asunción、Queenstown、Postcard、Key） | **原样保留 9 张 / pulls=10** |
+| gacha.stamps | 1 | **11**（迁移一次性 +10 开张邮票） |
+| capsules | 不存在 | `{pulls:0, owned:{}, ownedCount:0, featured:sun_lamp, beginnerSSR:10, catalog:40}` |
+| clovers | 不存在 | 3 |
+| latestReturn | 开普敦 · 桌山的云（seen） | 保留（seen） |
+
+- 线上 `/life/art`：`room-v5.jpg` 280,256 B、`post-v5.jpg` 275,461 B、`postcard-hobart.jpg` 300,087 B、`postcard-capetown.jpg` 260,642 B、`charm-cloud.png` 132,359 B、`capsule-machine.png` 373,449 B、`room-v5-fg.png` 357,157 B 均 200；未登录 401。
+- 用户第一眼（away）：小屋没有站桩猪，远窗里有雨夜小猪/火车；墙上是**霍巴特原创水彩明信片**（苹果摊 + 顶苹果的小鲨猪）；旧 9 卡保留在「旧邮册」，首十连享启程保底；院中 3 株三叶草可采。
+- 截图见 [design/travel-v5/README.md](../design/travel-v5/README.md)（15 张真实构建/真实素材/真实宿主状态；含日/夜、远窗、正反面、手账、柜子、扭蛋机、十连结果）。
+
+### 8.3 已知边界
+
+- 旧 V4 的 `AwayPanel`/`TgStage` 文件与旧 132 卡 UI 代码暂留（不再作为旅行入口，旧测试保护）；后续可单独归档清理，避免本轮破坏旧回归。
+- `test/run.ps1`、`probe-http.mjs` 的 auth 适配属于并行环境改造，不在本模块提交内；V5 真实验证见 8.1。
+- 24 张原创明信片覆盖 12 深度城 + 12 精选城（含霍巴特、突尼斯、开普敦、亚松森、皇后镇、雷克雅未克、柏林、布达佩斯、珀斯）；其余城市用城市照片做明信片排版兜底；旧 132 卡不删。
+- 40 个扭蛋小生灵为静态原创贴片 + CSS 轻动画/位置互动，不使用运行时生图。
+
