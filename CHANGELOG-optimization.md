@@ -3377,3 +3377,26 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **教训（写进 FIGHT-SLICE §11）**：金锅层绝不能铺整屏背景（不论深浅）；猪在宿主 renderer，不在游戏 FX 层。回归必须先看真机截图里猪和宿主页是否还在，再查 page/nav。
 - **落盘**：`adedcea`；文档随后；staging 数据/截图保存在 `_audit/bugfix-*`。
 - **当前构建**：并行夜景提交把 client 重建为 `213c3deafb21…`（24630 行 / 1,312,469 B，fileSha `14b8d5b91977…`）；已确认 `lib/client.js` 仍含本修复（无 `.fg-root.fg-kickboss{background…}`，有 `.fg-kickboss .fg-banner` 暗底），与 38bac7c 在 83 上相同；staging 证据来自 38bac7c。
+
+### 2026-12-15 深夜 · 旅行 V5.2：日记归家 + 寄便当（用户已拍板并落地）
+
+- **用户反馈/决策**：① 原有猪猪食堂有日记与吃东西功能，和 V5「慢日子」冲突，需要设计清楚；② 拍板「日记搬到家里，食堂就只有食堂和委托了」「食堂保持独立面板，这点不改」；③ 饿/渴日记**可以写**，没出门时主人一直没喂就该写，只是比重不用太多；④ 出去玩时现在还能喂很矛盾，想个好玩的方法化解；⑤ 同意便当容量提高；问要不要设奖励，分析后定为：**不加邮票/饭票/扭蛋币/随机掉落，只保留饱食加成 + 空饭盒回执 + 日记回应**。
+- **所有权定稿**：**食堂管吃，旅行管走，家管过日子；日记只有一本。** 食堂 = 吃（食材/饱食/口渴/饭票/转盘/委托/奶蛙/吃饭动画）；V5 家 = 住（明信片册、明信片、纪念物、小生灵、**日记本**）；旅行 = 出门/寄信；日记 = 一天一篇，汇总食堂/专注/委托 + 在家/旅行/便当事实。
+- **日记归家**：
+  - 食堂 `spg-tabs` 只剩 **食堂 / 委托**（`canteenTab==='diary'` 回退 scene；旧 `DiaryPage` 分支/旧 head 删除；独立 340 面板不动；委托奖励「记进日记」保留，只指向新家）。
+  - `88/33` room 新增 **`diary` hotspot**（x 42.5 / y 56.4 / w 7.2 / h 10.8，床边）和一个**可见的纸本小道具**（墨绿封面+月牙+书签+铅笔，纯 CSS；热点就是道具本身，非隐形热区）；与既有 room 热点交集 0，中心点永不被猪站位遮住；day/night 都可见。
+  - `89/89a/35`：点床边日记本 → `TwDiaryBook` overlay（`data-v5-overlay="diary"`；标题「鲨猪的日记本」+关闭；复用 82 `DiaryPage` 默认昨天/懒生成/空页/翻页/旧 5 篇逻辑）；**在 `.spg` 内 portal（不 portal body）**、ESC/遮罩/× 可关、不关闭旅行面板；书桌=明信片册、床边=日记本。
+  - 82 仅去掉 DiaryPage 的 🐷/🐟 小图标与「记完啦」🐷（旧 5 篇内容不变）；`book.png` / `home-room.png` 因新 build 重拍。
+- **饿/渴/昏倒：保留 + 低频闸（`core/diary.js`）**：保留 `satietyMin/thirstMin/faintTimes`；两道闸——① 当天是旅行日（return/postcard/bento/away 覆盖）不提交饥饿类事实；② 最近 5 篇已有饥饿篇（新 entry `hunger:true` 或旧文关键词）不提交。最多约 **1/5、不连续、真实低事实触发**；低事实条件沿用（`satietyMin<35` / 低 thirst / `faintTimes>0`）；旅行日不写「在家饿着」。提示词同步：低频、吃货/吐槽/自嘲，**不写「你不管我/抛弃/好可怜」控诉**。
+- **新日记 facts**：`homeLife/homeAtHome/homeCharms/homeClovers`；`travel/travelDay/travelCity/travelTitle/travelKeepsake/travelFriend/travelPostcard`；`bento/bentoFood/bentoReturned`；新增 6 条模板（`log_travel`、`one_postcard`、`one_bento`、`soft_home`、`self_home`、`grumpy_bento`）；`diary-llm.js` 提示词与校验同步；`lib/save.js sanitizeDiary` 保留布尔 `hunger` 标记（读档后低频闸不丢元数据）。**旧 5 篇一字不改**；窗边看云/打盹用它的口吻及 V5 事实，不埋点击流水。
+- **寄便当（出门时）**。
+  - `core/canteen.js`：`BENTO_MAX_ITEMS=3`、`BENTO_RETURN_FLOOR=50`、`bentoGain/validateBento/makeBento/settleBentoReturn`；`canteen.bento{tripId,keys,sentAt,gains}`、`canteen.bentoReceipt{...foodNames,returnedAt,gains,applied,cityId,cityName,state}`。
+  - `POST /bento {keys}`（`adapters/dsh/routes.js`）：仅 `secondLife away`；1..3 件、同 key 可多件按库存扣；`not-away/bad-bento/out-of-stock/already-sent`；一趟一份；**不发邮票/饭票/食材/扭蛋币、不 questEvent、不写 feedCounts、不驱动动画**；`/feed` away 立即 `{ok:false,reason:'away'}` 不扣料不改值不播动画。
+  - **归来结算（`lib/second-life-host.js`）**：away→home 这一拍，无便当也先保底 `satiety/thirst ≥ 50`（“路上自己吃过了”）；有便当先保底 50 再加 3 件全额 gains（封顶 100）；写 `bentoReceipt`、清 `bento`；`lastDecayAt=now`；与 secondLife 写回共用一次 persist；**不调 scheduler 已有 away 暂停**；旧 `basket` 语义退役（旧档安全加载）。除既有归来 +10 邮票外无其它奖励。
+  - **食堂 UI（`80/89a/35`，`spg-tiffin-*`）**：away 时显示「它出门了 · 可以寄一份便当」+「装便当」；3 格便当盒（库存加/减，同 key 可多件；合计用真实 `feedGain`：玉米+酱香饼+东方树叶 = 饱食+70/水分+44）；「装好了，交给鸽子」→ `/bento`；已寄后锁住，一趟一份；`bentoReceipt` 显示「空饭盒回执 · 霍巴特 · 水果玉米… · 吃光啦」（不挡按钮、不换钱/不进图鉴）；无倒计时/无奖励诱导；在家喂食/转盘/放桌上/委托/奶蛙照旧。
+  - **顺手根因修复**：补齐 `34-travel-css.js` 漏掉的 `@media(max-height:560px)` 大括号，使 35/日记/便当/reduced-motion 在 820×780 也正确生效（之前只在矮视口生效）；bento 改类名 `spg-tiffin-*` 避开旧 `.spg-bento` 布包按钮的 `translateX(-50%)` 撞名。
+- **验证**：`npm test` **868/868**（含 bento core 9、diary 饥饿闸/5 篇窗口/旅行·便当日/旧 5 篇、`/bento`/`/feed away`/归来结算集成）；`node --test test/client/*.test.mjs` **175/175**；`test/harness/test.js` 本地 file:// 无头 Chrome **183/183**（旧 170 条原样保留；删旧 13 条 canteen 日记页签 + 改写三枚木牌；新增两页签/无日记守卫×3/便当×9）；`doc-gate`、`precommit`（atlas 386）通过；`build-client --check` 30 片段 / 25,082 行 / 1,347,037 B / build `37ba231f…` / fileSha `cbeb2b91…`。
+- **上线（3080，不重启宿主）**：通过 `plugin_manager set_plugin(include:dsh-pet-games, enabled:true)`（no-op）触发 HMR 重组合，后端热重载；`POST /bento {keys:[]}` 探针由 404 → `{ok:false, reason:'not-away'}`；`/state.debug.build.client.hash = cbeb2b917e8259f1` 与仓库前 16 位/bytes 一致；用户档保持 home / stamps=21 / 霍巴特 seen / 旧 9 卡 / capsules 0 / clovers=3 / diary 5 篇不变（热重载前备份 `%TEMP%/sharkpig-games.pre-v52-*.json`）；新客户端需刷新页面。
+- **截图（新增 8 张，README 34 张）**：`diary.png` / `diary-short.png`（真实 createHost + 真实 88 舞台/真实 build）；`canteen-bento-away/open/picked/sent/receipt/short.png`（真实 80-canteen 340 面板 + 当前 build，`shot.html` 桩非线上档）；`design/travel-v5/shots.mjs` 加 diary 夹具/场景；`test/harness/shot.html` 加 away/sent/receipt/bento 预览夹具，`shot.ps1` 加 `-Query`（并恢复其 UTF-8 BOM）。
+- **契约/文档**：新增 `docs/TRAVEL-V5.2-SPEC.md`；更新 `README.md`、`docs/TRAVEL-V5-SPEC.md`（指向 V5.2）、`docs/DIARY-DESIGN.md`、`docs/CANTEEN-V4.md`、`design/travel-v5/README.md`；`test/run.ps1` 断言下限注释同步。
+- **取舍/后续**：away 时底部便当 banner 会盖住「菜单」按钮与发饭票小牌（两页签/库存/装盒/回执正常；next 可收进 action 行）；回执纸条放灶台/围裙前（不盖食材格、不挡点击）；未做可选首次「鸽邮便当」邮戳（遵守无额外货币/随机奖励）；homeLife 未新增点击埋点；真实用户「出门→寄便当→回来」待它下一次离家或 staging 实测（集成测试已用真路由/档/调度覆盖），线上 3080 当前 home 不便打扰。`test/run.ps1` 未整体跑（会碰真实宿主），harness 已独立本地跑通。

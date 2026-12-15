@@ -910,9 +910,9 @@
     var tabWidths = tabs0.map(function (t) { return t.getBoundingClientRect().width; });
     var tabWMin = tabWidths.length ? Math.min.apply(null, tabWidths) : 0;
     var tabWMax = tabWidths.length ? Math.max.apply(null, tabWidths) : 0;
-    check('委托页签 · 1：食堂顶部有「食堂」「委托」「日记」三枚木牌，默认停在食堂；三块等宽且都不被压缩',
-      tabs0.length === 3 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
-        && text(tabs0[2]).indexOf('日记') >= 0
+    check('委托页签 · 1：食堂顶部只有「食堂」「委托」两枚木牌（日记已搬去 V5 家），默认停在食堂；两块等宽且都不被压缩',
+      tabs0.length === 2 && text(tabs0[0]).indexOf('食堂') >= 0 && text(tabs0[1]).indexOf('委托') >= 0
+        && tabs0.every(function (t) { return text(t).indexOf('日记') < 0; })
         && tabs0[0].className.indexOf('on') >= 0 && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date')
         && tabWMin > 40 && tabWMax - tabWMin <= 0.5,
       'tabs=' + tabs0.map(text).join('/') + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board')
@@ -1256,223 +1256,220 @@
       'prog=' + relTop(touchProg, touchNote).toFixed(1) + '/' + relTop(line2Prog, line2Note).toFixed(1)
         + ' reward=' + relTop(touchReward, touchNote).toFixed(1) + '/' + relTop(line2Reward, line2Note).toFixed(1));
 
-    // ---------- 日记页签（DIARY-DESIGN §8：一页一天 / 空页 / 惰性生成 / 不提醒） ----------
-    // 后端由别人实现，这里按冻结契约打桩：/diary/compose 只返回 { ok, entry }，不返回整份 /state。
-    var diaryComposeCalls = 0;
-    var diaryPrevFetch = window.fetch;
+    // ---------- V5.2：日记搬去 V5 家 → 食堂不再有日记页签 ----------
+    // 旧食堂日记（默认昨天 / 翻页 / 生成 / 空页）已由 V5 家的 TwDiaryBook 承接（test/client 覆盖）；
+    // 这里只守两件事：食堂不再出现第三枚「日记」木牌、也不会在 canteen 里渲染 DiaryPage。
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    var noDiarySt = qState(Q_LIVE);
+    noDiarySt.openAt = Date.now() + 1200;
+    noDiarySt.diary = {
+      today: '2026-12-02',
+      entries: [
+        { day: '2026-11-30', style: 'log', source: 'ai', text: '上午十点来了，点了两下。\n中午吃饭去了四十分钟。', at: 1 },
+        { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
+      ],
+    };
+    window.__state = noDiarySt;
+    poke();
+    await wait(1600);
+    var ndTabs = all('.spg-tab');
+    check('V5.2 食堂守卫 · 1：只有「食堂」「委托」两枚木牌；即便存档还有旧 diary，也不会多出「日记」页签（默认食堂）',
+      ndTabs.length === 2 && text(ndTabs[0]) === '食堂' && text(ndTabs[1]) === '委托'
+        && ndTabs.every(function (t) { return text(t).indexOf('日记') < 0; })
+        && ndTabs[0].className.indexOf('on') >= 0 && text(one('.spg-tab.on')) === '食堂'
+        && !!one('.spg-scene') && !one('.spg-board'),
+      'tabs=' + ndTabs.map(text).join('/') + ' on=' + text(one('.spg-tab.on')) + ' scene=' + !!one('.spg-scene') + ' board=' + !!one('.spg-board'));
+    check('V5.2 食堂守卫 · 2：canteen 不渲染 DiaryPage（无 .spg-diary-date/.spg-diary-paper/.spg-diary-body/.spg-diary-p；面板不挂 spg-diary）',
+      !one('.spg-diary-date') && !one('.spg-diary-paper') && !one('.spg-diary-body') && !one('.spg-diary-p')
+        && all('.spg').length === 1 && one('.spg').className.indexOf('spg-diary') < 0
+        && (one('.spg').getAttribute('aria-label') || '').indexOf('日记') < 0,
+      'date=' + !!one('.spg-diary-date') + ' paper=' + !!one('.spg-diary-paper') + ' body=' + !!one('.spg-diary-body')
+        + ' cls=' + (one('.spg') ? one('.spg').className : '-') + ' label=' + (one('.spg') ? one('.spg').getAttribute('aria-label') : '-'));
+    if (ndTabs[1]) { click(ndTabs[1]); await wait(500); }
+    var ndQuestTabs = all('.spg-tab');
+    var ndQuestOk = ndQuestTabs.length === 2 && text(ndQuestTabs[1]) === '委托'
+      && ndQuestTabs[1].className.indexOf('on') >= 0 && !!one('.spg-board') && !one('.spg-scene') && !one('.spg-diary-date');
+    if (ndQuestTabs[0]) { click(ndQuestTabs[0]); await wait(500); }
+    check('V5.2 食堂守卫 · 3：委托 ↔ 食堂来回切仍只有两枚木牌，切回食堂回到像素场景（不会冒出日记页签或旧日记）',
+      ndQuestOk && all('.spg-tab').length === 2 && text(one('.spg-tab.on')) === '食堂'
+        && !!one('.spg-scene') && !one('.spg-board') && !one('.spg-diary-date') && !one('.spg-diary-paper'),
+      'quest=' + ndQuestOk + ' after=' + all('.spg-tab').map(text).join('/') + ' scene=' + !!one('.spg-scene')
+        + ' date=' + !!one('.spg-diary-date') + ' paper=' + !!one('.spg-diary-paper'));
+
+    // ---------- V5.2：away 时食堂寄便当（POST /bento，不走 /feed；3 格 / 一趟一份 / 回执） ----------
+    // 只 mock 客户端 fetch（沿用上面的 fetch 桩方式）；不碰真实宿主 / 3080。
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
+    var bentoPrevFetch = window.fetch;
     window.fetch = function (url, opts) {
       var u = String(url);
-      if (u.indexOf('/diary/compose') >= 0) {
-        var dbody = null;
-        try { dbody = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { dbody = null; }
-        diaryComposeCalls += 1;
-        window.__calls.push({ url: u, method: 'POST', body: dbody });
-        return Promise.resolve({ ok: true, json: function () {
-          return Promise.resolve({ ok: true, entry: {
-            day: dbody && dbody.day, style: 'log', source: 'template',
-            text: '你走了以后，它把碗舔干净了。\n然后趴在窗边等你。', at: Date.now(),
-          } });
-        } });
+      if (u.indexOf('/bento') >= 0) {
+        var bb = null;
+        try { bb = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { bb = null; }
+        window.__calls.push({ url: u, method: (opts && opts.method) || 'POST', body: bb });
+        var cur = window.__state || {};
+        var keys = bb && Array.isArray(bb.keys) ? bb.keys.slice() : [];
+        var inv = Object.assign({}, cur.inventory || {});
+        keys.forEach(function (k) { inv[k] = Math.max(0, (Number(inv[k]) || 0) - 1); });
+        var sl = cur.secondLife || {};
+        var tid = sl.trip && sl.trip.startedAt != null ? sl.trip.startedAt
+          : (sl.awaySince != null ? sl.awaySince : (sl.startedAt != null ? sl.startedAt : ''));
+        var nx = Object.assign({}, cur, {
+          ok: true, phase: 'idle', inventory: inv,
+          canteen: Object.assign({}, cur.canteen || {}, {
+            bento: { tripId: String(tid), keys: keys, sentAt: Date.now(), gains: { food: 62, water: 44 } },
+          }),
+        });
+        window.__state = nx;
+        return Promise.resolve({ ok: true, json: function () { return Promise.resolve(nx); } });
       }
-      return diaryPrevFetch(url, opts);
+      return bentoPrevFetch(url, opts);
     };
-    function dState(entries, firstDay) {
-      var s = qState(Q_LIVE);
-      s.diary = { today: '2026-12-02', entries: entries };
-      // firstDay 是左翻边界（DIARY-DESIGN §8）；不传 = 旧行为（latest-365），老用例继续有效。
-      if (firstDay) s.diary.firstDay = firstDay;
-      s.openAt = Date.now() + 1200;
+    function bentoState(canteenExtra) {
+      var s = window.__mkState({ openAt: Date.now() + 1500, openPanel: 'canteen', phase: 'idle' });
+      s.secondLife = {
+        status: 'away',
+        trip: { startedAt: 1797300000000, cityId: 'hobart', cityName: '霍巴特' },
+        awaySince: 1797300000000,
+      };
+      s.canteen = Object.assign({}, s.canteen, { satiety: 60, thirst: 45, bento: null, bentoReceipt: null }, canteenExtra || {});
+      s.inventory = { 'snack.corn': 3, 'drink.tea': 2, 'snack.noodle': 1 };
       return s;
     }
-    var D_NORMAL = [
-      { day: '2026-11-30', style: 'log', source: 'ai', text: '上午十点来了，点了两下。\n中午吃饭去了四十分钟。', at: 1 },
-      { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
-    ];
-
-    // 1) 三枚木牌都在，默认仍停在食堂
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    window.__state = dState(D_NORMAL);
+    function bentoAdd(key) {
+      var b = all('[data-v5-bento-item="add"]').filter(function (el) { return el.getAttribute('data-key') === key; })[0];
+      if (b) click(b);
+      return !!b;
+    }
+    window.__state = bentoState();
     poke();
-    await wait(1600);
-    var dTabs = all('.spg-tab');
-    check('日记页签 · 1：食堂顶部三枚木牌（食堂/委托/日记），默认停在食堂',
-      dTabs.length === 3 && dTabs[0].className.indexOf('on') >= 0
-        && text(dTabs[0]).indexOf('食堂') >= 0 && text(dTabs[2]).indexOf('日记') >= 0
-        && !!one('.spg-scene') && !one('.spg-diary-date'),
-      'tabs=' + dTabs.map(text).join('/') + ' on=' + (dTabs[0] ? text(dTabs[0]) : '-') + ' scene=' + !!one('.spg-scene'));
-
-    // 2) 切到日记：场景消失、日期刻度出现；面板与食堂首页同宽同高
-    var dSceneBox = one('.spg') ? one('.spg').getBoundingClientRect() : null;
-    var dSceneW = dSceneBox ? dSceneBox.width : 0;
-    var dSceneH = dSceneBox ? dSceneBox.height : 0;
-    click(dTabs[2]);
-    await wait(500);
-    var dPanel = one('.spg');
-    var dPanelBox = dPanel ? dPanel.getBoundingClientRect() : null;
-    var dPanelW = dPanelBox ? dPanelBox.width : 0;
-    var dPanelH = dPanelBox ? dPanelBox.height : 0;
-    var dTabsW = one('.spg-tabs') ? one('.spg-tabs').getBoundingClientRect().width : 0;
-    check('日记页签 · 2：切到日记后场景消失、出现日期刻度；与食堂同宽同高、三枚木牌不挤',
-      !one('.spg-scene') && !!one('.spg-diary-date') && !!dPanel && dPanel.className.indexOf('spg-diary') >= 0
-        && Math.abs(dPanelW - dSceneW) <= 1 && Math.abs(dPanelH - dSceneH) <= 1 && dPanelW >= 338
-        && dTabsW > 0 && dTabsW <= dPanelW,
-      'scene=' + !!one('.spg-scene') + ' date=' + text(one('.spg-diary-date'))
-        + ' sceneBox=' + Math.round(dSceneW) + 'x' + Math.round(dSceneH)
-        + ' diary=' + Math.round(dPanelW) + 'x' + Math.round(dPanelH) + ' tabs=' + Math.round(dTabsW)
-        + ' 木牌宽=' + all('.spg-tab').map(function (t) { return Math.round(t.getBoundingClientRect().width * 10) / 10; }).join('/'));
-
-    // 3) 默认就是昨天（今天还没过完，不写）
-    check('日记页签 · 3：默认显示昨天（today=2026-12-02 → 刻度 12/01）',
-      text(one('.spg-diary-date')) === '12/01'
-        && text(one('.spg-diary-body')).indexOf('你来了，又走了。') >= 0,
-      'date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
-
-    // 4) 翻到前一天：日期变、正文跟着变；text 里的换行按段渲染（一个 block 一段）
-    click(one('.spg-diary-arrow.prev'));
-    await wait(400);
-    check('日记页签 · 4：翻到前一天，日期变化、内容跟着变（按段渲染）',
-      text(one('.spg-diary-date')) === '11/30'
-        && text(one('.spg-diary-body')) === '上午十点来了，点了两下。中午吃饭去了四十分钟。'
-        && diaryComposeCalls === 0,
-      'date=' + text(one('.spg-diary-date')) + ' body=' + JSON.stringify(text(one('.spg-diary-body'))) + ' compose=' + diaryComposeCalls);
-
-    // 5) 正文是多个 .spg-diary-p 节点，数量 = mock 文本的段数（DIARY-DESIGN §8）
-    var dParas = all('.spg-diary-p');
-    check('日记页签 · 5：正文渲染成多个段落节点（.spg-diary-p 数量 = 文本段数）',
-      dParas.length === 2
-        && text(dParas[0]) === '上午十点来了，点了两下。'
-        && text(dParas[1]) === '中午吃饭去了四十分钟。',
-      'paras=' + dParas.length + ' [' + dParas.map(text).join(' | ') + ']');
-
-    // 6) 段间距 > 0：靠 margin 撑，不是靠空行
-    var dParaGap = dParas.length ? parseFloat(getComputedStyle(dParas[0]).marginBottom) : 0;
-    check('日记页签 · 6：段间距 > 0（.spg-diary-p 的 marginBottom）',
-      dParaGap > 0,
-      'marginBottom=' + dParaGap + 'px');
-
-    // 7) 空页：只有日期，正文空白，不出现任何占位文案
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    window.__state = dState([{ day: '2026-12-01', style: 'none', source: 'ai', text: '', at: 3 }]);
-    poke();
-    await wait(1600);
-    click(all('.spg-tab')[2]);
-    await wait(500);
-    var dPaper = one('.spg-diary-paper');
-    var dBody = text(one('.spg-diary-body'));
-    var dAllTxt = text(one('.spg'));
-    var dDateTxt = text(one('.spg-diary-date'));
-    var dRest = dPaper ? text(dPaper).replace(dDateTxt, '').replace('‹', '').replace('›', '').trim() : 'NOT-PAPER';
-    check('日记页签 · 7：空页纸面只有日期/正文空白（纸外一张摸鱼贴纸），DOM 不含「暂无/undefined/NaN」',
-      dDateTxt === '12/01' && !!dPaper && dBody === '' && dRest === ''
-        && !one('.spg-diary-writing')
-        && !!one('.spg-diary-blanknote') && text(one('.spg-diary-blanknote')).indexOf('摸鱼') >= 0
-        && dAllTxt.indexOf('暂无') < 0 && dAllTxt.indexOf('undefined') < 0 && dAllTxt.indexOf('NaN') < 0,
-      'date=' + dDateTxt + ' body=' + JSON.stringify(dBody) + ' rest=' + JSON.stringify(dRest)
-        + ' note=' + (one('.spg-diary-blanknote') ? text(one('.spg-diary-blanknote')) : '无')
-        + ' bad=' + (dAllTxt.indexOf('暂无') >= 0 || dAllTxt.indexOf('undefined') >= 0 || dAllTxt.indexOf('NaN') >= 0));
-
-    // 8) 空页仍然没有任何段落节点（不渲染空 div，也不出现占位字）
-    check('日记页签 · 8：空页没有任何 .spg-diary-p',
-      all('.spg-diary-p').length === 0,
-      'paras=' + all('.spg-diary-p').length);
-
-    // 9) 翻到缺失的日子 → 惰性生成 → 渲染出来（不弹窗、不报错）
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    diaryComposeCalls = 0;
-    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
-    poke();
-    await wait(1600);
-    click(all('.spg-tab')[2]);
-    await wait(500);
-    var composeBefore = diaryComposeCalls;
-    click(one('.spg-diary-arrow.prev'));
     await wait(1800);
-    check('日记页签 · 9：翻到缺失的日子 → 调 /diary/compose → 渲染生成结果',
-      composeBefore === 0 && diaryComposeCalls === 1
-        && text(one('.spg-diary-date')) === '11/30'
-        && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0
-        && !one('.spg-diary-writing'),
-      'compose=' + diaryComposeCalls + ' date=' + text(one('.spg-diary-date')) + ' body=' + text(one('.spg-diary-body')));
+    check('V5.2 便当 · 1：away 时食堂出现「它出门了 · 可以寄一份便当」与打开便当盒入口；未寄出时没有已寄/回执',
+      !!one('.spg-scene') && !!one('[data-v5-bento-away]') && !!one('[data-v5-bento-open]')
+        && text(one('[data-v5-bento-away]')).indexOf('出门') >= 0 && text(one('[data-v5-bento-open]')).indexOf('便当') >= 0
+        && !one('[data-v5-bento-sent]') && !one('[data-v5-bento-receipt]'),
+      'away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]') + ' txt=' + text(one('[data-v5-bento-away]'))
+        + ' sent=' + !!one('[data-v5-bento-sent]') + ' receipt=' + !!one('[data-v5-bento-receipt]'));
 
-    // 10) 左边界：firstDay 到了以后箭头置灰，再点左箭头日期不变、且不再发生成请求
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    diaryComposeCalls = 0;
-    window.__state = dState([
-      { day: '2026-11-30', style: 'log', source: 'ai', text: '十一月最后一天。', at: 1 },
-      { day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 },
-    ], '2026-11-30');
-    poke();
-    await wait(1600);
-    click(all('.spg-tab')[2]);
-    await wait(500);
-    click(one('.spg-diary-arrow.prev'));   // 12/01 → 11/30（= firstDay，已有条目）
+    // away 时不能喂：选中食材后主按钮应变成「它出门了」且禁用；点了也不发 /feed。
+    var awaySign = one('.spg-sign');
+    if (awaySign) { click(awaySign); await wait(350); }
+    var awayPrimary = all('.spg-actions .spg-btn')[0];
+    var feedBeforeAway = calls('/feed').length;
+    var bentoBeforeAway = calls('/bento').length;
+    var awayText = text(awayPrimary);
+    var awayDisabled = !!(awayPrimary && awayPrimary.disabled);
+    if (awayPrimary) { click(awayPrimary); await wait(350); }
+    check('V5.2 便当 · 2：away 时选中食材 → 主按钮显示「它出门了」且禁用，点击不会 POST /feed（也不发 /bento）',
+      !!awaySign && !!awayPrimary && awayText.indexOf('它出门了') >= 0 && awayDisabled
+        && calls('/feed').length === feedBeforeAway && calls('/bento').length === bentoBeforeAway,
+      'btn=' + awayText + ' disabled=' + awayDisabled + ' feed=' + (calls('/feed').length - feedBeforeAway) + ' bento=' + (calls('/bento').length - bentoBeforeAway));
+    deselect();
     await wait(300);
-    var dBoundBefore = text(one('.spg-diary-date'));
-    var dBoundCalls = diaryComposeCalls;
-    var dPrevBtn = one('.spg-diary-arrow.prev');
-    click(dPrevBtn);                        // 到边界后继续点左箭头
-    click(one('.spg-diary-edge.prev'));     // 纸边的左翻也一样
-    await wait(300);
-    check('日记页签 · 10：到 firstDay 后箭头置灰、日期不变、且不再发 compose',
-      dBoundBefore === '11/30' && text(one('.spg-diary-date')) === '11/30'
-        && !!dPrevBtn && dPrevBtn.disabled === true
-        && dBoundCalls === 0 && diaryComposeCalls === dBoundCalls,
-      'date=' + text(one('.spg-diary-date')) + ' disabled=' + (dPrevBtn ? dPrevBtn.disabled : '-')
-        + ' calls=' + dBoundCalls + '→' + diaryComposeCalls);
 
-    // 11) 打开已有条目的日子：全程不该出现「鲨猪正在咬笔头…」
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    diaryComposeCalls = 0;
-    var dWritingSeen = 0;
-    var dWritingObs = new MutationObserver(function () {
-      if (one('.spg-diary-writing')) dWritingSeen += 1;
-    });
-    dWritingObs.observe(document.body, { childList: true, subtree: true });
-    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
+    if (one('[data-v5-bento-open]')) { click(one('[data-v5-bento-open]')); await wait(450); }
+    var slots0 = all('[data-v5-bento-slot]');
+    var send0 = one('[data-v5-bento-send]');
+    check('V5.2 便当 · 3：打开便当盒 → 3 个槽位；未选任何食材时发送按钮禁用、合计为 0，且不重复显示入口/回执',
+      !!one('[data-v5-bento-box]') && !!one('.spg-tiffin-veil') && slots0.length === 3
+        && slots0.every(function (sl, i) { return sl.getAttribute('data-v5-bento-slot') === String(i); })
+        && !!send0 && send0.disabled === true
+        && text(one('[data-v5-bento-total-food]')).indexOf('+0') >= 0 && text(one('[data-v5-bento-total-drink]')).indexOf('+0') >= 0
+        && !one('[data-v5-bento-open]') && !one('[data-v5-bento-receipt]') && !one('[data-v5-bento-empty]'),
+      'box=' + !!one('[data-v5-bento-box]') + ' slots=' + slots0.length + ' sendDisabled=' + (send0 ? send0.disabled : '-')
+        + ' totals=' + text(one('[data-v5-bento-total-food]')) + '/' + text(one('[data-v5-bento-total-drink]'))
+        + ' open=' + !!one('[data-v5-bento-open]') + ' empty=' + !!one('[data-v5-bento-empty]'));
+
+    var ba1 = bentoAdd('snack.corn');
+    await wait(260);
+    var ba2 = bentoAdd('snack.corn');
+    await wait(260);
+    var ba3 = bentoAdd('drink.tea');
+    await wait(350);
+    var slotsFull = all('[data-v5-bento-slot]').map(function (sl) { return sl.getAttribute('data-key') || ''; });
+    var sendFull = one('[data-v5-bento-send]');
+    var totalFoodEl = one('[data-v5-bento-total-food]');
+    var totalDrinkEl = one('[data-v5-bento-total-drink]');
+    check('V5.2 便当 · 4：选 3 件（同 key 可按库存装多件）→ 3 格填满、合计 饱食 +62 / 水分 +44、发送按钮启用',
+      ba1 && ba2 && ba3 && slotsFull.join(',') === 'snack.corn,snack.corn,drink.tea'
+        && !!totalFoodEl && totalFoodEl.getAttribute('data-v5-bento-total-food') === '62'
+        && !!totalDrinkEl && totalDrinkEl.getAttribute('data-v5-bento-total-drink') === '44'
+        && !!sendFull && sendFull.disabled === false && !one('[data-v5-bento-note]'),
+      'add=' + ba1 + '/' + ba2 + '/' + ba3 + ' slots=' + slotsFull.join('|')
+        + ' totals=' + text(totalFoodEl) + '/' + text(totalDrinkEl) + ' sendDisabled=' + (sendFull ? sendFull.disabled : '-'));
+
+    var feedBeforeSend = calls('/feed').length;
+    var bentoBeforeSend = calls('/bento').length;
+    if (sendFull) { click(sendFull); await wait(900); }
+    var bentoNew = calls('/bento').slice(bentoBeforeSend);
+    var sentBody = bentoNew[0] ? bentoNew[0].body : null;
+    var sendAfter = one('[data-v5-bento-send]');
+    var sentEl = one('[data-v5-bento-sent]');
+    check('V5.2 便当 · 5：点「装好了，交给鸽子」→ 只 POST 一次 /bento，body 恰为 {keys:[...]}；没有 /feed',
+      bentoNew.length === 1 && calls('/feed').length === feedBeforeSend
+        && JSON.stringify(sentBody) === JSON.stringify({ keys: ['snack.corn', 'snack.corn', 'drink.tea'] })
+        && !!bentoNew[0] && bentoNew[0].method === 'POST',
+      'bento=' + bentoNew.length + ' feed=' + (calls('/feed').length - feedBeforeSend) + ' body=' + JSON.stringify(sentBody) + ' method=' + (bentoNew[0] && bentoNew[0].method));
+    check('V5.2 便当 · 6：寄出成功后显示「已寄出」+ 已装食物，发送按钮禁用；不会走 /feed',
+      !!sentEl && text(sentEl).indexOf('水果玉米') >= 0 && text(sentEl).indexOf('东方树叶') >= 0
+        && text(sentEl).indexOf('这一趟已经寄出') >= 0
+        && !!sendAfter && sendAfter.disabled === true && text(sendAfter).indexOf('已寄出') >= 0
+        && calls('/feed').length === feedBeforeSend,
+      'sent=' + !!sentEl + ' txt=' + text(sentEl) + ' sendTxt=' + (sendAfter ? text(sendAfter) : '-')
+        + ' disabled=' + (sendAfter ? sendAfter.disabled : '-'));
+    if (sendAfter) { click(sendAfter); await wait(450); }
+    check('V5.2 便当 · 7：已寄出后再点发送按钮 → 不产生第二个 /bento、也不回退到 /feed（一趟一份）',
+      calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend,
+      'bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
+
+    // 关面板重开（本地 sentLocal 随卸载清掉），只凭服务端 canteen.bento 匹配 tripId 再判「已寄出」。
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(350); }
+    window.__state.openAt = Date.now() + 1200;
     poke();
     await wait(1600);
-    click(all('.spg-tab')[2]);
-    await wait(900);
-    dWritingObs.disconnect();
-    check('日记页签 · 11：打开已有条目的日子不出现「鲨猪正在咬笔头…」',
-      dWritingSeen === 0 && !one('.spg-diary-writing') && diaryComposeCalls === 0
-        && text(one('.spg-diary-body')).indexOf('你来了') >= 0,
-      'seen=' + dWritingSeen + ' node=' + !!one('.spg-diary-writing') + ' compose=' + diaryComposeCalls);
+    var remoteOpen = one('[data-v5-bento-open]');
+    if (remoteOpen) { click(remoteOpen); await wait(450); }
+    var remoteSend = one('[data-v5-bento-send]');
+    var remoteAdds = all('[data-v5-bento-item="add"]');
+    check('V5.2 便当 · 8：重开面板后 canteen.bento 匹配 tripId → 仍是已寄出：发送禁用、库存按钮禁用、3 格仍是已装食物',
+      !!remoteOpen && !!one('[data-v5-bento-sent]') && !!remoteSend && remoteSend.disabled === true
+        && text(one('[data-v5-bento-sent]')).indexOf('这一趟已经寄出') >= 0
+        && remoteAdds.length === 3 && remoteAdds.every(function (b) { return b.disabled === true; })
+        && all('[data-v5-bento-slot]').map(function (sl) { return sl.getAttribute('data-key') || ''; }).join(',') === 'snack.corn,snack.corn,drink.tea'
+        && calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend,
+      'open=' + !!remoteOpen + ' sent=' + !!one('[data-v5-bento-sent]') + ' sendDisabled=' + (remoteSend ? remoteSend.disabled : '-')
+        + ' adds=' + remoteAdds.map(function (b) { return b.disabled; }).join('/')
+        + ' bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
 
-    // 12) 生成在 400ms 内返回：「鲨猪正在咬笔头…」全程不出现（mock 立即返回 + 10ms 采样）
-    if (one('.spg-close')) { click(one('.spg-close')); await wait(300); }
-    diaryComposeCalls = 0;
-    window.__state = dState([{ day: '2026-12-01', style: 'one', source: 'ai', text: '你来了，又走了。', at: 2 }]);
-    poke();
-    await wait(1600);
-    click(all('.spg-tab')[2]);
-    await wait(500);
-    var dFastSeen = 0;
-    var dFastSamples = 0;
-    var dFastObs = new MutationObserver(function () {
-      if (one('.spg-diary-writing')) dFastSeen += 1;
+    // 回来后的空饭盒回执（在家）：展示城市 + 食物名 + 「吃光啦」，不挡按钮、不再出现 away/便当入口。
+    if (one('[data-v5-bento-close]')) { click(one('[data-v5-bento-close]')); await wait(300); }
+    if (one('.spg-close')) { click(one('.spg-close')); await wait(350); }
+    var receiptSt = window.__mkState({ openAt: Date.now() + 1200, openPanel: 'canteen', phase: 'idle' });
+    receiptSt.inventory = { 'snack.corn': 2, 'drink.tea': 1, 'snack.noodle': 1 };
+    receiptSt.canteen = Object.assign({}, receiptSt.canteen, {
+      satiety: 88, thirst: 92, bento: null,
+      bentoReceipt: {
+        tripId: '1797300000000', keys: ['snack.corn', 'snack.corn', 'drink.tea'],
+        foodNames: ['水果玉米', '水果玉米', '东方树叶'],
+        sentAt: 1797300100000, returnedAt: 1797300900000,
+        gains: { food: 62, water: 44 }, cityId: 'hobart', cityName: '霍巴特', state: 'returned',
+      },
     });
-    dFastObs.observe(document.body, { childList: true, subtree: true });
-    var dFastIv = setInterval(function () {
-      dFastSamples += 1;
-      if (one('.spg-diary-writing')) dFastSeen += 1;
-    }, 10);
-    click(one('.spg-diary-arrow.prev'));     // 11/30 没条目 → 发 compose（mock 立即返回）
-    await wait(600);
-    clearInterval(dFastIv);
-    dFastObs.disconnect();
-    check('日记页签 · 12：400ms 内返回的生成不出现「鲨猪正在咬笔头…」（延迟显示生效）',
-      dFastSeen === 0 && dFastSamples >= 20 && diaryComposeCalls === 1
-        && text(one('.spg-diary-body')).indexOf('碗舔干净') >= 0,
-      'seen=' + dFastSeen + ' samples=' + dFastSamples + ' compose=' + diaryComposeCalls
-        + ' body=' + text(one('.spg-diary-body')));
-
-    // 13) 切回食堂：12 格图鉴仍在，面板回到像素场景
-    click(all('.spg-tab')[0]);
-    await wait(600);
-    check('日记页签 · 13：切回食堂后 12 格图鉴仍在（老功能没被改坏）',
-      !!one('.spg-scene') && all('.spg-sign').length === 12 && !one('.spg-diary-paper'),
-      'scene=' + !!one('.spg-scene') + ' signs=' + all('.spg-sign').length + ' diary=' + !!one('.spg-diary-paper'));
+    window.__state = receiptSt;
+    poke();
+    await wait(1700);
+    var receiptEl = one('[data-v5-bento-receipt]');
+    var rText = text(receiptEl);
+    var receiptPE = receiptEl ? getComputedStyle(receiptEl).pointerEvents : '-';
+    var receiptBtn = one('.spg-actions .spg-btn');
+    check('V5.2 便当 · 9：bentoReceipt 在食堂显示「空饭盒回执」（城市 + 食物名 + 吃光啦），且不挡按钮；在家不再出现 away/便当入口',
+      !!receiptEl && rText.indexOf('空饭盒回执') >= 0 && rText.indexOf('霍巴特') >= 0
+        && rText.indexOf('水果玉米') >= 0 && rText.indexOf('东方树叶') >= 0 && rText.indexOf('吃光啦') >= 0
+        && receiptPE === 'none'
+        && !!receiptBtn && receiptBtn.getBoundingClientRect().height > 0
+        && !one('[data-v5-bento-away]') && !one('[data-v5-bento-open]') && !one('[data-v5-bento-send]')
+        && !one('[data-v5-bento-box]') && !!one('.spg-scene'),
+      'receipt=' + !!receiptEl + ' txt=' + rText + ' pe=' + receiptPE
+        + ' away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]') + ' send=' + !!one('[data-v5-bento-send]'));
 
     finish();
   }

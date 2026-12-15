@@ -15,6 +15,9 @@ import {
   chooseFallbackStyle,
   isDiaryDay,
   neighborStyles,
+  entryHasHunger,
+  recentHungerBlocked,
+  HUNGER_WINDOW,
 } from '../../core/diary.js';
 
 /**
@@ -77,6 +80,18 @@ function fullFacts(overrides = {}) {
     thirstMin: 20,
     faintTimes: 1,
     hasAnyEvent: true,
+    // Travel V5.2：在家 / 旅行 / 便当新事实（模板 slot 自检需要每个 slot 都有非空值）
+    homeAtHome: true,
+    homeCharms: '糖霜云、月光猫',
+    homeClovers: 2,
+    travelDay: true,
+    travelCity: '霍巴特',
+    travelTitle: '霍巴特 · 第 1 次',
+    travelKeepsake: '车票',
+    travelFriend: '鸽子',
+    travelPostcard: '霍巴特',
+    bentoFood: '水果玉米、东方树叶',
+    bentoReturned: true,
     ...overrides,
   };
 }
@@ -90,6 +105,11 @@ function factsOf(overrides = {}) {
     questsDone: 0, questsClaimed: 0, talks: 0, talkChars: 0, talkTopic: '',
     streakDays: 0, absentDays: 0,
     satietyMin: undefined, satietyMax: undefined, thirstMin: undefined, faintTimes: undefined,
+    // V5.2 新事实默认不出现（普通夹具保持 V5.2 之前的"只有旧事实"形状，避免改变旧模板期望）
+    homeAtHome: undefined, homeCharms: undefined, homeClovers: undefined,
+    homeLife: undefined, travelDay: undefined, travelCity: undefined, travelTitle: undefined,
+    travelKeepsake: undefined, travelFriend: undefined, travelPostcard: undefined,
+    travel: undefined, bentoFood: undefined, bentoReturned: undefined, bento: undefined,
     firstAt: at(2026, 12, 2, 9, 5), lastAt: at(2026, 12, 2, 9, 6),
     firstClock: '09:05', lastClock: '09:06',
     ...overrides,
@@ -104,7 +124,7 @@ test('STYLES：九种风格，顺序固定，none 在最后', () => {
 
 // ---------------------------------------------------------------- 模板池自检
 
-test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不出现推断词，且都有「我」', () => {
+test('模板池：每种风格 3~7 条（V5.2 新增家/旅行/便当 6 条）、每条 1~4 句、不写死数字、不出现推断词，且都有「我」', () => {
   const groups = new Map();
   for (const id of Object.keys(TEMPLATES)) {
     const style = String(id).split('_')[0];
@@ -120,7 +140,7 @@ test('模板池：每种风格 3~5 条、每条 1~4 句、不写死数字、不�
       continue;
     }
     const ids = groups.get(style) || [];
-    assert.ok(ids.length >= 3 && ids.length <= 5, style + ' 模板数应为 3~5，实际 ' + ids.length);
+    assert.ok(ids.length >= 3 && ids.length <= 7, style + ' 模板数应为 3~7，实际 ' + ids.length);
     for (const id of ids) {
       const tpl = TEMPLATES[id];
       assert.equal(typeof tpl.text, 'string', id + ' 缺 text');
@@ -879,3 +899,504 @@ test('composeDraftDay：落盘 style 跟着通过闸门的那一稿（self/dream
     assert.notEqual(entry.style, 'none', '有正文就不能落 none');
   }
 });
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * Travel V5.2：饿/渴/昏倒低频闸 + 在家/旅行/便当 facts + 新模板 + 吐槽不控诉
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+test('V5.2 饥饿篇识别：新条目 hunger:true、旧条目关键词（饿/渴/晕/碗空/碗底/前胸贴后背/塞牙缝/啃不动/开饭）', () => {
+  assert.equal(HUNGER_WINDOW, 5);
+  for (const kw of ['饿', '渴', '晕', '碗空', '碗底', '前胸贴后背', '塞牙缝', '啃不动', '开饭']) {
+    assert.equal(entryHasHunger({ day: DAY, style: 'self', text: '今天' + kw + '了一下。' }), true, '关键词应识别: ' + kw);
+  }
+  assert.equal(entryHasHunger({ hunger: true, day: DAY, style: 'self', text: '今天很好，吃得很饱。' }), true, '新条目显式 hunger:true');
+  assert.equal(entryHasHunger({ hunger: false, day: DAY, style: 'self', text: '我饿得前胸贴后背。' }), false, '新条目显式 hunger:false：以 flag 为准（旧模板「塞牙缝」不误记）');
+  assert.equal(entryHasHunger({ day: DAY, style: 'self', text: '我饿得前胸贴后背。' }), true, '旧条目无 hunger 字段：关键词识别');
+  assert.equal(entryHasHunger({ day: DAY, style: 'soft', text: '今天吃了水果玉米，很满足。' }), false, '正常吃饱不算饥饿篇');
+  assert.equal(entryHasHunger({ day: DAY, style: 'soft', text: '我馋了，但今天没有饿。' }), true, '出现「饿」即算（关键词口径）');
+  assert.equal(entryHasHunger({ day: DAY, style: 'self', text: '' }), false, '空页不算');
+  for (const bad of [null, undefined, '饿', 42, [], { text: 5 }, { text: null }]) {
+    assert.equal(entryHasHunger(bad), false, '坏条目不算: ' + JSON.stringify(bad));
+  }
+});
+
+test('V5.2 最近 5 篇窗口：最近 5 篇有饥饿篇 → 拦；第 6 篇（窗口外）不拦；目标日自己不算；倒着补写时目标日之后的条目也算', () => {
+  const day = '2026-12-10';
+  const non = (d) => ({ day: d, style: 'self', text: '今天没什么事。' });
+  const base5 = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'].map(non);
+  assert.equal(recentHungerBlocked([], day), false);
+  assert.equal(recentHungerBlocked(base5, day), false, '最近 5 篇都没有饥饿篇 → 不拦');
+  // 第 6 篇（窗口外）是饥饿篇 → 不拦
+  assert.equal(recentHungerBlocked([...base5, { day: '2026-12-04', hunger: true, text: '今天很好。' }], day), false, '第 6 篇（窗口外）不拦');
+  // 最近 5 篇里第 5 篇（最旧那篇）是饥饿篇 → 拦（新条目 flag）
+  assert.equal(recentHungerBlocked([...base5.slice(1), { day: '2026-12-05', hunger: true, text: '今天很好。' }], day), true, '第 5 篇 hunger:true → 拦');
+  // 旧条目没有 flag，用关键词识别
+  assert.equal(recentHungerBlocked([...base5.slice(1), { day: '2026-12-05', text: '今天碗底又照出我的脸了。' }], day), true, '第 5 篇旧条目关键词 → 拦');
+  // 目标日自己不算（哪怕它已是饥饿篇）
+  assert.equal(recentHungerBlocked([{ day, hunger: true, text: '好饿。' }, ...base5], day), false, '目标日自己不算在 5 篇窗口里');
+  // 倒着补写：目标日之后已写好的条目也算「最近 5 篇」
+  assert.equal(recentHungerBlocked([...base5, { day: '2026-12-11', hunger: true, text: '今天很好。' }], day), true, '目标日之后的饥饿篇（最新 5 篇内）→ 拦');
+  // 排序与输入顺序无关；窗口可显式覆盖
+  assert.equal(recentHungerBlocked(base5.slice().reverse(), day), false);
+  assert.equal(recentHungerBlocked([{ day: '2026-12-09', text: '我渴了。' }, ...base5.slice(0, 4)], day), true);
+  assert.equal(recentHungerBlocked([{ day: '2026-12-09', text: '我渴了。' }, ...base5.slice(0, 4)], day, 1), true, 'window=1 看最新 1 篇');
+  assert.equal(recentHungerBlocked(base5, day, 1), false);
+  assert.equal(recentHungerBlocked(null, day), false);
+  assert.equal(recentHungerBlocked([{ day: 'bad', hunger: true }, null, 42], day), true, '坏 day 字符串仍按字符序排序；坏条目跳过（不抛错）');
+});
+
+/** DAY 当天猪的低事实（饿/渴/晕）+ feeds。 */
+function pigLow(extraDays = {}) {
+  return {
+    [DAY]: { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 }, feeds: 1 },
+    ...extraDays,
+  };
+}
+
+test('V5.2 新 facts：homeLife / travel / bento 命名空间 + 扁平字段；缺省不补 0（undefined 语义）；正常吃饱不写饿', () => {
+  // 1) 只有 pig 的低事实（无 secondLife/diary/canteen）：饥饿事实照常提交（旧测试语义不变）
+  const f0 = collectFacts({ days: pigLow() }, DAY);
+  assert.equal(f0.satietyMin, 15);
+  assert.equal(f0.satietyMax, 60);
+  assert.equal(f0.thirstMin, 12);
+  assert.equal(f0.faintTimes, 2);
+  assert.equal(f0.homeAtHome, true, '没有旅行事实 → 当天不是旅行日');
+  assert.equal(f0.travelDay, false);
+  assert.equal(f0.bentoReturned, false);
+  assert.equal(f0.homeCharms, undefined, '缺省不补 0');
+  assert.equal(f0.homeClovers, undefined);
+  assert.equal(f0.travelCity, undefined);
+  assert.equal(f0.travelTitle, undefined);
+  assert.equal(f0.travelKeepsake, undefined);
+  assert.equal(f0.travelFriend, undefined);
+  assert.equal(f0.travelPostcard, undefined);
+  assert.equal(f0.bentoFood, undefined);
+  assert.deepEqual(f0.homeLife, { homeAtHome: true });
+  assert.deepEqual(f0.travel, { travelDay: false });
+  assert.deepEqual(f0.bento, { bentoReturned: false });
+  assert.equal(f0.hasAnyEvent, true);
+  // 低事实才触发：satietyMin < 35 / faintTimes > 0
+  const ids0 = templateIdsForFacts(f0);
+  assert.equal(ids0.self.includes('self_hungry'), true);
+  assert.equal(ids0.self.includes('self_faint'), true);
+  assert.equal(ids0.dream.includes('dream_faint'), true);
+
+  // 2) 正常吃饱（satietyMin 80 / thirstMin 70 / faintTimes 0）→ 不写饿
+  const fOk = collectFacts({ days: { [DAY]: { pig: { satietyMin: 80, satietyMax: 90, thirstMin: 70, faintTimes: 0 }, opens: 1 } } }, DAY);
+  assert.equal(fOk.satietyMin, 80);
+  assert.equal(fOk.thirstMin, 70);
+  assert.equal(fOk.faintTimes, 0);
+  const idsOk = templateIdsForFacts(fOk);
+  assert.equal(idsOk.self.includes('self_hungry'), false, '正常吃饱不写饿');
+  assert.equal(idsOk.self.includes('self_faint'), false);
+  assert.equal(idsOk.dream.includes('dream_faint'), false);
+
+  // 3) 在家事实：clovers 0..3、owned SSR/SR 名字最多 2 个（不含 R 贴纸）
+  const homeState = {
+    days: { [DAY]: { pig: { satietyMin: 80, satietyMax: 90, thirstMin: 70, faintTimes: 0 }, opens: 1 } },
+    secondLife: {
+      status: 'home', clovers: 2,
+      capsules: { owned: { cloud: 2, moon_cat: 1, crane: 1, stamp: 3 } },
+    },
+  };
+  const fh = collectFacts(homeState, DAY);
+  assert.equal(fh.homeAtHome, true);
+  assert.equal(fh.travelDay, false);
+  assert.equal(fh.homeClovers, 2);
+  assert.equal(fh.homeCharms, '糖霜云、月光猫', 'SSR/SR 名字最多 2 个、按 catalog 顺序；R 贴纸不算');
+  assert.deepEqual(fh.homeLife, { homeAtHome: true, homeCharms: '糖霜云、月光猫', homeClovers: 2 });
+  assert.equal(fh.homeClovers >= 0 && fh.homeClovers <= 3, true);
+  assert.equal(fh.satietyMin, 80, '在家非旅行日、无饥饿篇 → 饥饿事实可提交');
+  // 坏值/缺省：clovers 99 → 3；-1 → 0；缺 clovers 但 secondLife 在 → 默认 3；无 R 以外的 charm → homeCharms undefined；无 secondLife → homeClovers undefined
+  assert.equal(collectFacts({ secondLife: { status: 'home', clovers: 99 } }, DAY).homeClovers, 3);
+  assert.equal(collectFacts({ secondLife: { status: 'home', clovers: -1 } }, DAY).homeClovers, 0);
+  assert.equal(collectFacts({ secondLife: { status: 'home', capsules: { owned: { cloud: 1 } } } }, DAY).homeClovers, 3, 'secondLife 缺 clovers → 默认 3');
+  const rOnly = collectFacts({ secondLife: { status: 'home', clovers: 1, capsules: { owned: { stamp: 4, ticket: 2 } } } }, DAY);
+  assert.equal(rOnly.homeCharms, undefined, '只有 R 贴纸 → 没有 homeCharms');
+  assert.deepEqual(rOnly.homeLife, { homeAtHome: true, homeClovers: 1 });
+  const noLife = collectFacts({}, DAY);
+  assert.equal(noLife.homeClovers, undefined);
+  assert.equal(noLife.homeCharms, undefined);
+  assert.deepEqual(noLife.homeLife, { homeAtHome: true });
+  // 在家日可渲染 home 模板（soft_home / self_home）；空日/普通旧事实不会误触发
+  const idsHome = templateIdsForFacts(fh);
+  assert.equal(idsHome.soft.includes('soft_home'), true);
+  assert.equal(idsHome.self.includes('self_home'), true);
+  const eSoft = composeTemplateDay(fh, { style: 'soft', rand: () => 0 });
+  assert.equal(eSoft.blocks[0].id, 'soft_home');
+  assert.match(eSoft.text, /糖霜云、月光猫/);
+  const eSelfHome = composeTemplateDay(fh, { style: 'self', rand: () => 0 });
+  assert.equal(eSelfHome.blocks[0].id, 'self_home');
+  assert.match(eSelfHome.text, /没出门/);
+  assert.equal(entryHasHunger(eSelfHome), false, '在家模板不是饥饿篇');
+  // 普通旧 factsOf（没有新事实）不会触发新模板
+  const idsOld = templateIdsForFacts(factsOf({ opens: 1 }));
+  for (const id of ['log_travel', 'one_postcard', 'one_bento', 'soft_home', 'self_home', 'grumpy_bento']) {
+    assert.equal(idsOld.self.includes(id) || idsOld.log.includes(id) || idsOld.one.includes(id) || idsOld.soft.includes(id) || idsOld.grumpy.includes(id), false, '旧事实不匹配新模板: ' + id);
+  }
+});
+
+test('V5.2 旅行日第一道闸：return / postcard / bento 日期 / 当前 away 覆盖 → 不提交饥饿类事实（satietyMax 可留），可写旅行/便当', () => {
+  const lowDays = { days: pigLow() };
+  // 1) return 日（霍巴特 · 回来）
+  const retAt = at(2026, 12, 2, 10, 0);
+  const travelState = {
+    ...lowDays,
+    secondLife: {
+      status: 'home', clovers: 2, capsules: { owned: { cloud: 1 } },
+      returns: [{ at: retAt, cityId: 'hobart', cityName: '霍巴特', title: '霍巴特 · 第 1 次', keepsake: { id: 'ticket', name: '车票' }, friend: { id: 'pigeon', name: '鸽子' }, guest: null }],
+      postcards: [],
+    },
+    diary: [],
+  };
+  const ft = collectFacts(travelState, DAY);
+  assert.equal(ft.travelDay, true);
+  assert.equal(ft.homeAtHome, false);
+  assert.equal(ft.travelCity, '霍巴特');
+  assert.equal(ft.travelTitle, '霍巴特 · 第 1 次');
+  assert.equal(ft.travelKeepsake, '车票');
+  assert.equal(ft.travelFriend, '鸽子');
+  assert.equal(ft.travelPostcard, undefined);
+  assert.equal(ft.satietyMin, undefined, '旅行日不提交 satietyMin');
+  assert.equal(ft.thirstMin, undefined, '旅行日不提交 thirstMin');
+  assert.equal(ft.faintTimes, undefined, '旅行日不提交 faintTimes');
+  assert.equal(ft.satietyMax, 60, 'satietyMax 可留供「吃了什么」');
+  assert.equal(ft.feeds, 1, 'feeds 保留');
+  assert.deepEqual(ft.travel, { travelDay: true, travelCity: '霍巴特', travelTitle: '霍巴特 · 第 1 次', travelKeepsake: '车票', travelFriend: '鸽子' });
+  assert.deepEqual(ft.homeLife, { homeAtHome: false, homeCharms: '糖霜云', homeClovers: 2 });
+  assert.equal(ft.hasAnyEvent, true);
+  const ids = templateIdsForFacts(ft);
+  assert.equal(ids.log.includes('log_travel'), true);
+  assert.equal(ids.self.includes('self_hungry'), false);
+  assert.equal(ids.self.includes('self_faint'), false);
+  assert.equal(ids.dream.includes('dream_faint'), false);
+  assert.equal(chooseFallbackStyle(ft, []), 'log', '旅行归来日 → log（log_travel）');
+  const eTravel = composeTemplateDay(ft, { style: 'log', rand: () => 0 });
+  assert.equal(eTravel.blocks[0].id, 'log_travel');
+  assert.match(eTravel.text, /霍巴特/);
+  assert.match(eTravel.text, /车票/);
+  assert.equal(entryHasHunger(eTravel), false);
+  // 旅行日之外（隔天）不误拦：同 state 的另一天（有 pig 记录）→ 可提交饥饿事实
+  travelState.days['2026-12-03'] = { pig: { satietyMin: 18, satietyMax: 60, thirstMin: 15, faintTimes: 1 } };
+  const fNext = collectFacts(travelState, '2026-12-03');
+  assert.equal(fNext.travelDay, false, 'return 日不泄漏到次日');
+  assert.equal(fNext.homeAtHome, true);
+  assert.equal(fNext.satietyMin, 18, '非旅行日可提交饥饿事实');
+  assert.equal(fNext.travelCity, undefined);
+
+  // 2) postcard 日（当天没有喂食记录：log 无模板可用 → 选 one_postcard）
+  const pcState = {
+    days: { [DAY]: { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 }, feeds: 0 } },
+    secondLife: { status: 'home', clovers: 3, postcards: [{ at: at(2026, 12, 2, 9, 0), cityId: 'hobart', cityName: '霍巴特' }], returns: [] },
+    diary: [],
+  };
+  const fp = collectFacts(pcState, DAY);
+  assert.equal(fp.travelDay, true);
+  assert.equal(fp.homeAtHome, false);
+  assert.equal(fp.travelPostcard, '霍巴特');
+  assert.equal(fp.travelCity, undefined);
+  assert.equal(fp.satietyMin, undefined);
+  assert.equal(fp.thirstMin, undefined);
+  assert.equal(fp.faintTimes, undefined);
+  assert.equal(fp.satietyMax, 60);
+  const idsPc = templateIdsForFacts(fp);
+  assert.equal(idsPc.one.includes('one_postcard'), true);
+  assert.equal(idsPc.self.includes('self_hungry'), false);
+  assert.equal(chooseFallbackStyle(fp, []), 'one');
+  const ePc = composeTemplateDay(fp, { style: 'one', rand: () => 0 });
+  assert.equal(ePc.blocks[0].id, 'one_postcard');
+  assert.match(ePc.text, /霍巴特/);
+  assert.equal(entryHasHunger(ePc), false);
+
+  // 3) 当前 away 覆盖该日（trip 期间，即使当天还没 return/postcard）→ 旅行日、不写在家饿着
+  const awayState = {
+    ...lowDays,
+    secondLife: {
+      status: 'away', clovers: 2,
+      awaySince: at(2026, 12, 1, 9, 0),
+      trip: { cityId: 'chengdu', startedAt: at(2026, 12, 1, 9, 0), dueAt: at(2026, 12, 3, 18, 0), stage: 1, seed: 'away-cover' },
+      returns: [], postcards: [],
+    },
+    diary: [],
+  };
+  const fa = collectFacts(awayState, DAY);
+  assert.equal(fa.travelDay, true, '当前 away 覆盖该日');
+  assert.equal(fa.homeAtHome, false);
+  assert.equal(fa.satietyMin, undefined);
+  assert.equal(fa.thirstMin, undefined);
+  assert.equal(fa.faintTimes, undefined);
+  assert.equal(fa.satietyMax, 60);
+  assert.equal(fa.travelCity, undefined, '没有 return → 不编旅行事实');
+  const faBefore = collectFacts(awayState, '2026-11-30');
+  assert.equal(faBefore.travelDay, false, 'away 起始前一天不算旅行日');
+  assert.equal(faBefore.homeAtHome, true);
+});
+
+test('V5.2 便当 facts：当天寄出/收到便当 → travelDay + bentoFood（keys→CATALOG）/bentoReturned；不写在家饿着', () => {
+  const lowDays = { days: pigLow() };
+  const sentAt = at(2026, 12, 2, 10, 0);
+  // 1) 在途便当（寄出日）；away 覆盖该日（当天没有喂食记录：log 无模板 → 选 one_bento）
+  const sentState = {
+    days: { [DAY]: { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 }, feeds: 0 } },
+    secondLife: {
+      status: 'away', clovers: 2, capsules: { owned: {} },
+      awaySince: at(2026, 12, 2, 9, 0),
+      trip: { cityId: 'chengdu', startedAt: at(2026, 12, 2, 9, 0), dueAt: at(2026, 12, 2, 23, 0), stage: 1, seed: 'sent-day' },
+      returns: [], postcards: [],
+    },
+    canteen: { bento: { tripId: String(at(2026, 12, 2, 9, 0)), keys: ['snack.corn', 'drink.tea'], sentAt, gains: { food: 32, drink: 41 } } },
+    diary: [],
+  };
+  const fs = collectFacts(sentState, DAY);
+  assert.equal(fs.travelDay, true);
+  assert.equal(fs.homeAtHome, false);
+  assert.equal(fs.bentoFood, '水果玉米、东方树叶', '寄出便当里的食物名（keys→CATALOG，去重）');
+  assert.equal(fs.bentoReturned, false, '还在路上，没收到回执');
+  assert.deepEqual(fs.bento, { bentoReturned: false, bentoFood: '水果玉米、东方树叶' });
+  assert.equal(fs.satietyMin, undefined, '便当日不写在家饿着');
+  assert.equal(fs.thirstMin, undefined);
+  assert.equal(fs.faintTimes, undefined);
+  assert.equal(fs.travelCity, undefined);
+  const idsSent = templateIdsForFacts(fs);
+  assert.equal(idsSent.one.includes('one_bento'), true);
+  assert.equal(idsSent.self.includes('self_hungry'), false);
+  assert.equal(chooseFallbackStyle(fs, []), 'one', '寄便当日 → one_bento');
+  const eSent = composeTemplateDay(fs, { style: 'one', rand: () => 0 });
+  assert.equal(eSent.blocks[0].id, 'one_bento');
+  assert.match(eSent.text, /水果玉米/);
+  assert.equal(entryHasHunger(eSent), false);
+
+  // 2) 收到便当回执的归来日（bentoReceipt.returnedAt = 当天）
+  const retAt = at(2026, 12, 2, 15, 0);
+  const receipt = {
+    tripId: 't-1', keys: ['snack.corn', 'drink.tea', 'snack.corn'], foodNames: ['水果玉米', '东方树叶', '水果玉米'],
+    sentAt: at(2026, 12, 1, 10, 0), returnedAt: retAt, gains: { food: 62, drink: 44 },
+    applied: { food: 50, drink: 44, floorFood: 30, floorDrink: 40 }, cityId: 'chengdu', cityName: '成都', state: 'returned',
+  };
+  const recState = {
+    days: { [DAY]: { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 }, feeds: 0 } },
+    secondLife: { status: 'home', clovers: 1, capsules: { owned: {} }, returns: [], postcards: [] },
+    canteen: { bentoReceipt: receipt },
+    diary: [],
+  };
+  const fr = collectFacts(recState, DAY);
+  assert.equal(fr.travelDay, true, '收到便当日是旅行日（bento 日期）');
+  assert.equal(fr.homeAtHome, false);
+  assert.equal(fr.bentoReturned, true);
+  assert.equal(fr.bentoFood, '水果玉米、东方树叶');
+  assert.deepEqual(fr.bento, { bentoReturned: true, bentoFood: '水果玉米、东方树叶' });
+  assert.equal(fr.satietyMin, undefined, '收到便当日不写在家饿着');
+  assert.equal(fr.thirstMin, undefined);
+  assert.equal(fr.faintTimes, undefined);
+  assert.equal(fr.satietyMax, 60);
+  const idsRec = templateIdsForFacts(fr);
+  assert.equal(idsRec.grumpy.includes('grumpy_bento'), true);
+  assert.equal(idsRec.one.includes('one_bento'), true);
+  assert.equal(idsRec.self.includes('self_hungry'), false);
+  assert.equal(chooseFallbackStyle(fr, []), 'one', '收到便当：one_bento（fallback 先 one 后 grumpy）');
+  const eRec = composeTemplateDay(fr, { style: 'one', rand: () => 0 });
+  assert.equal(eRec.blocks[0].id, 'one_bento');
+  assert.match(eRec.text, /水果玉米/);
+  const eGrumpy = composeTemplateDay(fr, { style: 'grumpy', rand: () => 0 });
+  assert.equal(eGrumpy.blocks[0].id, 'grumpy_bento');
+  assert.match(eGrumpy.text, /空饭盒/);
+  assert.match(eGrumpy.text, /水果玉米/);
+  assert.equal(entryHasHunger(eGrumpy), false);
+  // 寄出日（receipt.sentAt 当天，但收到是次日）→ 也是旅行日；bentoReturned=false（不是当天收到的）
+  recState.days['2026-12-01'] = { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 } };
+  const fSentDay = collectFacts(recState, '2026-12-01');
+  assert.equal(fSentDay.travelDay, true, 'receipt.sentAt 当天也算旅行日（bento 日期）');
+  assert.equal(fSentDay.bentoFood, '水果玉米、东方树叶');
+  assert.equal(fSentDay.bentoReturned, false, '当天还没回来');
+  assert.equal(fSentDay.satietyMin, undefined);
+  assert.equal(fSentDay.homeAtHome, false);
+  // 没有任何便当/旅行/away：bento 字段缺省不补 0，travelDay false
+  const none = collectFacts({ days: pigLow() }, DAY);
+  assert.equal(none.bentoFood, undefined);
+  assert.equal(none.bentoReturned, false);
+  assert.deepEqual(none.bento, { bentoReturned: false });
+  assert.equal(none.travelDay, false);
+});
+
+test('V5.2 第二道闸（最近 5 篇有饥饿篇）：不下发 satietyMin/thirstMin/faintTimes，模板不写饿；第 6 篇窗口外放行；不连续/约 1/5', () => {
+  const day = '2026-12-10';
+  const pig = { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 };
+  const mk = (entries) => ({ days: { [day]: { pig, feeds: 0 } }, secondLife: { status: 'home', clovers: 2, capsules: { owned: {} } }, diary: entries });
+  const non = (d) => ({ day: d, style: 'self', source: 'template', text: '今天没什么事。' });
+  const base5 = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'].map(non);
+
+  // 最近 5 篇里有一篇饥饿（新条目 hunger:true）→ 拦
+  {
+    const entries = [...base5, { day: '2026-12-04', style: 'self', hunger: true, text: '今天很好。' }];
+    // 让饥饿篇落在最近 5 篇内：替换 12-05 那篇
+    entries[1] = { day: '2026-12-05', style: 'self', hunger: true, text: '今天很好。' };
+    const f = collectFacts(mk(entries), day);
+    assert.equal(f.satietyMin, undefined, '最近 5 篇有饥饿篇 → 不提交 satietyMin');
+    assert.equal(f.thirstMin, undefined);
+    assert.equal(f.faintTimes, undefined);
+    assert.equal(f.satietyMax, 60, 'satietyMax 可留');
+    assert.equal(f.feeds, 0);
+    assert.equal(f.hasAnyEvent, true);
+    const ids = templateIdsForFacts(f);
+    assert.equal(ids.self.includes('self_hungry'), false, '饥饿模板不匹配');
+    assert.equal(ids.self.includes('self_faint'), false);
+    assert.equal(ids.dream.includes('dream_faint'), false);
+    assert.equal(ids.self.includes('self_home'), true, '在家模板仍可写（非饥饿）');
+    // 模板降级：不会写饥饿篇（新 entry 以 hunger flag 为准；grumpy_feed 旧文案的「塞牙缝」是吐槽惯用语，不算饥饿篇）
+    for (const style of ['self', 'dream', 'log', 'one', 'soft', 'grumpy', 'sleepy', 'lyric']) {
+      const e = composeTemplateDay(f, { style, rand: () => 0 });
+      assert.equal(entryHasHunger(e), false, style + '：闸关闭时模板不能写饥饿篇');
+      if (e.style !== 'none') {
+        assert.equal(e.hunger, false, style + '：非空新 entry 显式 hunger:false');
+        assert.notEqual(e.hunger, true);
+      }
+      if (style !== 'grumpy') {
+        assert.equal(/饿|渴|晕|碗空|碗底|前胸贴后背|塞牙缝|啃不动|开饭/.test(e.text), false, style + '：正文不应出现饥饿词: ' + e.text);
+      }
+    }
+    // 兜底风格：self_home（在家）而不是 self_hungry；entry 不带 hunger:true
+    assert.equal(chooseFallbackStyle(f, []), 'self');
+    const eb = composeTemplateDay(f, { style: 'self', rand: () => 0 });
+    assert.equal(eb.blocks[0].id, 'self_home');
+    assert.equal(eb.hunger, false, '非饥饿新篇显式 hunger:false');
+    assert.equal(entryHasHunger(eb), false);
+  }
+
+  // 旧条目（无 hunger flag）用关键词识别 → 同样拦
+  {
+    const entries = [...base5.slice(0, 4), { day: '2026-12-09', style: 'self', text: '今天碗底又照出我的脸了。' }];
+    const f = collectFacts(mk(entries), day);
+    assert.equal(f.satietyMin, undefined);
+    assert.equal(f.thirstMin, undefined);
+    assert.equal(f.faintTimes, undefined);
+    assert.equal(f.satietyMax, 60);
+    assert.equal(templateIdsForFacts(f).self.includes('self_hungry'), false);
+  }
+
+  // 第 6 篇（窗口外）是饥饿篇；最近 5 篇都无饥饿 → 放行（低事实触发）
+  {
+    const entries = [{ day: '2026-12-04', style: 'self', hunger: true, text: '今天很好。' }, ...base5];
+    const f = collectFacts(mk(entries), day);
+    assert.equal(f.satietyMin, 15, '窗口外饥饿篇不拦：低事实恢复提交');
+    assert.equal(f.satietyMax, 60);
+    assert.equal(f.thirstMin, 12);
+    assert.equal(f.faintTimes, 2);
+    const ids = templateIdsForFacts(f);
+    assert.equal(ids.self.includes('self_hungry'), true);
+    assert.equal(ids.self.includes('self_faint'), true);
+    assert.equal(ids.dream.includes('dream_faint'), true);
+    // 低事实窗口打开：self 风格实际会选饥饿模板（self_faint 30 / self_hungry 20 都高于 self_home 11），新 entry 带 hunger:true
+    const eLow = composeTemplateDay(f, { style: 'self', rand: () => 0 });
+    assert.equal(eLow.blocks[0].id, 'self_faint');
+    assert.equal(eLow.hunger, true, '低事实窗口打开时新饥饿篇带 hunger:true');
+  }
+
+  // 目标日之后已写好的饥饿篇也算最近 5 篇（从后往前补写）→ 拦；相邻前两天都不连续写
+  {
+    const entries = [{ day: '2026-12-11', style: 'self', hunger: true, text: '今天很好。' }, non('2026-12-09'), non('2026-12-08')];
+    for (const target of ['2026-12-10', '2026-12-07']) {
+      const st = { days: { [target]: { pig } }, secondLife: { status: 'home', clovers: 2 }, diary: entries };
+      const f = collectFacts(st, target);
+      assert.equal(f.satietyMin, undefined, '目标日之后 5 篇内有饥饿 → 拦: ' + target);
+      assert.equal(f.faintTimes, undefined);
+    }
+  }
+});
+
+test('V5.2 旧 5 篇不变：collectFacts / 模板 / compose 不改已有 entries；新生成饥饿篇带 hunger:true，非饥饿篇不带', () => {
+  const oldEntries = [
+    { day: '2026-11-27', style: 'log', source: 'template', text: '旧篇一：今天风很大。', at: 1 },
+    { day: '2026-11-28', style: 'soft', source: 'ai', text: '旧篇二：我趴在窗边看云。', at: 2 },
+    { day: '2026-11-29', style: 'self', source: 'template', text: '旧篇三：我饿得前胸贴后背。', at: 3 },
+    { day: '2026-11-30', style: 'one', source: 'template', text: '旧篇四：一碗饭的事。', at: 4 },
+    { day: '2026-12-01', style: 'dream', source: 'template', text: '旧篇五：我梦见会走路的碗。', at: 5 },
+  ];
+  const beforeEntries = JSON.parse(JSON.stringify(oldEntries));
+  const state = { days: pigLow(), secondLife: { status: 'home', clovers: 2 }, diary: oldEntries };
+  const facts = collectFacts(state, DAY);
+  assert.deepEqual(oldEntries, beforeEntries, 'collectFacts 不改旧 entries');
+  // 旧篇三（11-29）有关键词「饿」且在最近 5 篇窗口内（11-27..12-01 共 5 篇）→ 当天不提交饥饿事实
+  assert.equal(facts.satietyMin, undefined, '旧篇关键词在 5 篇窗口内 → 当天不写饿');
+  assert.equal(facts.faintTimes, undefined);
+  assert.equal(facts.satietyMax, 60);
+  composeTemplateDay(facts, { style: 'self', rand: () => 0 });
+  composeTemplateDay(facts, { style: 'dream', rand: () => 0 });
+  assert.deepEqual(oldEntries, beforeEntries, 'compose 不改旧 entries');
+  assert.deepEqual(state.diary, beforeEntries, 'state.diary 引用/内容未被改');
+
+  // 新生成饥饿篇：模板 self_hungry → entry.hunger === true（旧条目没有该字段，不受影响）
+  const lowFacts = collectFacts({ days: { [DAY]: { pig: { satietyMin: 20, satietyMax: 80, thirstMin: 70, faintTimes: 0 } } } }, DAY);
+  const eHungry = composeTemplateDay(lowFacts, { style: 'self', rand: () => 0 });
+  assert.equal(eHungry.blocks[0].id, 'self_hungry');
+  assert.equal(eHungry.hunger, true, '新饥饿篇可带 hunger:true');
+  assert.equal(entryHasHunger(eHungry), true);
+  assert.equal(entryHasHunger({ ...eHungry, hunger: undefined }), true, '去掉 flag 仍靠关键词识别');
+  // 新生成非饥饿篇：不带 hunger:true
+  const normalFacts = collectFacts({ days: { [DAY]: { pig: { satietyMin: 80, satietyMax: 90, thirstMin: 70, faintTimes: 0 }, opens: 1 } } }, DAY);
+  const eNormal = composeTemplateDay(normalFacts, { style: 'self', rand: () => 0 });
+  assert.equal(eNormal.hunger, false, '非饥饿新篇显式 hunger:false');
+  assert.equal(entryHasHunger(eNormal), false);
+  // 空页 / none 不带 hunger（即使 facts 有饥饿）
+  const eNone = composeTemplateDay(lowFacts, { style: 'none', rand: () => 0 });
+  assert.equal(eNone.style, 'none');
+  assert.equal(eNone.hunger, undefined, '空页（无正文）不加 hunger 字段');
+  // AI 稿：文本有饥饿词 → hunger:true；没有 → 不带
+  const draftHungry = { write: true, style: 'self', blocks: [{ t: 'ai', text: '我今天饿得前胸贴后背。' }] };
+  assert.deepEqual(validateDiaryDraft(draftHungry, lowFacts, []), { ok: true });
+  const eDh = composeDraftDay(lowFacts, draftHungry, { at: 99 });
+  assert.equal(eDh.hunger, true);
+  const draftNormal = { write: true, style: 'self', blocks: [{ t: 'ai', text: '我今天在窗边看了会儿云。' }] };
+  assert.deepEqual(validateDiaryDraft(draftNormal, normalFacts, []), { ok: true });
+  const eDn = composeDraftDay(normalFacts, draftNormal, { at: 99 });
+  assert.equal(eDn.hunger, false);
+  // 新饥饿篇进入窗口：下一次（另一天）的事实被拦；旧 5 篇仍原样
+  const nextState = { days: { '2026-12-03': { pig: { satietyMin: 15, satietyMax: 60, thirstMin: 12, faintTimes: 2 } } }, diary: [...beforeEntries, { ...eHungry, day: DAY }], secondLife: { status: 'home', clovers: 2 } };
+  const fNext = collectFacts(nextState, '2026-12-03');
+  assert.equal(fNext.satietyMin, undefined, '新饥饿篇（带 hunger:true）进入最近 5 篇 → 次日不写饿');
+  assert.equal(fNext.faintTimes, undefined);
+  assert.deepEqual(nextState.diary.slice(0, 5), beforeEntries, '旧 5 篇原样');
+});
+
+test('V5.2 吐槽不控诉 & validateDiaryDraft 不误杀新 facts：控诉词 banned；homeClovers/travel 事实里的数字/新地名允许；示例饥饿句可过', () => {
+  const baseFacts = factsOf({ opens: 1 });
+  const mk = (text, style = 'self') => ({ write: true, style, blocks: [{ t: 'ai', text }] });
+  // 控诉/道德绑架 → banned-word（与说教词共用 reason 前缀，回灌提示里已说明）
+  assert.equal(validateDiaryDraft(mk('你不管我了，我自己吃。'), baseFacts, []).reason, 'banned-word:你不管我');
+  assert.equal(validateDiaryDraft(mk('你是不是要抛弃我。'), baseFacts, []).reason, 'banned-word:抛弃');
+  assert.equal(validateDiaryDraft(mk('我好可怜啊。'), baseFacts, []).reason, 'banned-word:好可怜');
+  assert.equal(validateDiaryDraft(mk('你都不管我。'), baseFacts, []).reason, 'banned-word:不管我');
+  // 吐槽/自嘲（spec 示例）可以过：不控诉、不推断、不超长。
+  // 注意：示例里的「一个角」会被现有数字闸门识别为「一（个）」→ 需要事实里真有 1（这里 opens:1/homeClovers:1）；
+  // 数字闸门本身不放松（新 facts 的数字同样走 factNumbers）。
+  const lowFacts = collectFacts({
+    days: { [DAY]: { pig: { satietyMin: 20, satietyMax: 80, thirstMin: 70, faintTimes: 0 }, opens: 1 } },
+    secondLife: { status: 'home', clovers: 1 },
+  }, DAY);
+  const example = '今天碗底又照出我的脸了。你忙你的，我先把这页纸啃出一个角，假装是饼干。';
+  assert.deepEqual(validateDiaryDraft(mk(example), lowFacts, []), { ok: true }, 'spec 示例：吐槽不控诉 → 应过闸门');
+
+  // 新 facts 的数字允许：homeClovers = 2 → AI 可写 2（不误杀）
+  const homeFacts = collectFacts({
+    days: { [DAY]: { opens: 1 } },
+    secondLife: { status: 'home', clovers: 2, capsules: { owned: { cloud: 1, moon_cat: 1 } } },
+  }, DAY);
+  assert.equal(homeFacts.homeClovers, 2);
+  assert.equal(homeFacts.homeCharms, '糖霜云、月光猫');
+  assert.deepEqual(validateDiaryDraft(mk('我数了数，家里一共 2 只小生灵。'), homeFacts, []), { ok: true }, 'homeClovers=2 的数字允许');
+  assert.equal(validateDiaryDraft(mk('我数了数，家里一共 3 只小生灵。'), homeFacts, []).reason, 'number-not-in-facts:3', '不在新 facts 里的数字仍要拦');
+  // 新事实（旅行）地名/物件：不因新 facts 被误杀；没有数字
+  const travelFacts = collectFacts({
+    days: { [DAY]: { opens: 1 } },
+    secondLife: {
+      status: 'home', clovers: 2,
+      returns: [{ at: at(2026, 12, 2, 10), cityId: 'hobart', cityName: '霍巴特', title: '霍巴特 · 第 1 次', keepsake: { name: '车票' }, friend: { name: '鸽子' } }],
+      postcards: [],
+    },
+  }, DAY);
+  assert.equal(travelFacts.travelCity, '霍巴特');
+  const travelText = '我从霍巴特回来了，兜里还揣着一张车票。';
+  assert.deepEqual(validateDiaryDraft(mk(travelText, 'soft'), travelFacts, []), { ok: true }, '新旅行 facts 不误杀');
+  // 新 facts 存在但 AI 写「3」→ 仍按数字闸门拦
+  assert.equal(validateDiaryDraft(mk('我去了 3 个地方。', 'soft'), travelFacts, []).reason, 'number-not-in-facts:3');
+});
+

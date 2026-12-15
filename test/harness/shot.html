@@ -105,6 +105,39 @@
   // 无条件注入趋势数据（任何 theme 都要能看到柱状图）
   window.__state.dayStats7 = [{d:'2026-11-14',n:3},{d:'2026-11-15',n:0},{d:'2026-11-16',n:5},{d:'2026-11-17',n:2},{d:'2026-11-18',n:4},{d:'2026-11-19',n:6},{d:'2026-11-20',n:2}];
   window.__state.streakDays = 4;
+  // V5.2 截图夹具：?secondLife=away[&sent=1] 或 ?receipt=1（给便当盒/回执截图，不影响原参数）
+  var slQ = q.get('secondLife');
+  if (slQ === 'away' || q.get('sent') === '1') {
+    var tripStart = Date.now() - 3600000;
+    window.__state.secondLife = {
+      status: 'away',
+      awaySince: tripStart,
+      trip: { startedAt: tripStart, cityId: 'hobart', cityName: '霍巴特' },
+      clovers: 3,
+      gacha: { stamps: 21 },
+    };
+  } else if (slQ === 'home') {
+    window.__state.secondLife = { status: 'home', clovers: 3, gacha: { stamps: 21 } };
+  }
+  if (q.get('sent') === '1') {
+    window.__state.canteen.bento = {
+      tripId: String(window.__state.secondLife.trip.startedAt),
+      keys: ['snack.corn', 'snack.corn', 'drink.tea'],
+      sentAt: Date.now() - 60000,
+      gains: { food: 62, drink: 28 },
+    };
+  }
+  if (q.get('receipt') === '1') {
+    window.__state.secondLife = { status: 'home', clovers: 3, gacha: { stamps: 21 } };
+    window.__state.canteen.bento = null;
+    window.__state.canteen.bentoReceipt = {
+      tripId: 'preview-trip', keys: ['snack.corn', 'snack.corn', 'drink.tea'],
+      foodNames: ['水果玉米', '水果玉米', '海盐苏打'], sentAt: Date.now() - 7200000,
+      returnedAt: Date.now() - 60000, gains: { food: 62, drink: 28 },
+      applied: { food: 52, drink: 28, floorFood: 8, floorDrink: 0 },
+      cityId: 'hobart', cityName: '霍巴特', state: 'returned',
+    };
+  }
   window.__state.openPanel = which;
   // 截图夹具：?mood=faint|full|hungry|thirsty|ok 伪造 canteen.mood（只影响夹具，不进正式代码）
   var moodQ = q.get('mood');
@@ -264,6 +297,30 @@
     if (mode === 'bottom') { root.style.top = (window.innerHeight - 150) + 'px'; }
     else if (mode === 'low') { root.style.top = (window.innerHeight - 260) + 'px'; }
     else if (mode === 'top') { root.style.top = '60px'; }
+  })();
+</script>
+<script>
+  // V5.2 截图自动步骤：?auto=bento[&pick=1]（打开便当盒/装 3 件），用于便当盒真机截图。
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var auto = q.get('auto') || '';
+    if (auto !== 'bento' && auto !== 'bento-picked') return;
+    // 每次点击后等 React 真正渲染出对应槽位再点下一次，避免无头虚拟时间里拿到旧闭包。
+    var steps = [{ click: '[data-v5-bento-open]', done: '[data-v5-bento-box]' }];
+    if (auto === 'bento-picked') {
+      steps.push({ click: '[data-v5-bento-item="add"][data-key="snack.corn"]', done: '[data-v5-bento-total-food="30"]' });
+      steps.push({ click: '[data-v5-bento-item="add"][data-key="snack.jianbing"]', done: '[data-v5-bento-total-food="68"]' });
+      steps.push({ click: '[data-v5-bento-item="add"][data-key="drink.tea"]', done: '[data-v5-bento-total-food="70"]' });
+    }
+    var idx = 0;
+    var timer = setInterval(function () {
+      if (idx >= steps.length) { clearInterval(timer); return; }
+      var stp = steps[idx];
+      if (stp.done && document.querySelector(stp.done)) { idx++; return; }
+      var el = document.querySelector(stp.click);
+      if (el && !el.disabled) { try { el.click(); } catch (e) {} }
+    }, 350);
+    setTimeout(function () { clearInterval(timer); }, 12000);
   })();
 </script>
 </body>

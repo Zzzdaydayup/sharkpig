@@ -65,3 +65,33 @@ test('多日旅程分「在路上 / 到了」：到达后换城市场景，信�
   assert.ok(src.includes("'📮 拆信'"), '到达后到点要有 HUD 拆信按钮');
   assert.ok(src.includes("('在' + ((trip.city"), '到达后标题要写成"在<城市>"');
 });
+
+/* ───────── V5.2：日记归家 —— V5 小屋床边的日记本入口（world-smith 88/33） ───────── */
+
+test('V5.2 日记入口：room 的 diary 热点 + 可见纸本小道具（不是隐形热区），点击交给 onHotspot', () => {
+  const src = read('88-world-stage.js');
+  assert.ok(src.includes("id: 'diary'"), 'V5W_HOTSPOTS.room 要新增 diary');
+  assert.ok(src.includes("label: '翻翻日记'"), 'diary 的 aria-label / tip');
+  assert.ok(src.includes('v5wDiaryBody'), '要画可见的纸本道具（不是只有隐形热区）');
+  for (const cls of ['v5w-diary', 'v5w-diary-book', 'v5w-diary-pages', 'v5w-diary-cover', 'v5w-diary-spine',
+    'v5w-diary-band', 'v5w-diary-mark', 'v5w-diary-ribbon', 'v5w-diary-pencil']) {
+    assert.ok(src.includes(cls), '88 缺日记本结构/样式类 ' + cls);
+  }
+  assert.ok(src.includes("'data-v5-diary'"), '要留 data-v5-diary 锚点');
+  assert.ok(src.includes("'data-v5-hot': s.id") && src.includes("'aria-label': s.label"), '沿用真实 button + data-v5-hot + aria-label');
+  assert.ok(src.includes('handleHot(s.id)') && src.includes('const handleHot ='), 'click 经 handleHot → fire(id) → onHotspot');
+  assert.ok(src.includes('const V5W_INTERNAL_IDS = [\'window\', \'radio\', \'pond\', \'tree\', \'pigeon\'];'), 'diary 不能进内部热点表（交给 89）');
+});
+
+test('V5.2 日记本样式：床边纸本与房间纸感一致、夜间可见、不挡猪（z-index 4 < 猪 5）', () => {
+  const css = read('33-world-stage-css.js');
+  assert.ok(css.includes('.v5w-diary{'), '缺 .v5w-diary 样式');
+  assert.ok(/\.v5w-diary\{[^}]*z-index:4/.test(css), '日记本 z-index:4 在猪（z-index:5）之下 → 不挡猪');
+  assert.ok(css.includes('.v5w[data-v5-daypart="night"] .v5w-diary::after'), '夜间暖晕要更亮');
+  assert.ok(css.includes('.v5w[data-v5-daypart="night"] .v5w-diary-cover'), '夜间书封要提亮（不被夜色压没）');
+  assert.ok(css.includes('.v5w-hot.v5w-diary::before'), '日记本用自己的纸本/暖晕，去掉通用高亮块');
+  const at = css.indexOf('.v5w-diary-book{');
+  assert.ok(at >= 0 && css.slice(at, at + 300).includes('pointer-events:none'), '纸本内部不抢点击（button 本体接）');
+  assert.ok(css.includes('.v5w-diary-ribbon{') && css.includes('clip-path'), '书签带是 CSS 画的');
+});
+

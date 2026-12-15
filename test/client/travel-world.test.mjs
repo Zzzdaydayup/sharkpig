@@ -12,7 +12,10 @@ import vm from 'node:vm';
 const PART_DIR = new URL('../../lib/client/parts/', import.meta.url);
 const readPart = (name) => readFileSync(new URL(name, PART_DIR), 'utf8');
 const SRC_89 = readPart('89-travel-world.js');
+const SRC_89A = readPart('89a-travel-diary.js');
+const SRC_82 = readPart('82-diary.js');
 const SRC_34 = readPart('34-travel-css.js');
+const SRC_35 = readPart('35-travel-diary-css.js');
 const SRC_80 = readPart('80-canteen.js');
 const SRC_30 = readPart('30-css.js');
 const SRC_31 = readPart('31-away-css.js');
@@ -141,6 +144,7 @@ function assertClean(hh, label) {
     const raw = String((node.props && node.props.className) || '');
     for (const token of raw.split(/\s+/).filter(Boolean)) {
       if (token.startsWith('tw-')) { ALL_TW.add(token); continue; }
+      if (token === 'prev' || token === 'next') continue; // 82 DiaryPage 原有箭头修饰类（legacy 纸面内部）
       assert.ok(token.startsWith('v5w') || token.startsWith('spg') || token.startsWith('v5'), label + '：出现了非预期的外部类 ' + token);
     }
   }
@@ -289,10 +293,11 @@ function makeWorldServer(initial, options = {}) {
 }
 
 // ───────────────── 挂载器：假 WorldStage（完全按 world-smith 冻结 props/anchors 的最小替身） ─────────────────
-function makeHarness(initialSt, server) {
+function makeHarness(initialSt, server, extra = {}) {
   const fake = createFakeReact();
   const timers = [];
   const ls = {};
+  const diaryFetches = [];
   const sandbox = {
     console, API: API_BASE, React: fake.React, h: fake.React.createElement,
     window: {
@@ -302,11 +307,21 @@ function makeHarness(initialSt, server) {
     },
     localStorage: { getItem: (k) => (ls[k] == null ? null : ls[k]), setItem: (k, v) => { ls[k] = String(v); } },
   };
+  sandbox.useState = fake.React.useState;
+  sandbox.useRef = fake.React.useRef;
+  sandbox.useEffect = fake.React.useEffect;
+  sandbox.fetch = async (url, opts) => {
+    let day = '';
+    try { day = JSON.parse((opts && opts.body) || '{}').day || ''; } catch (err) { /* ignore */ }
+    diaryFetches.push({ url: String(url), day });
+    const entry = extra.diaryEntries ? extra.diaryEntries[day] : null;
+    return { json: async () => ({ ok: !!entry, entry: entry || null }) };
+  };
   sandbox.globalThis = sandbox;
   sandbox.WorldStage = (props) => {
     sandbox.__stageProps = props;
     const scene = props.scene || 'room';
-    const ids = scene === 'room' ? ['door', 'desk', 'shelf'] : scene === 'garden' ? ['door', 'gate', 'postbox'] : ['door', 'machine', 'rack'];
+    const ids = scene === 'room' ? ['door', 'desk', 'shelf', 'diary'] : scene === 'garden' ? ['door', 'gate', 'postbox'] : ['door', 'machine', 'rack'];
     if (scene === 'room' && props.returning) ids.push('parcel');
     if (scene === 'garden' && props.clovers > 0) ids.push('clover');
     const wall = (props.postcards || []).map((pc, i) => fake.React.createElement('button', {
@@ -324,7 +339,7 @@ function makeHarness(initialSt, server) {
       wall,
     );
   };
-  vm.runInNewContext(SRC_89 + '\n;globalThis.__TravelWorld = TravelWorld;\n', sandbox, { filename: '89-travel-world.js' });
+  vm.runInNewContext(SRC_82 + '\n' + SRC_89A + '\n' + SRC_89 + '\n;globalThis.__TravelWorld = TravelWorld;\n', sandbox, { filename: '89-travel-world.js' });
   const state = { st: initialSt, calls: [] };
   const act = async (path, body) => {
     state.calls.push({ path, body: body && typeof body === 'object' ? clone(body) : body });
@@ -364,6 +379,7 @@ function makeHarness(initialSt, server) {
     timers: () => timers,
     runTimers: (ms) => { for (const t of timers) { if (t.cancelled) continue; if (ms != null && t.ms !== ms) continue; t.cancelled = true; try { t.fn(); } catch { /* ignore */ } } },
     localStorage: ls,
+    diaryFetches,
   };
 }
 
@@ -394,6 +410,21 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(SRC_89.includes('createPortal') && SRC_89.includes(".spg.spg-travelpanel"), '浮层 portal 到旅行面板 .spg（点击浮层不被 DSH panelOutside 当外面关掉面板）');
   assert.ok(!SRC_89.includes('portalFn(overlayNode, document.body)'), '浮层不得 portal 到 document.body（会触发 panelOutside 关闭整个旅行面板）');
   assert.ok(SRC_89.includes('portalHost') && SRC_89.includes('overlayMount = portalFn(overlayNode, portalHost)'), 'portal 目标先找 .spg，找不到回退内联');
+  // V5.2：日记本在 V5 家里（床边 diary hotspot）；89a 绝不自己 portal/fetch /feed
+  assert.ok(SRC_89.includes("hot === 'diary'") && SRC_89.includes("type: 'diary'") && SRC_89.includes('TwDiaryBook'), '89 接 diary hotspot → 日记本 overlay');
+  assert.ok(SRC_89A.includes('function TwDiaryBook') && SRC_89A.includes('DiaryPage') && SRC_89A.includes('鲨猪的日记本'), '89a 复用 82 DiaryPage 并加 V5 纸本外壳');
+  assert.ok(!SRC_89A.includes('createPortal') && !SRC_89A.includes('document.body'), '日记本/便当不 portal 到 body');
+  assert.ok(!SRC_89A.includes("'/feed'") && !SRC_89A.includes('fetch('), '89a 不碰 /feed、不自己 fetch；便当只走 act(/bento)');
+  assert.ok(SRC_89A.includes("actFn('/bento'") && SRC_89A.includes('data-v5-bento-open') && SRC_89A.includes('data-v5-bento-receipt'), '89a 便当只发 /bento，并提供契约锚点');
+  // 80：只剩 食堂/委托 两枚页签，不再渲染 DiaryPage；委托奖励「记进日记」保留
+  assert.ok(SRC_80.includes("tabBtn('scene', '食堂')") && SRC_80.includes("tabBtn('quests', '委托'"), '食堂只剩两枚页签');
+  assert.ok(!SRC_80.includes("tabBtn('diary'") && !SRC_80.includes('diaryHeadNode'), '不再有日记页签/旧 head');
+  assert.ok(!SRC_80.includes('DiaryPage'), '80 不再渲染 DiaryPage（日记本只在 V5 家）');
+  assert.ok(SRC_80.includes('记进日记'), '委托奖励「记进日记」保留');
+  assert.ok(SRC_80.includes("canteenTab === 'diary'") && SRC_80.includes('canteenTabNow'), 'canteenTab===diary 回退 scene');
+  assert.ok(SRC_80.includes('CanteenBento'), 'away 便当组件接进食堂');
+  assert.ok(SRC_80.includes('if (awayNow && sel)') && SRC_80.includes('disabled: awayNow || !sel'), 'away 时不能走 /feed、不能放桌上');
+  assert.ok(SRC_80.includes("act('/feed'"), '在家喂食原逻辑保留');
   assert.ok(SRC_89.includes('/life/capsule') && SRC_89.includes('/life/clover') && SRC_89.includes('/life/see'), '新接口走 act');
   assert.ok(SRC_89.includes('await actFn(req.path, req.body)') || SRC_89.includes("await actFn('/life/capsule'"), '所有请求经 act');
   assert.ok(!SRC_89.includes('fetch(') && !SRC_89.includes('XMLHttpRequest'), '不自己 fetch');
@@ -1284,11 +1315,112 @@ test('数据缺失/旧字段：无 secondLife、无 capsules/clovers、旧状态
   assert.equal(hh.byAttr('data-v5-charm').filter((n) => n.props['data-v5-owned'] === '1').length, 0, '空 capsules 时柜子全为剪影');
 });
 
+// ═════════════════════════════ 10b. V5.2 日记本（日记归家） ═════════════════════════════
+
+test('日记本：room diary hotspot → V5 日记本 overlay（复用 DiaryPage，默认昨天/旧条目/懒生成/空页/边界/翻页）；关闭/ESC/遮罩回场景；书桌仍是明信片册', async () => {
+  const diary = {
+    today: '2026-09-14', firstDay: '2026-09-10',
+    entries: [
+      { day: '2026-09-13', style: 'log', source: 'template', text: '今天在窗边看了一下午的云。\n\n傍晚把三叶草收好了。', at: T2 },
+      { day: '2026-09-12', style: 'soft', source: 'template', text: '旧的一页。', at: T1 },
+    ],
+  };
+  const initial = worldHome();
+  const hh = makeHarness({ phase: 'idle', secondLife: initial, diary }, null, {
+    diaryEntries: { '2026-09-11': { day: '2026-09-11', style: 'one', source: 'template', text: '懒生成的一页。', at: T2 } },
+  });
+  hh.paint();
+  // 书桌 → 明信片册（不是日记本）
+  await hh.click(hh.hot('desk'));
+  assert.ok(hh.oneAttr('data-v5-overlay', 'book'));
+  assert.equal(hh.byClass('spg-diary-page').length, 0, '明信片册里没有日记页');
+  assert.equal(hh.byAttr('data-v5-overlay', 'diary').length, 0);
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+
+  // 点床边日记本 hotspot → V5 日记本 overlay；在旅行面板内（同一壳）、不关旅行面板
+  await hh.click(hh.hot('diary'));
+  let ov = hh.oneAttr('data-v5-overlay', 'diary');
+  assert.equal(ov.props['data-v5-diary-book'], '1');
+  assert.equal(hh.one('tw-veil').props['data-v5-overlay'], 'diary');
+  assert.equal(hh.byClass('spg-diary-page').length, 1, '复用 82 DiaryPage');
+  assert.equal(hh.byClass('spg-diary-paper').length, 1);
+  assert.equal(hh.byClass('tw-book').length, 0, '日记本不是明信片册');
+  assert.equal(hh.byClass('tw-bk-card').length, 0);
+  let text = hh.text();
+  for (const phrase of ['鲨猪的日记本', '鲨猪的碎碎念', '09/13', '今天在窗边看了一下午的云。', '傍晚把三叶草收好了。']) {
+    assert.ok(text.includes(phrase), '日记本应出现：' + phrase + ' 实际：' + text.slice(0, 260));
+  }
+  assert.ok(!text.includes('它带回来的手账'), '日记本不是手账');
+  assert.equal(hh.diaryFetches.length, 0, '默认昨天已有条目，不请求 /diary/compose');
+  assert.equal(hh.state.calls.length, 0, '看日记不发 act');
+  assert.equal(hh.stageProps().paused, true, '日记浮层期间舞台暂停');
+  assertClean(hh, '日记本默认昨天');
+
+  // 翻页：前一天（已有旧条目不生成）→ 再前一天（无条目，懒生成）→ 再前一天（空页）
+  const arrow = (dir) => hh.byClass('spg-diary-arrow').find((n) => clsOf(n).includes(dir));
+  await hh.click(arrow('prev'));
+  text = hh.text();
+  assert.ok(text.includes('09/12') && text.includes('旧的一页。'), '翻到昨天之前的那页');
+  assert.equal(hh.diaryFetches.length, 0, '已有条目不做懒生成');
+  await hh.click(arrow('prev'));
+  await new Promise((r) => setTimeout(r, 0));
+  hh.paint();
+  assert.equal(hh.diaryFetches.length, 1, '无条目的日子才懒生成');
+  assert.equal(hh.diaryFetches[0].url, API_BASE + '/diary/compose');
+  assert.equal(hh.diaryFetches[0].day, '2026-09-11');
+  assert.ok(hh.text().includes('懒生成的一页。'), '懒生成结果上页');
+  await hh.click(arrow('prev'));
+  await new Promise((r) => setTimeout(r, 0));
+  hh.paint();
+  assert.equal(hh.diaryFetches.length, 2, '再往前一天也按需生成');
+  assert.equal(hh.diaryFetches[1].day, '2026-09-10');
+  assert.equal(hh.byClass('spg-diary-blanknote').length, 1, '无事实的空页显示摸鱼贴纸');
+  assert.ok(hh.text().includes('09/10') && hh.text().includes('今天没写，可能去摸鱼了'));
+  let arrows = hh.byClass('spg-diary-arrow');
+  assert.equal(arrows.find((n) => clsOf(n).includes('prev')).props.disabled, true, '到最早一天（firstDay）左翻禁用');
+  assertClean(hh, '日记本空页');
+  // 回到昨天：右翻三次；右边界禁用
+  await hh.click(arrow('next'));
+  await hh.click(arrow('next'));
+  await hh.click(arrow('next'));
+  text = hh.text();
+  assert.ok(text.includes('09/13') && text.includes('今天在窗边看了一下午的云。'));
+  arrows = hh.byClass('spg-diary-arrow');
+  assert.equal(arrows.find((n) => clsOf(n).includes('next')).props.disabled, true, '最多翻到昨天');
+
+  // 关闭按钮 → 回场景；旅行面板仍在、场景不变
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '合上日记本回场景');
+  assert.equal(hh.stageProps().scene, 'room');
+  assert.equal(hh.stageProps().paused, false);
+  assert.equal(hh.byClass('tw-root').length, 1, '旅行面板还在');
+
+  // ESC 可关（V5 根上的 Escape 处理 + 日记本自身）
+  await hh.click(hh.hot('diary'));
+  ov = hh.oneAttr('data-v5-overlay', 'diary');
+  ov.props.onKeyDown({ key: 'Escape', preventDefault() {} });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, 'ESC 合上日记本');
+
+  // 点遮罩可关
+  await hh.click(hh.hot('diary'));
+  ov = hh.oneAttr('data-v5-overlay', 'diary');
+  ov.props.onClick({ target: ov, currentTarget: ov });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0, '点遮罩合上日记本');
+
+  // 默认昨天/旧 5 篇/空页逻辑沿用 82：确认 82 仍保留默认昨天与懒生成、旧逻辑未改
+  assert.ok(SRC_82.includes('diaryShift(today, -1)') && SRC_82.includes("fetch(API + '/diary/compose'") && SRC_82.includes('spg-diary-paper'), 'DiaryPage 逻辑保留');
+  assert.equal(SRC_82.includes('diaryEntryMap'), true);
+  assert.equal(hh.state.calls.length, 0, '日记本全程不发食堂/旅行 act');
+  assertClean(hh, '日记本关闭');
+});
+
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════
 
 test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34 的 PANEL_CSS 里有规则；关键动画存在', () => {
-  const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n' + SRC_34 + '\n;PANEL_CSS;', { console }, { filename: 'css-combined-v5' });
-  assert.ok(ALL_TW.size > 45, '渲染过的 tw- class 应足够多，实际 ' + ALL_TW.size);
+  const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n' + SRC_34 + '\n' + SRC_35 + '\n;PANEL_CSS;', { console }, { filename: 'css-combined-v5' });
+  assert.ok(ALL_TW.size > 55, '渲染过的 tw- class 应足够多，实际 ' + ALL_TW.size);
   const missing = [...ALL_TW].filter((cls) => !css.includes('.' + cls));
   assert.deepEqual(missing, [], '渲染用到但 CSS 没定义的 tw- class：' + missing.join(', '));
   for (const rule of ['.tw-root', '.tw-pc', '.tw-pc-flipped', '.tw-book', '.tw-bk-card', '.tw-book-spread', '.tw-cab', '.tw-gacha', '.tw-machine', '.tw-machine-slot', '.tw-crank', '.tw-tender', '.tw-gacha-up-card', '.tw-ticket', '.tw-ticket-tag', '.tw-gacha-cap', '.tw-say', '.tw-veil', '.tw-sound']) {
@@ -1299,6 +1431,13 @@ test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34 的 PANEL_CSS �
   assert.ok(css.includes('max-height:calc(100vh - 32px)'), '浮层按视口限高，内部滚动');
   assert.ok(css.includes('.tw-pc-modal{') && css.includes('.tw-book{') && css.includes('.tw-cab{') && css.includes('.tw-gacha{'), '四类浮层都有视口限高');
   assert.ok(css.includes('.tw-bk-card{') && css.includes('.tw-gacha-world{') && css.includes('.tw-tender-coin{'), 'V5.1 册页/真机器/真票币样式存在');
+  assert.ok(css.includes('.tw-diary-book{') && css.includes('.tw-diary-sheet .spg-diary-page{') && css.includes('.spg-tiffin-veil{') && css.includes('.spg-tiffin-slot{'), 'V5.2 日记本/便当样式存在');
+  // 35 的 class 前缀守卫：只许 tw-（V5 外壳）与 spg-tiffin-/spg-diary-（复用食堂纸面/便当），不能污染别家
+  const raw35 = SRC_35.slice(SRC_35.indexOf('`') + 1, SRC_35.lastIndexOf('`'));
+  assert.ok(!SRC_35.includes('${') && !raw35.includes('`'), '35 模板安全');
+  const cls35 = [...new Set([...raw35.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]))];
+  const bad35 = cls35.filter((c) => !c.startsWith('tw-') && !c.startsWith('spg-tiffin-') && !c.startsWith('spg-diary-') && c !== 'spg-tiffin');
+  assert.deepEqual(bad35, [], '35 class 前缀越界：' + bad35.join(', '));
   assert.ok(css.includes('overflow-y:auto'), '浮层/内部可滚动');
   assert.ok(css.includes('prefers-reduced-motion') && css.includes('.tw-root *,.tw-veil *{animation-duration:.001ms!important'), 'reduced-motion 降级（含 portal 浮层）');
   assert.ok(css.includes('aspect-ratio:16/10') === false || SRC_34.includes('v5w'), '尊重 88 的 16:10 根');

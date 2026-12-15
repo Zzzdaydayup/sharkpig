@@ -937,6 +937,31 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     return r.json();
   };
   const intent = async () => (await (await fetch(host.url + '/sharkpig-games/runtime')).json()).intent;
+  /**
+   * Travel V5.2：它出门时 /feed 会被拒绝（away）。本用例是旧的「在家喂食 + runtime 接线」场景；
+   * 整套件跑得久，调度可能已让它自己出门。喂之前确保 state.secondLife 是 home（静默收尾在途 trip，
+   * 不产生归来奖励），并把下一次可自己出门推到 6 小时后，避免中途又出门导致 away 拒绝。
+   */
+  const ensureLifeHome = async () => {
+    const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
+    const saved = JSON.parse(readFileSync(savePath, 'utf8'));
+    const sl = saved.secondLife;
+    if (!sl) return;
+    let changed = false;
+    if (sl.status === 'away') {
+      sl.status = 'home';
+      sl.trip = null;
+      sl.awaySince = 0;
+      changed = true;
+    }
+    if (!(Number(sl.nextEligibleAt) > Date.now() + 60 * 60 * 1000)) {
+      sl.nextEligibleAt = Date.now() + 6 * 60 * 60 * 1000;
+      changed = true;
+    }
+    if (!changed) return;
+    writeFileSync(savePath, JSON.stringify(saved, null, 2), 'utf8');
+    await post('/reload');
+  };
   try {
     const { createHost } = await import('../../standalone/create-host.mjs');
     host = await createHost({ port: 0, dataHome });
@@ -1051,6 +1076,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     // ── feed / DND 双向：先 feed 再开勿扰（DND 打断 feed），
     //    再在勿扰中 feed（feed 打断 DND），6s 后回 DND sleep。 ──
+    await ensureLifeHome();
     await post('/grant', { key: 'snack.corn', n: 2, satiety: 20, thirst: 20 });
     const feed1 = await post('/feed', { key: 'snack.corn' });
     assert.notEqual(feed1.ok, false, '/feed 前置失败：' + feed1.reason);
@@ -1206,6 +1232,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     // ── R67：放桌上 → 走到 (0.3,0.8) 再吃；动作/姿态/叠层三样都要对。 ──
     await post('/reset');
+    await ensureLifeHome();
     await post('/grant', { key: 'snack.noodle', n: 2, satiety: 80, thirst: 80 });
     const place = await post('/feed', { key: 'snack.noodle', mode: 'place', x: 0.3, y: 0.8 });
     assert.equal(place.ok, true, 'place 喂食失败：' + place.reason);

@@ -359,6 +359,7 @@ window.fetch = (url, opts) => {
       openall: '[data-v5-action="open-all"]',
       ticket: '[data-v5-action="ticket"]',
       again: '[data-v5-action="crank-again"]',
+      diary: '[data-v5-hot="diary"]',
       close: '[data-v5-action="close"]',
     };
     const timer = setInterval(function () {
@@ -480,6 +481,31 @@ async function main() {
     const OLD_CARDS = {
       'city:newyork': 1, 'city:lisbon': 1, 'city:berlin': 1, 'object:ticket': 1,
     };
+    const shiftDayLocal = (day, delta) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+      if (!m) return '';
+      const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      dt.setDate(dt.getDate() + Number(delta || 0));
+      const p = (n) => String(n).padStart(2, '0');
+      return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+    };
+    // V5.2 预览：真实旧日记 5 篇由 live 导出替换为同结构的 4 篇夹具（3 有字 + 1 空页），
+    // 展示搬进 V5 家后的「鲨猪的日记本」；不写入任何真实存档。
+    const withDiary = (snap) => {
+      const today = snap.diary && snap.diary.today ? snap.diary.today : shiftDayLocal(new Date().toISOString().slice(0, 10), 0);
+      const day = (n) => shiftDayLocal(today, n);
+      snap.diary = {
+        today,
+        firstDay: day(-4),
+        entries: [
+          { day: day(-3), style: 'log', source: 'template', text: '我从霍巴特回来了。带回来的苹果在桌上滚了半圈，停在你杯子旁边。\n\n你寄来的布丁，我在路上就吃掉了。\n\n下次还去。', at: Date.now() - 3 * 86400000 },
+          { day: day(-2), style: 'grumpy', source: 'template', text: '今天碗底又照出我的脸了。你在忙，我先把这页纸啃出一个角，假装是饼干。\n\n晚上你终于想起来，我故意多等了十秒才吃。', at: Date.now() - 2 * 86400000 },
+          { day: day(-1), style: 'self', source: 'template', text: '今天没出门。我在窗边数了七片叶子，第八片被风拿走了。\n\n中午在食堂吃了烤玉米，啃得满脸都是。\n\n下午在地毯上睡了一觉，醒来发现天还没黑，赚了。', at: Date.now() - 86400000 },
+          { day: day(-4), style: 'none', source: 'template', text: '', at: Date.now() - 4 * 86400000 },
+        ],
+      };
+      return snap;
+    };
     const withV5 = (base, stamps) => {
       const snap = JSON.parse(JSON.stringify(base));
       const sl = snap.secondLife;
@@ -498,10 +524,10 @@ async function main() {
       sl.capsules = caps;
       return snap;
     };
-    fixtures.home = withV5(fixtures.homeBase, 30);
-    fixtures.away = withV5(fixtures.awayBase, 30);
-    fixtures.return = withV5(fixtures.returnBase, 30);
-    fixtures.awayNoPostcard = withV5(fixtures.awayNoPostcard, 30);
+    fixtures.home = withDiary(withV5(fixtures.homeBase, 30));
+    fixtures.away = withDiary(withV5(fixtures.awayBase, 30));
+    fixtures.return = withDiary(withV5(fixtures.returnBase, 30));
+    fixtures.awayNoPostcard = withDiary(withV5(fixtures.awayNoPostcard, 30));
 
     // V5 扭蛋预览夹具：真实 core.second-life-capsules.drawCapsules 预计算十连结果
     // （同一 now、固定 seed）；页面 mock 只回「抽完后的快照 + pull」，不重新掷骰。
@@ -561,6 +587,8 @@ async function main() {
       { name: 'parcel-close', fixture: 'return', auto: 'parcel,closereal', hour: 15 },
       { name: 'postcard-close', fixture: 'away', auto: 'postcard,flip,closereal', hour: 18 },
       { name: 'book', fixture: 'home', auto: 'desk', hour: 15 },
+      { name: 'diary', fixture: 'home', auto: 'diary', hour: 15 },
+      { name: 'diary-short', fixture: 'home', auto: 'diary', hour: 15, size: '856,495' },
       { name: 'book-later', fixture: 'home', auto: 'desk,booknext', hour: 15 },
       { name: 'book-card', fixture: 'home', auto: 'desk,bookcard', hour: 15 },
       { name: 'book-card-close', fixture: 'home', auto: 'desk,bookcard,closereal', hour: 15 },

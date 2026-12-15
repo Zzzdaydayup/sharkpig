@@ -6,6 +6,7 @@
   [int]$H = 820,
   [int]$Tokens = -1,
   [switch]$Wheel,
+  [string]$Query = '',
   [int]$Tries = 3
 )
 # 可靠截图：清残留 → 唯一 profile → 缓存破坏参数 → 校验文件确实更新
@@ -31,6 +32,7 @@ Copy-Item (Join-Path $root 'lib\client.js') (Join-Path $root 'test\harness\clien
 
 $harness = Join-Path $root 'test\harness\shot.html'
 $url = ('file:///' + ($harness -replace '\\', '/')) + "?panel=$Panel&theme=$Theme&tokens=$Tokens&wheel=$([int]$Wheel.IsPresent)&cb=" + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+if ($Query) { $url += '&' + $Query.TrimStart('&') }
 
 for ($i = 1; $i -le $Tries; $i++) {
   # 清掉无头 Chrome，避免 profile 锁 / 进程堆积

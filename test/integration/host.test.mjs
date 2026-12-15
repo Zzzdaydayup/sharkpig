@@ -36,6 +36,35 @@ const localDay = (d = new Date()) => {
 };
 const SAVE_PATH = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
 
+/**
+ * Travel V5.2：它出门时 /feed 会被拒绝（away）。本文件里的喂食用例都是「在家喂」的旧场景；
+ * 但整套件跑得久，调度可能已让它自己出门。喂之前确保 state.secondLife 是 home：
+ * 若在途，就把这一趟静默收尾（清 trip、不产生归来奖励/邮票），并把下一次可出门时间推远，
+ * 让本文件后面的旧喂食用例稳定在家；不改变这些用例对喂食/动画/数值的原断言。
+ */
+async function ensureLifeHome() {
+  const saved = JSON.parse(readFileSync(SAVE_PATH, 'utf8'));
+  const sl = saved.secondLife;
+  if (!sl) return;
+  let changed = false;
+  if (sl.status === 'away') {
+    sl.status = 'home';
+    sl.trip = null;
+    sl.awaySince = 0;
+    changed = true;
+  }
+  // 无论此刻在不在途，都把「下一次可自己出门」推到 6 小时后：本文件后面全是旧喂食/动画用例，
+  // 它们需要在家的猪（V5.2 起 away 时 /feed 会被拒绝）。
+  const far = Date.now() + 6 * 60 * 60 * 1000;
+  if (!(Number(sl.nextEligibleAt) > Date.now() + 60 * 60 * 1000)) {
+    sl.nextEligibleAt = far;
+    changed = true;
+  }
+  if (!changed) return;
+  writeFileSync(SAVE_PATH, JSON.stringify(saved, null, 2), 'utf8');
+  assert.equal((await post('/sharkpig-games/reload')).status, 200);
+}
+
 // ---------------------------------------------------------------- 桩模型（不打真模型）
 /**
  * 给宿主插一个假 ctx.llm + ctx.agentDefaultModel。
@@ -208,6 +237,7 @@ test('打断计数：暂停过的这一轮，完成时 interruptsTotal 会累加
 });
 
 test('专注中喂食：也照常演进食片（快速投喂已删除），吃完站岗接回来', async () => {
+  await ensureLifeHome();
   await post('/sharkpig-games/grant', { key: 'snack.corn', n: 1, satiety: 40, thirst: 40 });
   await post('/sharkpig-games/start', { focusSec: 60 });
   const before = await get('/sharkpig-games/state');
@@ -329,6 +359,7 @@ test('菜单里的「猪猪食堂」只是开面板：不建租约、不改正�
 });
 
 test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗口），小猪不该站起来演 12 秒', async () => {
+  await ensureLifeHome();
   // 前面的用例可能还压着 11 秒的用户动作窗口，先等它清空
   for (let i = 0; i < 60; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
@@ -353,6 +384,7 @@ test('昏迷时喂食：走快速投喂（不播进食动画、不开动作窗�
 });
 
 test('强制姿态期间：除了「点宠物」没有任何接口能把动作窗口压长（举一反三）', async () => {
+  await ensureLifeHome();
   // 这是 2026-11-27 那一串 bug 的总闸：任何新接口只要忘了判断 mood，这里就会红。
   await post('/sharkpig-games/grant', { key: 'snack.corn', n: 4, satiety: 5, thirst: 5 });
   for (let i = 0; i < 80; i += 1) {
@@ -387,6 +419,7 @@ test('强制姿态期间：除了「点宠物」没有任何接口能把动作�
 });
 
 test('放桌上：小猪会走过去、再吃起来（不能只扣食物不演）', async () => {
+  await ensureLifeHome();
   for (let i = 0; i < 60; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
     await sleep(250);
@@ -414,6 +447,7 @@ test('放桌上：小猪会走过去、再吃起来（不能只扣食物不演�
 });
 
 test('直接喂：投的是接食片（不是放桌上的猛吃片）', async () => {
+  await ensureLifeHome();
   for (let i = 0; i < 60; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
     await sleep(250);
@@ -437,6 +471,7 @@ test('直接喂：投的是接食片（不是放桌上的猛吃片）', async ()
 });
 
 test('放桌上吃完之后：自己回到好饱/昏迷，不能停在待机（收尾不许盖姿态）', async () => {
+  await ensureLifeHome();
   for (let i = 0; i < 80; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
     await sleep(250);
@@ -498,6 +533,7 @@ test('强制姿态期间被塞进一个"随机动作"：姿态要在 3 秒内抢
 });
 
 test('饱到 100 也能继续吃：95 上限已取消（用户决定 2026-11-28）', async () => {
+  await ensureLifeHome();
   for (let i = 0; i < 80; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
     await sleep(250);
@@ -511,6 +547,7 @@ test('饱到 100 也能继续吃：95 上限已取消（用户决定 2026-11-28�
 });
 
 test('食堂：补库存 + 喂食会抬高饱食度', async () => {
+  await ensureLifeHome();
   const g = await post('/sharkpig-games/grant', { key: 'snack.corn', n: 2, satiety: 40, thirst: 40 });
   assert.notEqual(g.body.ok, false, 'grant 被拒绝：' + g.body.reason);
   const before = g.body.canteen.satiety;
@@ -524,7 +561,12 @@ test('心情：/mood/eval 是纯函数探针，不改真实数值', async () => 
   const r = await post('/sharkpig-games/mood/eval', { satiety: 95, thirst: 50, prev: null, now: Date.now() });
   assert.equal(r.body.mood.code, 'full');
   const after = await get('/sharkpig-games/state');
-  assert.equal(after.canteen.satiety, before.canteen.satiety);
+  // V5.2：本套件此时猪在家（旧版此时它已出门、衰减暂停 → 曾用逐位相等）；在家时自然衰减会继续，
+  // 所以只要求探针没有把 95/50 写进真实值、真实心情没变，且差值只是极小自然衰减。
+  assert.ok(after.canteen.satiety <= before.canteen.satiety + 0.01, '探针不能抬高真实饱食');
+  assert.ok(before.canteen.satiety - after.canteen.satiety < 1, '只允许极小自然衰减，实际差 ' + (before.canteen.satiety - after.canteen.satiety));
+  assert.ok(after.canteen.satiety < 90, '探针的 95 不能写进真实数值');
+  assert.equal(after.canteen.mood.code, before.canteen.mood.code, '探针不能改真实心情');
 });
 
 test('设置：越界整份拒绝，合法值生效', async () => {
@@ -1726,6 +1768,7 @@ test('十天模拟（桩）：从后往前连写 10 天 → ≥3 种风格、lyr
 });
 
 test('喂食途中点宠物：点击回应顶掉进食，但数值照常上涨（SPEC-A5/A7）', async () => {
+  await ensureLifeHome();
   for (let i = 0; i < 60; i += 1) {
     if ((await get('/sharkpig-games/state')).debug.moodAnim.actionBusy.forMs === 0) break;
     await sleep(250);
@@ -1767,6 +1810,7 @@ test('连点两次宠物：两次都重放点击回应（每次一个唯一 toke
   assert.ok(clicks.length >= 2, '连点两次应各播一次：' + JSON.stringify(details));
 });
 test('日记事实：days[today].pig 随饱食/喂食记录 min/max（喂一口 → max 更新）', async () => {
+  await ensureLifeHome();
   const today = localDay();
   // 先把今天的 pig 放到一个已知低点，同时把食堂数值拉到 80
   await post('/sharkpig-games/grant', { key: 'snack.corn', n: 3, satiety: 80, thirst: 80 });

@@ -57,7 +57,7 @@ test('源码守卫：data-v5-* 锚点齐全，默认不常显文字（只有 .v5
     'data-v5-pig-action', 'data-v5-pig-pos', 'data-v5-pig-moving', 'data-v5-daypart',
     'data-v5-hot', 'data-v5-wall-card', 'data-v5-wall-new', 'data-v5-parcel', 'data-v5-clover',
     'data-v5-clover-bare', 'data-v5-charm', 'data-v5-charm-rarity', 'data-v5-bg', 'data-v5-fg',
-    'data-v5-far', 'data-v5-bubble', 'data-v5-note', 'data-v5-machine', 'data-v5-postbox',
+    'data-v5-far', 'data-v5-bubble', 'data-v5-note', 'data-v5-machine', 'data-v5-postbox', 'data-v5-diary',
   ]) {
     assert.ok(SRC_88.includes(attr), '缺少锚点 ' + attr);
   }
@@ -82,9 +82,18 @@ test('源码守卫：CSS 覆盖 88 用到的全部 v5w- 类；关键氛围/降�
   const missing = tokens.filter((t) => !SRC_33.includes('.' + t) && !SRC_33.includes('--' + t));
   assert.deepEqual(missing, [], '这些类在 33 里没有样式：' + missing.join(', '));
   for (const k of ['v5wDust', 'v5wSteam', 'v5wLeaf', 'v5wSmoke', 'v5wRipple', 'v5wTrain', 'v5wRain', 'v5wWallGlow',
-    'v5wCharmFloat', 'v5wParcelGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
+    'v5wCharmFloat', 'v5wParcelGlow', 'v5wDiaryGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
     assert.ok(SRC_33.includes('@keyframes ' + k), '缺少动画 ' + k);
   }
+  // V5.2 日记本小道具（CSS 画的纸本）：样式/夜间提亮/不挡猪层级
+  for (const sel of ['.v5w-diary{', '.v5w-diary::after', '.v5w-diary-book{', '.v5w-diary-pages{', '.v5w-diary-cover{',
+    '.v5w-diary-spine{', '.v5w-diary-band{', '.v5w-diary-mark{', '.v5w-diary-ribbon{', '.v5w-diary-pencil{']) {
+    assert.ok(SRC_33.includes(sel), '33 缺日记本样式：' + sel);
+  }
+  assert.match(SRC_33, /\.v5w-diary\{[^}]*z-index:4/, '日记本 z-index:4（热点之上、猪 z-index:5 之下 → 不挡猪）');
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-diary::after'), '夜间日记本要更亮（暖晕）');
+  assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-diary-cover'), '夜间书封要提亮，不能被夜色压没');
+  assert.ok(SRC_33.includes('.v5w-hot.v5w-diary::before'), '日记本用自己的暖晕，去掉通用热点高亮块');
   assert.ok(SRC_33.includes('@media (prefers-reduced-motion: reduce)'), '必须尊重 prefers-reduced-motion');
   assert.ok(SRC_33.includes('.v5w.v5w-reduced'), 'props.reduced 也要能静态化（不能只靠 media query）');
   assert.ok(SRC_33.includes('.v5w.is-paused *{animation-play-state:paused'), 'paused 时冻结循环动画');
@@ -158,10 +167,13 @@ test('锚点：room ≥5（+墙/包裹 2 个状态位）、garden ≥4、post 1�
   for (const a of W.ANCHORS.room) assert.ok(a.x >= 20 && a.x <= 80, a.id + ' 应避开左右两角前景');
 });
 
-test('热点：三场景清单与 internal/parent 分工与 spec 对齐', () => {
-  assert.deepEqual(J(W.HOTSPOTS.room.map((s) => s.id)), ['door', 'window', 'shelf', 'radio', 'desk']);
+test('热点：三场景清单与 internal/parent 分工与 spec 对齐（V5.2 room + diary）', () => {
+  assert.deepEqual(J(W.HOTSPOTS.room.map((s) => s.id)), ['door', 'window', 'shelf', 'radio', 'desk', 'diary']);
   assert.deepEqual(J(W.HOTSPOTS.garden.map((s) => s.id)), ['tree', 'pond', 'gate', 'door']);
   assert.deepEqual(J(W.HOTSPOTS.post.map((s) => s.id)), ['door', 'rack', 'pigeon']);
+  assert.ok(!W.INTERNAL_IDS.includes('diary'), 'diary 必须交给 89（parent 热点），不能由引擎自吞');
+  assert.ok(W.PROP_HOT_IDS === undefined || !Array.isArray(W.PROP_HOT_IDS) || W.PROP_HOT_IDS.includes('diary'), '道具热点表登记 diary');
+  assert.equal(W.hotspotById('room', 'diary').internal === true, false, 'diary 不是 internal 热点');
   assert.deepEqual(J([...W.INTERNAL_IDS].sort()), ['pond', 'radio', 'tree', 'window', 'pigeon'].sort());
   const internal = new Set(W.INTERNAL_IDS);
   for (const sc of W.SCENES) {
@@ -172,12 +184,12 @@ test('热点：三场景清单与 internal/parent 分工与 spec 对齐', () => 
     }
   }
   assert.deepEqual(J(W.expectedHotspotIds('room', { returning: true, hasPostcards: true, away: false }).sort()),
-    ['desk', 'door', 'parcel', 'pig', 'postcard', 'radio', 'shelf', 'window'].sort());
+    ['desk', 'diary', 'door', 'parcel', 'pig', 'postcard', 'radio', 'shelf', 'window'].sort());
   assert.deepEqual(J(W.expectedHotspotIds('garden', { clovers: 2, away: false }).sort()),
     ['clover', 'door', 'gate', 'pig', 'pond', 'postbox', 'tree'].sort());
   assert.deepEqual(J(W.expectedHotspotIds('post', { away: false }).sort()), ['door', 'machine', 'pig', 'pigeon', 'rack'].sort());
   assert.deepEqual(J(W.expectedHotspotIds('room', { returning: true, hasPostcards: true, away: true }).sort()),
-    ['desk', 'door', 'parcel', 'postcard', 'radio', 'shelf', 'window'].sort(), 'away 时不应有 pig');
+    ['desk', 'diary', 'door', 'parcel', 'postcard', 'radio', 'shelf', 'window'].sort(), 'away 时不应有 pig（diary 仍在屋里）');
   assert.deepEqual(J(W.expectedHotspotIds('garden', { clovers: 0, away: true }).sort()), ['door', 'gate', 'pond', 'postbox', 'tree'].sort());
   assert.deepEqual(J(W.expectedHotspotIds('post', { away: true }).sort()), ['door', 'machine', 'pigeon', 'rack'].sort());
   // 热点 id 不重名（场景内）
@@ -192,6 +204,51 @@ test('热点：三场景清单与 internal/parent 分工与 spec 对齐', () => 
   assert.ok(W.PROPS.post.machine.x > 70, '扭蛋机要在 post 右侧');
   assert.ok(W.PROPS.room.parcel.y > 80, '包裹要落在地毯/地面');
   assert.ok(W.PROPS.room.wall.w > 15 && W.PROPS.room.wall.h > 12, '明信片墙容器要够大');
+});
+
+test('V5.2 日记本 hotspot：床边软垫、不与已有热点/前景/站位重叠过大；可见纸本道具（非隐形热区）', () => {
+  const d = W.hotspotById('room', 'diary');
+  assert.ok(d, 'room 应有 diary 热点');
+  assert.equal(d.internal === true, false, 'diary 走 onHotspot 交给 89');
+  assert.ok(d.label.includes('日记') && d.tip.includes('日记'), 'label/tip 要提日记本');
+  assert.ok(d.label.length <= 12 && d.tip.length <= 12);
+  assert.ok(d.x >= 40 && d.x + d.w <= 51.2, '日记本在床右端、窗与书架之间（不压窗/书架）');
+  assert.ok(d.y >= 48 && d.y + d.h <= 72, '日记本落在床边被褥带（y 48–72）');
+  assert.ok(d.x > 17 && d.x + d.w < 89, '在左右前景遮挡之外（可见可点）');
+  assert.ok(d.y < 81, '不在左下椅背前景里');
+  assert.ok(W.PROP_HOT_IDS.includes('diary'), '道具热点表应登记 diary');
+  assert.equal(W.hotspotById('garden', 'diary'), null, 'garden 没有日记本');
+  assert.equal(W.hotspotById('post', 'diary'), null, 'post 没有日记本');
+  const inter = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+    * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  for (const s of W.HOTSPOTS.room) {
+    if (s.id === 'diary') continue;
+    assert.equal(inter(d, s), 0, 'diary 不能和 ' + s.id + ' 热点重叠');
+  }
+  assert.equal(inter(d, W.PROPS.room.wall), 0, 'diary 不压明信片墙容器');
+  // 猪的命中框（与 CSS 同一套：wrapper 22.1354%×31.25%，hit 盒 left/right 26%、top 9%、bottom 3%）
+  const hitOf = (a) => ({ x: a.x - 5.3125, y: a.y - 26.3542, w: 10.625, h: 27.5 });
+  const area = d.w * d.h;
+  const cx = d.x + d.w / 2;
+  const cy = d.y + d.h / 2;
+  for (const a of W.ANCHORS.room.concat([W.ROOM_SPECIAL.wall, W.ROOM_SPECIAL.parcel])) {
+    const h = hitOf(a);
+    const covered = inter(d, h) / area;
+    assert.ok(covered <= 0.3, '猪站在 ' + a.id + ' 时会盖住日记本 ' + Math.round(covered * 100) + '%（上限 30%）');
+    const coversCenter = cx > h.x && cx < h.x + h.w && cy > h.y && cy < h.y + h.h;
+    assert.ok(!coversCenter, '日记本中心不能被猪的站位命中框盖住（' + a.id + '）');
+  }
+  // 可见道具：CSS/HTML 画的小纸本（不是隐形热区、不靠图片素材）
+  assert.ok(SRC_88.includes('function v5wDiaryBody('), '要有 v5wDiaryBody 纸本结构');
+  assert.ok(SRC_88.includes('data-v5-diary'), '按钮要有 data-v5-diary 锚点');
+  assert.ok(SRC_88.includes("className: 'v5w-hot' + (isDiary ? ' v5w-diary' : '')"), 'diary 热点 button 挂 v5w-diary 类');
+  for (const cls of ['v5w-diary-book', 'v5w-diary-pages', 'v5w-diary-cover', 'v5w-diary-spine', 'v5w-diary-band',
+    'v5w-diary-mark', 'v5w-diary-ribbon', 'v5w-diary-pencil']) {
+    assert.ok(SRC_88.includes(cls), '道具结构缺 ' + cls);
+    assert.ok(SRC_33.includes('.' + cls + '{'), '样式缺 .' + cls);
+  }
+  assert.ok(/\.v5w-diary-cover\{[^}]*background:linear-gradient/.test(SRC_33), '书封用 CSS 渐变画，不依赖图片素材');
+  assert.ok(/\.v5w-diary-ribbon\{[^}]*clip-path/.test(SRC_33), '书签带用 CSS 裁剪画');
 });
 
 test('选路 chooseNext：首次去窗边/池塘/柜台；有包裹先看包裹；新明信片去墙边；否则换点换事', () => {
@@ -570,11 +627,31 @@ test('渲染 · room 在家+归来+新明信片：热点/墙/包裹/小生灵/�
   assert.equal(root.props['data-v5-clovers'], '2');
   assert.equal(root.props['data-v5-postcards'], '4', '墙上最多 4 张（传 5 张）');
   const hots = r.hots();
-  for (const id of ['door', 'window', 'shelf', 'radio', 'desk', 'pig', 'parcel', 'postcard']) {
+  for (const id of ['door', 'window', 'shelf', 'radio', 'desk', 'diary', 'pig', 'parcel', 'postcard']) {
     assert.ok(hots.includes(id), 'room 缺热点 ' + id);
   }
   assert.equal(hots.filter((x) => x === 'postcard').length, 4, '4 张墙卡都是 postcard 热点');
   assert.equal(hots.filter((x) => x === 'pig').length, 1);
+  // V5.2 日记本：可见纸本小道具就在 diary 热点 button 里（不是隐形热区）
+  const diaryBtn = r.one('data-v5-hot', 'diary');
+  assert.equal(diaryBtn.tag, 'button');
+  assert.equal(diaryBtn.props['data-v5-diary'], '1');
+  assert.ok(diaryBtn.props.className.includes('v5w-diary'));
+  assert.equal(diaryBtn.props['aria-label'], '翻翻日记');
+  assert.equal(diaryBtn.props['data-v5-hot-label'], '翻翻日记');
+  assert.deepEqual(
+    [diaryBtn.props.style.left, diaryBtn.props.style.top, diaryBtn.props.style.width, diaryBtn.props.style.height],
+    ['42.5%', '56.4%', '7.2%', '10.8%'],
+    'diary hotspot 精确坐标/尺寸（床边软垫 x42.5–49.7% × y56.4–67.2%）',
+  );
+  const bookNode = diaryBtn.children.find((c) => c.props && c.props.className === 'v5w-diary-book');
+  assert.ok(bookNode, 'diary 热点里必须有 v5w-diary-book 纸本道具');
+  const bookKids = bookNode.children.map((c) => c.props && c.props.className).filter(Boolean);
+  assert.deepEqual(bookKids, ['v5w-diary-pages', 'v5w-diary-cover', 'v5w-diary-ribbon', 'v5w-diary-pencil'],
+    '纸本 = 纸页 + 封面(书脊/松紧带/月牙) + 书签带 + 小铅笔');
+  const coverKids = bookNode.children.find((c) => c.props.className === 'v5w-diary-cover').children.map((c) => c.props.className);
+  assert.deepEqual(coverKids, ['v5w-diary-spine', 'v5w-diary-band', 'v5w-diary-mark']);
+  assert.ok(diaryBtn.children.some((c) => c.props.className === 'v5w-tip' && c.props.children === '翻翻日记'), 'diary 带 hover/focus 小字');
   assert.equal(r.attr('data-v5-wall-card').length, 4);
   assert.deepEqual(r.attr('data-v5-wall-card').map((n) => n.props['data-v5-wall-card']), ['return-hobart', 'return-chengdu', 'return-kyoto', 'return-lisbon']);
   assert.equal(r.attr('data-v5-wall-new', '1').length, 1, '只有最新一张带新卡微光');
@@ -619,7 +696,7 @@ test('渲染 · room 在家+归来+新明信片：热点/墙/包裹/小生灵/�
   const tips = r.attr('data-v5-tip', undefined).length; // data-v5-tip 不存在，下面用 class 查
   assert.equal(tips, 0);
   const tipNodes = r.all((n) => n.props && typeof n.props.className === 'string' && n.props.className.includes('v5w-tip'));
-  assert.equal(tipNodes.length, 5 + 1 + 1 + 4, '每个场景热点 + 猪 + 包裹 + 4 张墙卡都要带 .v5w-tip');
+  assert.equal(tipNodes.length, 6 + 1 + 1 + 4, '每个场景热点（含 diary）+ 猪 + 包裹 + 4 张墙卡都要带 .v5w-tip');
   assert.ok(tipNodes.every((n) => n.props['aria-hidden'] === 'true'), 'tooltip 对读屏隐藏（aria-label 才是可达名）');
 });
 
@@ -637,6 +714,7 @@ test('渲染 · away 的 room：没有猪，但窗里有远窗（迷你猪/火�
   const hots = r.hots();
   assert.ok(!hots.includes('pig'), 'away 时没有猪热点');
   assert.ok(!hots.includes('parcel'), 'away 时没有包裹');
+  assert.ok(hots.includes('diary'), 'away 时床边的日记本仍在（可以翻日记）');
   assert.equal(hots.filter((x) => x === 'postcard').length, 4);
   assert.equal(r.attr('data-v5-parcel').length, 0);
   const far = r.one('data-v5-far', '1');
@@ -652,7 +730,8 @@ test('渲染 · away 的 room：没有猪，但窗里有远窗（迷你猪/火�
   const r2 = loadStageForRender({ scene: 'room', away: true, postcards: POSTCARDS.slice(0, 2), onHotspot: (id) => seen.push(id), hour: 18.8 });
   r2.one('data-v5-hot', 'window').props.onClick();
   r2.one('data-v5-hot', 'radio').props.onClick();
-  assert.deepEqual(seen, [], 'away 时 window/radio 也不回调 onHotspot');
+  r2.one('data-v5-hot', 'diary').props.onClick();
+  assert.deepEqual(seen, ['diary'], 'away 时 window/radio 不回调；diary 仍回调 onHotspot("diary")');
 });
 
 test('渲染 · garden：三叶草按数量、光秃态、小邮筒、池塘/树/门/院门热点；away 无猪', () => {
@@ -732,12 +811,13 @@ test('渲染 · 点击回调：parent 热点回调 onHotspot；window/radio/pond
   room.one('data-v5-hot', 'door').props.onClick();
   room.one('data-v5-hot', 'desk').props.onClick();
   room.one('data-v5-hot', 'shelf').props.onClick();
+  room.one('data-v5-hot', 'diary').props.onClick();
   room.one('data-v5-hot', 'parcel').props.onClick();
   room.attr('data-v5-hot', 'postcard')[0].props.onClick();
   room.one('data-v5-hot', 'window').props.onClick();
   room.one('data-v5-hot', 'radio').props.onClick();
   room.one('data-v5-hot', 'pig').props.onClick({ stopPropagation() {} });
-  assert.deepEqual(got, ['door', 'desk', 'shelf', 'parcel', 'postcard'], 'room 只应回调这 5 个（按点击顺序）');
+  assert.deepEqual(got, ['door', 'desk', 'shelf', 'diary', 'parcel', 'postcard'], 'room 只应回调这 6 个（按点击顺序；diary 交给 89）');
   // garden
   const got2 = [];
   const garden = loadStageForRender({ scene: 'garden', clovers: 2, onHotspot: (id) => got2.push(id), hour: 15 });
@@ -855,5 +935,21 @@ test('集成（只读对照）：89 传入的 props 形状与 88 的正常化兼
   // 89 处理集合 = 88 的 parent 热点集合
   for (const id of ['door', 'gate', 'postbox', 'desk', 'shelf', 'rack', 'machine', 'parcel', 'clover', 'postcard']) {
     assert.ok(SRC_89.includes("'" + id + "'"), '89 的 onHotspot 应接 ' + id);
+  }
+});
+
+test('集成（只读对照）：diary 由 88 交给 onHotspot；89 的接线状态只做诊断，不据此判红', (t) => {
+  // 88 侧（我负责）：diary 是 room 的 parent 热点，绝不进 INTERNAL_IDS；点它必须回调 onHotspot('diary')
+  assert.ok(!W.INTERNAL_IDS.includes('diary'), 'diary 不该进 INTERNAL_IDS（引擎不吞）');
+  assert.ok(W.HOTSPOTS.room.some((s) => s.id === 'diary'), '88 的 room 热点表含 diary');
+  const parentHot = W.expectedHotspotIds('room', { away: false, returning: false, hasPostcards: false });
+  assert.ok(parentHot.includes('diary'), 'diary 属于 room 的常驻 parent 热点');
+  assert.ok(W.expectedHotspotIds('garden', { clovers: 3, away: false }).indexOf('diary') < 0, 'garden 没有 diary');
+  assert.ok(W.expectedHotspotIds('post', { away: false }).indexOf('diary') < 0, 'post 没有 diary');
+  // 89 侧（panel-maker 负责）：onHotspot('diary') → 日记本 overlay。尚未接线时只记诊断，不判红。
+  const wired = /hot\s*===\s*['"]diary['"]/.test(SRC_89) || /['"]diary['"]\s*:\s*/.test(SRC_89.slice(SRC_89.indexOf('const onHotspot'), SRC_89.indexOf('const onHotspot') + 3500));
+  t.diagnostic('89 diary handler: ' + (wired ? 'wired' : 'pending（panel-maker 负责；88 侧已就绪）'));
+  if (wired) {
+    assert.ok(SRC_89.includes('DiaryPage') || SRC_89.includes('diary'), '89 接了 diary 后应有日记本 overlay');
   }
 });

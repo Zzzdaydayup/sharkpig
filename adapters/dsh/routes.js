@@ -33,6 +33,7 @@ import {
 } from '../../core/diary.js';
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
 import { applyReward } from '../../core/stock.js';
+import { makeBento } from '../../core/canteen.js';
 import { MOOD_SAY, planMoodSay, nextMutterClock, planMutter } from '../../core/lines.js';
 import { askChat, askWhisper } from './chat-llm.js';
 import { MEME_NAMES } from '../../core/memes.js';
@@ -42,7 +43,6 @@ import { exchangePlan, wheelPlan } from '../../core/wheel.js';
 import { character } from '../../lib/character.js';
 import { BACKUP_DIR, BACKUP_KEEP, DIARY_KEEP, STATE_FILE, defaultState, loadState, listBackups, backupNow, isDegraded } from '../../lib/save.js';
 import { PET_ROUTE } from '../../lib/pet.js';
-
 /**
  * 收场句（docs/AI-SADDLE.md §4）：v2 里**唯一**允许的固定句。
  *
@@ -60,14 +60,12 @@ const MOVE_LINES = Object.freeze({
 });
 /** 每个收场动作上一次真正选中的句子；用来跳过"连续两次同一句" */
 const lastLineByMove = Object.create(null);
-
 /**
  * 开场去重：同一道题复访时，别用上一次的开头换个字再说一遍。
  * 每条只存前 12 字（够识别模子，又不至于把整句存进存档），只留最近 3 场。
  */
 const OPENER_MAX = 12;
 const OPENERS_KEEP = 3;
-
 /**
  * 记住这一场的第一句开场：截断、去重、末 3 条。
  * 只该由 /quests/teach 在"模型真正开过口且不是直接收场"时调用。
@@ -82,7 +80,6 @@ function rememberOpener(grow, line) {
     .filter((x) => typeof x === 'string' && x);
   grow.recentOpeners = [...prior.filter((x) => x !== text), text].slice(-OPENERS_KEEP);
 }
-
 /**
  * 同一时刻只允许一场对话在跑（桌宠只有一张嘴）。
  * 实测并发第二场会到 1283ms，超过 1.2s 预算（AI-SADDLE.md §7.5）；
@@ -90,7 +87,6 @@ function rememberOpener(grow, line) {
  * 模块级：/quests/teach 与 /quests/chat 共用这一道闸。
  */
 let convoInflight = false;
-
 /**
  * 为某个收场动作选一句固定句（不含模型）。
  * @param {string} move 已确定的收场动作（wrap / sleepy）
@@ -106,7 +102,6 @@ function lineFor(move, now) {
   lastLineByMove[move] = line;
   return line;
 }
-
 /**
  * /presence 的 body 解析：不假设 content-type。
  * `navigator.sendBeacon` 常见三种形态：JSON 字符串、URL 编码、Blob(text/plain)；
@@ -128,12 +123,10 @@ function parsePresenceBody(raw) {
     return {};
   }
 }
-
 /** 前端/探针可能传 true/'true'/1/'1'；其余一律 false */
 function truthyFlag(v) {
   return v === true || v === 1 || v === '1' || v === 'true';
 }
-
 /**
  * @param {object} deps
  *   函数/常量：pet、pose、P、persist、remainMs、syncMenu、syncMealTokens、enterIdle、startFocus、
@@ -151,12 +144,10 @@ function truthyFlag(v) {
 let feedShowSeq = 0;
 /** 每次点击一个唯一 token：连点要能各自重放（同 token 会被编排器判 duplicate） */
 let clickShowSeq = 0;
-
 /** R71：鲨猪表情包只允许核心名单内的文件。 */
 const MEME_SET = new Set(MEME_NAMES);
 const CHAT_KEEP = 40;
 const CHAT_TEXT_MAX = 300;
-
 export function createRouteHandler(deps) {
   const desktopRoutes = createDesktopRoutes({ deps, json: (...args) => json(...args) });
   const {
@@ -168,7 +159,6 @@ export function createRouteHandler(deps) {
     llmCtx,
     ROUTE, GOBBLE_ANIM, DIRECT_EAT_ANIM, PLACE_MODE_ENABLED, FEED_LINES_EAT, FEED_LINES_DRINK, CANTEEN_REFUSE,
   } = deps;
-
   // ---------------------------------------------------------------- 委托/聊天辅助
   // 这些辅助只做"读 state → 返回投影/推进对话"，规则仍由 core/chat.js 决定。
   const stateNow = () => deps.state;
@@ -176,7 +166,6 @@ export function createRouteHandler(deps) {
     const list = stateNow().quests && Array.isArray(stateNow().quests.list) ? stateNow().quests.list : [];
     return id ? list.find((q) => q && q.id === id) || null : null;
   };
-
   /** 组装 core/chat.js 的 ctx：turn 是「已完成的轮数」，从 0 起（0 = 它还没说过话） */
   function buildChatCtx(convo, userText, now) {
     const turns = Array.isArray(convo && convo.turns) ? convo.turns : [];
@@ -204,7 +193,6 @@ export function createRouteHandler(deps) {
       elapsedMs: Math.max(0, now - (Number(convo && convo.startedAt) || now)),
     };
   }
-
   function appendTurn(convo, who, move, text, now) {
     if (!Array.isArray(convo.turns)) convo.turns = [];
     const turn = { who, text: String(text || ''), at: now };
@@ -216,7 +204,6 @@ export function createRouteHandler(deps) {
     }
     return turn;
   }
-
   /**
    * 收下一句模型输出：动作先落回允许集合（越界 → 集合首位，不重试），
    * 句子先规范化（去外层引号 / 客服腔前缀）再上四道闸门。
@@ -229,7 +216,6 @@ export function createRouteHandler(deps) {
     if (!gate.ok) return { ok: false, reason: gate.reason, line, move };
     return { ok: true, move, line, teased: reply.teased === true };
   }
-
   function commitPigTurn(convo, accepted, now, debug) {
     appendTurn(convo, 'pig', accepted.move, accepted.line, now);
     // 他这一句在逗它 → 整场解锁 refuse（AI-CHAT.md §5「你说回了它一句」）
@@ -238,7 +224,6 @@ export function createRouteHandler(deps) {
       ? accepted.move : '';
     return { move: accepted.move, line: accepted.line, closeReason, debug };
   }
-
   /**
    * 拿不到合格句子：不说任何中间句，只用收场句包住结局（AI-SADDLE.md §3/§4）。
    * closeReason 仍是 `failed`（诊断信号，与"它自己收场"在数据上分得开）。
@@ -254,7 +239,6 @@ export function createRouteHandler(deps) {
     appendTurn(convo, 'pig', 'wrap', line, now);
     return { move: 'wrap', line, closeReason: 'failed', debug: { source: 'model', reason } };
   }
-
   /**
    * 这一轮它说什么。
    *   1. 规则先判收场（预算/睡意）：念收场句，不调模型（AI-SADDLE.md §3）；
@@ -274,7 +258,6 @@ export function createRouteHandler(deps) {
       appendTurn(convo, 'pig', move, line, now);
       return { move, line, closeReason: sc.reason, debug: { source: 'preset', reason: sc.reason } };
     }
-
     const ask = {
       questText: ctx.questText,
       userText: ctx.userText,
@@ -285,10 +268,8 @@ export function createRouteHandler(deps) {
     };
     const first = await askPig(llmCtx, ask);
     if (!first.ok) return failedPigTurn(convo, now, 'model:' + first.reason);
-
     const accepted = acceptPigLine(ctx, first, allowed);
     if (accepted.ok) return commitPigTurn(convo, accepted, now, { source: 'model', ...first.debug });
-
     // 闸门不过：把具体原因回灌重写一次（"你提到了他没说过的数字"比"不合格"有用）
     const second = await askPig(llmCtx, {
       ...ask,
@@ -301,7 +282,6 @@ export function createRouteHandler(deps) {
     }
     return commitPigTurn(convo, retried, now, { source: 'model', retried: true, ...second.debug });
   }
-
   // ---------------------------------------------------------------- 日记（WP11）
   /**
    * 同一天正在生成的主编稿：day → Promise。
@@ -313,10 +293,8 @@ export function createRouteHandler(deps) {
    *      不存在"响应发出去了、盘上还没有"的窗口，也就不可能重掷骰子（DIARY-DESIGN §6）。
    */
   const diaryInflight = new Map();
-
   const diaryEntries = (st) => (Array.isArray(st.diary) ? st.diary : []);
   const diaryEntryOf = (st, day) => diaryEntries(st).find((e) => e && e.day === day) || null;
-
   /** 对外只投影这五个字段（契约冻结；blocks 只留在存档里排障用）。 */
   const diaryEntryView = (e) => ({
     day: e.day,
@@ -325,7 +303,6 @@ export function createRouteHandler(deps) {
     text: typeof e.text === 'string' ? e.text : '',
     at: Number(e.at) || 0,
   });
-
   /**
    * 主编稿 → 落盘条目：style 必须取**通过闸门的那一稿**，不在这里重新挑。
    *
@@ -340,7 +317,6 @@ export function createRouteHandler(deps) {
     const style = draft && STYLES.includes(draft.style) ? draft.style : '';
     return style ? { ...entry, style } : null;
   }
-
   /** 前几条日记的第一句（防复读；只取到第一个句末，最多 24 字）。 */
   const recentDiaryOpeners = (st, day, n) => diaryEntries(st)
     .filter((e) => e && typeof e.day === 'string' && e.day < day && typeof e.text === 'string' && e.text.trim())
@@ -348,7 +324,6 @@ export function createRouteHandler(deps) {
     .slice(0, n)
     .map((e) => e.text.split(/[。！？!?\n]/)[0].trim().slice(0, 24))
     .filter(Boolean);
-
   /**
    * 写一天。调用方保证：day 合法且 < 今天、这一天还没有条目。
    *
@@ -931,6 +906,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             return json(res, 200, snapshot());
           }
           if (rest === '/feed' && req.method === 'POST') {
+            // V5.2：它出门了（secondLife away 或旧旅行 away）→ 立即拒绝；不读 body、不扣库存、不改值、不播动画。
+            if ((state.secondLife && state.secondLife.status === 'away') || (state.travel && state.travel.status === 'away')) return json(res, 200, { ...snapshot(), ok: false, reason: 'away' });
             if (pendingFeed) return json(res, 200, { ...snapshot(), ok: false, reason: 'busy-eating', retryInMs: 2200 });
             // 喂食永远演出：2026-11-28 用户决定删除「快速投喂」（只有数值、不播动画）。
             // 专注中也不例外——站岗只是动画，计时/锁/奖励都不受影响（站岗让路见 scheduler 的动作窗口闸）。
@@ -1059,6 +1036,24 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             } finally {
               pendingFeed = deps.pendingFeed = false;
             }
+          }
+          // Travel V5.2 寄便当（出门时）：一趟一份、1..3 件、按库存计数；只扣食材、写 canteen.bento。
+          // 不发邮票/饭票、不触发 questEvent('feed')、不写 feedCounts、不驱动宠物动画；归来才结算（host）。
+          if (rest === '/bento' && req.method === 'POST') {
+            const body = await readJsonBody(req);
+            if (!body) return json(res, 400, { ok: false, reason: 'bad-request' });
+            const sl = state.secondLife && typeof state.secondLife === 'object' ? state.secondLife : null;
+            const trip = sl && sl.status === 'away' && sl.trip && typeof sl.trip === 'object' ? sl.trip : null;
+            if (!trip) return json(res, 200, { ...snapshot(), ok: false, reason: 'not-away' });
+            const c = state.canteen && typeof state.canteen === 'object' ? state.canteen : (state.canteen = {});
+            const tripId = String(trip.startedAt || sl.awaySince || '');
+            if (c.bento && typeof c.bento === 'object' && String(c.bento.tripId) === tripId) return json(res, 200, { ...snapshot(), ok: false, reason: 'already-sent' });
+            const made = makeBento({ keys: body.keys, inventory: state.inventory, tripId, sentAt: nowMs() });
+            if (!made.ok) return json(res, 200, { ...snapshot(), ok: false, reason: made.reason });
+            state.inventory = made.inventory;
+            c.bento = made.bento;
+            persist();
+            return json(res, 200, { ...snapshot(), ok: true, bento: made.bento });
           }
           // 合成：3 份同种食材 → 1 份同类的更高稀有度
           if (rest === '/exchange' && req.method === 'POST') {

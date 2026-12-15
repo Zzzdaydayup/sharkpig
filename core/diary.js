@@ -15,7 +15,9 @@
  */
 
 import { eventDay, settleDay } from './events.js';
-import { CATALOG } from './economy.js';
+import { CATALOG, dayKey } from './economy.js';
+import { cityById } from './cities.js';
+import { SL_CHARMS } from './second-life-capsules.js';
 
 /**
  * 九种风格（DIARY-DESIGN §2）；`none` 是空页，没有模板。
@@ -74,6 +76,167 @@ function clockOf(ts) {
   if (!n) return '';
   const d = new Date(n);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/* ── Travel V5.2：饿/渴/昏倒的低频闸 + 在家/旅行/便当事实 ───────────────────── */
+
+/** 低频窗口：最近几篇日记里出现饥饿篇 → 当天不再写饿（最多约 1/5、不连续）。 */
+export const HUNGER_WINDOW = 5;
+/** 旧条目的饥饿关键词（spec §2.2）；新条目可带 hunger:true。 */
+const HUNGER_RE = /饿|渴|晕|碗空|碗底|前胸贴后背|塞牙缝|啃不动|开饭/;
+
+function isPlain(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** 本地日期 'YYYY-MM-DD'（与 days / events / diary.day 同一套本地口径）。 */
+function dayOfTs(ts) {
+  const n = toTs(ts);
+  return n ? dayKey(new Date(n)) : '';
+}
+
+function textHasHunger(text) {
+  return typeof text === 'string' && HUNGER_RE.test(text);
+}
+
+/**
+ * 一条日记算不算「饥饿篇」：新条目带显式 `hunger:true/false`（以 flag 为准）；
+ * 旧条目（无该字段）用文本关键词识别：饿/渴/晕/碗空/碗底/前胸贴后背/塞牙缝/啃不动/开饭。
+ * @param {object} entry state.diary 里的一条（或任何 {text, hunger?}）
+ * @returns {boolean}
+ */
+export function entryHasHunger(entry) {
+  if (!isPlain(entry)) return false;
+  if (typeof entry.hunger === 'boolean') return entry.hunger;
+  return textHasHunger(entry.text);
+}
+
+/**
+ * 最近 `window`（默认 5）篇里已有饥饿篇吗？——用于第二道闸。
+ * 口径：所有已有条目里按 day 倒序取最近 5 篇（排除目标日自己）。用户从后往前补写时，
+ * 「最近 5 篇」就是已写好的最新 5 篇（可能包含目标日之后的条目）；按时间顺序写时等于目标日前 5 篇。
+ * 纯函数；坏条目跳过；同 day 重复只按 day 排序（不会死循环）。
+ * @param {object[]} entries state.diary
+ * @param {string} day 目标日
+ * @param {number} [window=5]
+ * @returns {boolean}
+ */
+export function recentHungerBlocked(entries, day, window = HUNGER_WINDOW) {
+  const w = Number.isFinite(Number(window)) && Number(window) > 0 ? Math.floor(Number(window)) : HUNGER_WINDOW;
+  const recent = (Array.isArray(entries) ? entries : [])
+    .filter((e) => isPlain(e) && typeof e.day === 'string' && e.day !== day)
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
+    .slice(0, w);
+  return recent.some(entryHasHunger);
+}
+
+/** 已拥有小生灵里 SSR/SR 的名字（按 catalog 顺序，最多 2 个）。没有 → undefined。 */
+function ownedCharmText(life) {
+  const caps = life && isPlain(life.capsules) ? life.capsules : null;
+  const owned = caps && isPlain(caps.owned) ? caps.owned : null;
+  if (!owned) return undefined;
+  const names = [];
+  for (const c of SL_CHARMS) {
+    if (c.rarity !== 'SSR' && c.rarity !== 'SR') continue;
+    if (Number(owned[c.id]) > 0) names.push(c.name);
+    if (names.length >= 2) break;
+  }
+  return names.length ? names.join('、') : undefined;
+}
+
+/** 三叶草：当前值 0..3（仅作家里细节；state 没有该字段 → 默认 3；旧档/无 secondLife → undefined）。 */
+function cloversFact(life) {
+  if (!life) return undefined;
+  const n = Number(life.clovers);
+  if (!Number.isFinite(n)) return 3;
+  return Math.max(0, Math.min(3, Math.floor(n)));
+}
+
+/**
+ * 在家 / 旅行 / 便当事实（spec §2.3；缺省不补 0、undefined 语义）：
+ *   - 当天是旅行日 = 有 return / postcard / bento（寄出或收到）/ away 覆盖该日 / trip 起始日；
+ *   - travel* 只取当天最新一条 return / 明信片；没有就 undefined；
+ *   - bentoFood 是「当天寄出或收到」的便当食物名（对 CATALOG），无 → undefined；bentoReturned = 当天有回执；
+ *   - homeAtHome = 当天不是旅行日；homeCharms/homeClovers 是「家里现在有什么」（不要求数值入文）。
+ * 同时提供扁平字段（模板 slot 用）和 homeLife / travel / bento 命名空间（prompt/测试可读）。
+ */
+function lifeFactsFor(s, d) {
+  const life = isPlain(s.secondLife) ? s.secondLife : null;
+  const canteen = isPlain(s.canteen) ? s.canteen : {};
+  const returns = life && Array.isArray(life.returns) ? life.returns : [];
+  const postcards = life && Array.isArray(life.postcards) ? life.postcards : [];
+  const trip = life && isPlain(life.trip) ? life.trip : null;
+
+  const ret = returns
+    .filter((r) => isPlain(r) && dayOfTs(r.at) === d)
+    .sort((a, b) => toTs(b.at) - toTs(a.at))[0] || null;
+
+  const cardList = [...postcards];
+  if (trip && isPlain(trip.postcard)) cardList.push(trip.postcard);
+  const card = cardList
+    .filter((p) => isPlain(p) && dayOfTs(p.at) === d)
+    .sort((a, b) => toTs(b.at) - toTs(a.at))[0] || null;
+
+  const bentoActive = isPlain(canteen.bento) ? canteen.bento : null;
+  const receipt = isPlain(canteen.bentoReceipt) ? canteen.bentoReceipt : null;
+  const bentoKeys = [];
+  if (bentoActive && dayOfTs(bentoActive.sentAt) === d && Array.isArray(bentoActive.keys)) bentoKeys.push(...bentoActive.keys);
+  if (receipt && (dayOfTs(receipt.sentAt) === d || dayOfTs(receipt.returnedAt) === d) && Array.isArray(receipt.keys)) bentoKeys.push(...receipt.keys);
+  const foodNames = [...new Set(bentoKeys.map((k) => (CATALOG[k] && CATALOG[k].name) || '').filter(Boolean))];
+  const bentoFood = foodNames.length ? foodNames.join('、') : undefined;
+  const bentoReturned = !!(receipt && dayOfTs(receipt.returnedAt) === d);
+  const bentoSent = !!(bentoActive && dayOfTs(bentoActive.sentAt) === d) || !!(receipt && dayOfTs(receipt.sentAt) === d);
+
+  let awayCovers = false;
+  if (life && life.status === 'away' && trip) {
+    const startDay = dayOfTs(trip.startedAt || life.awaySince);
+    const endDay = dayOfTs(trip.dueAt);
+    if (startDay && d >= startDay && (!endDay || d <= endDay)) awayCovers = true;
+  }
+  const tripStartDay = !!(trip && dayOfTs(trip.startedAt) === d);
+  const travelDay = !!(ret || card || bentoSent || bentoReturned || awayCovers || tripStartDay);
+
+  const cityNameOf = (o) => {
+    if (!isPlain(o)) return undefined;
+    if (typeof o.cityName === 'string' && o.cityName) return o.cityName;
+    const c = typeof o.cityId === 'string' && o.cityId ? cityById(o.cityId) : null;
+    return c ? c.name : undefined;
+  };
+  const travelCity = ret ? cityNameOf(ret) : undefined;
+  const travelTitle = ret && typeof ret.title === 'string' && ret.title ? ret.title : undefined;
+  const travelKeepsake = ret && isPlain(ret.keepsake) && typeof ret.keepsake.name === 'string' && ret.keepsake.name ? ret.keepsake.name : undefined;
+  const travelFriend = ret
+    ? ((isPlain(ret.friend) && typeof ret.friend.name === 'string' && ret.friend.name)
+      || (isPlain(ret.guest) && typeof ret.guest.name === 'string' && ret.guest.name) || undefined)
+    : undefined;
+  const travelPostcard = card ? cityNameOf(card) : undefined;
+
+  const homeCharms = ownedCharmText(life);
+  const homeClovers = cloversFact(life);
+  const homeAtHome = !travelDay;
+
+  const homeLife = {
+    homeAtHome,
+    ...(homeCharms !== undefined ? { homeCharms } : {}),
+    ...(homeClovers !== undefined ? { homeClovers } : {}),
+  };
+  const travel = {
+    travelDay,
+    ...(travelCity !== undefined ? { travelCity } : {}),
+    ...(travelTitle !== undefined ? { travelTitle } : {}),
+    ...(travelKeepsake !== undefined ? { travelKeepsake } : {}),
+    ...(travelFriend !== undefined ? { travelFriend } : {}),
+    ...(travelPostcard !== undefined ? { travelPostcard } : {}),
+  };
+  const bento = {
+    bentoReturned,
+    ...(bentoFood !== undefined ? { bentoFood } : {}),
+  };
+  return {
+    homeAtHome, homeCharms, homeClovers, homeLife,
+    travelDay, travelCity, travelTitle, travelKeepsake, travelFriend, travelPostcard, travel,
+    bentoFood, bentoReturned, bento,
+  };
 }
 
 /** 一条日记录算不算「那天来过」：只看有据可查的计数/时刻，不看故事。 */
@@ -226,13 +389,29 @@ export function collectFacts(state, day) {
   const faintRaw = pigRaw && pigRaw.faintTimes;
   const faintNum = faintRaw === null || faintRaw === undefined || faintRaw === '' ? NaN : Number(faintRaw);
   const faintTimes = Number.isFinite(faintNum) ? Math.max(0, Math.floor(faintNum)) : undefined;
-  const hasPigFacts = satietyLo !== undefined || satietyHi !== undefined
-    || thirstLo !== undefined || faintTimes !== undefined;
+
+  // —— Travel V5.2：在家 / 旅行 / 便当事实 + 饥饿低频闸 ——
+  // 两道闸：① 当天是旅行日（return/postcard/bento/away）→ 不提交饥饿类事实；
+  //         ② 最近 5 篇已有饥饿篇（新条目 hunger:true，旧条目关键词）→ 当天不提交饥饿类事实。
+  // 只扣 satietyMin / thirstMin / faintTimes；satietyMax（若猪记录里有）与 feeds 保留。
+  // 低事实触发仍沿用模板条件（satietyMin < 35 / faintTimes > 0），正常吃饱不写饿。
+  const lifeFacts = lifeFactsFor(s, d);
+  const diaryEntries = Array.isArray(s.diary) ? s.diary : [];
+  const recentHunger = recentHungerBlocked(diaryEntries, d);
+  const hungerAllowed = !lifeFacts.travelDay && !recentHunger;
+  const outSatietyMin = hungerAllowed ? (satietyLo !== undefined ? satietyLo : satietyHi) : undefined;
+  const outSatietyMax = hungerAllowed ? (satietyHi !== undefined ? satietyHi : satietyLo) : satietyHi;
+  const outThirstMin = hungerAllowed ? thirstLo : undefined;
+  const outFaintTimes = hungerAllowed ? faintTimes : undefined;
+  const hasPigFactsOut = outSatietyMin !== undefined || outSatietyMax !== undefined
+    || outThirstMin !== undefined || outFaintTimes !== undefined;
+  const hasTravelFacts = !!(lifeFacts.travelDay || lifeFacts.travelCity !== undefined
+    || lifeFacts.travelPostcard !== undefined || lifeFacts.bentoFood !== undefined || lifeFacts.bentoReturned);
 
   const hasAnyEvent = !!(rec.firstAt || rec.lastAt || rec.rounds || rec.focusSec
     || rec.abandons || rec.feeds || rec.pokes || rec.panels || rec.opens
     || rec.wheels || rec.boxes || rec.night || awayGaps.length
-    || questsDone || questsClaimed || dayTalks.length || hasPigFacts);
+    || questsDone || questsClaimed || dayTalks.length || hasPigFactsOut || hasTravelFacts);
 
   return {
     day: d,
@@ -264,11 +443,27 @@ export function collectFacts(state, day) {
     firstClock: clockOf(rec.firstAt),
     lastClock: clockOf(rec.lastAt),
     // 缺失保持 undefined：'我把碗挪了挪' 这类模板不依赖它们也能写。
-    satietyMin: satietyLo !== undefined ? satietyLo : satietyHi,
-    satietyMax: satietyHi !== undefined ? satietyHi : satietyLo,
-    thirstMin: thirstLo,
-    faintTimes,
+    // 饥饿低频闸关闭时：satietyMin/thirstMin/faintTimes 为 undefined；satietyMax（仅当猪记录里真有）保留。
+    satietyMin: outSatietyMin,
+    satietyMax: outSatietyMax,
+    thirstMin: outThirstMin,
+    faintTimes: outFaintTimes,
     hasAnyEvent,
+    // Travel V5.2 新事实：扁平字段（模板 slot / AI prompt 直接读）+ homeLife / travel / bento 命名空间。
+    homeAtHome: lifeFacts.homeAtHome,
+    homeCharms: lifeFacts.homeCharms,
+    homeClovers: lifeFacts.homeClovers,
+    travelDay: lifeFacts.travelDay,
+    travelCity: lifeFacts.travelCity,
+    travelTitle: lifeFacts.travelTitle,
+    travelKeepsake: lifeFacts.travelKeepsake,
+    travelFriend: lifeFacts.travelFriend,
+    travelPostcard: lifeFacts.travelPostcard,
+    bentoFood: lifeFacts.bentoFood,
+    bentoReturned: lifeFacts.bentoReturned,
+    homeLife: lifeFacts.homeLife,
+    travel: lifeFacts.travel,
+    bento: lifeFacts.bento,
   };
 }
 
@@ -541,6 +736,45 @@ export const TEMPLATES = {
     when: (f) => Number(f.faintTimes) > 0,
     priority: 30,
   },
+
+  // ---- Travel V5.2：在家 / 旅行 / 便当（少量新模板；只匹配当天真实的新事实）----
+  log_travel: {
+    text: '今天我从{travelCity}回来了。带回来的{travelKeepsake}被我摆在最显眼的地方，谁来都得看两眼。',
+    slots: ['travelCity', 'travelKeepsake'],
+    when: (f) => typeof f.travelCity === 'string' && !!f.travelCity
+      && typeof f.travelKeepsake === 'string' && !!f.travelKeepsake,
+    priority: 45,
+  },
+  grumpy_bento: {
+    text: '今天收到了便当：{bentoFood}。我吃得连空饭盒都反光了，居然没人夸我一句。',
+    slots: ['bentoFood'],
+    when: (f) => f.bentoReturned === true && typeof f.bentoFood === 'string' && !!f.bentoFood,
+    priority: 42,
+  },
+  one_postcard: {
+    text: '今天有一张{travelPostcard}的明信片到了，我盯着上面的邮戳看了好一会儿。',
+    slots: ['travelPostcard'],
+    when: (f) => typeof f.travelPostcard === 'string' && !!f.travelPostcard,
+    priority: 28,
+  },
+  one_bento: {
+    text: '今天的便当是{bentoFood}，我连空饭盒都惦记上了。',
+    slots: ['bentoFood'],
+    when: (f) => typeof f.bentoFood === 'string' && !!f.bentoFood,
+    priority: 29,
+  },
+  soft_home: {
+    text: '{homeCharms}在我旁边待了一下午，我们谁也没吵谁。',
+    slots: ['homeCharms'],
+    when: (f) => f.homeAtHome === true && typeof f.homeCharms === 'string' && !!f.homeCharms,
+    priority: 18,
+  },
+  self_home: {
+    text: '今天没出门。我在窗边看了一会儿云，又去院子里转了一圈，三叶草比我起得还早。',
+    slots: [],
+    when: (f) => f.homeAtHome === true && (typeof f.homeClovers === 'number' || typeof f.homeCharms === 'string'),
+    priority: 11,
+  },
 };
 
 /**
@@ -551,12 +785,12 @@ export const TEMPLATES = {
  * 所以它是一份导出常量，提示词与渲染共用一个权威，不许各写一份。
  */
 export const TEMPLATE_IDS_BY_STYLE = Object.freeze({
-  log: ['log_rounds', 'log_abandon', 'log_night', 'log_feed', 'log_open'],
+  log: ['log_rounds', 'log_abandon', 'log_night', 'log_feed', 'log_open', 'log_travel'],
   lyric: ['lyric_rounds', 'lyric_abandon', 'lyric_night', 'lyric_streak', 'lyric_absent'],
-  one: ['one_rounds', 'one_abandon', 'one_night', 'one_open', 'one_feed'],
-  soft: ['soft_rounds', 'soft_abandon', 'soft_night', 'soft_talk', 'soft_away'],
-  self: ['self_faint', 'self_hungry', 'self_bowl', 'self_wait', 'self_light'],
-  grumpy: ['grumpy_rounds', 'grumpy_abandon', 'grumpy_night', 'grumpy_feed', 'grumpy_poke'],
+  one: ['one_rounds', 'one_abandon', 'one_night', 'one_open', 'one_feed', 'one_postcard', 'one_bento'],
+  soft: ['soft_rounds', 'soft_abandon', 'soft_night', 'soft_talk', 'soft_away', 'soft_home'],
+  self: ['self_faint', 'self_hungry', 'self_bowl', 'self_wait', 'self_light', 'self_home'],
+  grumpy: ['grumpy_rounds', 'grumpy_abandon', 'grumpy_night', 'grumpy_feed', 'grumpy_poke', 'grumpy_bento'],
   sleepy: ['sleepy_rounds', 'sleepy_abandon', 'sleepy_night', 'sleepy_quest', 'sleepy_open'],
   dream: ['dream_faint', 'dream_sky', 'dream_bowl', 'dream_fish', 'dream_door'],
   none: [],
@@ -571,7 +805,9 @@ function factsHaveSignal(f) {
     || toCount(f.absentDays) || f.night || f.firstClock || f.lastClock
     || (Array.isArray(f.awayGaps) && f.awayGaps.length > 0)
     || typeof f.satietyMin === 'number' || typeof f.satietyMax === 'number'
-    || typeof f.thirstMin === 'number' || typeof f.faintTimes === 'number');
+    || typeof f.thirstMin === 'number' || typeof f.faintTimes === 'number'
+    || f.travelDay === true || typeof f.travelCity === 'string' || typeof f.travelPostcard === 'string'
+    || typeof f.bentoFood === 'string' || f.bentoReturned === true || typeof f.homeCharms === 'string');
 }
 
 /**
@@ -621,6 +857,31 @@ function noneEntry(day) {
   return { day, style: 'none', source: 'template', blocks: [], text: '', at: 0 };
 }
 
+/** 真正写「饿/渴/晕」的模板（模板 id 本身即可判定为饥饿篇，不依赖关键词误伤其它模板）。 */
+const HUNGER_TEMPLATE_IDS = new Set(['self_hungry', 'self_faint', 'dream_faint']);
+
+/** 低饥饿事实：沿用模板条件（satietyMin < 35 / thirstMin 低 / faintTimes > 0）。 */
+function factsLowHunger(f) {
+  if (!isPlain(f)) return false;
+  return (typeof f.satietyMin === 'number' && f.satietyMin < 35)
+    || (typeof f.thirstMin === 'number' && f.thirstMin < 35)
+    || Number(f.faintTimes) > 0;
+}
+
+/**
+ * Travel V5.2：给新生成的 entry 打 `hunger` 布尔标记（空页/无正文不加字段）。
+ * 判定：① 当天提交了低饥饿事实；② 选了饥饿模板（self_hungry/self_faint/dream_faint）；
+ *       ③ ai 段正文里直接写了饥饿关键词。
+ * 旧条目（历史 5 篇）没有这个字段 → entryHasHunger 用关键词识别；
+ * 新条目一律以 flag 为准，避免旧模板（如 grumpy_feed 的「塞牙缝」）把普通吐槽误记成饥饿篇。
+ */
+function withHungerEntry(entry, facts, templateId) {
+  if (!entry || !entry.text) return entry;
+  const aiHasHunger = Array.isArray(entry.blocks) && entry.blocks.some((b) => b && b.t === 'ai' && textHasHunger(b.text));
+  const hungry = factsLowHunger(facts) || HUNGER_TEMPLATE_IDS.has(templateId || '') || aiHasHunger;
+  return { ...entry, hunger: !!hungry };
+}
+
 /**
  * 纯函数：按 seed 生成一条模板日记。
  *
@@ -661,14 +922,14 @@ export function composeTemplateDay(facts, { style, rand } = {}) {
   const slots = {};
   for (const name of chosen.tpl.slots || []) slots[name] = f[name];
   const blocks = [{ t: 'tpl', id: chosen.id, slots }];
-  return {
+  return withHungerEntry({
     day,
     style: styleId,
     source: 'template',
     blocks,
     text: renderBlocks(blocks, f),
     at: 0,
-  };
+  }, f, chosen.id);
 }
 
 /**
@@ -856,6 +1117,8 @@ function blockHasText(b) {
 
 /** 说教/鼓励词（DIARY-DESIGN §5 闸门 4）：日记不是教练。 */
 const BANNED_WORDS = ['加油', '建议', '应该', '下次', '心疼', '理解你'];
+/** Travel V5.2：吐槽可以，道德绑架/控诉不行（spec §2.2：「你不管我/抛弃我/好可怜」这类）。 */
+const GUILT_WORDS = ['你不管我', '不管我', '抛弃', '好可怜'];
 
 /** 推断词（§5 闸门 2）：可以暗示，不许断言。 */
 const INFERRED_WORDS = ['心情', '加班', '焦虑', '压力'];
@@ -954,10 +1217,12 @@ export function validateDiaryDraft(draft, facts, recentStyles) {
     }
   }
 
-  // 5. 不许推断、不许说教（只查 ai 段：模板段是事实插槽，没这个问题）。
+  // 5. 不许推断、不许说教、不许控诉（只查 ai 段：模板段是事实插槽，没这个问题）。
   for (const text of aiTexts) {
     const banned = BANNED_WORDS.find((w) => text.includes(w));
     if (banned) return { ok: false, reason: 'banned-word:' + banned };
+    const guilt = GUILT_WORDS.find((w) => text.includes(w));
+    if (guilt) return { ok: false, reason: 'banned-word:' + guilt };
     const inferred = INFERRED_WORDS.find((w) => text.includes(w));
     if (inferred) return { ok: false, reason: 'inferred:' + inferred };
   }
@@ -1078,12 +1343,12 @@ export function composeDraftDay(facts, draft, { at = 0 } = {}) {
     for (const name of tpl.slots || []) slots[name] = f[name];
     blocks.push({ t: 'tpl', id: b.id, slots });
   }
-  return {
+  return withHungerEntry({
     day,
     style: STYLES.includes(d.style) ? d.style : 'none',
     source: 'ai',
     blocks,
     text: renderBlocks(blocks, f),
     at,
-  };
+  }, f);
 }
