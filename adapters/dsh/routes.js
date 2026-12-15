@@ -8,6 +8,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { createDesktopRoutes } from './desktop-routes.js'; import { handleCanteenArtRoute } from './canteen-art.js';
+import { handleBongoRoute } from './bongo-assets.js';
 // /backup/restore 用到：路由从 lib/index.js 搬到 adapters/dsh/ 时，这三个 import 没跟着搬过来，
 // 导致 restore 一调用就 ReferenceError（被兜底 catch 压成 500），而备份路径恰恰是数据安全的兜底。
 import { copyFileSync, existsSync } from 'node:fs';
@@ -507,6 +508,7 @@ export function createRouteHandler(deps) {
             }
           }
           if (await handleCanteenArtRoute(req, res, rest, json)) return;
+          if (await handleBongoRoute(req, res, rest, json)) return;
           // 点击音效（R69）：从 assets/sound/ 读，只放 wav；客户端按 path 直接 <audio> 播。
           if (rest.startsWith('/sound/') && req.method === 'GET') {
             const name = decodeURIComponent(rest.slice(7)).replace(/[^A-Za-z0-9._-]/g, '');

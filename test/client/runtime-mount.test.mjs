@@ -403,9 +403,9 @@ test('poseFromDelta：dx/dy 累加成绝对位移再归一化；越界夹 0..1',
   assert.equal(M.poseFromDelta(base, 10, 10, { w: 0, h: 0 }), null);
 });
 
-test('menuItems：固定九项；旅行/打鲨猪/对话/设置/碎碎念/勿扰/动作都在', () => {
-  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
-  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作']);
+test('menuItems：固定十项；旅行/打鲨猪/对话/设置/碎碎念/勿扰/动作都在', () => {
+  assert.deepEqual([...M.menuItems(false)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作', '⌨️ 敲键盘模式']);
+  assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作', '⌨️ 敲键盘模式']);
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -1188,7 +1188,7 @@ test('T7 build 不匹配：恰好 reload 一次；第二次只 warn 一次且仍
   harness.cleanup();
 });
 
-test('P2a 右键菜单：九项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
+test('P2a 右键菜单：十项 / 从 /state 读 dnd / 点击 POST /menu/action 后关闭', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
   harness.setDnd(true);
 
@@ -1197,10 +1197,10 @@ test('P2a 右键菜单：九项 / 从 /state 读 dnd / 点击 POST /menu/action 
 
   const menuEl = harness.shadow.querySelector('[data-spg-menu]');
   assert.ok(menuEl, '右键应弹出 shadow 内菜单');
-  assert.equal(menuEl.children.length, 9);
+  assert.equal(menuEl.children.length, 10);
   assert.deepEqual(
     Array.from(menuEl.children, (item) => item.textContent),
-    ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作'],
+    ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作', '⌨️ 敲键盘模式'],
     '勿扰文案跟 /state.settings.dnd；旅行/打鲨猪/对话/设置/碎碎念/动作都在',
   );
   const styleEl = harness.shadow.querySelector('[data-spg-menu-style]');
@@ -1348,8 +1348,8 @@ test('P4 window capture 右键：猪身内 → preventDefault + stopImmediatePro
 
   const menus = harness.shadow.children.filter((child) => child.attrs && child.attrs['data-spg-menu'] !== undefined);
   assert.equal(menus.length, 1, '同一次右键只能有一个菜单 DOM');
-  assert.equal(menus[0].children.length, 9);
-  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作']);
+  assert.equal(menus[0].children.length, 10);
+  assert.deepEqual(Array.from(menus[0].children, (item) => item.textContent), ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔔 勿扰：关', '🌀 碎碎念', '🎬 动作', '⌨️ 敲键盘模式']);
   harness.cleanup();
 });
 
@@ -1645,3 +1645,54 @@ test('R6-A 点击回应选段：确定性轮转、不连续重复、缺素材时
 });
 
 
+
+
+test('bongo 菜单/状态：进入后默认鲨猪藏起来、renderer 停掉；退出恢复；菜单只给退出项', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  let closes = 0;
+  let destroyed = 0;
+  harness.renderer.destroy = () => { destroyed += 1; };
+  harness.sandbox.SPG_BONGO = {
+    create: async () => ({ close() { closes += 1; }, hitTest() { return true; } }),
+  };
+  const ok = await harness.sandbox.__spgBongo.enter();
+  assert.equal(ok, true);
+  assert.equal(harness.sandbox.__spgBongo.active(), true);
+  assert.equal(destroyed, 1, '进入 bongo 后默认 renderer 必须销毁，不能在后台跑');
+  const playsBefore = harness.plays.length;
+  harness.setSnapshot(enabledSnapshot({ rev: 2, action: 'idle', at: 5000, mood: 'ok' }));
+  await harness.step(100);
+  assert.equal(harness.plays.length, playsBefore, 'bongo 接管期间 /runtime 不能重新播放默认鲨猪');
+  harness.sandbox.__spgBongo.exit();
+  assert.equal(closes, 1, '退出必须 close bongo 控制器');
+  assert.equal(harness.sandbox.__spgBongo.active(), false);
+  assert.equal(harness.plays.length, playsBefore + 1, '退出后应从 latest 快照恢复默认鲨猪');
+  harness.cleanup();
+});
+
+test('menuItems：bongo 模式只给退出项；away 优先（旅游时不能进 bongo）', () => {
+  assert.deepEqual([...M.menuItems(false, false, true)], ['⌨️ 退出敲键盘模式']);
+  assert.deepEqual([...M.menuItems(false, true, true)], ['🐷 猪猪食堂', '🍀 旅行']);
+  assert.equal(M.menuItemKind('⌨️ 敲键盘模式'), 'bongo');
+  assert.equal(M.menuItemKind('⌨️ 退出敲键盘模式'), 'bongo');
+});
+
+
+test('bongo：旅游开始（away）→ 强制退出，不再占着画面', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  let closes = 0;
+  harness.sandbox.SPG_BONGO = { create: async () => ({ close() { closes += 1; }, hitTest() { return true; } }) };
+  assert.equal(await harness.sandbox.__spgBongo.enter(), true);
+  const baseFetch = harness.sandbox.fetch;
+  harness.sandbox.fetch = (url, opts) => {
+    if (String(url).endsWith('/travel/tick')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, dnd: false, trip: { status: 'away', day: 1, city: { name: '远处' } } }) });
+    }
+    return baseFetch(url, opts);
+  };
+  await harness.step(7000);
+  await harness.flush();
+  assert.equal(harness.sandbox.__spgBongo.active(), false, '旅游状态必须踢出 bongo');
+  assert.equal(closes, 1, 'bongo controller 必须被关闭');
+  harness.cleanup();
+});
