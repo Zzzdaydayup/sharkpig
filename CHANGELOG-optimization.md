@@ -3346,4 +3346,4 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **验证（build 147f955 / staging 3099）**：首次进入金锅 `aiStarted=false`、位置 0 位移；`? 怎么玩` 暂停/恢复；
   2.1s 静止 `moved=0`；故意 miss（预览 210 vs 锅 934）→ 三处引导 + 0.42s poof 回位 + 锅仍 934；再按预览进 3 锅 1555→2968→4943（丢一杆+掉 1 心）→ **B / 金锅大满贯 / 新纪录 / 4943**；
   再来一局不再弹卡、退出画布回 1。联调台补验 intro/help/stationary/miss→回位→重踢（pots=1、1946）、脚部帧；core 8/8、client 118/118、build/atlas/doc-gate 通过。
-- **落盘**：代码与素材 859ddf9；docs 随后；并行会话期间仍保持已提交 WIP + `%TEMP%/fight-wip-backup-v10` 备份。
+- **落盘**：代码与素材 859ddf9；玩法/素材文档 97fa18a；并行会话期间仍保持已提交 WIP + `%TEMP%/fight-wip-backup-v10` 备份。
