@@ -196,7 +196,7 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
 | F3 | 本体游戏态：同一 renderer + 同一 shadow root + 全屏输入/HUD/FX；无 iframe/新窗口/第二只猪 | 工程师（接管） | `lib/client/parts/83-fight.js`、`84-runtime.js`、`86-runtime-mount.js` | staging 真右键 → 菜单点击 → 画布 1→2（原 renderer+FX）；`/menu/action` 0 请求 | 完成 |
 | F4 | 老七拳纯揍/BOSS、乐恩脚纯揍收口；纯揍可达评级；最高分四组合隔离 | 工程师（接管） | `core/fight.js`、`83-fight.js`、`test/core/fight.test.mjs` | 单测；staging 纯揍 B 2113 + 新纪录；四档最高分 key 隔离 | 完成 |
 | F8 | **乐恩脚 BOSS 重做 · 金锅大满贯**：取消旧实验版（投食 AI + 3 心）；按用户选定方案 B 做成“把猪踢进金锅 3 次上菜”，含随机可达锅位、弹道/落点预览、一杆上菜/干净利落、本脚待结算分、Boss 1→2→3 连发、右键弹反、进锅/满贯演出 | 工程师（接管） | `core/fight.js`、`83-fight.js`、`docs/FIGHT-SLICE.md`、`test/core/fight.test.mjs` | 方案确认；core 8/8、当前完整 client 173/173、build/atlas/doc-gate 通过；staging 真机 3 锅命中 S 7302 + 新纪录 + 弹反 + 再来一局/退出；联调台 3/3 自然锅位、踢空、Boss 起手/弹反/连发、纯揍回归 | 完成 |
-| F9 | **试玩反馈可读性 & 脚部素材**：首次进金锅先暂停弹 3 步玩法卡；`? 怎么玩` 暂停帮助；踢空 0.42s poof 回位 + 「没进/再踢一脚/锅还在原地」三处引导；金锅 Boss 不游走；脚部原画 clean-boot.py 去锯齿/黑边并缩到 172px 高；金锅层铺深蓝渐变场景 | 工程师（接管） | `lib/client/parts/83-fight.js`、`design/fight/tools/clean-boot.py`、`design/fight/boot*.png`、`assets/pet/atlas/fight-fx-boot.webp` | staging：开场卡/帮助暂停/位置不动/miss→回位→重踢→3 锅（147f955 B 4943 / ce2bc92 A 6733）；core 8/8、client 173/173、build/atlas/doc-gate 通过；真机 kick 帧边缘无锯齿、浅色宿主上深蓝底清晰 | 完成 |
+| F9 | **试玩反馈可读性 & 脚部素材**：首次进金锅先暂停弹 3 步玩法卡；`? 怎么玩` 暂停帮助；踢空 0.42s poof 回位 + 「没进/再踢一脚/锅还在原地」三处引导；金锅 Boss 不游走；脚部原画 clean-boot.py 去锯齿/黑边并缩到 172px 高；**金锅层保持透明叠层**（不得整屏盖住宿主页与猪），只给横幅局部暗底 | 工程师（接管） | `lib/client/parts/83-fight.js`、`design/fight/tools/clean-boot.py`、`design/fight/boot*.png`、`assets/pet/atlas/fight-fx-boot.webp` | staging：开场卡/帮助暂停/位置不动/miss→回位→重踢→3 锅（147f955 B 4943 / 38bac7c B 5135）；整屏背景 bug 修复后 page 1/nav 0/猪全程可见；core 8/8、client 173/173、build/atlas/doc-gate 通过；真机 kick 帧边缘无锯齿 | 完成 |
 | F5 | 结算与边界：删奖励/日记/掉落；只留评级/标题/得分/最高分/三个按钮；最高分 KO 瞬间落盘 | 工程师（接管） | `83-fight.js`、`test/client/runtime-mount.test.mjs` | staging 结算卡文本核对；KO 期间退出仍保存；无 `/fight/*`、无存档写入 | 完成 |
 | F6 | 重开/退出清洁：地鼠/弹飞/弹道/倒计时/蓄力全清；退出恢复宿主意图/姿态/叠层/气泡/away | 工程师（接管） | `83-fight.js`、`core/fight.js`、`86-runtime-mount.js` | 联调台地鼠/飞行中重开无幽灵；staging `✕`/`Esc` 后画布 1、宿主恢复、菜单可再开 | 完成 |
 | F7 | 约束文件与文档：重写 `FIGHT-SLICE.md`，补齐 ROADMAP/STATUS 的交付与验证记录 | 工程师（接管） | `docs/FIGHT-SLICE.md`、`docs/ROADMAP.md`、`docs/STATUS.md` | doc-gate 通过；文档只描述当前运行版本 | 完成 |
@@ -214,14 +214,19 @@ R2–R4 只在这里定方向和验收；开工前必须先把对应任务板补
   联调台：自然锅位自动瞄准 3/3（7305、S）；踢空本脚作废/锅不动/回原位；Boss 起手/左键弹反 +90/右键蓄力弹反
   不松手/`pots=2` 时 3 连发；3 心归零 → `你被打倒了/败`，再来一局回 3 心 0 锅。
 - 入口：当前四档全开（`KICK_BOSS_ENABLED=true`）；关闭开关的降级路径（禁用「制作中」+ `startRound` 兜底）保留为紧急开关，不再作为当前状态。
-- F9 试玩反馈（2026-12-15 晚，build 147f955 → ce2bc92，staging）：首次进金锅先弹 3 步玩法卡（`aiStarted=false`、猪/锅不动）→ 点开踢；
-  2.1s 内 Boss 位移 0（`attack`）；`? 怎么玩` 暂停/继续正常；故意 miss（预览 210 vs 锅 934/1007）→ 横幅/HUD/锅名/提示引导重踢，
-  0.42s 后猪 poof 回原位、锅位不变；随后真鼠标按预览进 3 锅，**147f955：1555→2968→4943（B/新纪录）**；
-  **ce2bc92（加金锅深蓝场景）：1425→3441→6733（A/新纪录）**；再来一局不重复弹卡、退出画布回 1。
-  脚部真机 kick 帧已用新 434×486 清理图，无锯齿/黑洞；深蓝场景下脚 FX 拖影、金色「没 进」横幅和锅名清晰。
+- F9 试玩反馈（2026-12-15 晚，build 147f955 → 38bac7c，staging）：首次进金锅先弹 3 步玩法卡（`aiStarted=false`、猪/锅不动）→ 点开踢；
+  2.1s 内 Boss 位移 0（`attack`）；`? 怎么玩` 暂停/继续正常；故意 miss（预览 210 vs 锅 934/769）→ 横幅/HUD/锅名/提示引导重踢，
+  0.42s 后猪 poof 回原位、锅位不变；随后真鼠标按预览进 3 锅：**147f955 1555→2968→4943（B/新纪录）**；
+  **撤掉整屏背景后的 38bac7c：1567→3227→5135（B/新纪录、3 心）**；再来一局不重复弹卡、退出画布回 1。
+- **F9 二次修复（必须记住）**：中间 build ce2bc92 曾为浅色宿主对比度给 `.fg-root.fg-kickboss` 铺整屏深蓝渐变；
+  用户当场报“乐恩脚 BOSS 像单独跳进一个页面 + 猪隐身”。根因：猪由宿主 renderer 画在游戏层下方，整屏底把它和宿主页一起盖住（并没有真实导航）。
+  已撤回整屏背景（`adedcea`），恢复透明叠层；只给 `.fg-banner` 加局部暗底。staging build 38bac7c：**page target 1 / `frameNavigated` 0 / URL 不变 / `.fg-root` 背景透明**，
+  开场/开始/踢空回位/进锅截图里猪与宿主页全程可见，横幅暗底清晰。
+  脚部真机 kick 帧已用新 434×486 清理图，无锯齿/黑洞。
   期间 staging 存档的 `secondLife.status` 是唯一一次仅 staging 的临时 `away` 状态；改回 `home` 后验证，未触真实存档。
 
-**R8 明确不做**：结算奖励、日记/食材/库存、宿主存档字段、`/fight/*` 路由、独立排行榜、iframe/新窗口/第二只猪、键盘战斗输入。
+**R8 明确不做**：结算奖励、日记/食材/库存、宿主存档字段、`/fight/*` 路由、独立排行榜、iframe/新窗口/第二只猪、键盘战斗输入；
+**也不得用整屏背景把宿主页/宿主 renderer 的猪盖住**（会像单独页面且猪隐身，用户 2026-12-15 晚实测打回）。
 旧样片里的卡牌、铁头/求饶、按饱食度分难度不进入当前版本；`design/fight-demo.html` 仅作设计参考，不再加规则。
 
 **R8 后续可调**：金锅模式的起手冷却（2.4/2.0/1.6s）、连发（1/2/3）、锅半径（80）与 B/A/S 门槛（2900/5200/7000）
