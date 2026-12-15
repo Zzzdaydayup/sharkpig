@@ -3,9 +3,9 @@
 本目录是 V5 体验层重构的真机截图、素材生成脚本/提示词与预览工具。
 产品契约与这次重构的来龙去脉见 [docs/TRAVEL-V5-SPEC.md](../../docs/TRAVEL-V5-SPEC.md)；旧 V3/V4 文档保留为历史。
 
-## 截图（真实宿主状态 + 真实构建 + 真实图集/素材，820×780，面板 500 高）
+## 截图（真实宿主状态 + 真实构建 + 真实图集/素材；820×780 与 856×495，面板 500 高）
 
-播放顺序建议：`home-room` → `home-garden` → `post-office` → `away` → `away-postcard` → `parcel-open` → `parcel-back` → `book-later` → `cabinet` → `gacha` → `gacha-open` → `home-night`。
+播放顺序建议：`home-room` → `home-garden` → `post-office` → `away` → `away-postcard` → `parcel-open` → `parcel-back` → `book` → `book-card` → `book-later` → `cabinet` → `gacha` → `gacha-insert` → `gacha-capsules` → `gacha-open` → `gacha-short` → `home-night`。
 
 | 文件 | 内容 |
 |---|---|
@@ -14,17 +14,23 @@
 | [post-office.png](post-office.png) | 小邮局：柜台后的鸽子邮差、明信片架、右侧扭蛋机、柜台边的鲨猪 |
 | [away.png](away.png) | 不在家：屋里没有猪；窗里是「远方的窗」——图集小猪、雨、缓行火车、夜城；明信片钉在墙上；小生灵留在家里 |
 | [away-postcard.png](away-postcard.png) | 途中明信片正面：原创水彩插画 + 手写题名 + 邮票/邮戳/日期/胶带（这张是突尼斯；霍巴特在 `postcard-hobart.jpg`） |
-| [away-postcard-back.png](away-postcard-back.png) | 明信片背面：便条、「在路上」小签、日期、邮戳小涂鸦；可展开旅行手账 |
+| [away-postcard-back.png](away-postcard-back.png) | 明信片背面：便条、「在路上」小签、日期、邮戳小涂鸦；可展开「这趟小记」 |
 | [return.png](return.png) | 归来：鲨猪回到小屋，地毯上放着包裹（不弹整页文字） |
 | [parcel-open.png](parcel-open.png) | 拆开包裹：一张新明信片（这里曼谷用城市图兜底排版）+「这次带回来的」纪念物小票 |
-| [parcel-back.png](parcel-back.png) | 翻到背面 + 展开手账：便条、几行字、同行朋友/纪念物/一点变化 |
+| [parcel-back.png](parcel-back.png) | 翻到背面 + 展开这趟小记：便条、几行字、同行朋友/纪念物/一点变化 |
 | [parcel-close.png](parcel-close.png) | 修 bug 回归：拆包明信片后用真实 `mousedown` 点关闭 → 只合上明信片，**旅行面板保持打开**（回到有猪的小屋） |
 | [postcard-close.png](postcard-close.png) | 修 bug 回归：away 的墙上明信片翻面后用真实 `mousedown` 关闭 → 回到 away 的远窗小屋，面板不关闭 |
-| [book.png](book.png) | 手账：整本可翻页，一页一张明信片正反面（利马原创插画） |
-| [book-later.png](book-later.png) | 手账后页：开普敦背面；末页为旧邮册（保留 V3/V4 已拥有的旧卡） |
+| [book.png](book.png) | **手账 = 摊开的旅行明信片册**：一页 4 张缩略卡（左右页各 2 张；图/手写城名/日期/小邮票/胶带/友·伴·物记号），不是单张明信片；底部只翻页 + 提示「点一张，拿起来看」 |
+| [book-card.png](book-card.png) | 从册页点一张缩略卡 → 才「拿起来」看这张单张明信片的正反面（`data-v5-pc-from-book="1"`）；合上回到原册页 |
+| [book-card-close.png](book-card-close.png) | 从册页打开单张后关闭 → 回到手账原页（不是回场景，也不关面板） |
+| [book-later.png](book-later.png) | 手账末页：旧邮册（保留 V3/V4 已拥有的旧卡）；旧卡留在册子最后 |
 | [cabinet.png](cabinet.png) | 木质小生灵柜：8 SSR / 16 SR / 16 R 三层；已拥有彩色、未拥有剪影；右侧大图/怪癖/UP |
-| [gacha.png](gacha.png) | 邮局扭蛋机近景：机器、摇柄、硬币（1 枚 / 一小卷 10 枚）、本期 UP、小票 |
-| [gacha-open.png](gacha-open.png) | 十颗拧开：十连结果托盘（SSR 金 / SR 紫 / R 米蓝、NEW、重复→邮票、再摇一次） |
+| [gacha.png](gacha.png) | **真扭蛋机**：打开的初始页就是一台大机器站在木台上；无右栏空白、无投币药丸按钮；下方小木盘里两枚实物票币（一枚 / 一小卷 10 枚，CSS 画的铜币卷）、右侧黄铜摇柄、挂机 UP 小海报、小纸签规则 |
+| [gacha-insert.png](gacha-insert.png) | 把十枚票币投入后：投币口发光、机上小牌「已投 10 枚」、摇柄亮起并提示「转一下」；票币盘渐隐 |
+| [gacha-capsules.png](gacha-capsules.png) | 摇完出蛋：油墨胶囊排在木托盘里（一颗颗「点开」/「全部打开」）；机器缩到左边；此时 UP/小票收起 |
+| [gacha-open.png](gacha-open.png) | 十颗拧开：SSR 金 / SR 紫 / R 米蓝、NEW、重复→邮票；「再摇一次」重新请求，不本地重放 |
+| [gacha-short.png](gacha-short.png) / [gacha-open-short.png](gacha-open-short.png) | 用户真机同尺寸 **856×495** 的扭蛋初始页 / 十连结果：机器、票币、摇柄、托盘、按钮全在视口内，无裁切、无缺字 |
+| [book-short.png](book-short.png) / [book-card-short.png](book-card-short.png) | 856×495 的册页 / 从册页拿起的单张明信片：一屏完整 |
 | [home-night.png](home-night.png) | 21 点夜灯：轻量夜色 + 暖灯 + 小生灵；仍在同一间小屋生活 |
 
 > 预览为静帧禁用了 CSS 入场动画（headless 的 virtual-time 会停在 0%），并固定了本地小时（15/16/18/21）；
@@ -36,8 +42,9 @@
 node scripts/build-client.mjs
 $env:SPG_SHOT_CLIENT = "$env:TEMP\spg-v5-client.js"
 Copy-Item lib/client.js $env:SPG_SHOT_CLIENT -Force
-node design/travel-v5/shots.mjs                 # 全部 17 张
+node design/travel-v5/shots.mjs                 # 全部 25 张（含 856×495 短视口 4 张）
 node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
+node design/travel-v5/shots.mjs --only=gacha-short --size=856,495
 ```
 
 - `shots.mjs` 起临时 `createHost`（临时 DSH home，不碰用户存档），用真实 `core` 预计算扭蛋十连；
@@ -61,8 +68,9 @@ node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
 ## 验证（2026-12-15）
 
 - `npm test` **841/841**（V5 新增：capsules core 16 + capsules 集成 9；旧 132 卡/旧 gacha 测试不回归）。
-- `node --test test/client/*.test.mjs` **164/164**（旧 118 + `travel-world.test.mjs` 15 + `world-stage.test.mjs` 31）。
-- `node scripts/build-client.mjs --check`：28 片段、24111 行、1,269,449 B、`build 540927ba…`、fileSha `b1bd13c9…`（关闭浮层 bug 修复后的最终构建）。
+- `node --test test/client/*.test.mjs` **165/165**（旧 118 + `travel-world.test.mjs` 16 + `world-stage.test.mjs` 31）。
+- `node scripts/build-client.mjs --check`：28 片段、24605 行、1,309,695 B、`build 147f9550…`、fileSha `2f58c022…`（V5.1 手账册页 + 真扭蛋机 + 票币标签修复）。
 - **关闭浮层 bug 回归**：修复前用真实 `mousedown` 点关闭会触发 DSH `panelOutside` 把整块旅行面板关掉（`parcel-close.png` 曾是「开始专注」主界面）；修复后 `parcel-close.png` / `postcard-close.png` 回到相应小屋且面板保持打开，`parcel-open.png` / `book.png` 等浮层依旧全屏完整。根因：portal 到 `document.body` 的浮层不在 `.spg` 内；现改为 portal 到旅行面板 `.spg.spg-travelpanel`（`.tw-veil` 仍 `position:fixed` 全屏居中，不受 500px 面板裁剪）。
-- **真实 3080**：`/state.debug.build.client.hash = b1bd13c9e6139864` 与仓库 `lib/client.js` 前 16 位、bytes 1,269,449 一致（纯客户端修复，无需重启宿主）；`/life/art` v5 关键图全 200；用户档案：home、stamps=21、最新霍巴特已看、旧 9 卡保留、capsules 0 抽、clovers=3。
+- **V5.1 票币标签修复**：`tw-tender-roll` 同时用在按钮和内层币卷 span 上，按钮被压成 32px 高的 block，第二枚标签溢出托盘/面板底边（856×495 裁切）。按钮移除该后缀类后，两枚标签均完整落在票币盘内；短视口复拍无裁切。
+- **真实 3080**：`/state.debug.build.client.hash = 2f58c022c0654178` 与仓库 `lib/client.js` 前 16 位、bytes 1,309,695 一致（纯客户端，无需重启宿主）；`/life/art` v5 关键图全 200；用户档案：home、stamps=21、最新霍巴特已看、旧 9 卡保留、capsules 0 抽、clovers=3。
 - 真实 3080 部署与用户存档迁移见 [docs/TRAVEL-V5-SPEC.md](../../docs/TRAVEL-V5-SPEC.md) 的「落地验证」；真机截图全部来自真实 `lib/client.js`、真实宿主与真实素材。

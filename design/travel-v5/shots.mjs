@@ -317,7 +317,17 @@ window.fetch = (url, opts) => {
           const cs = getComputedStyle(el);
           return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), op: cs.opacity, tf: cs.transform, an: cs.animationName, fl: cs.filter };
         };
+        const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom) }; };
         o.geom = { root: q('.tw-root'), stage: q('.tw-stage-wrap'), world: q('.v5w'), panel: q('.spg-travelpanel'), head: q('.spg-head') };
+        o.geom.gacha = q('.tw-gacha');
+        o.geom.gWorld = q('.tw-gacha-world');
+        o.geom.coins = q('.tw-gacha-coins');
+        o.geom.labels = Array.from(document.querySelectorAll('.tw-tender-label')).map(rectOf);
+        o.geom.tenders = Array.from(document.querySelectorAll('.tw-tender')).map(rectOf);
+        o.geom.gLeft = q('.tw-gacha-left');
+        o.geom.book = q('.tw-book');
+        o.geom.bookFoot = q('.tw-book-foot');
+        o.geom.pcModal = q('.tw-pc-modal');
         document.body.setAttribute('data-probe', JSON.stringify(o));
       } catch (err) { document.body.setAttribute('data-probe', 'err:' + err.message); }
     }, 4500);
@@ -340,6 +350,8 @@ window.fetch = (url, opts) => {
       flip: '[data-v5-action="postcard-flip"]',
       more: '[data-v5-action="postcard-more"]',
       booknext: '[data-v5-action="book-next"]',
+      bookprev: '[data-v5-action="book-prev"]',
+      bookcard: '[data-v5-book-card]',
       bookflip: '[data-v5-action="book-flip"]',
       bookmore: '[data-v5-action="book-more"]',
       coin10: '[data-v5-action="coin-10"]',
@@ -411,12 +423,13 @@ function findChrome() {
   throw new Error('没找到 Chrome/Edge；设 CHROME_PATH');
 }
 
-function shoot(url, outPath) {
+function shoot(url, outPath, sizeArg) {
   const chrome = findChrome();
   const profile = mkdtempSync(join(tmpdir(), 'spg-shot-profile-'));
+  const winSize = sizeArg || (process.argv.find((a) => a.startsWith('--size=')) || '--size=820,780').slice(7);
   const args = [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-    '--window-size=820,780', '--force-device-scale-factor=2', '--run-all-compositor-stages-before-draw',
+    '--window-size=' + winSize, '--force-device-scale-factor=2', '--run-all-compositor-stages-before-draw',
     '--virtual-time-budget=11000', '--user-data-dir=' + profile, '--screenshot=' + outPath, url,
   ];
   return new Promise((resolveShot, reject) => {
@@ -547,10 +560,18 @@ async function main() {
       { name: 'parcel-close', fixture: 'return', auto: 'parcel,closereal', hour: 15 },
       { name: 'postcard-close', fixture: 'away', auto: 'postcard,flip,closereal', hour: 18 },
       { name: 'book', fixture: 'home', auto: 'desk', hour: 15 },
-      { name: 'book-later', fixture: 'home', auto: 'desk,booknext,bookflip', hour: 15 },
+      { name: 'book-later', fixture: 'home', auto: 'desk,booknext', hour: 15 },
+      { name: 'book-card', fixture: 'home', auto: 'desk,bookcard', hour: 15 },
+      { name: 'book-card-close', fixture: 'home', auto: 'desk,bookcard,closereal', hour: 15 },
       { name: 'cabinet', fixture: 'home', auto: 'shelf', hour: 15 },
       { name: 'gacha', fixture: 'home', auto: 'door,gate,machine', hour: 15 },
+      { name: 'gacha-insert', fixture: 'home', auto: 'door,gate,machine,coin10', hour: 15 },
+      { name: 'gacha-capsules', fixture: 'home', auto: 'door,gate,machine,coin10,crank', capsuleShot, hour: 15 },
       { name: 'gacha-open', fixture: 'home', auto: 'door,gate,machine,coin10,crank,openall', capsuleShot, hour: 15 },
+      { name: 'gacha-short', fixture: 'home', auto: 'door,gate,machine', hour: 15, size: '856,495' },
+      { name: 'gacha-open-short', fixture: 'home', auto: 'door,gate,machine,coin10,crank,openall', capsuleShot, hour: 15, size: '856,495' },
+      { name: 'book-short', fixture: 'home', auto: 'desk', hour: 15, size: '856,495' },
+      { name: 'book-card-short', fixture: 'home', auto: 'desk,bookcard', hour: 15, size: '856,495' },
     ];
     const onlyArg = process.argv.find((a) => a.startsWith('--only='));
     const only = onlyArg ? onlyArg.slice(7).split(',').map((s) => s.trim()).filter(Boolean) : null;
@@ -617,8 +638,10 @@ async function main() {
       const sceneArg = (process.argv.find((a) => a.startsWith('--scene=')) || '--scene=home').slice(8);
       const chrome = findChrome();
       const profile = mkdtempSync(join(tmpdir(), 'spg-shot-debug-'));
+      const dbgSize = (process.argv.find((a) => a.startsWith('--size=')) || '--size=856,495').slice(7);
       const child = spawn(chrome, [
-        '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+        '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
+        '--window-size=' + dbgSize, '--force-device-scale-factor=2', '--run-all-compositor-stages-before-draw',
         '--virtual-time-budget=11000', '--user-data-dir=' + profile,
         '--enable-logging=stderr', '--v=1', '--dump-dom', base + '/page?scene=' + encodeURIComponent(sceneArg) + '&probe=1',
       ], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -639,7 +662,7 @@ async function main() {
     for (const s of scenes) {
       const out = join(OUT, s.name + '.png');
       if (existsSync(out)) unlinkSync(out);
-      await shoot(base + '/page?scene=' + s.name, out);
+      await shoot(base + '/page?scene=' + s.name, out, s.size);
       console.log('✓ ' + s.name + '.png');
     }
   } finally {

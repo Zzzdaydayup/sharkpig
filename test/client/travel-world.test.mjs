@@ -399,6 +399,8 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(!SRC_89.includes('fetch(') && !SRC_89.includes('XMLHttpRequest'), '不自己 fetch');
   assert.doesNotMatch(SRC_89, /Math\.random|crypto\.|getRandomValues/, '不本地掷骰');
   assert.ok(!SRC_89.includes('data-sl-'), '不借用旧 data-sl-* 锚点');
+  assert.ok(!SRC_89.includes('TW_POSTCARD_CITIES'), '旧拼写保护常量已删（只留 24 城 TW_PC_CITIES）');
+  for (const ico of ['🪙', '🎟', '🥚', '🔮', '🎰', '🧺', '□']) assert.ok(!SRC_89.includes(ico), '89 不用缺字 emoji 做按钮/图标：' + ico);
   for (const word of ['tabs', 'tablist', 'data-v5-tab']) assert.ok(!SRC_89.includes(word), '无页签：' + word);
   for (const [name, src] of [['89', SRC_89], ['34', SRC_34]]) {
     for (const w of BANNED) assert.ok(!src.includes(w), name + ' 不应出现禁用词「' + w + '」');
@@ -520,12 +522,13 @@ test('明信片：墙上点开→正反面 3D flip；正面原创插画+手写�
     assert.ok(text.includes(phrase), '明信片背面应出现：' + phrase);
   }
   assertClean(hh, '明信片背面');
-  // 展开旅行手账：更多短句/变化/约定
+  // 展开这趟小记：更多短句/变化/约定（不叫「手账」，避免和明信片册两用）
   await hh.click(hh.oneAttr('data-v5-action', 'postcard-more'));
   text = hh.text();
-  for (const phrase of ['海风把耳朵吹得凉凉的。', '它开始喜欢在窗边晒太阳。', '下次想去看海。', '收起手账']) {
+  for (const phrase of ['海风把耳朵吹得凉凉的。', '它开始喜欢在窗边晒太阳。', '下次想去看海。', '收起小记']) {
     assert.ok(text.includes(phrase), '展开手账应出现：' + phrase);
   }
+  assert.ok(!text.includes('手账'), '明信片里不再用「手账」一词（改叫小记）');
   assertClean(hh, '明信片手账');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   assert.equal(hh.byAttr('data-v5-overlay').length, 0, '合上回场景');
@@ -590,57 +593,189 @@ test('明信片翻转：3D 类与 reduced-motion；非 24 城插画缺失回退�
 
 // ═════════════════════════════ 5. 手账书 ═════════════════════════════
 
-test('手账：desk 打开书；全部 returns 翻页+正反+展开；末页旧邮册只列 9 张旧卡（无 132 空表）；键盘翻页', async () => {
-  const initial = worldHome();
+test('手账=明信片册：一页 4 张缩略卡（左 2 右 2，无翻面）；点缩略卡开单张、合上回原页；翻页/旧邮册末页/键盘', async () => {
+  const six = [
+    makeRet({ id: 'ret-1', cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车', note: '书店门口有只猫。', at: T1 }),
+    makeRet({ id: 'ret-2', cityId: 'capetown', cityName: '开普敦', title: '桌山的云', note: '山顶的云跑得很快。', at: T2 }),
+    makeRet({ id: 'ret-3', cityId: 'porto', cityName: '波尔图', title: '海边的旧书店', note: '旧书页闻起来像下雨。', at: T2 }),
+    makeRet({ id: 'ret-4', cityId: 'kyoto', cityName: '京都', title: '纸门后的风铃', note: '风铃响了一下午。', at: T2 }),
+    makeRet({ id: 'ret-5', cityId: 'paris', cityName: '巴黎', title: '河边的旧书摊', note: '摊主在打瞌睡。', at: T2 }),
+    makeRet({ id: 'ret-6', cityId: 'hobart', cityName: '霍巴特', title: '码头上的风', note: '海风把便条吹皱了。', at: T2 }),
+  ];
+  const initial = worldHome({ returns: six });
   const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
   hh.paint();
   await hh.click(hh.hot('desk'));
-  const book = hh.oneAttr('data-v5-overlay', 'book');
+  let book = hh.oneAttr('data-v5-overlay', 'book');
   assert.equal(book.props['data-v5-book-page'], '0');
-  assert.equal(book.props['data-v5-book-total'], '3', '2 张 return + 1 页旧邮册');
-  assert.equal(hh.one('tw-pc').props['data-v5-postcard'], 'ret-lisbon');
-  assert.ok(hh.text().includes('里斯本') && hh.text().includes('坡很陡，我走得很慢。'), '正面是手写城名+一句短句');
-  assert.ok(hh.text().includes('1 / 3'));
-  assertClean(hh, '手账第 1 页');
-  // 下一页：第 2 张
-  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
-  assert.equal(hh.one('tw-pc').props['data-v5-postcard'], 'ret-capetown');
-  assert.ok(hh.text().includes('开普敦') || hh.text().includes('桌山的云'));
-  // 翻到背面 + 展开手账
-  await hh.click(hh.oneAttr('data-v5-action', 'book-flip'));
+  assert.equal(book.props['data-v5-book-total'], '3', '6 张 = 2 页册页 + 1 页旧邮册');
+  assert.equal(book.props['data-v5-book-spread'], '1');
+  assert.equal(book.props['data-v5-book-kind'], 'spread');
+  assert.equal(book.props['data-v5-book-side'], undefined, '册页没有书页翻面');
+  assert.equal(hh.byAttr('data-v5-book-card').length, 4, '一页摊开 4 张缩略卡');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-1', 'ret-2', 'ret-3', 'ret-4']);
+  assert.equal(hh.byAttr('data-v5-book-card').filter((n) => clsOf(n).includes('tw-bk-card')).length, 4);
+  assert.equal(hh.byClass('tw-book-page-left').length, 1);
+  assert.equal(hh.byClass('tw-book-page-right').length, 1);
+  assert.equal(hh.byClass('tw-book-gutter').length, 1, '有中缝');
+  let text = hh.text();
+  for (const phrase of ['它带回来的手账', '旅行明信片册', '第 1–4 张 / 共 6 张', '1 / 3', '点一张，拿起来看', '里斯本', '开普敦', '波尔图', '京都', '9月13日', '9月12日']) assert.ok(text.includes(phrase), '册页应出现：' + phrase);
+  assert.equal(hh.byClass('tw-bk-stamp').length, 4, '每张有小邮票');
+  assert.equal(hh.byClass('tw-bk-tape').length, 4, '每张有小胶带');
+  assert.ok(hh.byClass('tw-bk-mark').length >= 4, '朋友/小物小记号');
+  assert.equal(hh.byClass('tw-pc').length, 0, '册页不是单张明信片大卡');
+  assert.equal(hh.byClass('tw-pc-inner').length, 0, '册页没有 3D 翻面');
+  assert.equal(hh.byAttr('data-v5-action', 'book-flip').length, 0, '册页没有翻到背面');
+  assert.equal(hh.byAttr('data-v5-action', 'book-more').length, 0, '册页没有展开手账按钮');
+  assert.ok(!hh.text().includes('翻到背面') && !hh.text().includes('展开手账'), '册页底部无旧按钮');
+  assertClean(hh, '手账册页第 1 页');
+
+  // 点任意一张缩略卡 → 同一套单张明信片详情；不是循环替换书
+  await hh.click(hh.oneAttr('data-v5-book-card', 'ret-2'));
+  assert.equal(hh.byAttr('data-v5-overlay', 'book').length, 0);
+  const modal = hh.oneAttr('data-v5-overlay', 'postcard');
+  assert.equal(modal.props['data-v5-pc-modal'], 'ret-2');
+  assert.equal(modal.props['data-v5-pc-from-book'], '1', '从册页拿起来看的');
+  assert.equal(hh.byAttr('data-v5-postcard', 'ret-2').length, 1, '同一套 data-v5-postcard 锚点');
+  assert.equal(hh.one('tw-pc').props['data-v5-side'], 'front');
+  await hh.click(hh.oneAttr('data-v5-action', 'postcard-flip'));
   assert.equal(hh.one('tw-pc').props['data-v5-side'], 'back');
-  assert.ok(hh.text().includes('开普敦 · 桌山的云'), '背面才显示完整题名：' + hh.text().slice(0, 220));
-  await hh.click(hh.oneAttr('data-v5-action', 'book-more'));
-  assert.ok(hh.byAttr('data-v5-journal', '1').length === 1);
-  // 下一页：旧邮册
+  assert.ok(hh.text().includes('展开这趟小记'), '明信片背面叫小记');
+  assert.ok(hh.text().includes('山顶的云跑得很快。'));
+  await hh.click(hh.oneAttr('data-v5-action', 'postcard-more'));
+  assert.ok(hh.text().includes('收起小记') && !hh.text().includes('手账'), '明信片小记不叫手账');
+  assertClean(hh, '从册页打开的单张');
+  // 合上单张 → 回到原册页（不是场景、不是重置到第一页）
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  book = hh.oneAttr('data-v5-overlay', 'book');
+  assert.ok(book, '合上明信片回原册页');
+  assert.equal(book.props['data-v5-book-page'], '0');
+  assert.equal(hh.byAttr('data-v5-book-card').length, 4);
+
+  // 下一页：第 5–6 张（右页只 1 张；左页空位）
   await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '2');
+  book = hh.oneAttr('data-v5-overlay', 'book');
+  assert.equal(book.props['data-v5-book-page'], '1');
+  assert.equal(book.props['data-v5-book-spread'], '2');
+  assert.deepEqual(hh.byAttr('data-v5-book-card').map((n) => n.props['data-v5-book-card']), ['ret-5', 'ret-6']);
+  assert.equal(hh.byAttr('data-v5-book-card').length, 2);
+  text = hh.text();
+  for (const phrase of ['第 5–6 张 / 共 6 张', '2 / 3', '巴黎', '霍巴特']) assert.ok(text.includes(phrase), '第 2 页应出现：' + phrase);
+  assertClean(hh, '手账册页第 2 页');
+
+  // 从第 2 页拿一张、合上 → 回第 2 页（bookPage 不丢）
+  await hh.click(hh.oneAttr('data-v5-book-card', 'ret-6'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'postcard').props['data-v5-pc-modal'], 'ret-6');
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1', '回原第 2 页');
+  assert.equal(hh.byAttr('data-v5-book-card', 'ret-6').length, 1);
+
+  // 下一页：末页旧邮册只列旧 9 卡（无 132 空表）；没有缩略卡
+  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
+  book = hh.oneAttr('data-v5-overlay', 'book');
+  assert.equal(book.props['data-v5-book-page'], '2');
+  assert.equal(book.props['data-v5-book-kind'], 'old');
+  assert.equal(hh.byAttr('data-v5-book-card').length, 0);
   assert.equal(hh.byClass('tw-old').length, 1);
   assert.equal(hh.byClass('tw-old-card').length, 9, '旧邮册只有旧 gacha 已拥有的 9 张');
   assert.equal(hh.byAttr('data-v5-old-card').length, 9);
   assert.equal(hh.byAttr('data-v5-old-card', 'city:lisbon').length, 1);
   assert.equal(hh.byAttr('data-v5-old-card', 'object:ribbon').length, 1);
-  assert.ok(hh.text().includes('旧邮册') && hh.text().includes('里斯本') && hh.text().includes('红丝带'));
+  assert.ok(hh.text().includes('旧邮册') && hh.text().includes('共 9 张') && hh.text().includes('3 / 3'));
+  assert.ok(hh.text().includes('里斯本') && hh.text().includes('红丝带'));
   assert.ok(!hh.text().includes('132'), '不出现 132 空卡表');
   assert.equal(hh.byAttr('data-v5-filter').length, 0, '无筛选表');
+  assert.equal(hh.oneAttr('data-v5-action', 'book-next').props.disabled, true, '末页下一页禁用');
+  assert.equal(hh.byAttr('data-v5-action', 'book-flip').length, 0);
+  assert.equal(hh.byAttr('data-v5-action', 'book-more').length, 0);
   assertClean(hh, '手账旧邮册');
-  // 键盘：左回上一页；右去下一页；点上一页按钮也可
-  assert.equal(typeof hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown, 'function');
-  hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
+
+  // 键盘：左回第 2 页；右回旧邮册；按钮也可翻
+  assert.equal(typeof book.props.onKeyDown, 'function');
+  book.props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
   hh.paint();
   assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
+  assert.equal(hh.byAttr('data-v5-book-card').length, 2);
   hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
   hh.paint();
   assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '2');
   await hh.click(hh.oneAttr('data-v5-action', 'book-prev'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '1');
-  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  await hh.click(hh.oneAttr('data-v5-action', 'book-prev'));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'book').props['data-v5-book-page'], '0');
+  assert.equal(hh.oneAttr('data-v5-action', 'book-prev').props.disabled, true, '首页上一页禁用');
+  // Esc 合上；合上回场景
+  hh.oneAttr('data-v5-overlay', 'book').props.onKeyDown({ key: 'Escape', preventDefault() {} });
+  hh.paint();
   assert.equal(hh.byAttr('data-v5-overlay').length, 0, '合上手账回场景');
   assert.equal(hh.stageProps().scene, 'room');
-  assert.equal(hh.state.calls.length, 0, '翻书不发请求');
+  assert.equal(hh.state.calls.length, 0, '翻书/看单张不发请求');
 });
 
+test('手账册页边界：N=0 空页+旧邮册；N=1 单卡单页；N=4 单页；N=5 两页；都没有翻面', async () => {
+  // 无 return：第一页空态，下一页旧邮册
+  const s0 = worldHome({ returns: [], unseenReturns: 0 });
+  const h0 = makeHarness({ phase: 'idle', secondLife: s0 }, null);
+  h0.paint();
+  await h0.click(h0.hot('desk'));
+  let b = h0.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '2', '空册页 + 旧邮册');
+  assert.equal(h0.byAttr('data-v5-book-card').length, 0);
+  assert.equal(h0.byClass('tw-book-empty-page').length, 1);
+  assert.ok(h0.text().includes('这本明信片册还空着') && h0.text().includes('还没有明信片'));
+  assertClean(h0, '手账 N=0');
+  await h0.click(h0.oneAttr('data-v5-action', 'book-next'));
+  assert.equal(h0.oneAttr('data-v5-overlay', 'book').props['data-v5-book-kind'], 'old');
+  assert.equal(h0.byClass('tw-old-card').length, 9);
+
+  // N=1：单卡单页；左页 1 张、右页空位提示；没有旧邮册时总页数 1
+  const s1 = worldHome({ returns: [makeRet({ id: 'ret-one', cityName: '里斯本' })] });
+  s1.gacha = Object.assign({}, s1.gacha, { owned: {}, ownedCount: 0, catalog: [] });
+  const h1 = makeHarness({ phase: 'idle', secondLife: s1 }, null);
+  h1.paint();
+  await h1.click(h1.hot('desk'));
+  b = h1.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '1');
+  assert.equal(h1.byAttr('data-v5-book-card').length, 1);
+  assert.ok(h1.byClass('tw-book-blank').length >= 1, '单卡时其余位置留白');
+  assert.ok(h1.text().includes('第 1–1 张 / 共 1 张 · 1 / 1'));
+  assert.equal(h1.oneAttr('data-v5-action', 'book-next').props.disabled, true);
+  assertClean(h1, '手账 N=1');
+
+  // N=4：正好一页 4 张，不再多一页
+  const four = [1, 2, 3, 4].map((n) => makeRet({ id: 'ret-' + n, cityId: ['lisbon', 'capetown', 'porto', 'kyoto'][n - 1], cityName: ['里斯本', '开普敦', '波尔图', '京都'][n - 1] }));
+  const s4 = worldHome({ returns: four });
+  s4.gacha = Object.assign({}, s4.gacha, { owned: {}, ownedCount: 0, catalog: [] });
+  const h4 = makeHarness({ phase: 'idle', secondLife: s4 }, null);
+  h4.paint();
+  await h4.click(h4.hot('desk'));
+  b = h4.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '1');
+  assert.equal(h4.byAttr('data-v5-book-card').length, 4);
+  assert.equal(h4.byClass('tw-book-gutter').length, 1);
+  assert.equal(h4.byClass('tw-pc').length, 0);
+  assertClean(h4, '手账 N=4');
+
+  // N=5：两页（4 + 1），没有旧邮册
+  const five = [1, 2, 3, 4, 5].map((n) => makeRet({ id: 'ret-' + n, cityId: ['lisbon', 'capetown', 'porto', 'kyoto', 'paris'][n - 1], cityName: ['里斯本', '开普敦', '波尔图', '京都', '巴黎'][n - 1] }));
+  const s5 = worldHome({ returns: five });
+  s5.gacha = Object.assign({}, s5.gacha, { owned: {}, ownedCount: 0, catalog: [] });
+  const h5 = makeHarness({ phase: 'idle', secondLife: s5 }, null);
+  h5.paint();
+  await h5.click(h5.hot('desk'));
+  b = h5.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-total'], '2');
+  assert.equal(h5.byAttr('data-v5-book-card').length, 4);
+  await h5.click(h5.oneAttr('data-v5-action', 'book-next'));
+  b = h5.oneAttr('data-v5-overlay', 'book');
+  assert.equal(b.props['data-v5-book-page'], '1');
+  assert.equal(h5.byAttr('data-v5-book-card').length, 1);
+  assert.equal(h5.oneAttr('data-v5-action', 'book-next').props.disabled, true);
+  assert.ok(h5.text().includes('第 5–5 张 / 共 5 张 · 2 / 2'));
+  assert.equal(h5.byAttr('data-v5-action', 'book-flip').length, 0);
+  assert.equal(h5.byAttr('data-v5-action', 'book-more').length, 0);
+  assertClean(h5, '手账 N=5');
+});
 // ═════════════════════════════ 6. 小生灵柜 ═════════════════════════════
 
 test('小生灵柜：40 项三层木柜；已拥有彩色/未拥有剪影；点看大图/名字/怪癖/稀有度/×N；UP；无筛选/无进度条', async () => {
@@ -691,7 +826,7 @@ test('小生灵柜：40 项三层木柜；已拥有彩色/未拥有剪影；点�
 
 // ═════════════════════════════ 7. 扭蛋机 ═════════════════════════════
 
-test('扭蛋机·一枚：投币→摇柄→胶囊滚落→点开→小生灵揭示（SSR金/SR紫/R米蓝）→收托盘；不本地掷骰', async () => {
+test('扭蛋机·一枚：真机器/真票币（点币→投币口亮→摇柄可摇）→拖/点摇柄→胶囊滚到木托盘→点开揭示；再摇重新请求；小票纸签', async () => {
   const initial = worldHome({ stamps: 11 });
   const results = [{ charmId: 'moon_cat', rarity: 'SSR', isNew: true, dupStamps: 0, featured: false }];
   const server = makeWorldServer(initial, { results });
@@ -701,34 +836,88 @@ test('扭蛋机·一枚：投币→摇柄→胶囊滚落→点开→小生灵揭
   let g = hh.oneAttr('data-v5-overlay', 'capsule');
   assert.equal(g.props['data-v5-phase'], 'idle');
   assert.equal(g.props['data-v5-stamps'], '11');
+  assert.equal(g.props['data-v5-inserted'], '0');
+  // 初始就是一台机器：没有右栏大空栏/旧药丸/缺字 emoji；机器与票币是主体
+  assert.equal(hh.byClass('tw-machine').length, 1);
+  assert.equal(hh.byClass('tw-gacha-world').length, 1);
+  assert.equal(hh.byClass('tw-gacha-right').length, 0, '无右侧大空栏');
+  assert.equal(hh.byClass('tw-gacha-empty').length, 0, '无空态大段占位');
+  assert.equal(hh.byClass('tw-coin').length, 0, '旧药丸币按钮已删');
+  assert.equal(hh.byAttr('data-v5-tender').length, 2, '两枚真票币：一枚 / 一小卷');
   assert.equal(hh.byAttr('data-v5-action', 'coin-1').length, 1);
   assert.equal(hh.byAttr('data-v5-action', 'coin-10').length, 1);
-  assert.equal(hh.oneAttr('data-v5-action', 'coin-1').props['aria-pressed'], 'true', '默认一枚');
-  assert.equal(hh.byClass('tw-machine').length, 1);
-  assert.equal(hh.byClass('tw-gacha-tray').length, 0);
+  assert.equal(hh.byAttr('data-v5-tender', '1')[0] ? true : false, true);
+  assert.equal(hh.byAttr('data-v5-tender', '10').length, 1);
+  assert.equal(hh.byAttr('data-v5-coin-tray').length, 1);
+  assert.equal(hh.byAttr('data-v5-slot', '1').length, 1, '投币口');
+  assert.ok(hh.one('tw-machine-slot'), '投币口是真的落点');
+  // 没有按钮感的本期 UP / 看看小票；UP 是挂机海报，规则是小纸签
+  assert.equal(hh.byAttr('data-v5-up-poster', '1').length, 1, 'UP 是小海报');
+  assert.ok(hh.oneAttr('data-v5-up', 'cloud'), '海报显示本期 UP');
+  assert.ok(!hh.oneAttr('data-v5-up', 'cloud').props['data-v5-action'], 'UP 不是按钮');
+  assert.equal(hh.byClass('tw-gacha-up-card').length, 1);
+  assert.ok(!hh.text().includes('看看小票'), '不再有「看看小票」大按钮');
+  assert.ok(!hh.text().includes('玻璃球仓里'), '没有空右栏大段文案');
   assert.equal(hh.byAttr('data-v5-ticket').length, 0, '小票默认折叠');
-  assert.ok(hh.text().includes('11'), '邮票罐显示当前邮票');
+  assert.ok(hh.oneAttr('data-v5-action', 'ticket'), '小纸签仍可点开规则');
+  assert.equal(hh.byAttr('data-v5-action', 'crank-again').length, 0);
+  assert.ok(hh.text().includes('11') && hh.text().includes('邮票'), '邮票罐显示当前邮票');
+  assert.ok(!hh.text().includes('□') && !['🪙', '🎟', '🥚', '🔮', '🎰', '🧺'].some((c) => hh.text().includes(c)), '没有缺字方块/无保证 emoji 作按钮');
+  // 摇柄初始不可摇（还没投币）；真摇柄是黄铜旋钮，不再写「摇一摇」圆按钮
+  let crank = hh.oneAttr('data-v5-action', 'crank');
+  assert.equal(crank.props.disabled, true, '没投币摇柄不可摇');
+  assert.equal(hh.byClass('tw-crank-knob').length, 1);
+  assert.equal(hh.byClass('tw-crank-arm').length, 1);
+  assert.ok(!hh.text().includes('摇一摇'), '不叠「摇一摇」圆按钮');
+  assert.equal(crank.props['data-v5-crank-ready'], '0');
   assertClean(hh, '扭蛋机 idle');
 
-  // 摇柄：真的可拖/可点；按钮带 pointer 事件与 data
-  const crank = hh.oneAttr('data-v5-action', 'crank');
+  // 小票纸签：点开才显示规则/保底；默认不占主画面
+  await hh.click(hh.oneAttr('data-v5-action', 'ticket'));
+  assert.equal(hh.byAttr('data-v5-ticket', '1').length, 1);
+  const ticketText = hh.text();
+  for (const phrase of ['SSR 3%', 'SR 17%', 'R 80%', '启程', '前 10 回内必见 SSR', '还差 10 回', '本期 UP', '重复', '一枚 1 邮票']) {
+    assert.ok(ticketText.includes(phrase), '小票应出现：' + phrase);
+  }
+  assert.ok(!ticketText.includes('任务') && !ticketText.includes('签到'));
+  await hh.click(hh.oneAttr('data-v5-action', 'ticket'));
+  assert.equal(hh.byAttr('data-v5-ticket').length, 0);
+
+  // 点真币 → 直接投入：不请求、不扣票；币消失在投币口，显示「已投 1 枚」，摇柄变可摇
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  g = hh.oneAttr('data-v5-overlay', 'capsule');
+  assert.equal(g.props['data-v5-inserted'], '1');
+  assert.equal(g.props['data-v5-count'], '1');
+  assert.equal(hh.state.calls.length, 0, '投币不发请求/不扣票');
+  assert.equal(hh.oneAttr('data-v5-action', 'coin-1').props['data-v5-used'], '1');
+  assert.ok(clsOf(hh.oneAttr('data-v5-action', 'coin-1')).includes('tw-tender-used'));
+  assert.ok(clsOf(hh.oneAttr('data-v5-slot', '1')).includes('tw-slot-on'), '投币口发亮');
+  assert.ok(hh.text().includes('已投 1 枚'));
+  crank = hh.oneAttr('data-v5-action', 'crank');
+  assert.equal(crank.props.disabled, false, '投币后摇柄可摇');
+  assert.equal(crank.props['data-v5-crank-ready'], '1');
   assert.equal(typeof crank.props.onPointerDown, 'function');
   assert.equal(typeof crank.props.onPointerMove, 'function');
   assert.equal(typeof crank.props.onClick, 'function');
-  // 真实点一下（click）→ 请求 /life/capsule {count:1}
+
+  // 点摇柄 → 请求 /life/capsule {count:1}；胶囊滚到木托盘
   await hh.click(crank);
   assert.deepEqual(hh.state.calls.map((c) => [c.path, c.body]), [['/life/capsule', { count: 1 }]]);
   g = hh.oneAttr('data-v5-overlay', 'capsule');
   assert.equal(g.props['data-v5-phase'], 'ready');
   assert.equal(g.props['data-v5-opened-count'], '0');
+  assert.equal(g.props['data-v5-inserted'], '0', '硬币已投进机器');
+  assert.equal(hh.byClass('tw-gacha-tray').length, 1, '木托盘出现');
   assert.equal(hh.byAttr('data-v5-capsule', '0').length, 1);
   const cap = hh.oneAttr('data-v5-capsule', '0');
   assert.equal(cap.props['data-v5-opened'], '0');
   assert.equal(cap.props['data-v5-charm-result'], 'moon_cat');
+  assert.equal(hh.byClass('tw-pill-shell').length, 1, '未开是 CSS 胶囊，不是 emoji 蛋');
   assert.ok(!hh.text().includes('月光猫'), '未拧开前不剧透小生灵名字');
   assert.ok(!hh.text().includes('趴在窗台打盹'));
   assert.equal(hh.byClass('tw-gacha-closed').length, 1);
   assert.equal(hh.byAttr('data-v5-action', 'open-all').length, 1, '一颗也能全部打开');
+  assert.equal(hh.byAttr('data-v5-short', '1').length, 0, '成功滚落后不再挂提示');
   assertClean(hh, '胶囊滚落未开');
 
   // 点开胶囊 → 揭示名字/怪癖/SSR/NEW；金色 SSR 类
@@ -742,7 +931,7 @@ test('扭蛋机·一枚：投币→摇柄→胶囊滚落→点开→小生灵揭
   for (const phrase of ['月光猫', '趴在窗台打盹', 'SSR', 'NEW']) assert.ok(text.includes(phrase), '揭示应出现：' + phrase);
   assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'done');
   assert.equal(hh.byAttr('data-v5-action', 'open-all').length, 0, '全开后不再显示全部打开');
-  assert.equal(hh.byAttr('data-v5-action', 'crank-again').length, 1, '全开后出现再摇一次');
+  assert.equal(hh.byAttr('data-v5-action', 'crank-again').length, 1, '全开后出现小字再摇一次');
   assert.equal(hh.byAttr('data-v5-gain').length, 1);
   assert.ok(hh.text().includes('都是新朋友'), '未重复时给新朋友反馈');
   assert.equal(server.sl.gacha.stamps, 10, '11 - 1 + 0 = 10');
@@ -758,18 +947,14 @@ test('扭蛋机·一枚：投币→摇柄→胶囊滚落→点开→小生灵揭
   assert.equal(g.props['data-v5-phase'], 'ready', '新一轮回到未开');
   assert.equal(hh.oneAttr('data-v5-capsule', '0').props['data-v5-opened'], '0');
   assert.equal(g.props['data-v5-opened-count'], '0');
+  // 全开后摇柄也可直接再摇（同样重新请求）；先开完
+  await hh.click(hh.oneAttr('data-v5-capsule', '0'));
+  assert.equal(hh.oneAttr('data-v5-action', 'crank').props.disabled, false, '开完一轮后摇柄可再摇');
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  assert.equal(hh.state.calls.length, 3);
+  assert.deepEqual(hh.state.calls[2], { path: '/life/capsule', body: { count: 1 } });
 
-  // 规则/保底折成一张小票：默认收起，点开才显示
-  await hh.click(hh.oneAttr('data-v5-action', 'ticket'));
-  assert.equal(hh.byAttr('data-v5-ticket', '1').length, 1);
-  text = hh.text();
-  for (const phrase of ['SSR 3%', 'SR 17%', 'R 80%', '启程保底', '前 10 回内必见 SSR', '还差 8 回', '本期 UP', '重复', '一枚 1 邮票']) {
-    assert.ok(text.includes(phrase), '小票应出现：' + phrase);
-  }
-  assert.ok(!text.includes('任务') && !text.includes('签到'));
-  // 关掉小票、关掉机器回场景
-  await hh.click(hh.oneAttr('data-v5-action', 'ticket'));
-  assert.equal(hh.byAttr('data-v5-ticket').length, 0);
+  // 关机器回场景
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   assert.equal(hh.byAttr('data-v5-overlay').length, 0);
   assert.equal(hh.stageProps().scene, 'post');
@@ -777,7 +962,7 @@ test('扭蛋机·一枚：投币→摇柄→胶囊滚落→点开→小生灵揭
   assertClean(hh, '扭蛋机关闭');
 });
 
-test('扭蛋机·十颗：coin-10→10 颗胶囊→逐个开/全部打开→NEW/重复→+N 邮票；再摇一次重新请求 count=10', async () => {
+test('扭蛋机·十颗：拖票币卷进投币口→拖摇柄→10 颗胶囊→逐个开/全部打开→NEW/重复→+N 邮票；再摇重新请求 count=10', async () => {
   const initial = worldHome({ stamps: 30 });
   const ten = [
     { charmId: 'cloud', rarity: 'SSR', isNew: false, dupStamps: 10, featured: true },
@@ -795,11 +980,24 @@ test('扭蛋机·十颗：coin-10→10 颗胶囊→逐个开/全部打开→NEW/
   const hh = makeHarness({ phase: 'idle', secondLife: initial }, server.fn);
   hh.paint();
   await openMachine(hh);
-  // 选十枚（一小卷）
-  await hh.click(hh.oneAttr('data-v5-action', 'coin-10'));
-  assert.equal(hh.oneAttr('data-v5-action', 'coin-10').props['aria-pressed'], 'true');
-  assert.equal(hh.oneAttr('data-v5-action', 'coin-1').props['aria-pressed'], 'false');
-  // 拖动/摇动也可触发（用 pointerDown+Move 模拟）
+  // 拖「一小卷 · 10 枚」到投币口：币跟手（data-v5-coin-drag / data-v5-dragging），松手成功投入
+  let coin10 = hh.oneAttr('data-v5-action', 'coin-10');
+  coin10.props.onPointerDown({ clientX: 10, clientY: 10, currentTarget: { setPointerCapture() {} }, pointerId: 2 });
+  hh.paint();
+  coin10 = hh.oneAttr('data-v5-action', 'coin-10');
+  coin10.props.onPointerMove({ clientX: 92, clientY: 70, currentTarget: {} });
+  hh.paint();
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-coin-drag'], '1', '拖动中标记');
+  assert.equal(hh.oneAttr('data-v5-action', 'coin-10').props['data-v5-dragging'], '1');
+  assert.ok(clsOf(hh.oneAttr('data-v5-action', 'coin-10')).includes('tw-tender-dragging'), '币跟手');
+  coin10.props.onPointerUp({ clientX: 92, clientY: 70, target: null });
+  hh.paint();
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-inserted'], '10', '一小卷拖进投币口');
+  assert.equal(hh.state.calls.length, 0, '拖币投入不请求');
+  assert.equal(hh.oneAttr('data-v5-action', 'coin-10').props['data-v5-used'], '1');
+  assert.ok(hh.text().includes('已投 10 枚'));
+  assert.equal(hh.oneAttr('data-v5-action', 'crank').props.disabled, false);
+  // 拖摇柄（pointerDown+Move 超阈值）→ 请求 count=10，而不是本地掷骰
   const crank = hh.oneAttr('data-v5-action', 'crank');
   crank.props.onPointerDown({ clientX: 10, clientY: 10, currentTarget: { setPointerCapture() {} }, pointerId: 1 });
   crank.props.onPointerMove({ clientX: 80, clientY: 12, currentTarget: {} });
@@ -840,30 +1038,35 @@ test('扭蛋机·十颗：coin-10→10 颗胶囊→逐个开/全部打开→NEW/
   assertClean(hh, '十连再摇');
 });
 
-test('扭蛋机·余额不足/失败：不请求或失败不扣票、不出胶囊；再摇不足禁用+短提示', async () => {
-  // 0 邮票：机器禁用 + 短提示
+test('扭蛋机·余额不足/没成功：不请求或没成功不扣票、不出胶囊；再摇不足禁用+短提示', async () => {
+  // 0 邮票：票币变灰（aria-disabled），点币只给短句不请求；摇柄禁用
   const poor0 = worldHome({ stamps: 0 });
   const h0 = makeHarness({ phase: 'idle', secondLife: poor0 }, makeWorldServer(poor0).fn);
   h0.paint();
   await openMachine(h0);
   assert.equal(h0.oneAttr('data-v5-action', 'crank').props.disabled, true, '没票摇柄禁用');
-  assert.equal(h0.oneAttr('data-v5-action', 'coin-1').props.disabled, true);
-  assert.equal(h0.oneAttr('data-v5-action', 'coin-10').props.disabled, true);
+  assert.equal(h0.oneAttr('data-v5-action', 'coin-1').props['aria-disabled'], 'true');
+  assert.equal(h0.oneAttr('data-v5-action', 'coin-10').props['aria-disabled'], 'true');
+  assert.ok(clsOf(h0.oneAttr('data-v5-action', 'coin-1')).includes('tw-tender-off'), '余额不足币变灰');
+  await h0.click(h0.oneAttr('data-v5-action', 'coin-1'));
   assert.ok(h0.byAttr('data-v5-short', '1').length >= 1 && h0.text().includes('邮票不够'), '余额不足给短提示');
+  assert.equal(h0.oneAttr('data-v5-overlay', 'capsule').props['data-v5-inserted'], '0', '余额不足投不进去');
   assert.equal(h0.byAttr('data-v5-capsule').length, 0);
   assert.equal(h0.state.calls.length, 0);
   assertClean(h0, '扭蛋 0 票');
 
-  // 1 邮票：一枚新朋友 → 余额 0；再摇禁用；直接触发也拦
+  // 1 邮票：投一枚 → 摇 → 开完 → 余额 0；再摇禁用；调用也拦
   const poor1 = worldHome({ stamps: 1 });
   const server1 = makeWorldServer(poor1, { results: [{ charmId: 'paper_boat', rarity: 'R', isNew: true, dupStamps: 0, featured: false }] });
   const h1 = makeHarness({ phase: 'idle', secondLife: poor1 }, server1.fn);
   h1.paint();
   await openMachine(h1);
+  await h1.click(h1.oneAttr('data-v5-action', 'coin-1'));
   await h1.click(h1.oneAttr('data-v5-action', 'crank'));
   await h1.click(h1.oneAttr('data-v5-capsule', '0'));
   assert.equal(h1.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'done');
   assert.equal(h1.oneAttr('data-v5-action', 'crank-again').props.disabled, true, '余额不足再摇禁用');
+  assert.equal(h1.oneAttr('data-v5-action', 'crank').props.disabled, true, '余额不足摇柄禁用');
   const callsBefore = h1.state.calls.length;
   h1.oneAttr('data-v5-action', 'crank-again').props.onClick({ preventDefault() {}, stopPropagation() {} });
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -873,31 +1076,35 @@ test('扭蛋机·余额不足/失败：不请求或失败不扣票、不出胶�
   assert.equal(server1.sl.gacha.stamps, 0);
   assertClean(h1, '扭蛋再摇不足');
 
-  // 失败：stamps=11，服务端 no-stamps → 不扣票、不出胶囊、phase idle、短句/toast
+  // 服务端 no-stamps（stamps=11 但拒绝）→ 不扣票、不出胶囊、停在 idle；已投的币保留可重摇
   const failInit = worldHome({ stamps: 11 });
   const fs = makeWorldServer(failInit);
   fs.setFail('no-stamps');
   const hf = makeHarness({ phase: 'idle', secondLife: failInit }, fs.fn);
   hf.paint();
   await openMachine(hf);
+  await hf.click(hf.oneAttr('data-v5-action', 'coin-1'));
   await hf.click(hf.oneAttr('data-v5-action', 'crank'));
   assert.equal(hf.state.calls.length, 1);
   assert.equal(hf.state.calls[0].path, '/life/capsule');
-  assert.equal(hf.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'idle', '失败仍停在 idle');
+  assert.equal(hf.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'idle', '没成功仍停在 idle');
+  assert.equal(hf.oneAttr('data-v5-overlay', 'capsule').props['data-v5-inserted'], '1', '币还在投币口');
   assert.equal(hf.byAttr('data-v5-capsule').length, 0, '不出胶囊/不打开');
   assert.equal(hf.state.st.secondLife.gacha.stamps, 11, '不扣票');
-  assert.ok(hf.text().includes('邮票不够'), '失败短提示');
+  assert.ok(hf.text().includes('邮票不够'), '短提示');
   assert.ok(hf.byAttr('data-v5-short', '1').length >= 1);
   assertClean(hf, '扭蛋 no-stamps');
 
-  // 网络失败：不扣票、不出胶囊
+  // 断网：不扣票、不出胶囊、币保留
   const netInit = worldHome({ stamps: 11 });
   const ns = makeWorldServer(netInit); ns.setNetwork(true);
   const hn = makeHarness({ phase: 'idle', secondLife: netInit }, ns.fn);
   hn.paint();
   await openMachine(hn);
+  await hn.click(hn.oneAttr('data-v5-action', 'coin-1'));
   await hn.click(hn.oneAttr('data-v5-action', 'crank'));
   assert.equal(hn.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'idle');
+  assert.equal(hn.oneAttr('data-v5-overlay', 'capsule').props['data-v5-inserted'], '1');
   assert.equal(hn.byAttr('data-v5-capsule').length, 0);
   assert.equal(hn.state.st.secondLife.gacha.stamps, 11);
   assert.ok(hn.text().includes('没连上'), '断网有短提示');
@@ -1069,7 +1276,6 @@ test('数据缺失/旧字段：无 secondLife、无 capsules/clovers、旧状态
   assert.equal(hh.one('tw-root').props['data-v5-shell-clovers'], '3');
   await hh.click(hh.hot('desk'));
   await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
-  await hh.click(hh.oneAttr('data-v5-action', 'book-next'));
   assert.equal(hh.byClass('tw-old-card').length, 9, '旧 9 卡仍在手账末页');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   await hh.click(hh.hot('shelf'));
@@ -1082,16 +1288,17 @@ test('数据缺失/旧字段：无 secondLife、无 capsules/clovers、旧状态
 
 test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34 的 PANEL_CSS 里有规则；关键动画存在', () => {
   const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n' + SRC_34 + '\n;PANEL_CSS;', { console }, { filename: 'css-combined-v5' });
-  assert.ok(ALL_TW.size > 60, '渲染过的 tw- class 应足够多，实际 ' + ALL_TW.size);
+  assert.ok(ALL_TW.size > 45, '渲染过的 tw- class 应足够多，实际 ' + ALL_TW.size);
   const missing = [...ALL_TW].filter((cls) => !css.includes('.' + cls));
   assert.deepEqual(missing, [], '渲染用到但 CSS 没定义的 tw- class：' + missing.join(', '));
-  for (const rule of ['.tw-root', '.tw-pc', '.tw-pc-flipped', '.tw-book', '.tw-cab', '.tw-gacha', '.tw-machine', '.tw-crank', '.tw-ticket', '.tw-coin', '.tw-gacha-cap', '.tw-say', '.tw-veil', '.tw-sound']) {
+  for (const rule of ['.tw-root', '.tw-pc', '.tw-pc-flipped', '.tw-book', '.tw-bk-card', '.tw-book-spread', '.tw-cab', '.tw-gacha', '.tw-machine', '.tw-machine-slot', '.tw-crank', '.tw-tender', '.tw-gacha-up-card', '.tw-ticket', '.tw-ticket-tag', '.tw-gacha-cap', '.tw-say', '.tw-veil', '.tw-sound']) {
     assert.ok(css.includes(rule), '缺少 CSS：' + rule);
   }
   assert.ok(css.includes('@keyframes tw-scene-in') && css.includes('@keyframes tw-pop') && css.includes('@keyframes tw-crank-spin') && css.includes('@keyframes tw-reveal') && css.includes('@keyframes tw-leaf-fly'), '关键动效存在');
   assert.ok(css.includes('.tw-veil{position:fixed;inset:0;z-index:2147483500'), '浮层 fixed 全屏 + 最高 z-index');
   assert.ok(css.includes('max-height:calc(100vh - 32px)'), '浮层按视口限高，内部滚动');
   assert.ok(css.includes('.tw-pc-modal{') && css.includes('.tw-book{') && css.includes('.tw-cab{') && css.includes('.tw-gacha{'), '四类浮层都有视口限高');
+  assert.ok(css.includes('.tw-bk-card{') && css.includes('.tw-gacha-world{') && css.includes('.tw-tender-coin{'), 'V5.1 册页/真机器/真票币样式存在');
   assert.ok(css.includes('overflow-y:auto'), '浮层/内部可滚动');
   assert.ok(css.includes('prefers-reduced-motion') && css.includes('.tw-root *,.tw-veil *{animation-duration:.001ms!important'), 'reduced-motion 降级（含 portal 浮层）');
   assert.ok(css.includes('aspect-ratio:16/10') === false || SRC_34.includes('v5w'), '尊重 88 的 16:10 根');

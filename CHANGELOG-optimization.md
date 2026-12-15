@@ -3311,3 +3311,23 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **回归测试**：`test/client/travel-world.test.mjs` 源码守卫改为「必须 portal 到 `.spg.spg-travelpanel`，禁止 portal 到 `document.body`」；`node --test test/client/*.test.mjs` **164/164**；`precommit` 通过；`parcel-open.png` / `book.png` 等浮层仍全屏完整。
 - **构建/上线**：`build 540927ba…`、fileSha `b1bd13c9e6139864…`、24111 行 / 1,269,449 B；纯客户端，宿主未重启，3080 `/state.debug.build.client.hash` 已自动变为 `b1bd13c9e6139864`，与仓库一致。用户档案保持：home、stamps=21、霍巴特 latestReturn(seen)、旧 9 卡、capsules 0 抽、clovers=3。
 - **提交**：`fix(travel): 关闭明信片/浮层不再连带关闭旅行面板`；新增截图 `design/travel-v5/parcel-close.png`、`postcard-close.png`（共 17 张）。
+
+### 2026-12-15 旅行 V5.1：手账改真册页、扭蛋机改真机器（用户真机反馈）
+
+- **用户反馈**：①「翻开手账和打开明信片有什么区别，我点进去以为是同一个东西。」②「这个扭蛋的页面做的更像游戏，直接做个真扭蛋机放里，同时你那几个按钮UI显示有点问题，如果不需要的话可以删了，做成游戏交互的东西。」附 856×495 截图：初始页左机器 + 右大片空栏/「投币，摇一下」；底部「□ 一枚」「□ 一小卷 · 10 枚」缺字方块；「看看小票」「本期 UP」按钮感强。
+- **复盘**：手账与明信片确实都渲染了同一张单张大卡/翻面——手账只是换壳重复；扭蛋初始页是「机器图旁摆一个表单」，没有把投币、摇柄、出蛋做成机器本身。用户要的不是删掉玩法，而是**让每个物件就是玩法**。
+- **A 手账 = 摊开的旅行明信片册（`TwBook` 重写）**：
+  - 一页 4 张缩略卡（左右页各 2 张；图 + 手写城名/日期 + 小邮票/胶带 + 友/伴/物记号 + 中缝/纸纹/贴纸），无单张 3D 翻面/背面；翻页看全部；末页旧邮册（旧 9 卡保留）。
+  - 点缩略卡才「拿起来」打开单张明信片（同一套 `data-v5-postcard`）；`data-v5-pc-from-book="1"`；合上/ESC 回原 `bookPage`（`book-card-close.png` 验证回到第 1 页）。
+  - 明信片背面按钮「展开旅行手账」→「展开这趟小记」；可见文案不再用「手账」指代长文，避免一词两用。`tw-pc-journal` 类名保留（英文 journal=小记）。
+  - 边界 N=0/1/4/5，`data-v5-book-total` 含旧邮册页；`book` / `book-card` / `book-later` 截图。
+- **B 扭蛋机 = 直接可玩的真机器（`TwCapsule` 重写）**：
+  - 初始就是大机器站在木台（无右栏大空栏、无旧 `.tw-coin` 药丸按钮、无 emoji 缺字、无旧空态大段文案）；挂机 UP 改小海报（非按钮）；规则改小纸签（`data-v5-action=ticket`，默认折叠）。
+  - 两枚 CSS 实物票币：`一枚` / `一小卷 · 10 枚`（`data-v5-tender=1|10` + `data-v5-action=coin-1|coin-10`）；**拖到投币口**（pointer 跟手、投币口发亮、松手命中）或点币直接投入；`data-v5-inserted=1|10`、投币口发光、机上小牌「已投 N 枚」；不请求、不扣票。
+  - 黄铜摇柄（`data-v5-action=crank`，`data-v5-crank-ready`）：拖 >28px 或点 → 调 `/life/capsule`；`data-v5-crank-deg` 跟手旋转；busy 机器抖动/球仓出蛋；开完后摇柄/小字 `crank-again` 都可再摇（重新 POST）。
+  - 木托盘出蛋：`.tw-pill-shell` CSS 胶囊，`data-v5-capsule`/`opened`/`charm-result` 全保留；逐个点开或手写下划线 `open-all`；十连结果 / NEW / 重复→邮票 / 再摇一次。
+  - **修 UI 缺字与短视口裁切**：旧按钮里 emoji 在用户字体缺字 → 改用 CSS 铜币/卷币 + 纯汉字；`tw-tender-roll` 同时是按钮类与内部卷 span 类 → 按钮被压成 32px block，第二枚标签溢出票币盘、在 856×495 被底边裁掉；按钮移除后缀类（只用 `tw-tender`）后两枚标签完整在盘内，短视口无裁切。
+- **测试**：`test/client/travel-world.test.mjs` **16/16**（手账/扭蛋用例重写；新增 N=0/1/4/5、拖币/摇柄、从册页开单张回跳、portal→`.spg` 守卫）；`node --test test/client/*.test.mjs` **165/165**（旧 118 + world-stage 31 + 16）；`precommit` 通过。
+- **构建/上线**：`build 147f9550…`、fileSha `2f58c022c0654178…`、24605 行 / 1,309,695 B；纯客户端，3080 未重启，`debug.build.client.hash = 2f58c022c0654178` 与仓库一致；用户状态保持 home / stamps=21 / 最新霍巴特 seen / 旧 9 卡 / capsules 0 抽 / clovers=3。
+- **截图**：`design/travel-v5/` 增至 25 张：新增 `book-card`、`book-card-close`、`gacha-insert`、`gacha-capsules`、`gacha-short`、`gacha-open-short`、`book-short`、`book-card-short`；重拍 `book`、`book-later`、`gacha`、`gacha-open`。
+- **取舍**：保留 `crank-again` 小字（与机器上的「再摇一次」牌并存的轻微重复，但按钮已很小）；旧 132 卡数据/旧 gacha、40 小生灵、24 明信片、头像与旧测试全保留。
