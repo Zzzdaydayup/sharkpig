@@ -232,7 +232,7 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 | **金锅 v2 联调台（2026-12-16）** | 四段全流程 100/67/99/85（踢空 1 次）→ 总分 351 → `feastShowResult`；①切配失败→整局 gen+1 重来；②打料放空 3 次、③掌火烧焦 → 整局重来；上菜踢空 100→85 且同布局可重试；切回乐恩脚纯揍/老七拳 BOSS 恢复旧 HUD；再进金锅从①开始 |
 | **金锅 v2 staging（2026-12-16）** | 失败重来 gen1→2；重开通关（build 83200950）93/67/100/85 → 345，`reward=86`，`applied.food=86, drink=86`，食堂 10/5→95.9/90.9，`lastFeastRewardDay=2026-12-16`（前一跑 100/67/99/85→351→88）；立即再 POST `{win:true,total:400}` → `already:true,reward:0`，数值不变；help 开/关、提示与步骤条正常；无控制台异常 |
 | **金锅 v2 奖励单测** | `node --test test/core/feast-reward.test.mjs` **5/5**（线性换算、封顶/溢出、限幅、每日首次/二次 already、失败/away/非目标路径） |
-| **金锅原画重做（2026-12-16 用户返图后，build 33e90d55…）** | 旧 `snack.hotpot.png` 有粉色残留且仅约 142px → 独立新素材 `assets/food/fight.goldpot.png`（768×482、256色、103KB；`pot-gen1.jpg`+`key-pot.py` 去除双耳内纯绿孔 4540px）；游戏 `potW=r×3.35`（`potR=96` → 约 322×202，2.3 倍），蒸汽/光晕/目标圈/字随锅放大，力度条移到鲨猪头顶，锅位按宽度夹紧；联调台 95/67/97/85=344（踢空1次）；staging 浅色宿主 100/67/100/100=**367**，reward 92 → `applied.food=90.1, drink=92`，食堂 10/5→100/96.9，二次 already；无粉色/绿边，双耳孔透明；新增 `feast-goldpot` 2 项，当前 client 177/177、合计 190/190；build-check/doc-gate 通过 |
+| **金锅原画重做（2026-12-16 用户返图后，build fd4d9220…）** | 旧 `snack.hotpot.png` 有粉色残留且仅约 142px → 独立新素材 `assets/food/fight.goldpot.png`（768×482、256色、103KB；`pot-gen1.jpg`+`key-pot.py` 去除双耳内纯绿孔 4540px）；游戏 `potW=r×3.35`（`potR=96` → 约 322×202，2.3 倍），蒸汽/光晕/目标圈/字随锅放大，力度条移到鲨猪头顶，锅位按宽度夹紧；联调台 95/67/97/85=344（踢空1次）；staging 浅色宿主 100/67/100/100=**367**，reward 92 → `applied.food=90.1, drink=92`，食堂 10/5→100/96.9，二次 already；无粉色/绿边，双耳孔透明；新增 `feast-goldpot` 2 项（含“不再绘制金锅浮字”断言），当前 client 192/192、合计 205/205；build-check/doc-gate 通过 |
 
 **已知边界/未做**
 

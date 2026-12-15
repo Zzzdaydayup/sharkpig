@@ -3453,3 +3453,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   - **在线（3080，未重启宿主）**：HMR 已自动/经 plugin_manager 重载到 V5.3 后端；`/state` 显示用户仍 **away 去 queenstown**（awaySince=1797351429765、day=1、stamps=16、clovers=2、pulls=10/8、diary=6、old=9）；`visited` 已补 7 个旧城（asuncion/berlin/budapest/newyork/perth/queenstown/reykjavik）；原始存档 trip（city=queenstown, start 1797351429765, due 1797552933956, stage=1）未动，留给当前行程自然归来（visited 1→2、旧卡重游×1、新卡旧地重游）；`debug.build.client.hash = d6db12633dce2da7` 与仓库一致（1,447,466 B）。用户刷新页面即可看到 V5.3 旧日明信片页 + 房间旧物。
 - **契约/文档**：新增 `docs/TRAVEL-V5.3-SPEC.md`；更新 `README.md`、`docs/TRAVEL-V5.2-SPEC.md`（指向 V5.3）、`design/travel-v5/README.md`、`design/travel-v5/shots.mjs`（9 旧卡同形 + 合成重游 + 新场景）；`lib/index.js` 在并行 fight 提交超棘轮后压回 1500 行（只压等价表达式+3 空行，architecture-ratchet 通过）。
 - **取舍/后续**：旧友只做本地旧友（有 cityId）重逢；guest 旧友暂不强行触发；旧物暂只进屋展示，未做“重游携带”；旧城优先只发生在既有 revisit 分支（不新增概率）；旧物/旧识不占 V5H_HOTSPOTS；旧日明信片在册末、与新卡共用 spread，无单独“旧日”页签；旧邮册里的其他 123 张未拥有旧卡不补发。
+
+### 2026-12-16 01:00 左右 · 去掉锅上「金锅」浮字 + 推送最新代码
+
+- **用户要求**：“不要写金锅两个字，没必要；改动完成后 push 最新代码。”
+  - `lib/client/parts/83-fight.js`：`feastDrawPot(g, x, baseY, label)` → `feastDrawPot(g, x, baseY)`；删除锅上方 25px 描边“金 锅”字的绘制块；4 处调用 `feastDrawPot(g, feast.potX, feast.potBase, '金 锅')` 同步去掉 label。锅原画、322×202 尺寸、光晕/蒸汽/目标圈、力度条位置均不变；界面标题「金锅大满贯」与其他提示文案保留（用户只要求去掉锅上这两个字）。
+  - `test/client/feast-goldpot.test.mjs` 增加断言：`feastDrawPot` 签名不再带 label、渲染块无 `strokeText(`、调用不再带 `'金 锅'`。
+- **合并并行版本后重建**：HEAD `83fce12`（已含 travel V5.3、bongo 等并行提交）；从干净 HEAD + 本轮 83 改动用 `build-client.mjs` 重建：build `fd4d9220570a8df0db718119d0545ad497e0de50536af4c38c9c4c3ca3161251`（27,232 行 / 1,461,669 B / fileSha256 见 `lib/client-build.json`）；`build-client --check` 通过。
+- **测试**：`test/client/*.test.mjs` **192/192**；`core/fight.test.mjs` 8/8；`test/core/feast-reward.test.mjs` 5/5；合计 **205/205**；doc-gate、precommit（atlas-gate 等）通过。
+- **推送**：按要求把最新 `main` 推到 `origin`（`https://github.com/Zzzdaydayup/sharkpig.git`）并同步本地 `mirror`（`D:\pet\repos\dsh-pet-games.git`）；`origin/main` 之前落后 68 个提交，本次一并推齐。3080 仍以 `plugin_manager` no-op 触发后端热重载，静态客户端刷新页面后加载新 build。

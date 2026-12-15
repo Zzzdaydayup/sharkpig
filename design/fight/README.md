@@ -70,7 +70,7 @@ python design/fight/tools/clean-boot.py
   - 产物 `assets/food/fight.goldpot.png`：**768×482**、透明调色板 PNG、约 103KB；**无文字/蒸汽/投影/粉色**，双耳孔透明。
 - **游戏内用法**（`lib/client/parts/83-fight.js`）：
   - `loadAssets` 单独加载 `/pic/fight.goldpot.png` → `images.food.goldpot`；`feastDrawPot` 只读这个新 key；旧 `snack.hotpot.png` 仍归猪猪食堂，金锅模式不加载/不绘制（缺图时只画简化金锅兜底）。
-  - 新图纸尺寸 768×482；`potW = potR × 3.35`、`potR=96` → 约 **322×202px**（旧 142px 的约 2.3 倍）；蒸汽/光晕/目标圈（`r+12`）与 25px “金 锅”字随锅放大。
+  - 新图纸尺寸 768×482；`potW = potR × 3.35`、`potR=96` → 约 **322×202px**（旧 142px 的约 2.3 倍）；蒸汽/光晕/目标圈（`r+12`）随锅放大。**锅上不写“金锅”二字**（用户 2026-12-16 要求去掉浮字，锅形自身足够识别；原 25px 锅名绘制已删除）。
   - 落点判定半径同步 `potR=96`；锅位按锅宽左右夹紧（`feastPotMargin = potR×1.75+12`），随机锅只会完整落在屏内。
   - 上菜的力度条改挂到**鲨猪头顶上方**（原底部居中位置会被放大的锅挡住）；方向箭头不变，仍无落点影子。
-  - 回归：`test/client/feast-goldpot.test.mjs` 2 项（不引用旧 hotpot / 素材与尺寸 / 2.3 倍放大公式）；harness 与 staging 浅色宿主截图确认无粉、无绿边；staging 367 分通关并正常发每日首次奖励（build `33e90d55…`）。
+  - 回归：`test/client/feast-goldpot.test.mjs` 2 项（不引用旧 hotpot / 素材与尺寸 / 2.3 倍放大公式）；harness 与 staging 浅色宿主截图确认无粉、无绿边；staging 367 分通关并正常发每日首次奖励（build `fd4d9220…`）；测试同时断言 `feastDrawPot` 不再接收 label。

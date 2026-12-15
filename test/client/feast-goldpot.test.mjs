@@ -17,6 +17,10 @@ test('金锅 v2 使用独立新素材，不再复用 snack.hotpot.png', () => {
   assert.match(source, /potR:\s*96/);
   // 新锅约 322px 宽（r×3.35）；旧锅 142px（r×1.78）被放大到约 2.3 倍
   assert.match(block, /potW = r \* 3\.35/);
+  // 用户 2026-12-16：锅上不要再写“金锅”二字；feastDrawPot 不再接收/绘制 label
+  assert.match(block, /function feastDrawPot\(g, x, baseY\)/);
+  assert.equal(source.includes("feastDrawPot(g, feast.potX, feast.potBase, '金 锅')"), false);
+  assert.equal(block.includes('strokeText('), false);
 });
 
 test('新金锅素材存在、为 768 宽透明 PNG 且体积可控', () => {
