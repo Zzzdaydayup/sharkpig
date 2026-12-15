@@ -352,6 +352,21 @@ window.fetch = (url, opts) => {
     const timer = setInterval(function () {
       if (step >= autoSteps.length) { clearInterval(timer); return; }
       const s = autoSteps[step];
+      if (s === 'closereal') {
+        // 回归：真实浏览器关闭浮层会先发 mousedown。DSH 的 panelOutside 在 document 捕获阶段监听
+        // mousedown，若浮层不在 .spg 里会把整个旅行面板关掉（用户报的 bug）。
+        const el = document.querySelector('[data-v5-action="close"]');
+        if (el) {
+          try {
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+          } catch (e3) { /* ignore */ }
+          step++;
+          try { document.body.setAttribute('data-auto-step', String(step) + ':' + s); } catch (e2) {}
+        }
+        return;
+      }
       const query = /^flip\\d+$/.test(s) ? '[data-sl-flip="' + s.slice(4) + '"]' : sel[s];
       const el = query ? document.querySelector(query) : null;
       if (el) {
@@ -529,6 +544,8 @@ async function main() {
       { name: 'return', fixture: 'return', auto: '', hour: 15 },
       { name: 'parcel-open', fixture: 'return', auto: 'parcel', hour: 15 },
       { name: 'parcel-back', fixture: 'return', auto: 'parcel,flip,more', hour: 15 },
+      { name: 'parcel-close', fixture: 'return', auto: 'parcel,closereal', hour: 15 },
+      { name: 'postcard-close', fixture: 'away', auto: 'postcard,flip,closereal', hour: 18 },
       { name: 'book', fixture: 'home', auto: 'desk', hour: 15 },
       { name: 'book-later', fixture: 'home', auto: 'desk,booknext,bookflip', hour: 15 },
       { name: 'cabinet', fixture: 'home', auto: 'shelf', hour: 15 },

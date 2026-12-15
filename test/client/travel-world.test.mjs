@@ -391,7 +391,9 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(!SRC_89.includes('sl-tabs') && !SRC_89.includes('data-sl-tab'), 'V5 不出现旧页签');
   assert.ok(!SRC_89.includes('AwayPanel') && !SRC_89.includes('TgStage') && !SRC_89.includes('SlWorld'), '不复活旧面板/旧舞台');
   assert.ok(SRC_89.includes('WorldStage') && SRC_89.includes('onHotspot'), '挂 88 WorldStage 并传 onHotspot');
-  assert.ok(SRC_89.includes('createPortal') && SRC_89.includes('document.body'), '浮层 portal 到 body（不被面板裁剪）');
+  assert.ok(SRC_89.includes('createPortal') && SRC_89.includes(".spg.spg-travelpanel"), '浮层 portal 到旅行面板 .spg（点击浮层不被 DSH panelOutside 当外面关掉面板）');
+  assert.ok(!SRC_89.includes('portalFn(overlayNode, document.body)'), '浮层不得 portal 到 document.body（会触发 panelOutside 关闭整个旅行面板）');
+  assert.ok(SRC_89.includes('portalHost') && SRC_89.includes('overlayMount = portalFn(overlayNode, portalHost)'), 'portal 目标先找 .spg，找不到回退内联');
   assert.ok(SRC_89.includes('/life/capsule') && SRC_89.includes('/life/clover') && SRC_89.includes('/life/see'), '新接口走 act');
   assert.ok(SRC_89.includes('await actFn(req.path, req.body)') || SRC_89.includes("await actFn('/life/capsule'"), '所有请求经 act');
   assert.ok(!SRC_89.includes('fetch(') && !SRC_89.includes('XMLHttpRequest'), '不自己 fetch');

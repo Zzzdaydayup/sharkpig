@@ -3301,3 +3301,13 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **上线（3080）**：加载 V5 后 `/state.debug.build.client.hash=783dfb0c82eed9ae` 与仓库 `lib/client.js` 前 16 位、bytes 1,268,944 一致；`/life/art` v5 全 200（room/post/hobart/capetown/charm-cloud/capsule-machine/fg），未登录 401。用户档案：away + 霍巴特明信片保留；旧 9 张卡（Reykjavik×2 等）/pulls=10 原样保留；stamps 1→11；capsules `{pulls:0, owned:0, featured:sun_lamp, beginnerSSR:10, catalog:40}`；clovers=3；开普敦 latestReturn(seen) 保留。用户刷新后第一眼：霍巴特水彩明信片 + 远窗雨夜小猪 + 亮着灯的小屋；首十连启程保底；院中 3 株三叶草。
 - **提交**：代码+素材+截图+文档 `3bbbf15 feat(travel): V5 慢日子——自主鲨猪世界、原创明信片与扭蛋小生灵`；后续只补验证记录/文档。
 - **诚实边界**：auth 改造中，`test/run.ps1`/`probe-http.mjs` 尚未全部带新 token，staging 整脚本未另跑；用真实宿主预览 + 3080 build/state/asset 自证覆盖（不伪报）。旧 `AwayPanel`/`TgStage`/132 卡 UI 代码保留不入口（旧测试保护），清理留后续。24 张明信片未覆盖全部 100 城，余城用城市图+明信片排版兜底。40 小生灵为静态贴片+CSS 轻动画，不做运行时生图。
+
+### 2026-12-15 旅行 V5 修复：关闭明信片不再把整个旅行面板关掉（用户真机反馈）
+
+- **用户反馈**：「拆开包裹的明信片后，关闭明信片直接把旅行面板整个也关了」。
+- **复现**：给 `design/travel-v5/shots.mjs` 加 `parcel-close` / `postcard-close` 场景：用真实 `mousedown` + click 关闭浮层（只 `.click()` 不会触发 DSH 的 mousedown 捕获）。修复前 `parcel-close.png` 只剩「开始专注」主界面——100% 复现；修复后回到有小屋/远窗的旅行面板。
+- **根因**：V5 浮层为脱离 500px 面板裁剪而 `createPortal(..., document.body)`。DSH `50-panels-core.js` 的 `panelOutside` 在 `document` 捕获阶段监听 `mousedown`：target 不在 `.spg` 内就 `close()` 整个面板。于是用户在明信片/手账/柜子/扭蛋机里任何一次真实按下都会关掉整个旅行面板；初版预览只用 `.click()` 所以漏测。
+- **修复（纯客户端，`89-travel-world.js`）**：portal 目标从 `document.body` 改为旅行面板 `.spg.spg-travelpanel`（找不到 `.spg` 时内联）；`.tw-veil` 仍是 `position:fixed;inset:0` 全屏居中——真实浏览器中 `.spg` 的 0.18s 入场动画结束后无 transform，fixed 仍相对视口、不被 500px 面板裁剪。`50-panels-core.js` 未改。
+- **回归测试**：`test/client/travel-world.test.mjs` 源码守卫改为「必须 portal 到 `.spg.spg-travelpanel`，禁止 portal 到 `document.body`」；`node --test test/client/*.test.mjs` **164/164**；`precommit` 通过；`parcel-open.png` / `book.png` 等浮层仍全屏完整。
+- **构建/上线**：`build 540927ba…`、fileSha `b1bd13c9e6139864…`、24111 行 / 1,269,449 B；纯客户端，宿主未重启，3080 `/state.debug.build.client.hash` 已自动变为 `b1bd13c9e6139864`，与仓库一致。用户档案保持：home、stamps=21、霍巴特 latestReturn(seen)、旧 9 卡、capsules 0 抽、clovers=3。
+- **提交**：`fix(travel): 关闭明信片/浮层不再连带关闭旅行面板`；新增截图 `design/travel-v5/parcel-close.png`、`postcard-close.png`（共 17 张）。

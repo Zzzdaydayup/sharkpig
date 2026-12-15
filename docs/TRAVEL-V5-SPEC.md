@@ -175,7 +175,7 @@
 
 - 线上 `/life/art`：`room-v5.jpg` 280,256 B、`post-v5.jpg` 275,461 B、`postcard-hobart.jpg` 300,087 B、`postcard-capetown.jpg` 260,642 B、`charm-cloud.png` 132,359 B、`capsule-machine.png` 373,449 B、`room-v5-fg.png` 357,157 B 均 200；未登录 401。
 - 用户第一眼（away）：小屋没有站桩猪，远窗里有雨夜小猪/火车；墙上是**霍巴特原创水彩明信片**（苹果摊 + 顶苹果的小鲨猪）；旧 9 卡保留在「旧邮册」，首十连享启程保底；院中 3 株三叶草可采。
-- 截图见 [design/travel-v5/README.md](../design/travel-v5/README.md)（15 张真实构建/真实素材/真实宿主状态；含日/夜、远窗、正反面、手账、柜子、扭蛋机、十连结果）。
+- 截图见 [design/travel-v5/README.md](../design/travel-v5/README.md)（初版 15 张 + bug 回归 2 张；真实构建/真实素材/真实宿主状态；含日/夜、远窗、正反面、手账、柜子、扭蛋机、十连结果）。
 
 ### 8.3 已知边界
 
@@ -183,4 +183,12 @@
 - `test/run.ps1`、`probe-http.mjs` 的 auth 适配属于并行环境改造，不在本模块提交内；V5 真实验证见 8.1。
 - 24 张原创明信片覆盖 12 深度城 + 12 精选城（含霍巴特、突尼斯、开普敦、亚松森、皇后镇、雷克雅未克、柏林、布达佩斯、珀斯）；其余城市用城市照片做明信片排版兜底；旧 132 卡不删。
 - 40 个扭蛋小生灵为静态原创贴片 + CSS 轻动画/位置互动，不使用运行时生图。
+
+### 8.4 真机 bug 修复：关闭明信片把整个旅行面板一起关了（2026-12-15 晚）
+
+- **现象**：用户拆开包裹明信片后，点明信片关闭（或任意浮层内按下），整个旅行面板也一起消失（回到主界面「开始专注」）。
+- **复现**：`design/travel-v5/shots.mjs` 新增 `parcel-close` / `postcard-close`：用真实 `mousedown` + click 点关闭（仅 `.click()` 不会触发 DSH 的 mousedown 捕获）。修复前 `parcel-close.png` 只剩主界面；修复后为保持打开的小屋。
+- **根因**：V5 浮层为脱离 500px 面板裁剪而 `createPortal(..., document.body)`；DSH 的 `panelOutside` 在 `document` 捕获阶段监听 `mousedown`（`50-panels-core.js`），target 不在 `.spg` 内即 `close()` 整个面板。预览自动步骤只用 `.click()`，所以初版验证漏掉了真实鼠标按下链路。
+- **修复**：`89-travel-world.js` 把 portal 目标改为旅行面板 `.spg.spg-travelpanel`（找不到 `.spg` 时内联）；`.tw-veil` 仍 `position:fixed` 全屏居中（真实浏览器面板入场动画结束后无 transform，fixed 不受 500px 面板溢出裁剪），所以浮层布局不变，只是 DOM 祖先回到 `.spg`，`panelOutside` 判定为面板内。`50-panels-core.js` 未改。
+- **验证**：`test/client/*.test.mjs` 164/164（源码守卫改为 portal→`.spg`、禁止 body portal）；`precommit` 通过；`build 540927ba…` / fileSha `b1bd13c9…` / 1,269,449 B；线上 `debug.build.client.hash = b1bd13c9e6139864` 与仓库一致（纯客户端，无需重启宿主）；真实用户状态保持 home / stamps=21 / 霍巴特 seen / 旧 9 卡 / capsules 0 抽 / clovers=3。截图 `parcel-close.png`、`postcard-close.png`。
 

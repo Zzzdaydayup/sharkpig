@@ -18,6 +18,8 @@
 | [return.png](return.png) | 归来：鲨猪回到小屋，地毯上放着包裹（不弹整页文字） |
 | [parcel-open.png](parcel-open.png) | 拆开包裹：一张新明信片（这里曼谷用城市图兜底排版）+「这次带回来的」纪念物小票 |
 | [parcel-back.png](parcel-back.png) | 翻到背面 + 展开手账：便条、几行字、同行朋友/纪念物/一点变化 |
+| [parcel-close.png](parcel-close.png) | 修 bug 回归：拆包明信片后用真实 `mousedown` 点关闭 → 只合上明信片，**旅行面板保持打开**（回到有猪的小屋） |
+| [postcard-close.png](postcard-close.png) | 修 bug 回归：away 的墙上明信片翻面后用真实 `mousedown` 关闭 → 回到 away 的远窗小屋，面板不关闭 |
 | [book.png](book.png) | 手账：整本可翻页，一页一张明信片正反面（利马原创插画） |
 | [book-later.png](book-later.png) | 手账后页：开普敦背面；末页为旧邮册（保留 V3/V4 已拥有的旧卡） |
 | [cabinet.png](cabinet.png) | 木质小生灵柜：8 SSR / 16 SR / 16 R 三层；已拥有彩色、未拥有剪影；右侧大图/怪癖/UP |
@@ -34,7 +36,7 @@
 node scripts/build-client.mjs
 $env:SPG_SHOT_CLIENT = "$env:TEMP\spg-v5-client.js"
 Copy-Item lib/client.js $env:SPG_SHOT_CLIENT -Force
-node design/travel-v5/shots.mjs                 # 全部 15 张
+node design/travel-v5/shots.mjs                 # 全部 17 张
 node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
 ```
 
@@ -60,6 +62,7 @@ node design/travel-v5/shots.mjs --only=gacha-open,book,away-postcard
 
 - `npm test` **841/841**（V5 新增：capsules core 16 + capsules 集成 9；旧 132 卡/旧 gacha 测试不回归）。
 - `node --test test/client/*.test.mjs` **164/164**（旧 118 + `travel-world.test.mjs` 15 + `world-stage.test.mjs` 31）。
-- `node scripts/build-client.mjs --check`：28 片段、24105 行、1,268,944 B、`build f16acb69…`、fileSha `783dfb0c…`。
-- **真实 3080**：`/state.debug.build.client.hash = 783dfb0c82eed9ae` 与仓库 `lib/client.js` 前 16 位一致；`/life/art` v5 关键图全 200；用户档案从旧存档迁移为 stamps 1→11、capsules 空/首十连保底、clovers=3、旧 9 卡/旧 pulls/away 霍巴特明信片全部保留。
+- `node scripts/build-client.mjs --check`：28 片段、24111 行、1,269,449 B、`build 540927ba…`、fileSha `b1bd13c9…`（关闭浮层 bug 修复后的最终构建）。
+- **关闭浮层 bug 回归**：修复前用真实 `mousedown` 点关闭会触发 DSH `panelOutside` 把整块旅行面板关掉（`parcel-close.png` 曾是「开始专注」主界面）；修复后 `parcel-close.png` / `postcard-close.png` 回到相应小屋且面板保持打开，`parcel-open.png` / `book.png` 等浮层依旧全屏完整。根因：portal 到 `document.body` 的浮层不在 `.spg` 内；现改为 portal 到旅行面板 `.spg.spg-travelpanel`（`.tw-veil` 仍 `position:fixed` 全屏居中，不受 500px 面板裁剪）。
+- **真实 3080**：`/state.debug.build.client.hash = b1bd13c9e6139864` 与仓库 `lib/client.js` 前 16 位、bytes 1,269,449 一致（纯客户端修复，无需重启宿主）；`/life/art` v5 关键图全 200；用户档案：home、stamps=21、最新霍巴特已看、旧 9 卡保留、capsules 0 抽、clovers=3。
 - 真实 3080 部署与用户存档迁移见 [docs/TRAVEL-V5-SPEC.md](../../docs/TRAVEL-V5-SPEC.md) 的「落地验证」；真机截图全部来自真实 `lib/client.js`、真实宿主与真实素材。
