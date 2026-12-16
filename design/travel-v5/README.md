@@ -85,7 +85,7 @@ node design/travel-v5/shots.mjs --only=journal-short,shop-short --size=856,495
 ## 验证（2026-12-16，V6.0 收口）
 
 - **V6.0**：`npm test` **891/891**（core 672 + integration 219；含新 `second-life-v6.test.mjs` 9 条：节奏/迁移/100 城卡/bento·相机·提灯·护身符/album 唯一+复本+邮票/journal 便签回信/gacha 羁绊/无 +10 邮票；新 `life-v6.test.mjs` 4 条：/state 新形状、/life/shop、行囊→出发→归来、当前用户场景）；`node --test test/client/*.test.mjs` **193/193**（travel-world 20 条含 album/journal/shop/bonds 全流程；world-stage 36；travel-hots 11；canteen-bento 5 等）。
-- `node scripts/build-client.mjs --check`：32 片段、27,672 行、1,494,868 B、build `8381559a…`、fileSha `0550e121…`（含并行 canteen 寄便当入口 1 条 CSS + 注释微调）。
+- `node scripts/build-client.mjs --check`：32 片段、27,730 行、1,498,582 B、build `a76e23be…`、fileSha `a72d2a76…`（含并行 canteen 后续提交 c622efb/c030fa3；线上 hash 一致）。
 - **V6 语义**：旧城/旧物/旧友卡整套退役（旧日/旧物/旧识/旧城优先重游/旧友重逢全撤，旧 `gacha.cards` 与素材保留）；所有旧 DOM/旧文案守卫通过。节奏出门/休息 24–84h 同分布 50/30/20（期望 43.8h；约 1.92 趟/周，在家/在外各 50%）；首趟 10–15m 后 20–40m。旧在途 <24h 延到 24h（当前 Queenstown 00:17 出发 → 12-17 00:17 归来）；≥24h 当拍归；旧 home 重排；幂等。
 - **album/手账/小铺/扭蛋**：新卡 R1/SR2/SSR3 邮票、复本不给、首次才给；旧 returns seed 不给邮票；不再每趟 +10 邮票；重复不返邮票、3 阶羁绊（1/2–3/4+）；5 件小铺商品（饭团/丰盛便当、小相机、小提灯、四叶护身符）影响时长/随手拍/夜色/主卡稀有度；`cloverWallet` 归来 +6–10、采一株 +1 钱包（不再 +邮票）；食堂 `/bento` 寄便当保持独立。
 - **预览**：39 张（`book`/`book-later`/`book-card`/`journal`/`shop`/`shop-bought`/`gacha-open` 等）；旧 V5.3 `book-old-*`/`old-object*` 截图已删（git 历史保留）。`home-garden` 可见 garden 小摊；`home-room` 旧物已消失。

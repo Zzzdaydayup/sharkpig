@@ -150,3 +150,12 @@ secondLife.trip.pack = { ... }      // 出发时快照，归来时用于生成�
 - Shop：三叶草钱包/买/槽满/不足/取下退款；离开扣 pack 快照并清空；便当改时长；相机/提灯/护身符改卡；食堂 /bento 与寄便当测试不变。
 - Gacha：3 阶羁绊；重复不返邮票；无每趟 +10；概率/保底旧测试；UI 阶/重复文案。
 - `npm test`、`node --test test/client/*.test.mjs`、`precommit`/doc-gate、`build-client --check` 全绿；预览图更新（明信片册/手账/小铺/扭蛋羁绊等）；线上 3080 热重载后当前用户安全迁移。
+
+## 9. V6.0 落地结果（2026-12-16 23:50）
+
+- `npm test` **891/891**（core 672 + integration 219；新增 `second-life-v6.test.mjs` 9 条 + `life-v6.test.mjs` 4 条；旧节奏/旧卡/邮票/三叶草测试按 V6 更新）；`node --test test/client/*.test.mjs` **193/193**（travel-world 20 / world-stage 36 / travel-hots 11 / canteen-bento 5 等）；`precommit`/doc-gate 通过；最终 `build-client --check` 32 片段 / 27,730 行 / 1,498,582 B / build `a76e23be…` / fileSha `a72d2a76…`（V6 提交时为 8381559a/0550e121；之后并行 canteen 提交 c622efb/c030fa3 重建含 V6，live hash 与最终仓库一致）。
+- 新模块：`core/second-life-v6.js`（小铺/行囊、album 生成与合并、journal 生成/便签/种子）；`core/second-life.js`（SL_TIMING/rhythmVersion 迁移/旧卡退役/归来 album+journal+wallet+stamps/trip.pack/bento 时长）；`core/second-life-capsules.js`（3 阶羁绊、无重复返票）；`core/second-life-view.js`（album/journal/shop/cloverWallet/bonds）；`adapters/dsh/life-routes.js`（`/life/shop`、`/life/journal-note`、`/life/clover` 改钱包）。
+- 客户端：`89-travel-world.js` + 新 `89b-travel-v6.js`（TwJournalBook/TwShopBook）——明信片册、旅行手账、小铺/行囊、扭蛋羁绊、钱包、旧卡全撤；`88/33` 撤旧物旧识 + garden 小铺；`80-canteen`/`82-diary` 未改；`design/travel-v5` README 39 张截图全更新（旧 V5.3 `book-old-*`/`old-object*` 7 张已删）。
+- 线上 23:50 HMR 后（归期前）：`rhythmVersion=3`；用户仍 away→Queenstown（start 12-16 00:17:09），`dueAt` 已从 12-18 08:15 收到 **12-17 00:17:09**（已出门 23.2h<24h → 补满 24h）；`album` 6 卡（旧 2 returns seed：`c:hobart,f:little_dog,o:feather,c:capetown,f:dock_fisher,o:shell`）/城市图鉴 2/100、`journal` 2 页、`cloverWallet=0`、`clovers=2`、stamps16、capsules 8/10 抽、bonds 已派生、旧 gacha.cards=9（保留但不展示）、shop 5 件；presence/菜单/食堂寄便当不变。
+- **12-17 00:17:19 自动归来验证（live）**：`status=home, trip=null`；`latestReturn=queenstown`（未见 seen=false、unseenReturns=1）；stamps **16→19**（新卡 `c:queenstown` R1 + `f:old_traveler` SR2；无 +10）；album **6→8**（`c:queenstown,f:old_traveler` 新增；`o:feather` 为复本 copies1）；journal **2→3**（新页 `j:r-1797351429765-queenstown`：ticket `TKT-CDT2I4`、短签、线索、cardIds、copies）；`cloverWallet=6`、`clovers=3`；raw `nextEligibleAt-now=59.97h`（24–84h 内）；旧 gacha.cards=9、visited=9、diary=6 保留；`build=a72d2a760cd947b0 / 1,498,582 B` 与仓库一致。旧城无重游优先/旧友重逢，presence/菜单/食堂寄便当不变（并行 canteen 后续改动只动 away 入口样式，见 c622efb）。
+- 下一增量（不阻塞 V6.0）：AI-native 100 城多场景新插画、新小生灵系列/旅装；旅行手账自由拖拽拼贴；旧素材复用于新内容。
