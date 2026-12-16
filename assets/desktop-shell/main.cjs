@@ -204,8 +204,10 @@ app.whenReady().then(async () => {
   win.setMenuBarVisibility(false);
   if (AUTH_COOKIE) {
     try {
+      const authUrls = ['http://127.0.0.1/*', 'http://localhost/*'];
+      try { authUrls.unshift(new URL(URL_).origin + '/*'); } catch { /* ignore */ }
       win.webContents.session.webRequest.onBeforeSendHeaders(
-        { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+        { urls: authUrls },
         (details, callback) => {
           try {
             const old = details.requestHeaders.Cookie;
