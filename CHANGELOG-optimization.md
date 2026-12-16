@@ -3493,3 +3493,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **台词池（`32-canteen-v4.js`）**：`CANTEEN_AWAY_SAY` 8 条（含用户示例）+ `pickCanteenAwaySay(rand)` 均匀随机；CSS `.spg.spg-pixel.spg-canteen-away .spg-chefsay{top:132px}` 避免 compact 下气泡压住「发饭票」木牌；根节点新增 `spg-canteen-away`。
 - **验证**：新增 harness 3 条（出门隐藏数值与徽章 + 随机台词不可点、委托页占位且无列表角标、转盘仍可开）：无头 Chrome harness **186 PASS / 0 FAIL**；`node --test test/client/*.test.mjs` **193/193**；source guard 增随机池/示例/无饥饿话术/显示隐藏/占位。build `a76e23be…`（32 片段 / 27,730 行 / 1,498,582 B / fileSha `a72d2a76…`）。未跑会碰真实宿主的 `test/run.ps1`。
 - **预览/文档**：重拍 `design/travel-v5/canteen-bento-away.png`；`TRAVEL-V5.2-SPEC.md`、`CANTEEN-V4.md`、README 同步。
+
+### 2026-12-17 凌晨 · 文档同步：安装 / 入口 / 模块表按 V6.0 + 出门态 + bongo 更新
+
+- **README.md**：重写为当前产品口径（番茄钟 / 猪猪食堂 / 旅行 V6.0 / 打鲨猪 / 敲键盘模式 / 桌面窗）；修正默认安装流程（不再需要 dsh-pet）、参数表、十项右键菜单、away 两项、401 鉴权说明、测试基线与文档入口；补全 V6 旅行、出门态食堂、金锅 v2 的现行描述。
+- **install.ps1**：输出改为当前十项菜单 / away 两项 / 401 说明；去掉 R3 旧措辞。**scripts/install.sh** 与 Windows 默认对齐：默认不装 dsh-pet，`--with-dsh-pet` 才装；node >=22 检查；修正 dsh-pet 的整行匹配（不再误命中 dsh-pet-games）。
+- **AGENTS.md**：界面验证改十项菜单 + away 两项；验证输出改为当前基线（client 193 / npm 891 / harness 186，下限 162/114）；补 `-Profile` / `-DshHome` 参数；`routes.js` 不再写死 54 接口，补上 travel/life/desktop/canteen-art/bongo-assets 路由与 V6 模块；移除已过时的旧脚本指针（flash-probe / build-clip-catalog / pet-gate / director-timeline / timeline / regen-meme / perf-probe / atlas-gate），压回 15KB 内（15350 B）。
+- **docs/ARCHITECTURE.md**：现状表更新为 2026-12-17 体量（core 42 模块、32 个 client 片段 → 27,730 行、index ~1280 行、V6 模块与路由拆分）。
+- **docs/STATUS.md**：标题与 §1/§2 改为当前口径；新增 §10 「2026-12-17 最新快照」（V6 旅行、食堂出门态、金锅 v2、bongo/桌面窗、891 + 193 + 186 基线、线上 Queenstown 行程）。
+- **docs/ROADMAP.md / MECHANICS.md**：标明 R1–R8 任务板为历史，最新看 STATUS §10；MECHANICS 加 V6 现行契约指引。
+- **docs/FIGHT-SLICE.md**：非 away 菜单 9→10 项（加 ⌨️ 敲键盘模式）；**docs/BONGO-MODE.md**：client 193 条。**package.json** description 更新为当前小游戏套件口径。
+- **验证**：`doc-gate` 通过；`precommit` 通过；`npm test` 891/891；`node --test test/client/*.test.mjs` 193/193；无头 Chrome harness 186 PASS / 0 FAIL；`build-client --check` 通过（build a76e23be…）。未改代码逻辑。

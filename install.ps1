@@ -1,6 +1,6 @@
 ﻿# 鲨猪 · 一键安装
 #
-# R3 之后：**默认只装本插件**，不需要 dsh-pet（新运行时自带 Canvas2D 渲染 + 图集）。
+# **默认只装本插件**，不需要 dsh-pet（自带 Canvas2D 运行时 + 图集）。
 # 想要旧回退路径（dsh-pet 的 webm 演出）再显式 -WithDshPet。
 #
 # 用法（在仓库根目录）：
@@ -56,7 +56,7 @@ if ($WithDshPet -and -not $petInstalled -and -not $SkipPet) {
   Ok 'dsh-pet 安装完成'
   $petInstalled = $true
 } elseif (-not $petInstalled) {
-  Ok '不需要 dsh-pet（R3：新运行时自带 Canvas2D；要旧回退再加 -WithDshPet）'
+  Ok '不需要 dsh-pet（自带 Canvas2D 运行时 + 图集；要旧回退再加 -WithDshPet）'
 }
 
 if ($petInstalled -and -not $SkipAssets) {
@@ -104,9 +104,11 @@ if (-not $SkipPlugin) {
 
 Step '完成'
 Write-Host '接下来：'
-Write-Host '  1. 重启 dsh web（Cordis 只在启动时加载插件）'
-Write-Host '  2. 刷新页面，右键宠物应出现「🍅 番茄钟 / 🐷 猪猪食堂 / 🔔 勿扰：关」'
+Write-Host '  1. 重启 dsh web（首次安装让 Cordis 加载插件），然后刷新 DSH 页面'
+Write-Host '  2. 右键宠物应出现十项：'
+Write-Host '     🍅 番茄钟 / 🐷 猪猪食堂 / 🍀 旅行 / 🥊 打鲨猪 / 💬 对话 / ⚙ 设置'
+Write-Host '     🔔 勿扰：关 / 🌀 碎碎念 / 🎬 动作 / ⌨️ 敲键盘模式'
+Write-Host '     出门（away）时只有「🐷 猪猪食堂 / 🍀 旅行」两项'
 if ($petInstalled) { Write-Host '  3. 设置 -> 桌宠配置 -> 鲨猪：把「显示位置」设为 web 或 both（仅旧回退渲染需要）' }
-Write-Host '  4. 验证接口：' -NoNewline
-Write-Host '   curl.exe -s http://127.0.0.1:3080/sharkpig-games/state' -ForegroundColor DarkGray
+Write-Host '  4. 验证接口：GET /sharkpig-games/state（DSH Web 有登录鉴权，未带会话返回 401 属正常）' -ForegroundColor DarkGray
 Write-Host '  5. 换角色包 / 改名字：见 docs/CHARACTER.md' -ForegroundColor DarkGray

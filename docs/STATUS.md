@@ -1,20 +1,17 @@
-# 当前状态（2026-12-05 · R6「把鲨猪做好」接管）
+# 当前状态（截至 2026-12-17 · 最新快照见 §10）
 
-> 进度权威在 [`ROADMAP.md`](ROADMAP.md)；这里只写"现在是什么状态、哪些已验证、还差什么"。
+> 最新进度以本页 §10 为准；R1–R8 的任务板与验收矩阵在 [`ROADMAP.md`](ROADMAP.md)。
 > 判断"是不是 bug"看 [`SPEC.md`](SPEC.md) 与 [`ADR-002-pose-authority.md`](ADR-002-pose-authority.md)。
+> 下面 §1–§9 是 R6 阶段（2026-12-05 → 12-16）的阶段性记录，其中的模块统计 / 测试数和菜单项数是当时数字；
+> **当前口径以 §10 与现行契约（TRAVEL-V6-SPEC.md / TRAVEL-V5.2-SPEC.md / FIGHT-SLICE.md / BONGO-MODE.md）为准。**
 
-## 1. 一句话
+## 1. 一句话（2026-12-17）
 
-新运行时已经是**唯一写者**：默认开启；开启时旧 `director` 零 `/anim`、零锁、零观察（集成用例有计数断言）；
-只有显式 `runtime:'off'` 才回退旧引擎。`npm test` **576** 全绿、`test/run.ps1` **162 + 114** 全绿、
-像素门禁仍是 **209.344 × 194.906 px @0.65625**。
-**安装默认不再需要 dsh-pet**（R3）：
-全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。R4.1 起渲染器有**叠加层**（喂食食物图）
-和播放速率，R4.2 起**吃 + 困**两层同屏（zzz），R5 起**气泡**由新渲染器的 shadow DOM 渲染
-（运行时开启时旧 `/broadcast` 归零），截图见 `design/runtime-preview/`。
-
-**R6 的命题已按用户 2026-12-05 的纠正重写：不再扩第二条产品线，先把唯一的鲨猪做好。**
-第二只角色、WebGL 档、真正的双角色混合仍**冻结**；旅行/属性/护照已于 2026-12-11 解冻（§7）。
+旅行 V6.0、食堂出门态、打鲨猪金锅 v2、敲键盘模式 / 桌面窗都已上线；当前验证基线见 §10
+（`npm test` 891/891、`node --test test/client/*.test.mjs` 193/193、无头 Chrome harness 186 PASS、`build-client --check` 通过）。
+新运行时（Canvas2D + 图集）是**唯一写者**且默认开启；只有显式 `runtime:'off'` 才回退旧引擎。
+**安装默认不再需要 dsh-pet**：全新 `DSH_HOME` 只装本插件就能跑，`-WithDshPet` 才装旧回退。
+第二只角色、WebGL 档、真正的双角色混合仍**冻结**；R6 / V5 / V5.2 / V5.3 / 金锅 v1 的细节保留在 §3–§9 与 `CHANGELOG-optimization.md`。
 
 **2026-12-15 新增：打鲨猪（老七拳 / 乐恩脚）已以「本体游戏态」接入右键菜单**（§9）。
 不走 iframe/新窗口/第二只猪。**2026-12-16 凌晨：乐恩脚 BOSS 再重做为 v2「金锅大满贯 · 一锅到底」**：
@@ -27,11 +24,10 @@ v1 的 3 锅/三心/弹幕/右键/隐藏分/无奖励已被取代（历史见 §
 
 | 层 | 规模 |
 |---|---|
-| `core/` | 20+ 纯函数模块；`test/core/*` 毫秒级 |
-| `adapters/dsh/` | `routes.js` 52 个接口、`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
-| `lib/` | `index.js` 1500（棘轮 1500）、`runtime.js` 新运行时、`director.js` 443（旧编排，静音门）、`director-bridge.js` 37（路由壳/开关接线）、`pet-screen.js` 16 |
-| 客户端 | `parts/` 15 个片段 → `lib/client.js` 7900 行；带 `SPG_BUILD` |
-| 素材 | `assets/pet/atlas` 44 页 / 2173 帧 / 23.63 MiB（含 `atlas.json` 23.94 MiB）；45 段原素材全部入图集（R70） |
+| `core/` | 42 个纯函数模块；`test/core/*` 毫秒级 |
+| `adapters/dsh/` | `routes.js` 约 1390 行，加 `life-routes.js` / `travel-routes.js` / `desktop-routes.js` / `canteen-art.js` / `bongo-assets.js`；`snapshot.js`、`scheduler.js`（运行时开启时旧演出整拍早退） |
+| `lib/` | `index.js` 约 1280 行、`runtime.js` 新运行时、`director.js` / `director-bridge.js`（旧编排，静音门）、`save.js`、`client.js`（32 个片段拼成，27,730 行；带 `SPG_BUILD`） |
+| 素材 | `assets/pet/atlas` 图集（Canvas2D 运行时默认）；`assets/travel` / `assets/canteen` / `assets/bongo` / `assets/desktop`；`pet/` 旧回退 webm 45 段 |
 | 角色档案 | `config/character.json`：`display.petWidth=420` + 图集 `sourceSize=640` → `scale=0.65625` |
 
 ## 3. 已验证（2026-12-05，全部本机自证）
@@ -251,3 +247,23 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
   若真人试玩觉得 S 太难/太易，优先调 `FIGHT_RANKS.kick.boss` 或 `FIGHT_SCORE.pot*`。
 - 触屏未单独 QA；无键盘战斗输入（仅 `Esc` 退出）；右键弹反面向鼠标/触控板，触屏没有对应手势。
 - `design/fight-demo.html`、`design/fight/anim/` 仅作设计/素材参考，不是运行时；旧样片的卡牌、铁头/求饶、按饱食度分难度不进入当前版本。
+
+## 10. 2026-12-17 最新快照（旅行 V6.0 + 食堂出门态 + bongo / 桌面窗）
+
+- **旅行 V6.0 已上线**（`docs/TRAVEL-V6-SPEC.md`）：出门 24–84h（50/30/20）／回家休息 24–84h（50/30/20），首趟 10–15 分钟后出发、20–40 分钟探路；
+  旧卡整套退役（数据/素材保留，不展示）；明信片册全 100 城、每趟 1–5 张、首次收录才给邮票、重复记复本、3 阶羁绊；
+  旅行手账（票根 / 线索 / 卡片 / 复本 / 便签 / 回信）；三叶草小铺 + 行囊（饭团便当 / 丰盛便当 / 小相机 / 小提灯 / 四叶护身符）。
+- **食堂 × 出行状态**：away 时隐藏饱食 / 水分两条和全局 mood 徽章；奶蛙随机出门台词（8 条、页面加载抽一次、不可点）；
+  委托页只显示「鲨猪不在家，暂无委托」（隐藏列表 / 角标）；**饭点转盘保留**（可继续囤食材）；「菜单」下「寄便当」（3 件 / 趟、一趟一份，
+  归来 floor 50 + gains）；非 away 原样。契约见 `TRAVEL-V5.2-SPEC.md` §3.4 与 `CANTEEN-V4.md`。
+- **打鲨猪**：金锅大满贯 v2（切配 / 打料 / 掌火 / 上菜四段，满分 400，每天首次成功按总分恢复食堂饱食 / 水分）+ 纯揍 / 老七拳保留；
+  见 `FIGHT-SLICE.md`。
+- **菜单 / 模式**：非 away 菜单 10 项（含「🍀 旅行」「🥊 打鲨猪」「⌨️ 敲键盘模式」）；away 只有「🐷 猪猪食堂 / 🍀 旅行」两项；
+  「⌨️ 敲键盘模式」可上桌面窗（设置 → 桌面模式），与 away 互斥；见 `BONGO-MODE.md`。
+- **体量**：core 42 个模块；客户端 32 个片段 → `lib/client.js` 27,730 行；`lib/index.js` 约 1,280 行；`adapters/dsh/` 已拆出
+  life / travel / desktop / canteen-art / bongo-assets 路由；详见 `ARCHITECTURE.md`。
+- **验证基线（2026-12-17）**：`npm test` 891/891（core 672 + integration 219）；`node --test test/client/*.test.mjs` 193/193；
+  无头 Chrome harness 186 PASS / 0 FAIL；`build-client --check` 通过（build `a76e23be…` / fileSha `a72d2a76…`）。
+  `test/run.ps1` 的宿主断言下限 114（V6 后未整套跑，避免碰真实宿主）。
+- **线上 3080（2026-12-17 00:08 左右）**：用户仍在 Queenstown 行程（startedAt 2026-12-16 00:17:09，dueAt 2026-12-17 00:17:09），
+  `rhythmVersion=3`；到点由 `tickSecondLifeHost` 自然归来。

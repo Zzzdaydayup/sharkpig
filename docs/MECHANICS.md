@@ -1,5 +1,9 @@
 # 旅行机制数值表（MECHANICS）
 
+> **2026-12-16 V6.0 后**：现行旅行是 `secondLife` 的自主出行，契约见 [TRAVEL-V6-SPEC.md](TRAVEL-V6-SPEC.md) 与
+> [TRAVEL-V5.2-SPEC.md](TRAVEL-V5.2-SPEC.md)。本文记录更早的 `state.travel` 路线 / 干粮机制（旧接口与设计参考），
+> 新改动不要按这里的数值。
+>
 > 这一页只写**规则与数值**，不写历史。改任何数字，先改这里，再改 `core/travel-plan.js`，
 > 最后跑 `node design/sim-travel2.mjs` 看节奏——三处对不上就是 bug。
 >

@@ -68,7 +68,7 @@
 ## 验证
 
 - `node scripts/build-client.mjs --check`（`lib/client.js`、build json、harness 副本一致）。
-- `node --test test/client/*.test.mjs`：194 项通过（含菜单/状态/旅游退出/拖动写回/桌面隐藏/按键纯函数断言）。
+- `node --test test/client/*.test.mjs`：193 项通过（含菜单/状态/旅游退出/拖动写回/桌面隐藏/按键纯函数断言）。
 - `node --test test/integration/host.test.mjs`：71 项通过（新增静态路由没有破坏宿主契约）。
 - 独立宿主 8788：`/sharkpig-games/bongo/{bongo.js,bongo-scene.js,states/base-idle.webp}` 200，未知名字 404。
 - 无头 Chrome 真实 WebGL 冒烟：`SPG_BONGO.create` 后 `__bongoLast.__state()` 为

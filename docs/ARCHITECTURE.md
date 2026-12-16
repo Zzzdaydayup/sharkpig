@@ -2,17 +2,17 @@
 
 目标只有一句：**业务规则能在没有 DSH、没有浏览器、没有真宠物的环境里秒级验证**，而 DSH 插件只是它的一个宿主。
 
-## 1. 现状（2026-11-28 的体量）
+## 1. 现状（2026-12-17 的体量）
 
-| 层 | 行数 | 内容 | 判定 |
+| 层 | 规模 | 内容 | 判定 |
 |---|---:|---|---|
-| `core/` | ~1080 | `economy.js`、`mood.js`、`pomodoro.js`、`canteen.js`、`progress.js`、`stock.js`、`settings.js`、`wheel.js`、`lines.js`、`clip-catalog.js`、`director.js`（时序/租约/抢占）、`ambient.js`。**`pose.js` 已于 2026-12-02 删除**（规则并入 director，时长并入实测目录） | ✅ 纯函数，零 IO |
-| `adapters/dsh/` | ~1240 | `routes.js` ~740（54 个接口）、`snapshot.js` ~250（`/state` 投影 + HTTP 工具）、`scheduler.js` ~303（tick / 菜单自愈 / 点击长轮询） | ✅ 薄壳 |
-| `lib/` 宿主 | ~2250 | `index.js` ~800（装配 + 引擎函数 + 错误兜底）、`director.js`（适配层：锁/`/anim`/回执）、`mood-show.js`（强制状态编排）、`save.js` ~340、`pet.js` ~250、`character.js` ~120、`lifecycle.js` ~95 | ✅ 只剩装配与 IO |
-| 客户端 | ~3200 | `lib/client/parts/*.js` 二十个片段拼成 `client.js` | ⚠️ 无类型、无组件边界 |
-| 角色素材 | 45 个 webm | `pet/鲨猪-animation/` + `鲨猪-config.jsonc` + memes，由根目录 `install.ps1` 拷进 `~/.dsh/dsh-pet/pet/` | ✅ 单仓库自带 |
+| `core/` | 42 个模块 / ~14,300 行 | 业务规则：`economy` `mood` `pomodoro` `canteen` `progress` `stock` `settings` `wheel` `lines` `director` `ambient`、`travel*`、`second-life*`（含 V6 `second-life-v6.js` / `second-life-capsules.js`）、`fight.js`、`quests*` 等 | ✅ 纯函数，零 IO |
+| `adapters/dsh/` | 15 个文件 / ~4,600 行 | `routes.js` ~1390（主 HTTP 分发）；`travel-routes.js`→`life-routes.js`（`/travel/*`、`/life/*`）、`desktop-routes.js`、`canteen-art.js`、`bongo-assets.js`；`snapshot.js`（`/state` 投影 + HTTP 工具）；`scheduler.js`（tick / 菜单自愈 / 点击长轮询）；`*-llm.js` | ✅ 薄壳 |
+| `lib/` 宿主 | ~30,400 行（含 client.js） | `index.js` ~1280（装配 + 引擎函数）、`runtime.js`（Canvas2D 运行时，默认开启）、`director.js`（旧编排，静音门）、`save.js`、`pet.js`、`character.js`、`lifecycle.js`、`second-life-host.js`、`travel-host.js`、`whisper-host.js` 等 | ✅ 只剩装配与 IO |
+| 客户端 | 32 个片段 → `lib/client.js` 27,730 行 | `lib/client/parts/*.js` 拼成 `client.js`，带 `SPG_BUILD`；当前 build `a76e23be…` | ⚠️ 无类型、无组件边界 |
+| 角色素材 | 图集 + 旧回退 webm | 默认 `assets/pet/atlas` 图集 + `assets/travel` / `assets/canteen` / `assets/bongo` / `assets/desktop`；`pet/` 的 45 个 webm 只在 `-WithDshPet` 旧回退用 | ✅ 单仓库自带 |
 
-`index.js` 从 2614 行降到 ~800 行：业务规则在 `core/`（~1080 行、164 条测试），路由/投影/调度在 `adapters/`，`index.js` 只剩"读存档 → 建 life/pet/pose → 接路由 → 起调度 → 收尾"。
+`index.js` 从 2614 行压到 ~1280 行：业务规则在 `core/`，路由/投影/调度在 `adapters/`，`index.js` 只剩"读存档 → 建 life/runtime → 接路由 → 起调度 → 收尾"。
 
 客户端两条硬约束（踩过坑，别再改回去）：
 

@@ -1,6 +1,6 @@
 # AGENTS.md —— 给 AI agent 的安装手册
 
-> 你在一台新电脑上，要把 `sharkpig`（鲨猪桌宠的番茄钟/食堂套件）装进 DSH。
+> 你在一台新电脑上，要把 `sharkpig`（鲨猪桌宠插件：番茄钟 / 猪猪食堂 / 旅行 / 打鲨猪 / 敲键盘模式）装进 DSH。
 > 一个仓库包含三样东西：**插件代码 + 角色素材(`pet/`) + 一键安装脚本**。
 > 按本文件从上往下做，**不要跳步**，每步都有验证命令。
 
@@ -36,7 +36,7 @@ dsh --profile web --dump-config | Select-String "dsh-pet"   # 看已装了什么
 
 判定：
 - 没有 `dsh` → 先装 DSH（询问用户），不要继续。
-- `dsh-pet` **不需要装**（R3 起默认走自带的 Canvas2D 渲染）；只有想用旧回退渲染才加 `-WithDshPet`。
+- `dsh-pet` **不需要装**（默认走自带的 Canvas2D 运行时 + 图集）；只有想用旧回退渲染才加 `-WithDshPet`。
 
 ## 2. 安装
 
@@ -56,6 +56,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 | 参数 | 用途 |
 |---|---|
+| `-Profile <name>` | DSH profile，默认 `web` |
+| `-DshHome <path>` | DSH_HOME，默认 `$env:DSH_HOME` 或 `%USERPROFILE%\.dsh` |
 | `-WithDshPet` | 额外装旧回退渲染（dsh-pet + 素材 + 补丁）；默认不装 |
 | `-SkipPet` | 兼容旧习惯：强制不装 dsh-pet（等价于默认） |
 | `-SkipAssets` | 只装插件，不动 `~/.dsh/dsh-pet/pet/` 里的素材 |
@@ -80,16 +82,17 @@ dsh --profile web --dump-config | Select-String "dsh-pet-games"
 # 3.2 重启 dsh web（由用户在前面那个终端 Ctrl+C 后重新运行，或另开终端）
 dsh web
 
-# 3.3 接口活着
+# 3.3 接口活着（DSH Web 已启用登录鉴权；未带登录会话返回 401 属正常）
 curl.exe -s http://127.0.0.1:3080/sharkpig-games/state
-# 期望：一段 JSON，包含 "phase":"idle" 和 "catalog"
+# 已在浏览器登录时：一段 JSON，包含 "phase":"idle" 和 "catalog"
 ```
 
 三条都过 = 装好了。
 
-**3.4 界面验证**：刷新页面右键点小猪，应出现七项：
-`🍅 番茄钟 / 🐖 猪猪食堂 / 💬 对话 / ⚙ 设置 / 🔔 勿扰：关 / 🌀 碎碎念 / 🎬 动作`；
-点「对话」/「设置」开面板，「动作」列 45 段。
+**3.4 界面验证**：刷新页面右键点小猪，非 away 时应有十项：
+`🍅 番茄钟 / 🐷 猪猪食堂 / 🍀 旅行 / 🥊 打鲨猪 / 💬 对话 / ⚙ 设置 / 🔔 勿扰：关 / 🌀 碎碎念 / 🎬 动作 / ⌨️ 敲键盘模式`；
+点「对话」/「设置」开面板，「动作」是预览菜单。away 时菜单收敛为 `🐷 猪猪食堂 / 🍀 旅行` 两项（见 [`docs/BONGO-MODE.md`](docs/BONGO-MODE.md)）；
+食堂有「寄便当」、随机出门奶蛙台词、委托页「鲨猪不在家，暂无委托」，且仍可转转盘囤食材。
 
 ## 4. 改代码后怎么验证（三层，缺一层等于没测）
 
@@ -108,7 +111,8 @@ powershell -File test\run.ps1
 - **别再只靠 `run.ps1 -Reload`**：它只能证明"某个版本"通过。现在 `run.ps1` 会读回
   `/state.debug.build` 与仓库文件 hash 比对，不一致直接判红（`构建不自证`）。
   历史事故的根源就是"改了代码，测的是内存里旧的那份，报绿"——这条断言把它堵死。
-- 期望输出：`断言通过 162 项` + `宿主断言通过 114 项` + `===== 全部通过 =====`，
+- 期望输出：`===== 全部通过 =====`；断言数不低于下限（前端 162 / 宿主 114），当前基线是
+  `node --test test/client/*.test.mjs` 193 项、`npm test` 891 项、无头 harness 186 项（以脚本实际输出为准），
   并且开头有 `PASS 构建自证通过：index=… client=…` 和 `PASS 单实例权威：active id=…`。
 - **少测就是红**：断言数下限钉死 162/114（不是"至少 100 条"）；`GAP` 必须能在
   `docs/KNOWN-GAPS.md` 的「当前缺口」里对上号，否则判红——新增缺口等于回归。
@@ -160,22 +164,19 @@ dsh plugin --profile web remove dsh-pet-games
 |---|---|
 | `docs/SPEC.md` | **不可协商的不变量**（什么算"对"）——开工先读这页 |
 | `docs/BUGFIX.md` | 修 bug 的纪律：一个假设、一个文件、失败回退 |
-| `core/` | **纯业务层**：规则/数值/状态转移；零 IO，`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
-| `adapters/dsh/routes.js` | HTTP 分发（54 个接口），只做「读请求 → 调 core/宿主 → 写响应」 |
+| `docs/TRAVEL-V6-SPEC.md` | 现行旅行契约（V6.0）；另见 `TRAVEL-V5.2-SPEC.md`（寄便当）、`CANTEEN-V4.md`、`FIGHT-SLICE.md`、`BONGO-MODE.md` |
+| `core/` | **纯业务层**（42 个模块、零 IO）：番茄钟 / 食堂 / 委托 / 旅行 V6（`second-life*.js`、`travel-*`）/ 打鲨猪 `fight.js`；`node --test test/core/*.test.mjs` 毫秒级（全量 `npm test` 约 110 秒） |
+| `adapters/dsh/routes.js` | 主 HTTP 分发（约 1390 行）；`/life/*` 与 `/travel/*` 在 `travel-routes.js`→`life-routes.js`，`/desktop*` 在 `desktop-routes.js`，食堂/敲键盘素材在 `canteen-art.js`/`bongo-assets.js` |
 | `adapters/dsh/snapshot.js` | `/state` 投影（前端唯一状态出口）+ `json`/`readBody` 等 HTTP 工具 |
 | `adapters/dsh/scheduler.js` | 每秒 tick、菜单自愈定时器、菜单点击长轮询 |
-| `lib/index.js` | 宿主装配：读存档 → life/pet/pose → 接路由 → 起调度 → 收尾（~800 行） |
+| `lib/index.js` | 宿主装配：读存档 → life/runtime/pet/pose → 接路由 → 起调度 → 收尾（约 1280 行） |
 | `lib/character.js` | 角色档案加载（包内默认 → `$DSH_HOME/dsh-pet-games/character.json` → 环境变量） |
 | `lib/lifecycle.js` | 唯一的「当前实例」权威（所有门都问它） |
-| `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 `parts/` 生成，别手改 |
+| `lib/client.js` | 浏览器半侧（面板 UI、样式、交互）——由 32 个 `parts/` 片段生成；别手改，改完跑 `node scripts/build-client.mjs` |
 | `assets/food/*.png` | 12 种食材插图（由宿主 `/pic/` 提供） |
 | `pet/` | **旧回退渲染的角色素材**：`鲨猪-animation/`(webm) + `鲨猪-config.jsonc` + `鲨猪-memes/`；只有 `-WithDshPet` 时才拷进 `~/.dsh/dsh-pet/pet/` |
 | `tools/patch-client.mjs` | 修 dsh-pet 两个已知问题（切换动画白闪 / 工作状态卡死），幂等；`--list` 看逐条命中，`--check` 验“先加后撤”的顺序不变式，dsh-pet 升级后重跑 |
-| `scripts/flash-probe.mjs` | 白闪门禁：CDP 驱动真 Chromium 逐帧采样两个 `<video>` 的 opacity，报“空窗/叠影”（`--switches N`） |
-| `scripts/build-clip-catalog.mjs` | 从 `pet/` 的 webm 实测生成 `core/clip-catalog.js`（时长/帧数）；`--check` 给门禁用 |
-| `scripts/pet-gate.ps1` | 发布门禁：客户端补丁顺序不变式 + 时基一致 + 白闪像素（真 Chromium）+ 时间线不变量 + 全量回归；`-SkipChrome` 可离线跑 |
-| `scripts/director-timeline.mjs` | 时间线采样：独立宿主跑一段剧本，每 200ms 采一次租约，校验「片段都在目录里 / 无重复投递 / 四类租约都出现 / 收尾无锁」 |
-| `install.ps1` | **一键安装**：默认只装本插件（R3 起不需要 dsh-pet）；`-WithDshPet` 才装旧回退 |
+| `install.ps1` | **一键安装**：默认只装本插件（不需 dsh-pet）；`-WithDshPet` 才装旧回退 |
 | `config/character.json` | **角色档案**：角色名/路由前缀/素材版本/片段名——换角色只改这里（见 [`docs/CHARACTER.md`](docs/CHARACTER.md)） |
 | `cordis.patch.yml` | bundle patch：把插件挂进配置树 |
 | `test/run.ps1` | 回归：前端真机 harness + 宿主 API + 构建自证 |
@@ -187,20 +188,16 @@ dsh plugin --profile web remove dsh-pet-games
 | `scripts/fix.ps1` | 修 bug：单假设 + 单文件 + 失败自动回退 |
 | `scripts/deploy.ps1` | 部署：语法门禁 + 快照（lib/core/adapters）+ 重载 + 构建 hash 自证 + 路由契约探针 + 失败回滚 |
 | `scripts/debug.ps1` | 客户端自检台：服务端状态 + 浏览器心跳 + 能力清单比对（查前端问题先跑它） |
-| `scripts/timeline.mjs` | 姿态时间线采样：谁在什么时刻投了什么片（闪切/卡住/该躺没躺） |
 | `scripts/inspect.mjs` | CDP 页面探针：DOM/命中测试/控制台/截图（`--attach` 连已登录的 Chrome） |
 | `scripts/probe-http.mjs` | 路由与静态资源契约探针（改过路由/图片路径后必跑） |
-| `scripts/regen-meme.mjs` | 表情包灰污：检测 / 重绘 / 合成 / 验收一体（`--check` 不联网，可当素材验收标准） |
 | `docs/DEBUG.md` | 排障工具箱：按 bug 类型查表（从历史修复反推） |
 | `scripts/install.ps1` | 转发到根目录 `install.ps1`（兼容旧命令；参数透传） |
 | `scripts/install-hooks.ps1` | 安装 `.git/hooks/pre-commit`（钩子不进版本库，clone 后必跑一次） |
 | `scripts/precommit.ps1` | 提交前门禁：BOM / doc-gate / ESM 语法 / 任务范围 |
 | `scripts/doc-gate.ps1` | neat-freak 机械子集：文档尺寸、相对时间词、路径真实性、反膨胀、脱敏 |
-| `scripts/atlas-gate.mjs` | 图集构建期门禁：页数/文件/尺寸/帧矩形/体积（precommit 第 ⑤ 步） |
 | `scripts/probe-pixels.mjs` | 像素门禁：真 Chromium 断言渲染比例 = `display.scale`、只有一只宠物 |
-| `scripts/perf-probe.mjs` | 空闲成本探针：10s 的 TaskDuration 占比、rAF 帧数、堆 |
 | `scripts/staging.ps1` | 受守卫的 staging 起停：只认 `%TEMP%` + `.spg-sandbox`，拒绝真实 home/3080 |
-| `docs/ROADMAP.md` | 进度权威：里程碑、任务板、验收矩阵、协作纪律 |
+| `docs/STATUS.md` | 当前状态快照；`docs/ROADMAP.md` 保留 R1–R8 历史任务板与验收矩阵 |
 | `docs/ADR-002-pose-authority.md` | 姿态/尺寸单一权威：客户端只报事实、build id、快照契约 |
 | `scripts/dsh-home-guard.ps1` | DSH_HOME 守卫：拒绝把用户主目录当 home；沙箱删除只认 `.spg-sandbox` 标记 |
 | `scripts/backup-dsh-home.ps1` | 备份 `~/.dsh` 的会话/存档/profile 清单（保留 10 份，在 `.dsh-backups/`） |

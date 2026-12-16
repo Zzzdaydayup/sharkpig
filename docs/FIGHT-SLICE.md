@@ -96,11 +96,11 @@
 - **不碰宿主数据**：没有新增 `/fight/*` 路由，没有改动 `lib/index.js`、`adapters/`、`core/life.js`、存档结构。
   本地只写两类键：`spg-fight-best-v2-<mode>-<variant>` 与 `spg-fight-sound-v1`。
 - **不进动作菜单**：`fight-*` 是战斗专用帧序列，动作菜单过滤掉它们；普通动作菜单仍是 45 段。
-- **不在出门期间出现**：away 时右键菜单只有 `🐷 猪猪食堂 / 🍀 旅行` 两项；`打鲨猪` 只在非 away 的 9 项菜单里。
+- **不在出门期间出现**：away 时右键菜单只有 `🐷 猪猪食堂 / 🍀 旅行` 两项；`打鲨猪` 只在非 away 的 10 项菜单里（敲键盘模式另占第 10 项）。
 
 ## 3. 入口与操作
 
-右键菜单（非 away，9 项）：`🍅 番茄钟 / 🐷 猪猪食堂 / 🍀 旅行 / 🥊 打鲨猪 / 💬 对话 / ⚙ 设置 / 勿扰 / 🌀 碎碎念 / 🎬 动作`。
+右键菜单（非 away，10 项）：`🍅 番茄钟 / 🐷 猪猪食堂 / 🍀 旅行 / 🥊 打鲨猪 / 💬 对话 / ⚙ 设置 / 勿扰 / 🌀 碎碎念 / 🎬 动作 / ⌨️ 敲键盘模式`。
 
 | 操作 | 老七拳 | 乐恩脚 |
 |---|---|---|
@@ -342,7 +342,7 @@ HUD 按钮沿用各自的 `pointer`；空区域、KO 演出期与结算卡背景
 | `design/fight/tools/clean-boot.py` | 脚部二次清理：alpha 闭运算补缺口 → 开运算去毛刺 → 高斯柔化轮廓 → 前景色外扩补边 → 裁透明留白；修“脚边全是锯齿”。 |
 | `design/fight/tools/build-atlas.py` | 可重复的图集追加脚本：裁剪/缩放 420→640、写回主图集与 `design/runtime-spike-v2/atlas.json`；重复运行会先移除旧 `fight-*` 再重建；也负责从 `design/fight/boot.png` 导出 `fight-fx-boot.webp`。 |
 | `test/client/runtime-mount.test.mjs` | 新增 P2b：点 `打鲨猪` 不走 `/menu/action`、复用同一 renderer、游戏态忽略宿主快照、退出补播并清诊断钩子。 |
-| `test/client/runtime-away.test.mjs` | 菜单 9 项 / `menuItemKind` / away 仍 2 项 / 关键字对齐。 |
+| `test/client/runtime-away.test.mjs` | 菜单 10 项 / `menuItemKind` / away 仍 2 项 / 关键字对齐。 |
 | `lib/client/parts/86-runtime-mount.js` | `__spgFight.debug()` 暴露金锅/落点预览/弹道/准星坐标，供 staging 真机验收与排障（不参与玩法）。 |
 
 ## 9. 验证
@@ -361,7 +361,7 @@ HUD 按钮沿用各自的 `pointer`；空区域、KO 演出期与结算卡背景
 
 ### 9.2 staging 真机（2026-12-15，3099 + 独立 DSH_HOME，headless Chrome + CDP 真输入）
 
-- 右键猪 → 菜单 9 项，含 `🥊 打鲨猪`；点它仍停在同页，shadow root 画布从 1 个变成 2 个（原 renderer + FX），没有新窗口/iframe；
+- 右键猪 → 菜单 10 项，含 `🥊 打鲨猪`；点它仍停在同页，shadow root 画布从 1 个变成 2 个（原 renderer + FX），没有新窗口/iframe；
   `window.__spgFight.isActive() === true`，`/menu/action` 无请求。
 - 纯揍版真点击一拳一拳打到 2000 线：KO 演出、延迟出结算卡、`新纪录`、得分/历史最高、`再来一局` 清回 0 伤 0 分并保留最高分；
   `✕` 退出后层删除、只剩 1 个 canvas、菜单可再次打开；刷新页面后最高分按 mode+variant 读取。
