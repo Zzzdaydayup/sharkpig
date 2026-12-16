@@ -8,8 +8,14 @@
  */
 import { BEHAVIORS } from './behaviors.js';
 
+/**
+ * 直接喂的正面接食片段。图集里已经存在同名动作；directMeal 功能专门映射到它，
+ * 和「放桌上」的背身快吃（eat）区分开，避免直接喂也转身。
+ */
+export const DIRECT_EAT_ACTION = '进食-张嘴接食';
+
 export const ACTIONS = [
-  'idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
+  'idle', 'walk', 'eat', DIRECT_EAT_ACTION, 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
   // R6-A 长尾动作：自主动作（ambient）与吃后回味。动作名即图集键，新增动作必须同时进图集。
   'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
 ];
@@ -32,6 +38,9 @@ export const FEATURE_PRIORITY = Object.freeze({
 
 const REACT_MS = 2000;
 const EAT_MS = 6000;
+// 直接喂接食片是 5.04s 的素材；图集取的是中间张嘴循环（44 帧 / 1.83s），
+// 保持 5s 让食物（1.55–3.4s）落完再收尾。比旧 6s 短，避免闭不上嘴的空白期太长。
+const DIRECT_EAT_MS = 5000;
 const CELEBRATE_MS = 3000;
 const AFTER_MS = 2800;
 const USER_WINDOW_MS = 8000;
@@ -54,6 +63,7 @@ const FEATURE_SPECS = Object.freeze({
   pause: Object.freeze({ kind: 'pause', action: 'wait', priority: FEATURE_PRIORITY.guard, ms: 0 }),
   finish: Object.freeze({ kind: 'finish', action: 'celebrate', priority: FEATURE_PRIORITY.userTouch, ms: CELEBRATE_MS, preemptSame: true }),
   meal: Object.freeze({ kind: 'meal', action: 'eat', priority: FEATURE_PRIORITY.userTouch, ms: EAT_MS, preemptSame: true }),
+  directMeal: Object.freeze({ kind: 'directMeal', action: DIRECT_EAT_ACTION, priority: FEATURE_PRIORITY.userTouch, ms: DIRECT_EAT_MS, preemptSame: true }),
   dnd: Object.freeze({ kind: 'dnd', action: 'sleep', priority: FEATURE_PRIORITY.userTouch, ms: 0, preemptSame: true }),
   click: Object.freeze({ kind: 'click', action: 'react', priority: FEATURE_PRIORITY.userTouch, ms: REACT_MS, preemptSame: true }),
   mood: Object.freeze({ kind: 'mood', action: 'sleep', priority: FEATURE_PRIORITY.forcedMood, ms: 0 }),
@@ -411,7 +421,9 @@ export function reduce(state, event, now) {
       next.userUntil = t + USER_WINDOW_MS;
       if (canReplace(next, PRIORITY.user, t)) {
         closeAmbient(next, t);
-        startTimed(next, 'eat', t, EAT_MS, PRIORITY.user, 'user');
+        // 默认（旧调用方 / 不传 mode）仍走背身 eat；直接喂显式 mode:'direct'。
+        const direct = event.mode === 'direct';
+        startTimed(next, direct ? DIRECT_EAT_ACTION : 'eat', t, direct ? DIRECT_EAT_MS : EAT_MS, PRIORITY.user, 'user');
       }
       break;
     }

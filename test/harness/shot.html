@@ -173,21 +173,21 @@
     var qList;
     if (qMode === 'grow') {
       qList = [
-        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common'),
-        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common'),
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材凑 3 份，换 1 份更好的', 'canteen', 'common'),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '离开电脑 10 分钟以上，共 3 次', 'none', 'common'),
         shotQuest('q_teach', 'grow', '都江堰为什么还在用', '', 'none', { kind: 'knowledge' }, 'text', { foot: '讲讲看 ›', doneLine: '我记下了，讲得挺好' }),
       ];
     } else if (qMode === 'done') {
       qList = [
-        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common', 'none', { done: true, claimed: true, doneLine: '你居然真凑齐了' }),
-        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common', 'none', { done: true, claimed: true, doneLine: '你喝了吗，我当你喝了' }),
-        shotQuest('q_nogiveup', 'focus', '跑完一轮，中途不放弃', '', 'focus', 'ticket', 'none', { done: true, claimed: true, doneLine: '你没放弃，我记着' }),
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材凑 3 份，换 1 份更好的', 'canteen', 'common', 'none', { done: true, claimed: true, doneLine: '你居然真凑齐了' }),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '离开电脑 10 分钟以上，共 3 次', 'none', 'common', 'none', { done: true, claimed: true, doneLine: '你喝了吗，我当你喝了' }),
+        shotQuest('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', '', 'focus', 'ticket', 'none', { done: true, claimed: true, doneLine: '你没放弃，我记着' }),
       ];
     } else {
       qList = [
-        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材集齐 3 份，去置换', 'canteen', 'common'),
-        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '三段 10 分钟以上的离席', 'none', 'common', 'none', { done: true, doneLine: '你喝了吗，我当你喝了' }),
-        shotQuest('q_nogiveup', 'focus', '跑完一轮，中途不放弃', '', 'focus', 'ticket'),
+        shotQuest('q_exchange', 'body', '凑三份同款，换份好的', '同种食材凑 3 份，换 1 份更好的', 'canteen', 'common'),
+        shotQuest('q_water', 'rhythm', '起来三次，顺便喝水', '离开电脑 10 分钟以上，共 3 次', 'none', 'common', 'none', { done: true, doneLine: '你喝了吗，我当你喝了' }),
+        shotQuest('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', '', 'focus', 'ticket'),
       ];
     }
     window.__state.quests = { day: '2026-12-15', allDone: qMode === 'done', claimable: qMode === 'done' ? 0 : 1, streakAll: 0, list: qList };

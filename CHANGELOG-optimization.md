@@ -3504,3 +3504,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **docs/ROADMAP.md / MECHANICS.md**：标明 R1–R8 任务板为历史，最新看 STATUS §10；MECHANICS 加 V6 现行契约指引。
 - **docs/FIGHT-SLICE.md**：非 away 菜单 9→10 项（加 ⌨️ 敲键盘模式）；**docs/BONGO-MODE.md**：client 193 条。**package.json** description 更新为当前小游戏套件口径。
 - **验证**：`doc-gate` 通过；`precommit` 通过；`npm test` 891/891；`node --test test/client/*.test.mjs` 193/193；无头 Chrome harness 186 PASS / 0 FAIL；`build-client --check` 通过（build a76e23be…）。未改代码逻辑。
+
+### 2026-12-17 凌晨 · 委托文案打磨 + 喂食 HMI 修复（转盘误播 / 食物层级 / 直接喂接食）
+
+- **用户反馈**：①「十一点后别开电脑」分不清上午晚上、用户不在工位时奖励没法领；「跑完一轮，中途不暂停」没讲清是番茄钟；②转盘也会播吃东西；实际喂食无论直接喂还是放桌上，食物都压在鲨猪上不被遮；直接喂原来的「张大嘴巴等东西往下掉」动画没了，变成转身吃。
+- **委托文案（`core/quests-catalog.js`）**：标题时间一律 24 小时制，专注一律写「番茄钟」；顺带打磨 q_greet / q_exchange how / q_water / q_standup / q_slow / q_nogiveup / q_nopause / q_round1 / q_round2 / q_am。`q_sleep_early` →「23:00 前跑完一轮番茄钟」、`q_off_work` →「18:30 前跑完一轮番茄钟」，goal 由跨夜 `absence` 改为 `window`（focus.complete 06:00–23:00 / 06:00–18:30），**跑完立刻可领**；where 改 focus。when 收紧：这两张 22:30 / 18:00 停抽，单轮题 22:30、两轮 21:30（给默认 25 分钟一轮留余量）。q_nogiveup 文案对齐「当日不点放弃」原语义。
+- **转盘误播根因**：`lib/index.js` 的 `questEvent` 把 `wheel` 也当 `meal` 调 `runtime.feature('meal',{restart:true})`；改为只有 `feed` 才喂给 runtime。`/meal` 后 intent 保持 idle/sleep，overlay 为 null。
+- **食物层级（HMI）**：`84-runtime.js` 的 setOverlay 增加 `layer:'under'|'over'`；under 在底帧之前画（被宠物遮挡）、over 在底帧之后画。`86-runtime-mount` 食物统一 under、zzz 仍 over。修掉食物始终压在宠物上的根因。
+- **直接喂接食动画恢复**：`core/life.js` 新增 `DIRECT_EAT_ACTION='进食-张嘴接食'` + `directMeal` 功能（5s）；`user/feed` 支持 `mode:'direct'` 选正面接食，place/缺省仍背身 eat 6s。routes `/feed` 按 placeMode 传 mode 并选 feature；`questEvent('feed')` 按 payload.mode 选 directMeal/meal；effectView 两种进食都能叠 zzz。
+- **下落逐帧**：`86-runtime-mount` 新增 `spgMountDirectFoodOverlay`：1.55s 出现（画布上缘）→1.75–3.2s 落到嘴心（按源坐标 0.52 换算）→3.2–3.4s 缩小淡出→3.5s 结束；rAF 驱动 setOverlay，结束后不再挂静态食物。DND 等把 action 顶掉时仍按 overlay.at 继续到结束。旧 DOM `.spg-fly` 在无旧 `.dsh-pet-root` 的新运行时里本来就不触发，不会双份。
+- **测试**：`test/core/quests.test.mjs` 增文案/时间闸门守卫，`core/life` 增 direct 真身，`core/atlas.test` 增 layer 顺序，`test/integration/runtime.test.mjs` 改 `/feed` 正面接食、`/meal` 不播进食断言，`test/client/runtime-mount.test` 增直接喂逐帧时序（1.55s 前无食物 →落嘴 →3.5s 消失）。harness 修 q_nogiveup 选中文案。
+- **验证（隔离 worktree，不含并行 V7 WIP）**：`npm test` **898/898**；`node --test test/client/*.test.mjs` **195/195**；无头 Chrome harness **186 PASS / 0 FAIL**；build **79386a97…**（32 片段 / 27,884 行 / 1,505,564 B / fileSha `1543342c…`）；doc-gate 通过。

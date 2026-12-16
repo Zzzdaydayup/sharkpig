@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ACTIONS,
+  DIRECT_EAT_ACTION,
   FEATURE_PRIORITY,
   PRIORITY,
   canReplace,
@@ -106,6 +107,16 @@ test('user/feed：6s eat 与同一用户窗口', () => {
   assert.equal(after.action.until, 6100);
   assert.equal(after.action.priority, PRIORITY.user);
   assert.equal(after.userUntil, 8100);
+});
+
+test('user/feed mode direct：正面张嘴接食 5s（不再转身 eat），放桌上仍走 eat', () => {
+  const direct = reduce(createLife({ now: 0 }), { type: 'user/feed', mode: 'direct' }, 100);
+  assert.equal(direct.action.kind, DIRECT_EAT_ACTION);
+  assert.equal(direct.action.until, 5100);
+
+  const placed = reduce(createLife({ now: 0 }), { type: 'user/feed', mode: 'place' }, 100);
+  assert.equal(placed.action.kind, 'eat');
+  assert.equal(placed.action.until, 6100);
 });
 
 test('pose/set：只改 x/y/flip，scale 不是输入（传了也忽略）', () => {
@@ -620,7 +631,7 @@ test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
   assert.deepEqual(idleTick.action, state.action);
 
   assert.deepEqual(ACTIONS, [
-    'idle', 'walk', 'eat', 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
+    'idle', 'walk', 'eat', DIRECT_EAT_ACTION, 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
     'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
   ]);
 });
@@ -645,12 +656,13 @@ test('feature/set：focus → work，记录 {kind,at,until}；clear 回 idle', (
   assert.deepEqual(idle.features, {});
 });
 
-test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=eat、dnd/mood=sleep、click=react', () => {
+test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=eat、directMeal=张嘴接食、dnd/mood=sleep、click=react', () => {
   const cases = [
     ['break', 'sleep', FEATURE_PRIORITY.guard, 0],
     ['pause', 'wait', FEATURE_PRIORITY.guard, 0],
     ['finish', 'celebrate', FEATURE_PRIORITY.userTouch, 3000],
     ['meal', 'eat', FEATURE_PRIORITY.userTouch, 6000],
+    ['directMeal', DIRECT_EAT_ACTION, FEATURE_PRIORITY.userTouch, 5000],
     ['dnd', 'sleep', FEATURE_PRIORITY.userTouch, 0],
     ['mood', 'sleep', FEATURE_PRIORITY.forcedMood, 0],
     ['click', 'react', FEATURE_PRIORITY.userTouch, 2000],

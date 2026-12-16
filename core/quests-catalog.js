@@ -20,7 +20,10 @@
  * 文案术语硬规则（产品侧冻结）：
  *   - 不许出现内部词：弃权 → 放弃、换时长 → 改分钟数、
  *     三份一样的 → 同种食材、转个盘 → 饭点转盘
- *   - 标题必须是动词开头（点 / 喂 / 凑 / 打开 / 转 / 跑 / 离开 / 起来 / 换 / 六点半后别…）
+ *   - 标题必须是动词开头（点 / 喂 / 凑 / 打开 / 转 / 跑 / 离开 / 起来 / 换…）
+ *   - 时间一律写 24 小时制（23:00 / 18:30），不写「十一点 / 六点半」；
+ *     讲专注必须写「番茄钟」，不写「一轮 / 开钟」这些只有产品自己听得懂的简写
+ *   - 不用跨夜才判的 absence 题：用户可能已经离开工位，奖励要等他回来才领得到
  *   - how 里出现的时间窗必须与 goal 里的 from/to 一致，不许手写两套；
  *     lunch / dinner 的窗口由 core/quests.js 的 MEAL_RULES 决定，这里是镜像，改 core 要同步。
  *
@@ -39,7 +42,7 @@
  *   两者可组合；没有 when = 全天可抽；when 形状不合法也当“全天可抽”（宁可多抽，不要静默消池）。
  *
  * 为什么需要它：委托是“当天抽、当天做”。如果抽到的那一刻，纸条要求的窗口已经过去
- * （比如周三抽到「周末也来露个面」、15:00 抽到「上午跑完一轮」），用户就只能干等或放弃。
+ * （比如周三抽到「周末也来露个面」、15:00 抽到「上午跑完一轮番茄钟」），用户就只能干等或放弃。
  * 这张表只声明“什么时候可以抽”，不改判定规则，也不把题目延后到能做的日子。
  */
 
@@ -53,8 +56,11 @@ export const GOAL_KINDS = ['counter', 'flag', 'absence', 'derived', 'window', 't
 export const DERIVED_RULES = ['standup', 'weekend', 'nogiveup', 'away3', 'not25', 'lunch', 'dinner', 'nopause'];
 
 // 带时间窗的 goal 先提出来：判定、抽签闸门与测试共用同一份窗口定义。
-const GOAL_SLEEP_EARLY = { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' };
-const GOAL_OFF_WORK = { kind: 'absence', of: 'focus.start', from: '18:30', to: '24:00' };
+// 旧版这两张是 absence（23:00–24:00 别开电脑 / 18:30–24:00 别开新一轮），
+// 要等窗口结束才判得出来，用户离开工位就没法当场领取。现在改成「截止前跑完一轮」
+// 的正向窗口目标：跑完就立刻能领，不再需要熬到零点。
+const GOAL_SLEEP_EARLY = { kind: 'window', on: 'focus.complete', from: '06:00', to: '23:00', need: 1 };
+const GOAL_OFF_WORK = { kind: 'window', on: 'focus.complete', from: '06:00', to: '18:30', need: 1 };
 const GOAL_AM = { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 };
 
 /** 午饭/晚饭窗口文案：与 core/quests.js MEAL_RULES 同步（这里只做格式化） */
@@ -65,7 +71,7 @@ export const QUEST_POOL = [
   { id: 'q_touch', dim: 'body', text: '点我五下', how: '', where: 'desktop', doneLine: '你摸了我五下，今天值了', goal: { kind: 'counter', on: 'pet.click', need: 5 }, reward: 'common', weight: 1 },
   { id: 'q_triple', dim: 'body', text: '连戳我三下', how: '', where: 'desktop', doneLine: '别戳了，我耳朵会红', goal: { kind: 'counter', on: 'pet.poke', need: 3 }, reward: 'common', weight: 1 },
   { id: 'q_feed', dim: 'body', text: '喂我一口', how: '', where: 'canteen', doneLine: '好吃，再来一口？', goal: { kind: 'counter', on: 'feed', need: 1 }, reward: 'common', weight: 1 },
-  { id: 'q_exchange', dim: 'body', text: '凑三份同款，换份好的', how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了', goal: { kind: 'counter', on: 'exchange', need: 1 }, reward: 'common', weight: 1 },
+  { id: 'q_exchange', dim: 'body', text: '凑三份同款，换份好的', how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen', doneLine: '你居然真凑齐了', goal: { kind: 'counter', on: 'exchange', need: 1 }, reward: 'common', weight: 1 },
   { id: 'q_drag', dim: 'body', text: '把我拖到角落', how: '', where: 'desktop', doneLine: '这儿挺好，我待着', goal: { kind: 'flag', on: 'pet.drag' }, reward: 'common', weight: 1 },
   { id: 'q_pin', dim: 'body', text: '把我钉在桌上', how: '', where: 'desktop', doneLine: '钉住了，我跑不掉了', goal: { kind: 'flag', on: 'panel.pin' }, reward: 'common', weight: 0.7 },
   { id: 'q_look', dim: 'body', text: '打开食堂看一眼', how: '', where: 'none', doneLine: '来啦，看看今天有什么', goal: { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }, reward: 'common', weight: 1 },
@@ -73,26 +79,27 @@ export const QUEST_POOL = [
 
   // —— 节奏（时间/作息，最贴近日常）——
   { id: 'q_lunch', dim: 'rhythm', text: '中午离开电脑吃个饭', how: mealHow('11:30', '13:30'), where: 'none', doneLine: '吃上了就好', goal: { kind: 'derived', rule: 'lunch' }, reward: 'rare', weight: 1, when: { before: '13:10' } },
-  // 23:00 而不是 24:00：23:00 一到窗口就开始，你此刻正开着电脑看纸条，条件已经判不过；
-  // “抽到的时刻”必须早于窗口起点，才可能真的做到。对比 q_off_work：它只要求“18:30 后别再
-  // 开新的一轮”，23:30 抽到仍来得及满足，所以它可以放宽到 23:30。
-  { id: 'q_sleep_early', dim: 'rhythm', text: '十一点后别开电脑', how: '', where: 'none', doneLine: '晚安，我睡了', goal: GOAL_SLEEP_EARLY, reward: 'rare', weight: 1, when: { before: '23:00' } },
-  { id: 'q_greet', dim: 'rhythm', text: '跟我打个招呼', how: '', where: 'desktop', doneLine: '你来啦', goal: { kind: 'counter', on: 'pet.click', need: 1 }, reward: 'common', weight: 1 },
-  { id: 'q_standup', dim: 'rhythm', text: '跑完一轮，起来走走', how: '完成一轮 + 有一次离席', where: 'focus', doneLine: '站起来了，腰好受点', goal: { kind: 'derived', rule: 'standup' }, reward: 'rare', weight: 1, when: { before: '23:00' } },
+  // 23:00 截止、22:30 停止抽：22:59 抽到只剩 1 分钟，按默认 25 分钟一轮根本跑不完。
+  // 跑完这轮立刻可领，不再有“等今晚过了才知道”的跨夜领奖。
+  { id: 'q_sleep_early', dim: 'rhythm', text: '23:00 前跑完一轮番茄钟', how: '', where: 'focus', doneLine: '赶在 23:00 前跑完，厉害', goal: GOAL_SLEEP_EARLY, reward: 'rare', weight: 1, when: { before: '22:30' } },
+  { id: 'q_greet', dim: 'rhythm', text: '点我一下，打个招呼', how: '', where: 'desktop', doneLine: '你来啦', goal: { kind: 'counter', on: 'pet.click', need: 1 }, reward: 'common', weight: 1 },
+  { id: 'q_standup', dim: 'rhythm', text: '跑完一轮番茄钟，起来走走', how: '完成一轮番茄钟 + 离开电脑 10 分钟以上', where: 'focus', doneLine: '站起来了，腰好受点', goal: { kind: 'derived', rule: 'standup' }, reward: 'rare', weight: 1, when: { before: '22:30' } },
   { id: 'q_dinner', dim: 'rhythm', text: '晚上离开电脑吃个饭', how: mealHow('18:00', '19:30'), where: 'none', doneLine: '热乎的，好', goal: { kind: 'derived', rule: 'dinner' }, reward: 'rare', weight: 1, when: { before: '19:10' } },
-  { id: 'q_off_work', dim: 'rhythm', text: '六点半后别再开钟', how: '', where: 'none', doneLine: '今天到这儿吧', goal: GOAL_OFF_WORK, reward: 'ticket', weight: 1, when: { before: '23:30' } },
+  // 18:30 截止、18:00 停止抽（同样留 30 分钟给默认 25 分钟的一轮）；跑完即可领取。
+  { id: 'q_off_work', dim: 'rhythm', text: '18:30 前跑完一轮番茄钟', how: '', where: 'focus', doneLine: '赶在 18:30 前跑完，顺', goal: GOAL_OFF_WORK, reward: 'ticket', weight: 1, when: { before: '18:00' } },
   { id: 'q_weekend', dim: 'rhythm', text: '周末也来露个面', how: '', where: 'none', doneLine: '周末还来看我', goal: { kind: 'derived', rule: 'weekend' }, reward: 'rare', weight: 0.6, when: { days: [6, 0] } },
-  { id: 'q_water', dim: 'rhythm', text: '起来三次，顺便喝水', how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了', goal: { kind: 'derived', rule: 'away3' }, reward: 'common', weight: 1 },
-  { id: 'q_slow', dim: 'rhythm', text: '换个番茄钟时长', how: '跑完一轮，且不是 25 分钟', where: 'focus', doneLine: '换个时长，脑子也换个挡', goal: { kind: 'derived', rule: 'not25' }, reward: 'common', weight: 1, when: { before: '23:00' } },
+  { id: 'q_water', dim: 'rhythm', text: '起来三次，顺便喝水', how: '离开电脑 10 分钟以上，共 3 次', where: 'none', doneLine: '你喝了吗，我当你喝了', goal: { kind: 'derived', rule: 'away3' }, reward: 'common', weight: 1 },
+  { id: 'q_slow', dim: 'rhythm', text: '换个番茄钟时长', how: '跑完一轮番茄钟，且不是 25 分钟', where: 'focus', doneLine: '换个时长，脑子也换个挡', goal: { kind: 'derived', rule: 'not25' }, reward: 'common', weight: 1, when: { before: '22:30' } },
 
   // —— 专注（不限开发场景）——
-  // 这一组都要“跑完一轮 / 不放弃 / 不暂停 / 换时长”：23:00 之后抽到，一轮跑不完就跨天，所以 23:00 前才抽。
-  { id: 'q_round1', dim: 'focus', text: '陪我跑完一轮', how: '', where: 'focus', doneLine: '一轮到手', goal: { kind: 'counter', on: 'focus.complete', need: 1 }, reward: 'rare', weight: 1, when: { before: '23:00' } },
-  { id: 'q_round2', dim: 'focus', text: '陪我跑完两轮', how: '', where: 'focus', doneLine: '两轮，够了', goal: { kind: 'counter', on: 'focus.complete', need: 2 }, reward: 'rare', weight: 1, when: { before: '23:00' } },
-  { id: 'q_nogiveup', dim: 'focus', text: '跑完一轮，中途不放弃', how: '', where: 'focus', doneLine: '你没放弃，我记着', goal: { kind: 'derived', rule: 'nogiveup' }, reward: 'ticket', weight: 1, when: { before: '23:00' } },
+  // 这一组都要“跑完一轮番茄钟 / 不放弃 / 不暂停 / 换时长”：按默认 25 分钟留够余量再抽，
+  // 22:30 后不再发单轮题、21:30 后不再发两轮题，避免抽到却来不及跑完。
+  { id: 'q_round1', dim: 'focus', text: '陪我跑完一轮番茄钟', how: '', where: 'focus', doneLine: '一轮到手', goal: { kind: 'counter', on: 'focus.complete', need: 1 }, reward: 'rare', weight: 1, when: { before: '22:30' } },
+  { id: 'q_round2', dim: 'focus', text: '陪我跑完两轮番茄钟', how: '', where: 'focus', doneLine: '两轮，够了', goal: { kind: 'counter', on: 'focus.complete', need: 2 }, reward: 'rare', weight: 1, when: { before: '21:30' } },
+  { id: 'q_nogiveup', dim: 'focus', text: '今天不点放弃，跑完一轮番茄钟', how: '', where: 'focus', doneLine: '你没放弃，我记着', goal: { kind: 'derived', rule: 'nogiveup' }, reward: 'ticket', weight: 1, when: { before: '22:30' } },
   // q_am 再收紧到 11:30：12:00 是判定窗口的终点，11:59 抽到只剩 1 分钟，一轮 25 分钟根本跑不完。
-  { id: 'q_am', dim: 'focus', text: '上午跑完一轮', how: '', where: 'focus', doneLine: '上午就搞定，顺', goal: GOAL_AM, reward: 'rare', weight: 1, when: { before: '11:30' } },
-  { id: 'q_nopause', dim: 'focus', text: '跑完一轮，中途不暂停', how: '', where: 'focus', doneLine: '一口气跑完，厉害', goal: { kind: 'derived', rule: 'nopause' }, reward: 'common', weight: 1, when: { before: '23:00' } },
+  { id: 'q_am', dim: 'focus', text: '上午跑完一轮番茄钟', how: '', where: 'focus', doneLine: '上午就搞定，顺', goal: GOAL_AM, reward: 'rare', weight: 1, when: { before: '11:30' } },
+  { id: 'q_nopause', dim: 'focus', text: '跑完一轮番茄钟，中途不暂停', how: '', where: 'focus', doneLine: '一口气跑完，厉害', goal: { kind: 'derived', rule: 'nopause' }, reward: 'common', weight: 1, when: { before: '22:30' } },
 ];
 
 /**

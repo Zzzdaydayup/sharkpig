@@ -847,10 +847,10 @@
     }
     // mock 与 live 三条纸条逐字一致；grow 只用于对话纸，不放进对外展示的 board 截图。
     var LIVE_EXCHANGE = qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 0, false, false, '', 'common', 'none',
-      { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' });
+      { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen', doneLine: '你居然真凑齐了' });
     var LIVE_WATER = qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
-      { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' });
-    var LIVE_NOGIVEUP = qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+      { how: '离开电脑 10 分钟以上，共 3 次', where: 'none', doneLine: '你喝了吗，我当你喝了' });
+    var LIVE_NOGIVEUP = qItem('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 1, 0, false, false, '', 'ticket', 'none',
       { how: '', where: 'focus', doneLine: '你没放弃，我记着' });
     var GROW = qItem('q_teach', 'grow', '都江堰为什么还在用', 1, 0, false, false, '讲讲看 ›', { kind: 'knowledge' }, 'text',
       { how: '', where: 'none', doneLine: '我记下了，讲得挺好' });
@@ -939,10 +939,10 @@
         && rewardTxt.indexOf('饭票') >= 0,
       'rewards=' + rewardTxt);
     var howTxt = all('.spg-note-how').map(text);
-    var noHowNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('中途不放弃') >= 0; })[0];
+    var noHowNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('不点放弃') >= 0; })[0];
     check('委托页签 · how 非空时才有第二行（与 live 文案逐字一致）',
       howTxt.length === 2
-        && howTxt.join('|') === '同种食材集齐 3 份，去置换|三段 10 分钟以上的离席'
+        && howTxt.join('|') === '同种食材凑 3 份，换 1 份更好的|离开电脑 10 分钟以上，共 3 次'
         && !!noHowNote && !noHowNote.querySelector('.spg-note-howrow'),
       'how=' + howTxt.join('|') + ' rows=' + all('.spg-note-howrow').length);
     check('委托页签 · where 按钮：canteen / focus 有，none 没有',
@@ -1115,10 +1115,10 @@
     // doneLine：完成未领时板底临时显示（3 秒），领完立即收回
     var doneBodyList = [
       qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, false, '', 'common', 'none',
-        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+        { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen', doneLine: '你居然真凑齐了' }),
       qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
-        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
-      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+        { how: '离开电脑 10 分钟以上，共 3 次', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 1, 0, false, false, '', 'ticket', 'none',
         { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
     ];
     window.__state = qState(doneBodyList);
@@ -1135,10 +1135,10 @@
     // 已领取：纸条变灰 + 红章；doneLine 收回
     var claimedList = [
       qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, true, '', 'common', 'none',
-        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+        { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen', doneLine: '你居然真凑齐了' }),
       qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
-        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
-      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 0, false, false, '', 'ticket', 'none',
+        { how: '离开电脑 10 分钟以上，共 3 次', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 1, 0, false, false, '', 'ticket', 'none',
         { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
     ];
     window.__state = qState(claimedList);
@@ -1154,10 +1154,10 @@
     // 空态：三张全领完
     var doneList = [
       qItem('q_exchange', 'body', '凑三份同款，换份好的', 1, 1, true, true, '', 'common', 'none',
-        { how: '同种食材集齐 3 份，去置换', where: 'canteen', doneLine: '你居然真凑齐了' }),
+        { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen', doneLine: '你居然真凑齐了' }),
       qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 1, true, true, '', 'common', 'none',
-        { how: '三段 10 分钟以上的离席', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
-      qItem('q_nogiveup', 'focus', '跑完一轮，中途不放弃', 1, 1, true, true, '', 'ticket', 'none',
+        { how: '离开电脑 10 分钟以上，共 3 次', where: 'none', doneLine: '你喝了吗，我当你喝了' }),
+      qItem('q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 1, 1, true, true, '', 'ticket', 'none',
         { how: '', where: 'focus', doneLine: '你没放弃，我记着' }),
     ];
     window.__state = qState(doneList, { allDone: true, claimable: 0 });
@@ -1185,9 +1185,9 @@
     // needs:'text' 独立于 dim 也能展开；reward 带 key；多步进度；desktop 只在副行加字
     var textOnlyList = [
       qItem('q_exchange', 'body', '凑三份同款，换份好的', 3, 2, false, false, '', { kind: 'item', rarity: 'epic', key: 'snack.corn' }, 'none',
-        { how: '同种食材集齐 3 份，去置换', where: 'canteen' }),
+        { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen' }),
       qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
-        { how: '三段 10 分钟以上的离席', where: 'desktop' }),
+        { how: '离开电脑 10 分钟以上，共 3 次', where: 'desktop' }),
       qItem('q_mind', 'mind', '你最近在琢磨什么', 1, 0, false, false, '讲讲看 ›', { kind: 'knowledge' }, 'text',
         { how: '说完就算', where: 'none' }),
     ];
@@ -1203,7 +1203,7 @@
     var deskNote = all('.spg-qnote').filter(function (n) { return text(n).indexOf('起来三次') >= 0; })[0];
     var deskHow = deskNote ? deskNote.querySelector('.spg-note-how') : null;
     check('委托页签 · where=desktop 只决定按钮，不往 how 尾巴拼「在桌面上」',
-      !!deskHow && text(deskHow) === '三段 10 分钟以上的离席' && !deskNote.querySelector('.spg-note-where'),
+      !!deskHow && text(deskHow) === '离开电脑 10 分钟以上，共 3 次' && !deskNote.querySelector('.spg-note-where'),
       'how=' + text(deskHow) + ' btn=' + !!(deskNote && deskNote.querySelector('.spg-note-where')));
     var keyImg = one('.spg-qnote .spg-reward img');
     var keyTxt = text(one('.spg-qnote .spg-reward'));
@@ -1223,9 +1223,9 @@
       qItem('q_touch', 'body', '点我五下', 5, 0, false, false, '', 'common', 'none',
         { how: '', where: 'desktop' }),
       qItem('q_exchange', 'body', '凑三份同款，换份好的', 3, 2, false, false, '', 'common', 'none',
-        { how: '同种食材集齐 3 份，去置换', where: 'canteen' }),
+        { how: '同种食材凑 3 份，换 1 份更好的', where: 'canteen' }),
       qItem('q_water', 'rhythm', '起来三次，顺便喝水', 1, 0, false, false, '', 'common', 'none',
-        { how: '三段 10 分钟以上的离席', where: 'none' }),
+        { how: '离开电脑 10 分钟以上，共 3 次', where: 'none' }),
     ];
     window.__state = qState(singleList);
     poke();

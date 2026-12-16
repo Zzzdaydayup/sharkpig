@@ -178,12 +178,12 @@ test('展示字段：22 条 + GROW 的 text/where/doneLine 齐全，how 可选�
 
   // how 只写「标题看不出来的判定条件」：恰好这 6 条非空，其余留空串（不换句话重复）。
   const HOW = {
-    q_exchange: '同种食材集齐 3 份，去置换',
+    q_exchange: '同种食材凑 3 份，换 1 份更好的',
     q_lunch: '11:30–13:30，离开 20 分钟以上',
     q_dinner: '18:00–19:30，离开 20 分钟以上',
-    q_standup: '完成一轮 + 有一次离席',
-    q_water: '三段 10 分钟以上的离席',
-    q_slow: '跑完一轮，且不是 25 分钟',
+    q_standup: '完成一轮番茄钟 + 离开电脑 10 分钟以上',
+    q_water: '离开电脑 10 分钟以上，共 3 次',
+    q_slow: '跑完一轮番茄钟，且不是 25 分钟',
   };
   const withHow = QUEST_POOL.filter((q) => q.how);
   assert.deepEqual(
@@ -213,6 +213,22 @@ test('展示字段：22 条 + GROW 的 text/where/doneLine 齐全，how 可选�
 test('GROW_QUEST.minChars = 1：门槛只为防空，不拦短答', () => {
   assert.equal(GROW_QUEST.goal.kind, 'teach');
   assert.equal(GROW_QUEST.goal.minChars, 1, 'minChars 是「至少 1 字」的防空语义，不是最短字数门槛');
+});
+
+test('文案打磨：时间一律 24 小时制、专注写「番茄钟」；不再挂跨夜 absence 题', () => {
+  for (const q of QUEST_POOL) {
+    const copy = q.text + ' / ' + q.how;
+    assert.doesNotMatch(copy, /十一点|六点半|开钟/, q.id + ' 还在用含糊的钟点/行话：' + copy);
+    if (copy.includes('轮')) assert.ok(copy.includes('番茄钟'), q.id + ' 写了「一轮」却没说是番茄钟：' + copy);
+  }
+  for (const id of ['q_sleep_early', 'q_off_work']) {
+    const q = byId(id);
+    assert.equal(q.goal.kind, 'window', id + ' 必须改成跑完就能领的窗口目标');
+    assert.equal(q.goal.on, 'focus.complete');
+    assert.ok(q.text.includes('番茄钟') && /\d\d:\d\d/.test(q.text), id + ' 标题要写清 24h 钟点 + 番茄钟');
+    assert.equal(q.where, 'focus', id + ' 应带「去专注」入口');
+  }
+  assert.equal(QUEST_POOL.filter((q) => q.goal.kind === 'absence').length, 0, '每日池不再有要等跨夜才判的 absence 题');
 });
 
 test('requiredKinds / RULE_KINDS：事件依赖表与 goal 一一对应', () => {
@@ -492,24 +508,38 @@ test('时间闸门：08:00 各时间窗纸条都可能出现（闸门不是把�
   for (const id of must) assert.ok(seen.has(id), `400 天里 08:00 一次都没抽到 ${id}`);
 });
 
+test('时间闸门：截止题/单轮题留够 25 分钟；两轮题留够 50 分钟', () => {
+  const at = (h, m) => ({ weekday: 3, minutes: h * 60 + m });
+  assert.equal(drawable(byId('q_sleep_early'), at(22, 29)), true);
+  assert.equal(drawable(byId('q_sleep_early'), at(22, 30)), false, '22:30 后不再抽 23:00 截止的单轮题');
+  assert.equal(drawable(byId('q_off_work'), at(17, 59)), true);
+  assert.equal(drawable(byId('q_off_work'), at(18, 0)), false, '18:00 后不再抽 18:30 截止的单轮题');
+  assert.equal(drawable(byId('q_round2'), at(21, 29)), true);
+  assert.equal(drawable(byId('q_round2'), at(21, 30)), false, '21:30 后不再抽两轮题');
+  for (const id of ['q_round1', 'q_nogiveup', 'q_nopause', 'q_standup', 'q_slow']) {
+    assert.equal(drawable(byId(id), at(22, 29)), true, id + ' 22:29 仍可抽');
+    assert.equal(drawable(byId(id), at(22, 30)), false, id + ' 22:30 后不抽（25 分钟跑不完）');
+  }
+});
+
 test('时间闸门：不传 at 时与改动前逐日 deepEqual（默认不按时间过滤）', () => {
   // 改动前（未加 when / 未加 at 参数）跑出来的 14 天结果，逐日快照。
   // 不传 at 时时间闸门必须整个关闭，抽签结果与改动前逐字一致。
   const LEGACY_NO_AT = [
-    ['2026-10-01', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-02', [['q_feed', 'body', '喂我一口', 'common', 1, { kind: 'counter', on: 'feed', need: 1 }], ['q_standup', 'rhythm', '跑完一轮，起来走走', 'rare', 1, { kind: 'derived', rule: 'standup' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-03', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_nopause', 'focus', '跑完一轮，中途不暂停', 'common', 1, { kind: 'derived', rule: 'nopause' }]]],
-    ['2026-10-04', [['q_touch', 'body', '点我五下', 'common', 5, { kind: 'counter', on: 'pet.click', need: 5 }], ['q_dinner', 'rhythm', '晚上离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'dinner' }], ['q_nopause', 'focus', '跑完一轮，中途不暂停', 'common', 1, { kind: 'derived', rule: 'nopause' }]]],
-    ['2026-10-05', [['q_pin', 'body', '把我钉在桌上', 'common', 1, { kind: 'flag', on: 'panel.pin' }], ['q_sleep_early', 'rhythm', '十一点后别开电脑', 'rare', 1, { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' }], ['q_nogiveup', 'focus', '跑完一轮，中途不放弃', 'ticket', 1, { kind: 'derived', rule: 'nogiveup' }]]],
-    ['2026-10-06', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_dinner', 'rhythm', '晚上离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'dinner' }], ['q_am', 'focus', '上午跑完一轮', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
-    ['2026-10-07', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_water', 'rhythm', '起来三次，顺便喝水', 'common', 1, { kind: 'derived', rule: 'away3' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-08', [['q_feed', 'body', '喂我一口', 'common', 1, { kind: 'counter', on: 'feed', need: 1 }], ['q_off_work', 'rhythm', '六点半后别再开钟', 'ticket', 1, { kind: 'absence', of: 'focus.start', from: '18:30', to: '24:00' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-09', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_sleep_early', 'rhythm', '十一点后别开电脑', 'rare', 1, { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' }], ['q_round1', 'focus', '陪我跑完一轮', 'rare', 1, { kind: 'counter', on: 'focus.complete', need: 1 }]]],
-    ['2026-10-10', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_standup', 'rhythm', '跑完一轮，起来走走', 'rare', 1, { kind: 'derived', rule: 'standup' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-11', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_lunch', 'rhythm', '中午离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'lunch' }], ['q_nogiveup', 'focus', '跑完一轮，中途不放弃', 'ticket', 1, { kind: 'derived', rule: 'nogiveup' }]]],
-    ['2026-10-12', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_off_work', 'rhythm', '六点半后别再开钟', 'ticket', 1, { kind: 'absence', of: 'focus.start', from: '18:30', to: '24:00' }], ['q_am', 'focus', '上午跑完一轮', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
-    ['2026-10-13', [['q_pin', 'body', '把我钉在桌上', 'common', 1, { kind: 'flag', on: 'panel.pin' }], ['q_sleep_early', 'rhythm', '十一点后别开电脑', 'rare', 1, { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' }], ['q_round2', 'focus', '陪我跑完两轮', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
-    ['2026-10-14', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_am', 'focus', '上午跑完一轮', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
+    ['2026-10-01', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-02', [['q_feed', 'body', '喂我一口', 'common', 1, { kind: 'counter', on: 'feed', need: 1 }], ['q_standup', 'rhythm', '跑完一轮番茄钟，起来走走', 'rare', 1, { kind: 'derived', rule: 'standup' }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-03', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_nopause', 'focus', '跑完一轮番茄钟，中途不暂停', 'common', 1, { kind: 'derived', rule: 'nopause' }]]],
+    ['2026-10-04', [['q_touch', 'body', '点我五下', 'common', 5, { kind: 'counter', on: 'pet.click', need: 5 }], ['q_dinner', 'rhythm', '晚上离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'dinner' }], ['q_nopause', 'focus', '跑完一轮番茄钟，中途不暂停', 'common', 1, { kind: 'derived', rule: 'nopause' }]]],
+    ['2026-10-05', [['q_pin', 'body', '把我钉在桌上', 'common', 1, { kind: 'flag', on: 'panel.pin' }], ['q_sleep_early', 'rhythm', '23:00 前跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '23:00', need: 1 }], ['q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 'ticket', 1, { kind: 'derived', rule: 'nogiveup' }]]],
+    ['2026-10-06', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_dinner', 'rhythm', '晚上离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'dinner' }], ['q_am', 'focus', '上午跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
+    ['2026-10-07', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_water', 'rhythm', '起来三次，顺便喝水', 'common', 1, { kind: 'derived', rule: 'away3' }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-08', [['q_feed', 'body', '喂我一口', 'common', 1, { kind: 'counter', on: 'feed', need: 1 }], ['q_off_work', 'rhythm', '18:30 前跑完一轮番茄钟', 'ticket', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '18:30', need: 1 }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-09', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_sleep_early', 'rhythm', '23:00 前跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '23:00', need: 1 }], ['q_round1', 'focus', '陪我跑完一轮番茄钟', 'rare', 1, { kind: 'counter', on: 'focus.complete', need: 1 }]]],
+    ['2026-10-10', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_standup', 'rhythm', '跑完一轮番茄钟，起来走走', 'rare', 1, { kind: 'derived', rule: 'standup' }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-11', [['q_triple', 'body', '连戳我三下', 'common', 3, { kind: 'counter', on: 'pet.poke', need: 3 }], ['q_lunch', 'rhythm', '中午离开电脑吃个饭', 'rare', 1, { kind: 'derived', rule: 'lunch' }], ['q_nogiveup', 'focus', '今天不点放弃，跑完一轮番茄钟', 'ticket', 1, { kind: 'derived', rule: 'nogiveup' }]]],
+    ['2026-10-12', [['q_look', 'body', '打开食堂看一眼', 'common', 1, { kind: 'flag', on: 'panel.open', match: { which: 'canteen' } }], ['q_off_work', 'rhythm', '18:30 前跑完一轮番茄钟', 'ticket', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '18:30', need: 1 }], ['q_am', 'focus', '上午跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
+    ['2026-10-13', [['q_pin', 'body', '把我钉在桌上', 'common', 1, { kind: 'flag', on: 'panel.pin' }], ['q_sleep_early', 'rhythm', '23:00 前跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '23:00', need: 1 }], ['q_round2', 'focus', '陪我跑完两轮番茄钟', 'rare', 2, { kind: 'counter', on: 'focus.complete', need: 2 }]]],
+    ['2026-10-14', [['q_drag', 'body', '把我拖到角落', 'common', 1, { kind: 'flag', on: 'pet.drag' }], ['q_slow', 'rhythm', '换个番茄钟时长', 'common', 1, { kind: 'derived', rule: 'not25' }], ['q_am', 'focus', '上午跑完一轮番茄钟', 'rare', 1, { kind: 'window', on: 'focus.complete', from: '06:00', to: '12:00', need: 1 }]]],
   ];
 
   for (const [day, expected] of LEGACY_NO_AT) {
@@ -990,9 +1020,40 @@ test('deriveProgress window（q_am）：06:00–12:00 才算上午，凌晨不�
   );
 });
 
-test('deriveProgress absence（q_sleep_early）：窗口未结束不可判，结束后才判', () => {
+test('deriveProgress window（q_sleep_early / q_off_work）：截止前跑完立刻可领，不再等跨夜', () => {
+  const day = '2026-10-05';
+  const early = derivedQuest('q_sleep_early');   // 06:00–23:00 完成一轮
+  const offWork = derivedQuest('q_off_work');    // 06:00–18:30 完成一轮
+
+  assert.deepEqual(
+    deriveProgress(early, { day, now: localAt(day, 22, 0), events: [{ k: 'focus.complete', t: localAt(day, 21, 30) }] }),
+    { prog: 1, need: 1, closable: true },
+    '23:00 前跑完，当场就该能领取（不用熬到零点）',
+  );
+  assert.deepEqual(
+    deriveProgress(offWork, { day, now: localAt(day, 18, 0), events: [{ k: 'focus.complete', t: localAt(day, 17, 30) }] }),
+    { prog: 1, need: 1, closable: true },
+    '18:30 前跑完，当场就该能领取',
+  );
+  assert.deepEqual(
+    deriveProgress(early, { day, events: [{ k: 'focus.complete', t: localAt(day, 23, 1) }] }),
+    { prog: 0, need: 1, closable: false },
+    '过了 23:00 的那轮不算',
+  );
+  assert.deepEqual(
+    deriveProgress(offWork, { day, events: [{ k: 'focus.complete', t: localAt(day, 18, 31) }] }),
+    { prog: 0, need: 1, closable: false },
+    '过了 18:30 的那轮不算',
+  );
+});
+
+test('deriveProgress absence：窗口未结束不可判，结束后才判（通用能力，不再挂每日纸条）', () => {
   const day = '2026-10-03';
-  const q = derivedQuest('q_sleep_early');   // 23:00–24:00
+  const q = {
+    id: 'q_absence_probe',
+    need: 1,
+    goal: { kind: 'absence', of: 'app.open', from: '23:00', to: '24:00' },
+  };
 
   const before = deriveProgress(q, { day, now: localAt(day, 23, 30), events: [] });
   assert.deepEqual(before, { prog: 0, need: 1, closable: false }, '窗口内不能判');

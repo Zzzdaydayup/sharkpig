@@ -43,7 +43,7 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   for (const name of [
     'clockOffset', 'playKey', 'atlasUrl', 'imageUrl', 'petLimits', 'interval', 'idle', 'buildId', 'displayScale',
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
-    'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'speech', 'speechPlacement',
+    'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'directFoodOverlay', 'speech', 'speechPlacement',
     'reactClip',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
@@ -289,6 +289,40 @@ test('R6-B foodOverlay(eat)：落点贴脚（anchorY-h*0.10），不再顶在背
   assert.ok(item.y > M.foodOverlay(bounds, img).y, 'eat 的落点必须比默认落点低');
 });
 
+test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消失，alpha/尺寸收缩', () => {
+  const bounds = {
+    w: 319, h: 297, anchorX: 152.58, anchorY: 285,
+    sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337,
+  };
+  const img = { width: 100, height: 50 };
+  const at = (t) => M.directFoodOverlay(bounds, img, 'snack.corn', t);
+
+  assert.equal(at(0), null, '还没出现');
+  assert.equal(at(1.54), null, '1.55s 之前不显示');
+  const appear = at(1.6);
+  assert.ok(appear, '1.55s 食物从上方出现');
+  assert.equal(appear.alpha, 1);
+  closeTo(appear.x + appear.w / 2, 152.58, '水平仍对齐 anchorX');
+  const topY = appear.y + appear.h / 2;
+  assert.ok(topY <= 4, '起点在画布上缘（不能再跑出 bounds 被裁掉）');
+
+  const falling = at(2.5);
+  assert.ok(falling && falling.y + falling.h / 2 > topY, '下落中');
+  const mouth = at(3.2);
+  // 素材实测嘴心 (u,v)=(0.498,0.52)，sourceAnchorY=337 → anchorY + (360*0.52 - 337) = 135.2
+  closeTo(mouth.y + mouth.h / 2, 135.2, '3.2s 落到嘴心');
+  closeTo(mouth.w, 319 * 0.30, '落嘴时还是原尺寸');
+
+  const fallback = M.directFoodOverlay({ w: 319, h: 297, anchorX: 152.58, anchorY: 285 }, img, 'snack.corn', 3.2);
+  closeTo(fallback.y + fallback.h / 2, 285 - 297 * 0.50, '缺 source 字段时退回 h*0.50');
+
+  const shrink = at(3.3);
+  assert.ok(shrink.w < mouth.w, '3.2–3.4s 向嘴心缩小');
+  assert.ok(shrink.alpha < 1 && shrink.alpha > 0, '同时淡出');
+  assert.equal(at(3.5), null, '3.5s 完全收尾');
+  assert.equal(M.directFeedFx.endSec, 3.5);
+});
+
 test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {
   assert.equal(M.foodUrl('snack.corn', '/sharkpig-games'), '/sharkpig-games/pic/snack.corn.png');
   assert.equal(M.foodUrl('a b', '/sharkpig-games'), '/sharkpig-games/pic/a%20b.png');
@@ -354,7 +388,7 @@ test('R4.2 zzzSprite：懒创建一次 96×96，画 3 个 Z；没有 document �
   assert.equal(sandbox.SPG_RUNTIME_MOUNT.zzzSprite(), canvas, '懒创建：第二次仍是同一个 canvas');
 });
 
-test('R4.2 overlayItems：只食物 / 只 zzz / 两者 [食物, zzz] / 都无 []', () => {
+test('R4.2 overlayItems：只食物 / 只 zzz / 两者 [食物, zzz] / 都无 []；食物 under、zzz over', () => {
   const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
   const food = { width: 64, height: 32 };
   const zzz = { width: 96, height: 96 };
@@ -362,7 +396,11 @@ test('R4.2 overlayItems：只食物 / 只 zzz / 两者 [食物, zzz] / 都无 []
   const onlyFood = M.overlayItems(bounds, food, null);
   assert.equal(onlyFood.length, 1);
   assert.equal(onlyFood[0].image, food);
-  assert.deepEqual(onlyFood[0], M.foodOverlay(bounds, food), '食物项结构与 84 的 setOverlay 一致');
+  const foodGeo = M.foodOverlay(bounds, food);
+  for (const key of ['x', 'y', 'w', 'h', 'alpha']) {
+    assert.equal(onlyFood[0][key], foodGeo[key], '食物几何应与 foodOverlay 一致：' + key);
+  }
+  assert.equal(onlyFood[0].layer, 'under', '食物项必须是 under 层（被宠物遮挡）');
 
   const onlyZzz = M.overlayItems(bounds, null, zzz);
   assert.equal(onlyZzz.length, 1);
@@ -373,11 +411,14 @@ test('R4.2 overlayItems：只食物 / 只 zzz / 两者 [食物, zzz] / 都无 []
   closeTo(onlyZzz[0].w, geo.w, 'zzz w');
   closeTo(onlyZzz[0].h, geo.h, 'zzz h');
   assert.equal(onlyZzz[0].alpha, 1);
+  assert.equal(onlyZzz[0].layer, 'over', 'zzz 仍压在最上层');
 
   const both = M.overlayItems(bounds, food, zzz);
   assert.equal(both.length, 2);
   assert.equal(both[0].image, food, '食物在前');
+  assert.equal(both[0].layer, 'under', '食物 under');
   assert.equal(both[1].image, zzz, 'zzz 在后（压在最上层）');
+  assert.equal(both[1].layer, 'over', 'zzz over');
 
   assert.deepEqual([...M.overlayItems(bounds, null, null)], []);
   assert.deepEqual([...M.overlayItems(null, food, zzz)], [], 'bounds 不可用 → 不画');
@@ -1085,6 +1126,65 @@ test('R4.1 食物叠层：快照 overlay → setOverlay；null 清空；同图�
 
   harness.cleanup();
   assert.equal(harness.overlays.at(-1), null, 'teardown 必须清空叠加层');
+});
+
+test('直接喂逐帧：1.55s 前不画食物；1.55s 后出现并落到嘴心；3.5s 后消失', async () => {
+  const harness = makeMountHarness({ build: 'test-build-1' });
+  const T = 1_700_000_000_000;
+  const pose = { x: 0.4, y: 0.6, scale: SPG_DISPLAY_SCALE, flip: false, settled: true };
+  const intent = { rev: 1, action: '进食-张嘴接食', at: T, mood: 'ok' };
+  let snap = builtSnapshot({
+    overlay: { kind: 'food', key: 'snack.corn', at: T, until: T + 6000 },
+    effects: [],
+    pose,
+    intent,
+  });
+  let elapsed = 0;
+  // builtSnapshot 的 serverNow 是固定的；动画时基要对齐真实宿主（serverNow 随本地时钟走），
+  // 否则每 100ms 轮询都会把 offset 重置，t 永远停在 0。这里手动让 serverNow 跟着 step 走。
+  const advance = async (ms) => {
+    elapsed += ms;
+    snap = { ...snap, serverNow: T + elapsed };
+    harness.setSnapshot(snap);
+    await harness.step(ms);
+  };
+  harness.setSnapshot(snap);
+  await advance(16);
+  await advance(100);
+  await advance(100);
+  await advance(100);
+  // 此刻距 overlay.at ≈ 316ms：食物还没出现，但动画已接管，不能是旧版静态叠层。
+  let items = harness.overlays.at(-1);
+  assert.ok(Array.isArray(items), '直接喂应已进入逐帧动画（不再是静态食物）');
+  assert.equal(items.length, 0, '1.55s 前不画食物（先让大嘴等一等）');
+
+  await advance(1200);   // t≈1.516s
+  assert.equal(harness.overlays.at(-1).length, 0, '1.55s 前仍然不显示食物');
+  await advance(100);    // t≈1.616s
+  items = harness.overlays.at(-1);
+  const appeared = items.find((it) => it && it.layer === 'under');
+  assert.ok(appeared, '1.55s 后必须出现 under 层的食物');
+  assert.equal(appeared.image.width, 64, '用的是 /pic 加载的玉米图');
+  assert.equal(appeared.alpha, 1);
+
+  await advance(1600);   // t≈3.216s：到嘴心
+  items = harness.overlays.at(-1);
+  const mouth = items.find((it) => it && it.layer === 'under');
+  assert.ok(mouth, '落嘴时食物仍在');
+  closeTo(mouth.y + mouth.h / 2, 135.2, '中心对齐嘴心（sourceH/sourceAnchorY 换算）', 1.5);
+
+  await advance(300);    // t≈3.516s：收尾
+  items = harness.overlays.at(-1);
+  assert.equal(items.filter((it) => it && it.layer === 'under').length, 0, '3.5s 后食物必须消失');
+
+  snap = {
+    ...snap,
+    overlay: null, effects: [], pose,
+    intent: { rev: 2, action: 'idle', at: T + 5200, mood: 'ok' },
+  };
+  for (let i = 0; i < 6 && harness.overlays.at(-1) !== null; i += 1) await advance(100);
+  assert.equal(harness.overlays.at(-1), null, 'overlay 过期后清空');
+  harness.cleanup();
 });
 
 test('R4.2 快照 effects：食物 + zzz 合成 [food, zzz]；缺失项逐个移除，teardown 清空', async () => {

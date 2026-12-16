@@ -994,7 +994,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                 return json(res, 200, { ...snapshot(), ok: false, reason: started.reason || 'anim-failed' });
               }
               // R6-B/R67：运行时接管时，place 先走「walk/to」再吃；direct 立刻吃。
-              // 旧回退（runtime 关）仍用 dsh-pet 的 /position 采样。
+              // direct 走正面张嘴接食（directMeal）；place 仍走背身 eat（meal）。
+              // 旧回退（runtime 关）仍用 dsh-pet 的 /position 采样 + 旧导演片段。
               if (runtimeOn) {
                 if (placeMode) {
                   deps.runtime.walkTo({ x: tx, y: ty, ms: walkDur });
@@ -1002,8 +1003,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
                   // 最后一拍可能还没被 tick 收尾：把终点写实，保证「到食物处再吃」不是差一点停下。
                   deps.runtime.input({ type: 'pose', x: tx, y: ty, flip: tx < sx });
                 }
-                deps.runtime.input({ type: 'feed', key });
-                deps.runtime.feature('meal');
+                deps.runtime.input({ type: 'feed', key, mode: placeMode ? 'place' : 'direct' });
+                deps.runtime.feature(placeMode ? 'meal' : 'directMeal');
               } else if (placeMode) {
                 const aborted = await walkPetAlong(pet, port, { sx, sy, tx, ty, walkDur });
                 if (aborted) {

@@ -827,6 +827,31 @@ test('R4.1 setOverlay：overlayCount 正确；空数组清空后底帧重画且�
   assert.equal(countBase(), baseBefore + 1, '清空那一拍要重画底帧，把旧叠加擦掉');
 });
 
+test('R4.1 setOverlay layer：under 画在底帧之前（被宠物遮挡），over 画在底帧之后', async () => {
+  const s = setup();
+  s.renderer.play({ action: 'idle', at: 0 });
+  const bitmap0 = s.loader.resolve('atlas-0.webp');
+  await flush();
+  s.clock.step(0);
+  const underImg = { name: 'food-under' };
+  const overImg = { name: 'zzz-over' };
+  // 数组顺序故意把 over 放前面：绘制顺序只由 layer 决定，同层才按数组顺序。
+  s.renderer.setOverlay([
+    { image: overImg, x: 0, y: 0, w: 5, h: 5 },
+    { image: underImg, x: 1, y: 2, w: 20, h: 10, layer: 'under' },
+  ]);
+  assert.equal(s.renderer.stats().overlayCount, 2);
+  s.clock.step(16);
+  const tail = s.canvas.ctx.ops.filter((op) => op.op === 'drawImage').slice(-3);
+  assert.deepEqual(
+    tail.map((op) => op.bitmap),
+    [underImg, bitmap0, overImg],
+    '顺序必须是 under 叠加 → 底帧 → over 叠加',
+  );
+  assert.equal(s.canvas.ctx.globalAlpha, 1, '画完必须复位 globalAlpha');
+  s.renderer.destroy();
+});
+
 test('R4.1 play rate：帧号 = elapsed * rate；默认 1；夹 0.1..4', async () => {
   async function frameAtWith(rateArg, elapsedMs, intentExtra) {
     const s = setup();

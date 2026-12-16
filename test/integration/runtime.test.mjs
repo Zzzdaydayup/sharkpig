@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_ATLAS_DIR, createRuntime } from '../../lib/runtime.js';
 import { loadCharacter, resetCharacterCache } from '../../lib/character.js';
+import { DIRECT_EAT_ACTION } from '../../core/life.js';
 // createRouteHandler 在最后一个用例里动态 import：它会把 lib/save.js 的 STATE_FILE 固定到
 // 当时的 DSH_HOME。宿主接线用例必须先建立临时 DSH_HOME，再加载路由/插件，否则会读到真实存档。
 
@@ -310,6 +311,40 @@ test('R4.1 overlay：input feed → snapshot.overlay=食物；click 不清空；
   clock.advance(6001);
   rt.tick(clock.now());
   assert.equal(rt.snapshot().overlay, null, 'tick 过 until 后 overlay 必须为 null');
+  rt.dispose();
+});
+
+test('R4.1 direct feed：mode=direct → 正面张嘴接食 + overlay；不放 mode 默认仍是背身 eat', () => {
+  const clock = makeClock(410_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'direct', ok: true } });
+
+  const direct = rt.input({ type: 'feed', key: 'snack.corn', mode: 'direct' });
+  assert.equal(direct.intent.action, DIRECT_EAT_ACTION, '直接喂必须播正面张嘴接食');
+  assert.equal(direct.overlay && direct.overlay.key, 'snack.corn');
+  clock.advance(1000);
+  assert.equal(rt.snapshot().intent.action, DIRECT_EAT_ACTION);
+  clock.advance(4100);   // 5s 到期
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().intent.action, 'idle', '直接喂 5s 后收尾，不接背身 eat 也不接回味');
+
+  const byDefault = rt.input({ type: 'feed', key: 'drink.water' });
+  assert.equal(byDefault.intent.action, 'eat', '旧调用方不传 mode 仍走背身 eat');
+  rt.dispose();
+});
+
+test('R4.1 directMeal 功能层：DND 关后仍恢复正面接食，不是背身 eat', () => {
+  const clock = makeClock(420_000);
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, buildInfo: { id: 'direct-dnd', ok: true } });
+  rt.feature('dnd');
+  rt.input({ type: 'feed', key: 'snack.corn', mode: 'direct' });
+  rt.feature('directMeal');
+  assert.equal(rt.snapshot().intent.action, DIRECT_EAT_ACTION);
+  rt.featureClear('dnd');
+  assert.equal(rt.snapshot().intent.action, DIRECT_EAT_ACTION, 'DND 关后仍回正面接食');
+  rt.feature('dnd');
+  assert.equal(rt.snapshot().intent.action, 'sleep', 'DND 同层后发生的优先');
+  rt.featureClear('dnd');
+  assert.equal(rt.snapshot().intent.action, DIRECT_EAT_ACTION, 'DND 关后仍回正面接食');
   rt.dispose();
 });
 
@@ -1080,7 +1115,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/grant', { key: 'snack.corn', n: 2, satiety: 20, thirst: 20 });
     const feed1 = await post('/feed', { key: 'snack.corn' });
     assert.notEqual(feed1.ok, false, '/feed 前置失败：' + feed1.reason);
-    assert.equal((await intent()).action, 'eat', '/feed 真实投喂 → eat');
+    assert.equal((await intent()).action, DIRECT_EAT_ACTION, '/feed 直接喂 → 正面张嘴接食，不再转身 eat');
     // R4.1：direct 喂食在进食开始时（await 之前）注入食物叠层，6s 内快照可见。
     const feedSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
     assert.equal(feedSnap.overlay && feedSnap.overlay.kind, 'food', '/feed 必须在进食开始注入食物叠层');
@@ -1089,14 +1124,14 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 feed');
     await post('/menu/action', { label: '🔕 勿扰：关' });
-    assert.equal((await intent()).action, 'eat', 'DND 关后仍在时限内的 feed 恢复');
+    assert.equal((await intent()).action, DIRECT_EAT_ACTION, 'DND 关后仍在时限内的直接喂接食恢复');
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', '再次开 DND');
 
     const feed2 = await post('/feed', { key: 'snack.corn' });
     assert.notEqual(feed2.ok, false, 'DND 中 /feed 前置失败：' + feed2.reason);
-    assert.equal((await intent()).action, 'eat', 'DND 开 + /feed → eat（feed 是新动作）');
-    // R4.2：真实路由（/feed → runtime.input + feature('meal')）下，"吃 + 勿扰"也要带睡意 zzz。
+    assert.equal((await intent()).action, DIRECT_EAT_ACTION, 'DND 开 + /feed → 正面张嘴接食（feed 是新动作）');
+    // R4.2：真实路由（/feed → runtime.input + feature('directMeal')）下，"吃 + 勿扰"也要带睡意 zzz。
     const eatDndSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
     assert.deepEqual(
       (eatDndSnap.effects || []).map((effect) => effect.kind),
@@ -1109,27 +1144,29 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔕 勿扰：关' });
     assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
 
-    // ── /meal 同理：DND 中 /meal → eat；6s 后回 DND sleep；关 DND → idle。 ──
+    // ── /meal 只抽奖：不播 eat、不叠食物、不改动作；DND 中也不该打断 sleep。 ──
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', 'DND 开 → sleep');
     await post('/meal/token', { n: 1 });
     const meal = await post('/meal');
     assert.notEqual(meal.ok, false, '/meal 前置失败：' + meal.reason);
-    assert.equal((await intent()).action, 'eat', 'DND 开 + /meal → eat');
-    await sleep(6100);
-    assert.equal((await intent()).action, 'sleep', 'meal 6s 后回 DND sleep');
+    assert.equal((await intent()).action, 'sleep', 'DND 开 + /meal：抽奖不播进食，不该打断 sleep');
+    await sleep(500);
+    assert.equal((await intent()).action, 'sleep', '/meal 后也不会延迟启动进食片');
     await post('/menu/action', { label: '🔕 勿扰：关' });
     assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
 
-    // 普通 /meal + click：click 压 eat，演完回仍在时限内的 eat。
+    // 普通 /meal：同样只转动盘，不进入 eat/接食，也不产生 overlay。
     await post('/meal/token', { n: 1 });
     const plainMeal = await post('/meal');
     assert.notEqual(plainMeal.ok, false, '普通 /meal 前置失败：' + plainMeal.reason);
-    assert.equal((await intent()).action, 'eat', '普通 /meal → eat');
+    assert.equal((await intent()).action, 'idle', '普通 /meal 只转动盘，不播进食');
+    const mealSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
+    assert.equal(mealSnap.overlay, null, '/meal 不应注入食物叠层');
     await post('/click');
-    assert.equal((await intent()).action, 'react', '/click → react（压过 eat）');
+    assert.equal((await intent()).action, 'react', '/click → react');
     await sleep(2150);
-    assert.equal((await intent()).action, 'eat', '点击演完回到仍在时限内的 eat');
+    assert.equal((await intent()).action, 'idle', '点击演完回 idle');
 
     // ── R1 姿态契约：旧页面（无 build / 错 build）也能拖；scale 永远 = display.scale ──
     const runtimeSnap = await (await fetch(host.url + '/sharkpig-games/runtime')).json();
