@@ -3484,3 +3484,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **测试**：`test/client/canteen-bento.test.mjs` 改为断言入口是唯一 button、文本恰为「寄便当」、同一节点兼具 `data-v5-bento-away` + `data-v5-bento-open`、旧横幅样式已删、CSS `top:130px`；`test/harness/test.js`「V5.2 便当 · 1」用 `getBoundingClientRect` 实测按钮在 `.spg-scene .spg-allbtn`（菜单）正下方且是 BUTTON；其余 8 条便当流程不变。`node --test test/client/*.test.mjs` **193/193**；无头 Chrome harness **183 PASS / 0 FAIL**（未跑会碰真实宿主的 `test/run.ps1`）。
 - **预览/文档**：重拍 `design/travel-v5/canteen-bento-away.png`（away 时菜单下只有一枚「寄便当」；在家截图无此按钮）；`docs/TRAVEL-V5.2-SPEC.md`（§3.4）、`docs/CANTEEN-V4.md`、`design/travel-v5/README.md` 的旧横幅口径同步。
 - **说明**：入口仍由 `CanteenBento` 渲染（与旧横幅同层），用与像素场景一致的坐标系定位（`.spg` 顶部 130px）；不改 80-canteen 的喂食 / 转盘 / 放桌上 / 委托；后端零改动。build `8381559a…`（32 片段 / 27,672 行 / 1,494,868 B / fileSha `0550e121…`）。
+
+### 2026-12-17 凌晨 · 食堂 × 旅行：出门态隐藏数值、奶蛙出门台词、委托页占位（保留转盘）
+
+- **用户拍板**：① 转盘保留，出门也能继续囤食物；② 奶蛙台词随机多条、每次打开页面随机一句（例：「鲨猪又出门了？真爱出去玩」）；③ 顶部状态条隐藏；④ 出门时委托页只写「鲨猪不在家，暂无委托」。
+- **统一 away 判定（`50-panels-core.js`）**：`awayNow = secondLife.status === 'away'` 提到 Panels 顶部；away 时 `moodNow = null`（全局 mood 徽章隐藏，包括旅行/番茄钟等所有面板）。`useState(() => pickCanteenAwaySay())` 在页面加载抽一次，后续轮询不换句。away 切换 effect 清掉 `placing` / `selected` / `notice` / `confirmLegend` 与临时委托对话；**不关轮盘**（保留囤食材）。`doPlace` 对 `reason:'away'` 补提示「它出门了，回来再喂吧」。
+- **食堂（`80-canteen.js`）**：`gaugesNode = awayNow ? null : ...`（食堂/委托两页共用，自动隐藏）；奶蛙气泡 away 时用 `CANTEEN_AWAY_SAY`（`{text,action:'',pick:''}`）并带 `data-v5-chef-away="1"`，不可点、不选食材（`CANTEEN_MOOD_SAY` 只在 home 生效）；委托页 away 返回专属布告栏（`data-v5-quests-away="1"`，写「鲨猪不在家，暂无委托」），隐藏委托列表、页签数字角标、头部 x/y；主按钮与转盘逻辑保持原样。
+- **台词池（`32-canteen-v4.js`）**：`CANTEEN_AWAY_SAY` 8 条（含用户示例）+ `pickCanteenAwaySay(rand)` 均匀随机；CSS `.spg.spg-pixel.spg-canteen-away .spg-chefsay{top:132px}` 避免 compact 下气泡压住「发饭票」木牌；根节点新增 `spg-canteen-away`。
+- **验证**：新增 harness 3 条（出门隐藏数值与徽章 + 随机台词不可点、委托页占位且无列表角标、转盘仍可开）：无头 Chrome harness **186 PASS / 0 FAIL**；`node --test test/client/*.test.mjs` **193/193**；source guard 增随机池/示例/无饥饿话术/显示隐藏/占位。build `a76e23be…`（32 片段 / 27,730 行 / 1,498,582 B / fileSha `a72d2a76…`）。未跑会碰真实宿主的 `test/run.ps1`。
+- **预览/文档**：重拍 `design/travel-v5/canteen-bento-away.png`；`TRAVEL-V5.2-SPEC.md`、`CANTEEN-V4.md`、README 同步。

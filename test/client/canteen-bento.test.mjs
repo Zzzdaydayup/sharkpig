@@ -9,6 +9,7 @@ import vm from 'node:vm';
 
 const PART_DIR = new URL('../../lib/client/parts/', import.meta.url);
 const readPart = (name) => readFileSync(new URL(name, PART_DIR), 'utf8');
+const SRC_50 = readPart('50-panels-core.js');
 const SRC_80 = readPart('80-canteen.js');
 const SRC_32 = readPart('32-canteen-v4.js');
 const SRC_82 = readPart('82-diary.js');
@@ -202,6 +203,21 @@ test('源码守卫：80 只留 食堂/委托、无 DiaryPage/diary tab、记进�
     '旧 away 横幅与「装便当」入口已删除');
   assert.ok(SRC_32.includes('.spg.spg-pixel .spg-allbtn.spg-tiffin-entry{top:130px}'),
     '「寄便当」贴在「菜单」（top:96 + 28 + 6）正下方');
+  const awayPoolMatch = SRC_32.match(/const CANTEEN_AWAY_SAY = Object\.freeze\(\[([\s\S]*?)\]\);/);
+  const awayPool = awayPoolMatch ? [...awayPoolMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  assert.ok(awayPool.length >= 6 && awayPool.includes('鲨猪又出门了？真爱出去玩'), 'away 奶蛙台词池 >=6 条，含用户给的示例');
+  assert.ok(awayPool.every((s) => !/饿|渴|昏|吃不下/.test(s)), 'away 台词不再使用饥饿/口渴/吃撑等状态话术');
+  assert.ok(SRC_32.includes('pickCanteenAwaySay') && SRC_32.includes('Math.random')
+    && SRC_50.includes('useState(() => pickCanteenAwaySay())'), '每次打开页面随机抽一句，state 只初始化一次');
+  assert.ok(SRC_50.includes("const awayNow = !!(st && st.secondLife && st.secondLife.status === 'away')"),
+    'away 判定由 50 统一给出（顶部/食堂/委托共用）');
+  assert.ok(SRC_50.includes('const moodNow = (!awayNow &&'), 'away 不再产出 mood 徽章');
+  assert.ok(SRC_80.includes('const gaugesNode = awayNow ? null :'), 'away 隐藏饱食/水分条');
+  assert.ok(SRC_80.includes("'data-v5-quests-away': '1'") && SRC_80.includes('鲨猪不在家，暂无委托'),
+    'away 委托页只显示「鲨猪不在家，暂无委托」占位');
+  assert.ok(SRC_80.includes('const moodSay = awayNow ? { text: awaySay') && SRC_80.includes("'data-v5-chef-away'"),
+    'away 奶蛙台词来自独立随机池');
+  assert.ok(SRC_32.includes('.spg.spg-pixel.spg-canteen-away .spg-chefsay{top:132px}'), 'away 台词避开饭票木牌');
   assert.ok(!SRC_82.includes('🐷') && SRC_82.includes('spg-diary-paper') && SRC_82.includes('diaryShift(today, -1)') && SRC_82.includes("fetch(API + '/diary/compose'"), '82 逻辑保留、V5 里去掉大猪 emoji');
 
   assert.ok(SRC_35.includes('.tw-diary-book{') && SRC_35.includes('.spg-tiffin-veil{') && SRC_35.includes('.spg-tiffin-receipt{'), '35 纸本/便当样式');

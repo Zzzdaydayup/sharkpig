@@ -1332,6 +1332,15 @@
         awaySince: 1797300000000,
       };
       s.canteen = Object.assign({}, s.canteen, { satiety: 60, thirst: 45, bento: null, bentoReceipt: null }, canteenExtra || {});
+      s.canteen.mood = { code: 'thirsty', label: '好渴', forced: false, sinceAt: Date.now() - 30000 };
+      s.canteen.meal = Object.assign({}, s.canteen.meal, { tokens: 1 });
+      s.quests = {
+        day: '2026-12-16', allDone: false, claimable: 1, streakAll: 0,
+        list: [
+          qItem('q_feed', 'body', '喂我一口', 1, 0, true, false, '', 'common', 'none', { where: 'canteen', doneLine: '好吃，再来一口？' }),
+          qItem('q_wheel', 'body', '转一次饭点转盘', 1, 0, false, false, '', 'common', 'none', { where: 'canteen' }),
+        ],
+      };
       s.inventory = { 'snack.corn': 3, 'drink.tea': 2, 'snack.noodle': 1 };
       return s;
     }
@@ -1361,6 +1370,40 @@
       'away=' + !!one('[data-v5-bento-away]') + ' open=' + !!bentoEntry + ' txt=' + text(bentoEntry)
         + ' belowMenu=' + bentoEntryBelowMenu + ' menu=' + (canteenMenuBtn ? text(canteenMenuBtn) : '-')
         + ' sent=' + !!one('[data-v5-bento-sent]') + ' receipt=' + !!one('[data-v5-bento-receipt]'));
+
+    var awayChef = one('.spg-chefsay');
+    var awayChefTxt = text(awayChef);
+    check('V5.2 出门 · 1：away 隐藏饱食/水分条与心情徽章，奶蛙改用出门专属随机台词且不可点',
+      !one('.spg-gauges') && !one('.spg-mood') && !!awayChef
+        && awayChef.getAttribute('data-v5-chef-away') === '1'
+        && awayChefTxt.length >= 5 && !/饿|渴|昏|吃不下/.test(awayChefTxt)
+        && awayChef.className.indexOf('act') < 0,
+      'gauges=' + !!one('.spg-gauges') + ' mood=' + !!one('.spg-mood') + ' chef=' + awayChefTxt
+        + ' awayTag=' + (awayChef ? awayChef.getAttribute('data-v5-chef-away') : '-'));
+
+    var awayQuestTab = all('.spg-tab').filter(function (t) { return text(t).indexOf('委托') >= 0; })[0];
+    if (awayQuestTab) { click(awayQuestTab); await wait(450); }
+    var awayBoard = one('.spg-board');
+    check('V5.2 出门 · 2：away 的委托页只写「鲨猪不在家，暂无委托」，不显示委托列表 / 数字角标 / 饱食水分',
+      !!awayBoard && awayBoard.getAttribute('data-v5-quests-away') === '1'
+        && text(awayBoard).indexOf('鲨猪不在家，暂无委托') >= 0
+        && all('.spg-qnote').length === 0 && !one('.spg-tab-badge')
+        && !one('.spg-gauges') && !one('.spg-mood')
+        && text(one('.spg-tab.on')).indexOf('委托') >= 0,
+      'board=' + !!awayBoard + ' away=' + (awayBoard ? awayBoard.getAttribute('data-v5-quests-away') : '-')
+        + ' qnotes=' + all('.spg-qnote').length + ' badge=' + !!one('.spg-tab-badge')
+        + ' gauges=' + !!one('.spg-gauges') + ' txt=' + text(awayBoard).slice(0, 80));
+    var awaySceneTab = all('.spg-tab').filter(function (t) { return text(t).indexOf('食堂') >= 0; })[0];
+    if (awaySceneTab) { click(awaySceneTab); await wait(450); }
+
+    var awayWheelBtn = all('.spg-actions .spg-btn')[0];
+    var awayWheelLabel = text(awayWheelBtn);
+    if (awayWheelBtn) { click(awayWheelBtn); await wait(400); }
+    var awayWheelOpen = !!one('.spg-wheelwrap') && !!one('.spg-wheelhead-t');
+    check('V5.2 出门 · 3：转盘保留，可以继续囤食材（away 时主按钮仍可开转盘）',
+      !!awayWheelBtn && awayWheelLabel.indexOf('饭点转盘') >= 0 && awayWheelOpen,
+      'btn=' + awayWheelLabel + ' wheel=' + awayWheelOpen + ' txt=' + text(one('.spg-wheelhead-t')));
+    if (one('.spg-wheelclose')) { click(one('.spg-wheelclose')); await wait(300); }
 
     // away 时不能喂：选中食材后主按钮应变成「它出门了」且禁用；点了也不发 /feed。
     var awaySign = one('.spg-sign');

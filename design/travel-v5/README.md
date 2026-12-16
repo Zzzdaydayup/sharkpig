@@ -39,7 +39,7 @@
 | [gacha-short.png](gacha-short.png) / [gacha-open-short.png](gacha-open-short.png) | 856×495 的扭蛋初始页 / 十连结果：机器、票币、摇柄、托盘、按钮、羁绊标签全在视口内 |
 | [diary.png](diary.png) | **V5.2 日记归家（保留）**：点床边日记本 → 「鲨猪的日记本」overlay；一页一天、默认昨天、懒生成/翻页/空页；书桌的明信片册与旅行手账是另外两本 |
 | [diary-short.png](diary-short.png) | 856×495 的日记本：标题/关闭/纸页/翻页/「记完啦」全在视口内 |
-| [canteen-bento-away.png](canteen-bento-away.png) | **V5.2 食堂**（独立 340 面板，560×820）：只有「食堂 / 委托」两页签；它出门时只在「菜单」正下方多一枚「寄便当」小按钮（不再挡场景）；不能在家喂 |
+| [canteen-bento-away.png](canteen-bento-away.png) | **V5.2 食堂**（独立 340 面板，560×820）：只有「食堂 / 委托」两页签；出门时隐藏饱食/水分与心情徽章，奶蛙说随机出门台词，委托页「鲨猪不在家，暂无委托」，转盘保留；「菜单」下多一枚「寄便当」 |
 | [canteen-bento-open.png](canteen-bento-open.png) | 便当盒（856×780）：3 格 + 背包库存列表；未选时发送禁用、合计 0 |
 | [canteen-bento-picked.png](canteen-bento-picked.png) | 装好 3 件（水果玉米 + 酱香饼 + 东方树叶）：合计 饱食 +70 / 水分 +44；每趟一份；点「装好了，交给鸽子」→ `/bento`（不走 `/feed`） |
 | [canteen-bento-sent.png](canteen-bento-sent.png) | 已寄出：三格锁住、显示已装食物；「已寄出」不可再寄，一趟一份 |
