@@ -346,11 +346,15 @@ test('away→home 有便当：调度归来 → 先保底 50 再加全额（100/9
   assert.equal(rc.cityId, 'chengdu', '城市来自刚返回的 return');
   assert.equal(rc.cityName, '成都');
   assert.equal(rc.state, 'returned');
-  // 无额外奖励：只有 secondLife 既有归来 +10 邮票；库存/饭票/feedCounts/事件/任务/胶囊/三叶草都不动
+  // 无额外奖励（V6）：归来不再 +10；邮票只按明信片首次收录新卡（R1/SR2/SSR3）；便当不发任何邮票
+  // 库存/饭票/feedCounts/事件/任务/胶囊/三叶草都不动
   await sleep(100);
   const after = readSave();
   const afterSlices = rewardSlices(after);
-  assert.equal(afterSlices.stamps, beforeSlices.stamps + 10, '仅既有归来 +10 邮票；便当不发任何邮票');
+  const albumStamps = (home.secondLife.album && Array.isArray(home.secondLife.album.cards) ? home.secondLife.album.cards : [])
+    .reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.ok(albumStamps > 0, '归来生成明信片首次收录 → 有邮票收入');
+  assert.equal(afterSlices.stamps, beforeSlices.stamps + albumStamps, 'V6：无每趟 +10；只按新卡首次收录加邮票；便当不发任何邮票');
   assert.equal(afterSlices.gachaPulls, beforeSlices.gachaPulls);
   assert.deepEqual(afterSlices.gachaCards, beforeSlices.gachaCards, '旧卡册不动');
   assert.deepEqual(afterSlices.tokens, beforeSlices.tokens, '不扣/不发饭票');
@@ -427,7 +431,12 @@ test('away→home 无便当：保底 50/50（已高于 50 的不降）、bentoRe
   await sleep(100);
   const after = readSave();
   const afterSlices = rewardSlices(after);
-  assert.equal(afterSlices.stamps, beforeSlices.stamps + 10, '只有既有归来 +10 邮票');
+  // 只算本趟生成的新卡（album 里 tripAt === 本趟 start；同 id 若早已收录则只是复本、无邮票）
+  const newTripStamps = (after.secondLife.album && Array.isArray(after.secondLife.album.cards) ? after.secondLife.album.cards : [])
+    .filter((c) => c.tripAt === start)
+    .reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.equal(afterSlices.stamps, beforeSlices.stamps + newTripStamps, 'V6：无每趟 +10；只按本趟首次收录新卡加邮票');
+  assert.ok(afterSlices.stamps - beforeSlices.stamps < 10, '验证没有旧 +10（最多主城+同行+纪念物）');
   assert.deepEqual(afterSlices.tokens, beforeSlices.tokens);
   assert.deepEqual(afterSlices.feedCounts, beforeSlices.feedCounts);
   assert.deepEqual(afterSlices.events, beforeSlices.events);

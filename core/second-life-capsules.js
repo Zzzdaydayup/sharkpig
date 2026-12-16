@@ -162,8 +162,11 @@ const CHARM_IDS_BY_RARITY = Object.freeze({
 
 /**
  * 公开规则（view `capsules.rules` 的唯一定义处；也与抽卡逻辑共用同一组数字）。
- * 与旧 gacha 共用同一组概率/保底/重复/邮票数字（从 GACHA_RULES 派生，避免两处漂移）；
- * 追加 V5 的三叶草规则（每株 +1 邮票、最多 3 株）。
+ * V6：概率/保底/50-50/启程/十连 SR+ 保持不变；取消重复返邮票与每趟 +10 邮票：
+ *   - dupStamps = { R:0, SR:0, SSR:0 }（重复只升羁绊/copies，不返票）
+ *   - tripStamps = 0（归来不再发；邮票唯一来源改为明信片首次收录 R+1/SR+2/SSR+3）
+ *   - cloverStamps = 0（三叶草改钱包 cloverWallet，不再采草 +邮票）
+ *   - welcomeStamps = 10（新档/迁移开张 10 张不变）
  */
 export const CAPSULE_RULES = Object.freeze({
   rates: GACHA_RULES.rates,
@@ -171,11 +174,11 @@ export const CAPSULE_RULES = Object.freeze({
   srPity: GACHA_RULES.srPity,
   ssrPity: GACHA_RULES.ssrPity,
   beginnerSSR: GACHA_RULES.beginnerSSR,
-  dupStamps: GACHA_RULES.dupStamps,
-  tripStamps: GACHA_RULES.tripStamps,
+  dupStamps: Object.freeze({ R: 0, SR: 0, SSR: 0 }),
+  tripStamps: 0,
   welcomeStamps: GACHA_RULES.welcomeStamps,
-  /** 三叶草：采一株 +1 邮票；每次归来补到 3（不叠加）。 */
-  cloverStamps: 1,
+  /** V6：三叶草改钱包货币（cloverWallet），不再给邮票；cloverMax 仍是庭院待采 0..3。 */
+  cloverStamps: 0,
   cloverMax: 3,
   /** 上限（不投影进 rules；视图只需上面这些）。 */
   maxStamps: MAX_STAMPS,
@@ -183,6 +186,34 @@ export const CAPSULE_RULES = Object.freeze({
   featuredPeriodMs: GACHA_RULES.featuredPeriodMs,
   featuredPeriodDays: 7,
 });
+
+/* ── Travel V6：3 阶羁绊（由 capsules.owned[id] 份数派生，不改存储形状）────────── */
+/**
+ * 羁绊阶名：1 份=初见(1)；2–3 份=熟悉(2)；≥4 份=旅伴(3)。
+ * 未拥有 = 0（未相识，不写入 bonds；UI 用 bonds[id] ?? 0）。
+ */
+export const BOND_NAMES = Object.freeze({ 1: '初见', 2: '熟悉', 3: '旅伴' });
+
+/** 份数 → 羁绊阶：0 → 0；1 → 1；2–3 → 2；≥4 → 3。坏值按 0。 */
+export function bondLevelOf(copies) {
+  const n = Math.floor(Number(copies));
+  if (!Number.isFinite(n) || n < 1) return 0;
+  if (n >= 4) return 3;
+  if (n >= 2) return 2;
+  return 1;
+}
+
+/** 由 owned（id→份数）派生 bonds：仅已拥有 id→1|2|3（不含未拥有）。 */
+export function bondsOf(owned) {
+  const out = {};
+  if (!isObj(owned)) return out;
+  for (const [id, count] of Object.entries(owned)) {
+    if (!own(CHARM_BY_ID, id)) continue;
+    const level = bondLevelOf(count);
+    if (level > 0) out[id] = level;
+  }
+  return out;
+}
 
 /* ── 确定性哈希（与 core/second-life-gacha.js 同款 FNV-1a + fmix32）────────── */
 
@@ -395,21 +426,14 @@ export function drawCapsules({ capsules, stamps, count, now, seed } = {}) {
       srPity = Math.min(CAPSULE_RULES.srPity - 1, srPity + 1);
     }
 
-    // 4) 入库 / 重复换邮票（上限 9999；dupStamps 记实际入账，gained 为其总和）
+    // 4) 入库（V6：重复不返邮票；份数+1 → 羁绊阶提升；dupStamps 恒 0、gained 恒 0）
     const had = own(owned, charmId) ? owned[charmId] : 0;
     const isNew = had === 0;
-    let dupStamps = 0;
-    if (isNew) {
-      owned[charmId] = 1;
-    } else {
-      owned[charmId] = Math.min(9999, had + 1);
-      const want = CAPSULE_RULES.dupStamps[rarity] || 0;
-      dupStamps = Math.max(0, Math.min(want, MAX_STAMPS - wallet));
-      wallet += dupStamps;
-      gained += dupStamps;
-    }
+    owned[charmId] = Math.min(9999, had + 1);
+    const copies = owned[charmId];
+    const bond = bondLevelOf(copies);
     pulls += 1;
-    results.push({ charmId, rarity, isNew, dupStamps, featured });
+    results.push({ charmId, rarity, isNew, dupStamps: 0, featured, copies, bond });
   }
 
   const capsulesOut = { pulls, srPity, ssrPity, guaranteed, owned, welcome: true };

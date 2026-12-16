@@ -368,7 +368,9 @@ test('host：away→home 有便当 → 结算（保底 50 + 全额封顶）+ 回
   assert.deepEqual(state.feedCounts, before.feedCounts, '不触发喂食 quest/feedCounts');
   assert.deepEqual(state.events, before.events, '不写喂食事件/questEvent');
   assert.deepEqual(state.secondLife.gacha.cards, { 'city:chengdu': 2 }, '旧卡册不动');
-  assert.equal(state.secondLife.gacha.stamps, 30, '只有 secondLife 既有归来 +10（20 → 30）；便当不发邮票');
+  const albumStamps = state.secondLife.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.ok(albumStamps > 0, '归来生成明信片首次收录 → 有邮票收入');
+  assert.equal(state.secondLife.gacha.stamps, 20 + albumStamps, 'V6：无每趟 +10；只按新卡首次收录加邮票；便当不发额外邮票');
   assert.equal(state.secondLife.gacha.pulls, 0);
   assert.equal(state.secondLife.gacha.cards['city:chengdu'], 2);
 
@@ -379,7 +381,7 @@ test('host：away→home 有便当 → 结算（保底 50 + 全额封顶）+ 回
   assert.equal(persist2, 0);
   assert.equal(state.canteen.satiety, 100);
   assert.equal(state.canteen.bentoReceipt.returnedAt, T0 + HOUR);
-  assert.equal(state.secondLife.gacha.stamps, 30);
+  assert.equal(state.secondLife.gacha.stamps, 20 + albumStamps, '再 tick 不重复加邮票');
 
   // 回执是「最近一次回来」：下一次无便当归来的归来会把 bentoReceipt 清成 null
   const st2 = awayState({ canteen: { satiety: 30, thirst: 20, bentoReceipt: state.canteen.bentoReceipt }, tripOver: { startedAt: T0 + 10 * HOUR, dueAt: T0 + 12 * HOUR } });
@@ -407,7 +409,9 @@ test('host：away→home 无便当 → 保底 50（不降已高的）、无回�
   assert.equal(state.canteen.bento, null);
   assert.equal(state.canteen.bentoReceipt, null);
   assert.equal(state.canteen.tokens, 2);
-  assert.equal(state.secondLife.gacha.stamps, 25, '只有既有归来 +10（15 → 25），无便当不额外发');
+  const albumStamps = state.secondLife.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.ok(albumStamps > 0, '归来生成明信片首次收录 → 有邮票收入');
+  assert.equal(state.secondLife.gacha.stamps, 15 + albumStamps, 'V6：无每趟 +10；只按新卡首次收录加邮票；无便当不额外发');
   assert.equal(state.secondLife.returns.length, 1);
 
   // 未到归期：不结算、不 settle、不 persist

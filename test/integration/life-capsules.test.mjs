@@ -18,6 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost } from '../../standalone/create-host.mjs';
+import { cloverIncomeFor } from '../../core/second-life-v6.js';
 
 const dataHome = mkdtempSync(join(tmpdir(), 'spg-capsules-'));
 const host = await createHost({ port: 0, dataHome, runtime: 'off' });
@@ -69,20 +70,20 @@ const waitFor = async (check, label, tries = 40) => {
 
 const CHARM_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
 const PULL_KEYS = ['count', 'featuredId', 'gained', 'guaranteed', 'results', 'spent', 'srPity', 'ssrPity', 'stampsAfter'];
-const RESULT_KEYS = ['charmId', 'dupStamps', 'featured', 'isNew', 'rarity'];
+const RESULT_KEYS = ['bond', 'charmId', 'copies', 'dupStamps', 'featured', 'isNew', 'rarity'];
 const RULES = {
   rates: { SSR: 3, SR: 17, R: 80 },
   costs: { single: 1, ten: 10 },
   srPity: 10,
   ssrPity: 60,
   beginnerSSR: 10,
-  dupStamps: { R: 1, SR: 3, SSR: 10 },
-  tripStamps: 10,
+  dupStamps: { R: 0, SR: 0, SSR: 0 },
+  tripStamps: 0,
   welcomeStamps: 10,
-  cloverStamps: 1,
+  cloverStamps: 0,
   cloverMax: 3,
 };
-const DUP = { R: 1, SR: 3, SSR: 10 };
+const DUP = { R: 0, SR: 0, SSR: 0 };
 const CHARM_SSR_IDS = ['cloud', 'moon_cat', 'crane', 'sun_lamp', 'dew', 'star_snail', 'chime_ray', 'tea_time'];
 const POSTCARD_CITIES = [
   'chengdu', 'kyoto', 'lisbon', 'istanbul', 'capetown', 'marrakech', 'mexicocity', 'newyork',
@@ -95,9 +96,9 @@ function assertCapsuleView(sl, { stamps, pulls, clovers } = {}) {
   const cap = sl.capsules;
   assert.ok(g && cap, 'secondLife 必须有 gacha 与 capsules');
   assert.deepEqual(Object.keys(cap).sort(), [
-    'beginnerSSR', 'catalog', 'featured', 'featuredId', 'guaranteed', 'owned', 'ownedCount',
-    'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
-  ].sort(), 'capsules 投影字段必须严格符合 V5 契约');
+    'beginnerSSR', 'bonds', 'bondLevelNames', 'bondNames', 'catalog', 'featured', 'featuredId',
+    'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+  ].sort(), 'capsules 投影字段必须严格符合 V6 契约');
   assert.equal(Object.hasOwn(cap, 'welcome'), false, 'welcome 只存状态，不投影');
   assert.equal(cap.stamps, g.stamps, 'capsules.stamps 必须镜像 gacha.stamps（共享邮票）');
   if (stamps !== undefined) assert.equal(cap.stamps, stamps);
@@ -222,7 +223,7 @@ const capsuleBefore = async () => {
 };
 
 /** 改存档里的 gacha 邮票 / capsules / clovers 再 reload。 */
-const setCapsuleState = async ({ stamps, cards, gachaPulls, caps, clovers }) => {
+const setCapsuleState = async ({ stamps, cards, gachaPulls, caps, clovers, cloverWallet }) => {
   patchSave((saved) => {
     const life = saved.secondLife;
     if (stamps !== undefined) life.gacha.stamps = stamps;
@@ -230,6 +231,7 @@ const setCapsuleState = async ({ stamps, cards, gachaPulls, caps, clovers }) => 
     if (gachaPulls !== undefined) life.gacha.pulls = gachaPulls;
     if (caps !== undefined) life.capsules = { ...(life.capsules || {}), ...caps };
     if (clovers !== undefined) life.clovers = clovers;
+    if (cloverWallet !== undefined) life.cloverWallet = cloverWallet;
   });
   await reload();
 };
@@ -284,12 +286,15 @@ test('新档 /state：capsules 40（SSR 8/SR 16/R 16）、clovers 3、共享 10 
   assert.equal(clover.body.clover.harvested, 1);
   assert.equal(clover.body.clover.left, 2);
   assert.equal(clover.body.secondLife.clovers, 2);
-  assert.equal(clover.body.secondLife.gacha.stamps, 11);
-  assert.equal(clover.body.secondLife.capsules.stamps, 11, '采草 +1 进共享邮票，capsules 镜像同步');
+  // V6：采草改加 cloverWallet+1，不再 +邮票
+  assert.equal(clover.body.secondLife.gacha.stamps, 10, '采草不再 +邮票');
+  assert.equal(clover.body.secondLife.capsules.stamps, 10, 'capsules.stamps 仍镜像 gacha.stamps（不因采草变）');
+  assert.equal(clover.body.secondLife.cloverWallet, 1, '采草 → cloverWallet +1');
   assert.equal(clover.body.secondLife.capsules.ownedCount, 0, '采草不碰扭蛋卡册');
   await sleep(80);
   const saved = readSave();
-  assert.equal(saved.secondLife.gacha.stamps, 11, '采草已落盘');
+  assert.equal(saved.secondLife.gacha.stamps, 10, '采草后邮票仍 10（V6 不加邮票）');
+  assert.equal(saved.secondLife.cloverWallet, 1, 'cloverWallet 已落盘');
   assert.equal(saved.secondLife.clovers, 2);
   assert.equal(saved.secondLife.capsules.stamps, undefined, '状态 capsules 不存 stamps（邮票只在 gacha.stamps）');
 });
@@ -615,16 +620,17 @@ test('失败分支：400 no-stamps / bad-count / bad-request；不扣票、不�
 
 /* ── 6. 三叶草：POST /life/clover；0 株 400 no-clover；上限/落盘 ──────────────── */
 
-test('/life/clover：无需 body/dev 头、采一株 clovers-1 且邮票 +1（共享/镜像同步）；0 株 → 400 no-clover；9999 上限；落盘；不碰扭蛋/旧卡', async () => {
+test('V6 /life/clover：采一株 clovers-1、cloverWallet+1（不再 +邮票）；0 株 → 400 no-clover；钱包 9999 上限；落盘；不碰扭蛋/旧卡', async () => {
   const caps = { pulls: 2, srPity: 1, ssrPity: 6, guaranteed: true, owned: { cloud: 2 }, welcome: true };
   const cards = { 'city:newyork': 1 };
-  await setCapsuleState({ stamps: 20, cards, gachaPulls: 10, caps, clovers: 3 });
+  await setCapsuleState({ stamps: 20, cards, gachaPulls: 10, caps, clovers: 3, cloverWallet: 0 });
   let res = await post('/sharkpig-games/life/clover'); // 无 body、无 dev
   assert.equal(res.status, 200, '有 3 株 → 采一株 200');
   assert.deepEqual(res.body.clover, { harvested: 1, left: 2 });
   assert.equal(res.body.secondLife.clovers, 2);
-  assert.equal(res.body.secondLife.gacha.stamps, 21, '采一株 → gacha.stamps +1');
-  assert.equal(res.body.secondLife.capsules.stamps, 21, 'capsules.stamps 镜像同步 +1');
+  assert.equal(res.body.secondLife.gacha.stamps, 20, 'V6：采一株不再 +邮票');
+  assert.equal(res.body.secondLife.capsules.stamps, 20, 'capsules.stamps 仍镜像（不因采草变）');
+  assert.equal(res.body.secondLife.cloverWallet, 1, '采一株 → cloverWallet +1');
   assert.equal(res.body.secondLife.capsules.pulls, 2, '采草不算抽数/不动保底');
   assert.equal(res.body.secondLife.capsules.srPity, 1);
   assert.equal(res.body.secondLife.capsules.ssrPity, 6);
@@ -636,7 +642,8 @@ test('/life/clover：无需 body/dev 头、采一株 clovers-1 且邮票 +1（�
   await sleep(80);
   let saved = readSave();
   assert.equal(saved.secondLife.clovers, 2, '采草已落盘');
-  assert.equal(saved.secondLife.gacha.stamps, 21);
+  assert.equal(saved.secondLife.gacha.stamps, 20, 'V6：采草不改邮票（落盘）');
+  assert.equal(saved.secondLife.cloverWallet, 1, 'cloverWallet 已落盘');
   // 再采两株 → 0
   res = await post('/sharkpig-games/life/clover');
   assert.equal(res.status, 200);
@@ -645,7 +652,8 @@ test('/life/clover：无需 body/dev 头、采一株 clovers-1 且邮票 +1（�
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.clover, { harvested: 1, left: 0 });
   assert.equal(res.body.secondLife.clovers, 0);
-  assert.equal(res.body.secondLife.gacha.stamps, 23);
+  assert.equal(res.body.secondLife.gacha.stamps, 20, '采 3 株也不再 +邮票');
+  assert.equal(res.body.secondLife.cloverWallet, 3, '采 3 株 → 钱包 3');
   // 0 株 → 400 no-clover，不改状态
   const before = await capsuleBefore();
   assert.equal(before.clovers, 0);
@@ -656,13 +664,14 @@ test('/life/clover：无需 body/dev 头、采一株 clovers-1 且邮票 +1（�
   assert.equal(res.body.reason, 'no-clover');
   assert.equal(res.body.clover, undefined);
   assert.equal(JSON.stringify(await capsuleBefore()), beforeStr, 'no-clover 不改状态（邮票/三叶草/胶囊全不动）');
-  // 补到 1 株：可采；9999 上限时仍可采、邮票不再涨
-  await setCapsuleState({ stamps: 9999, clovers: 1, caps, cards });
+  // 补到 1 株：可采；钱包 9999 上限时仍可采、钱包不再涨、邮票不变
+  await setCapsuleState({ stamps: 9999, clovers: 1, cloverWallet: 9999, caps, cards });
   res = await post('/sharkpig-games/life/clover');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.clover, { harvested: 1, left: 0 });
   assert.equal(res.body.secondLife.clovers, 0);
-  assert.equal(res.body.secondLife.gacha.stamps, 9999, '邮票上限 9999');
+  assert.equal(res.body.secondLife.gacha.stamps, 9999, '邮票上限 9999（采草不再改邮票）');
+  assert.equal(res.body.secondLife.cloverWallet, 9999, '钱包上限 9999');
   assert.equal(res.body.secondLife.capsules.stamps, 9999);
   // 再无株 → no-clover
   res = await post('/sharkpig-games/life/clover');
@@ -670,9 +679,9 @@ test('/life/clover：无需 body/dev 头、采一株 clovers-1 且邮票 +1（�
   assert.equal(res.body.reason, 'no-clover');
 });
 
-/* ── 7. 归来补到 3（不叠加）：away dueAt 到点 → 三叶草回 3 + 归来 +10 邮票 ────── */
+/* ── 7. V6 归来：三叶草补到 3（不叠加）+ cloverWallet 6..10；邮票只按新卡；不再 +10 ── */
 
-test('归来补三叶草到 3：away 到点归来后 clovers 0 → 3（不叠加）、gacha.stamps +10、扭蛋状态/旧卡不变；再 tick 不重复；/life/see 仍回快照', async () => {
+test('V6 归来：away 到点后 clovers 0 → 3、cloverWallet +6..10、邮票只按首次收录新卡（无 +10）；扭蛋状态/旧卡不变；再 tick 不重复；/life/see 快照', async () => {
   const now = Date.now();
   await setCapsuleState({
     stamps: 5,
@@ -680,6 +689,7 @@ test('归来补三叶草到 3：away 到点归来后 clovers 0 → 3（不叠加
     gachaPulls: 10,
     caps: { pulls: 2, srPity: 3, ssrPity: 20, guaranteed: true, owned: { cloud: 1 }, welcome: true },
     clovers: 0,
+    cloverWallet: 0,
   });
   patchSave((saved) => {
     const life = saved.secondLife;
@@ -701,9 +711,18 @@ test('归来补三叶草到 3：away 到点归来后 clovers 0 → 3（不叠加
   const sl = s.secondLife;
   assert.equal(sl.status, 'home', '到点已归来');
   assert.equal(sl.returns.length >= 1, true, '归来已入库');
-  const { g, cap } = assertCapsuleView(sl, { stamps: 15, pulls: 2, clovers: 3 });
-  assert.equal(g.stamps, 15, '归来 +10 张邮票（5 → 15）');
-  assert.equal(cap.stamps, 15, '共享邮票镜像 15');
+  // V6：无每趟 +10；邮票只按本趟首次收录的新卡（album 里 tripAt=本趟 startedAt 的新卡；若同 id 已有则只是复本、无邮票）
+  const startedAt = now - 2 * 60 * 60 * 1000;
+  const tripCards = sl.album.cards.filter((c) => c.tripAt === startedAt);
+  const newStamps = tripCards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.ok(tripCards.length >= 1 && newStamps > 0, '归来生成明信片新卡 → 至少主城卡 + 邮票');
+  const expectedStamps = 5 + newStamps;
+  const expectedWallet = cloverIncomeFor('clover-return-trip');
+  assert.ok(expectedWallet >= 6 && expectedWallet <= 10);
+  const { g, cap } = assertCapsuleView(sl, { stamps: expectedStamps, pulls: 2, clovers: 3 });
+  assert.equal(g.stamps, expectedStamps, 'V6：5 + 新卡首次收录邮票（不再 +10）');
+  assert.equal(cap.stamps, expectedStamps, '共享邮票镜像');
+  assert.equal(sl.cloverWallet, expectedWallet, 'V6：归来 cloverWallet += 6..10');
   assert.equal(sl.clovers, 3, '0 株归来补到 3（不叠加）');
   assert.equal(cap.pulls, 2, '归来不动扭蛋累计抽数/保底/卡册');
   assert.equal(cap.srPity, 3);
@@ -715,18 +734,21 @@ test('归来补三叶草到 3：away 到点归来后 clovers 0 → 3（不叠加
   // 再等一拍 tick：不重复加票/不重复补三叶草/不重复结算
   await sleep(1300);
   const again = await get('/sharkpig-games/state');
-  assert.equal(again.secondLife.gacha.stamps, 15);
+  assert.equal(again.secondLife.gacha.stamps, expectedStamps, '再 tick 不重复加邮票');
   assert.equal(again.secondLife.clovers, 3);
+  assert.equal(again.secondLife.cloverWallet, expectedWallet, '再 tick 不重复加钱包');
   assert.equal(again.secondLife.returns.length, sl.returns.length, '未看归来不重复结算');
-  // 采一株：clovers 2、票 16；再等 tick 仍不重复补
+  // 采一株：clovers 2、钱包 +1；邮票不变；再等 tick 仍不重复补
   const clover = await post('/sharkpig-games/life/clover');
   assert.equal(clover.status, 200);
   assert.deepEqual(clover.body.clover, { harvested: 1, left: 2 });
-  assert.equal(clover.body.secondLife.gacha.stamps, 16);
+  assert.equal(clover.body.secondLife.gacha.stamps, expectedStamps, '采草不再 +邮票');
+  assert.equal(clover.body.secondLife.cloverWallet, expectedWallet + 1, '采草 → 钱包 +1');
   await sleep(1300);
   const afterHarvest = await get('/sharkpig-games/state');
   assert.equal(afterHarvest.secondLife.clovers, 2, '归来后采过一株，不会又被 tick 补回 3');
-  assert.equal(afterHarvest.secondLife.gacha.stamps, 16);
+  assert.equal(afterHarvest.secondLife.gacha.stamps, expectedStamps);
+  assert.equal(afterHarvest.secondLife.cloverWallet, expectedWallet + 1);
 
   // /life/see 合约不变：仍返回完整快照（自动带 capsules/clovers），只消未看标记
   const ret = sl.latestReturn;
@@ -736,8 +758,9 @@ test('归来补三叶草到 3：away 到点归来后 clovers 0 → 3（不叠加
   assert.equal(seen.body.secondLife.returns.find((r) => r.id === ret.id).seen, true);
   assert.ok(Array.isArray(seen.body.secondLife.capsules.catalog) && seen.body.secondLife.capsules.catalog.length === 40, '/life/see 快照含 capsules');
   assert.equal(seen.body.secondLife.clovers, 2, '/life/see 快照含 clovers');
-  assert.equal(seen.body.secondLife.capsules.stamps, 16);
-  assert.equal(seen.body.secondLife.gacha.stamps, 16);
+  assert.equal(seen.body.secondLife.capsules.stamps, expectedStamps);
+  assert.equal(seen.body.secondLife.gacha.stamps, expectedStamps);
+  assert.equal(seen.body.secondLife.cloverWallet, expectedWallet + 1, '/life/see 快照含 cloverWallet');
 });
 
 /* ── 8. 旧 /life/gacha 仍可用 + 与 capsules 共享邮票；capsules 与旧卡互不污染 ──── */

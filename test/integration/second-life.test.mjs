@@ -190,8 +190,12 @@ test('归来自动入库：不要求领取；拆开只是看过；没有模型�
   const ret = home.secondLife.latestReturn;
   assert.equal(home.secondLife.away, false);
   assert.equal(home.secondLife.meta.trips >= 1, true);
-  // Travel V3.1：每趟归来自动 +10 张邮票（起始 10 → 20），不需要领取
-  assert.equal(home.secondLife.gacha.stamps, 20, '归来自动 +10 邮票（起始 10 → 20）');
+  // Travel V6：无每趟 +10；邮票只按明信片首次收录新卡（R1/SR2/SSR3）；新档 album 空 → 全是新卡
+  const albumStamps = home.secondLife.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  const expectedStamps = 10 + albumStamps;
+  assert.ok(albumStamps > 0, '归来生成明信片首次收录 → 有邮票收入');
+  assert.equal(home.secondLife.gacha.stamps, expectedStamps, 'V6：起始 10 + 首次收录新卡邮票（不再 +10）');
+  assert.ok(expectedStamps < 20, '验证没有旧 +10（首趟最多主城+同行+纪念物）');
   assert.equal(home.secondLife.gacha.pulls, 0);
   assert.equal(ret.seen, false, '刚归来是没拆的包裹');
   assert.ok(ret.keepsake && ret.keepsake.id, '物件在归来时已入库');
@@ -203,7 +207,7 @@ test('归来自动入库：不要求领取；拆开只是看过；没有模型�
   await sleep(1300);
   const again = await get('/sharkpig-games/state');
   assert.equal(again.secondLife.returns.length, beforeCount, '未看归来不能重复结算');
-  assert.equal(again.secondLife.gacha.stamps, 20, '未看/再 tick 不会重复加邮票');
+  assert.equal(again.secondLife.gacha.stamps, expectedStamps, '未看/再 tick 不会重复加邮票');
 
   const see = await post('/sharkpig-games/life/see', { id: ret.id });
   assert.equal(see.status, 200);

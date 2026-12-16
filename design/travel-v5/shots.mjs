@@ -360,8 +360,9 @@ window.fetch = (url, opts) => {
       ticket: '[data-v5-action="ticket"]',
       again: '[data-v5-action="crank-again"]',
       diary: '[data-v5-hot="diary"]',
-      oldobj: '[data-v5-old-object="object:key"]',
-      oldfriend: '[data-v5-old-friend]',
+      journal: '[data-v5-action="open-journal"]',
+      shop: '[data-v5-hot="shop"]',
+      buycam: '[data-v5-shop-buy="camera"]',
       close: '[data-v5-action="close"]',
     };
     const timer = setInterval(function () {
@@ -476,14 +477,9 @@ async function main() {
     // V5 预览夹具：在真实 /state 投影上放 12 只小生灵、30 邮票、3 株三叶草；
     // 旧邮册放 4 张旧卡（证明 9 张旧卡保留）；扭蛋十连由真实 drawCapsules 预计算。
     const CHARM_OWNED = {
-      cloud: 1, moon_cat: 1, crane: 1, star_snail: 1,
+      cloud: 4, moon_cat: 2, crane: 1, star_snail: 1,
       music_box: 1, cactus: 1, candle: 1, compass: 1, shell_radio: 1,
       sticker: 1, stamp: 1, ticket: 1,
-    };
-    const OLD_CARDS = {
-      'city:newyork': 1, 'city:berlin': 1, 'city:budapest': 1, 'city:queenstown': 1,
-      'city:reykjavik': 2, 'city:perth': 1, 'city:asuncion': 1,
-      'object:key': 1, 'object:postcard': 1,
     };
     const shiftDayLocal = (day, delta) => {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
@@ -515,42 +511,26 @@ async function main() {
       const sl = snap.secondLife;
       sl.gacha = sl.gacha || {};
       sl.gacha.stamps = stamps;
-      if (sl.gacha.owned) sl.gacha.owned = { ...OLD_CARDS };
-      else sl.gacha.owned = { ...OLD_CARDS };
-      if (sl.gacha.ownedCount != null) sl.gacha.ownedCount = Object.keys(OLD_CARDS).length;
+      sl.cloverWallet = 23;
       sl.clovers = 3;
+      sl.pack = { bento: null, tool: 'camera', charm: 'charm' };
+      if (sl.shop && typeof sl.shop === 'object') sl.shop = { ...sl.shop, wallet: sl.cloverWallet, pack: sl.pack };
       const caps = sl.capsules && typeof sl.capsules === 'object' ? sl.capsules : {};
       Object.assign(caps, {
         stamps, pulls: 14, srPity: 2, ssrPity: 8, guaranteed: false,
         owned: { ...CHARM_OWNED }, ownedCount: Object.keys(CHARM_OWNED).length,
         welcome: true,
       });
+      // V6 预览：按 owned 份数派生 3 阶羁绊（1 初见 / 2–3 熟悉 / 4+ 旅伴）
+      caps.bonds = Object.fromEntries(Object.entries(caps.owned).map(([id, n]) => [id, n >= 4 ? 3 : n >= 2 ? 2 : 1]));
+      caps.bondNames = { 1: '初见', 2: '熟悉', 3: '旅伴' };
       sl.capsules = caps;
       return snap;
     };
-    // V5.3 预览夹具：加一趟“旧地重游”的归来（Queenstown 是旧城卡），展示新卡「旧地重游」+旧卡「重游 ×1」。
-    // 只存在于预览快照，不写真实存档；用户真实旧卡 = 7 城 + 2 旧物，无旧友。
-    const withOldRevisit = (snap) => {
-      const sl = snap.secondLife;
-      if (!sl || !Array.isArray(sl.returns)) return snap;
-      if (sl.returns.some((r) => r && r.cityId === 'queenstown')) return snap;
-      const qr = {
-        id: 'r-preview-v53-queenstown', at: Date.now() - 2 * 3600000,
-        cityId: 'queenstown', cityName: '皇后镇', stage: 2, seen: true,
-        title: '皇后镇 · 旧地重游',
-        lines: ['又回到皇后镇了。湖边那条路还在，我走得很慢。', '上次没找到的那家派，这次闻着味儿就找到了。', '旧明信片上盖了个新戳，颜色比原来还深。'],
-        note: '又回到皇后镇。旧明信片没丢，我又来了一趟。',
-        noteSource: 'template',
-        photo: { src: '/sharkpig-games/travel/photo/queenstown.jpg', alt: '皇后镇 · 旧地重游', filter: 'warm', tilt: 1.1, caption: '皇后镇 · 又来了' },
-        friend: null, guest: null, keepsake: null, change: null, promise: null, voicePending: false,
-      };
-      sl.returns = [qr, ...sl.returns].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-      return snap;
-    };
-    fixtures.home = withOldRevisit(withDiary(withV5(fixtures.homeBase, 30)));
-    fixtures.away = withOldRevisit(withDiary(withV5(fixtures.awayBase, 30)));
-    fixtures.return = withOldRevisit(withDiary(withV5(fixtures.returnBase, 30)));
-    fixtures.awayNoPostcard = withOldRevisit(withDiary(withV5(fixtures.awayNoPostcard, 30)));
+    fixtures.home = withDiary(withV5(fixtures.homeBase, 30));
+    fixtures.away = withDiary(withV5(fixtures.awayBase, 30));
+    fixtures.return = withDiary(withV5(fixtures.returnBase, 30));
+    fixtures.awayNoPostcard = withDiary(withV5(fixtures.awayNoPostcard, 30));
 
     // V5 扭蛋预览夹具：真实 core.second-life-capsules.drawCapsules 预计算十连结果
     // （同一 now、固定 seed）；页面 mock 只回「抽完后的快照 + pull」，不重新掷骰。
@@ -560,7 +540,7 @@ async function main() {
       const ssr = r.pull.results.filter((x) => x.rarity === 'SSR').length;
       const sr = r.pull.results.filter((x) => x.rarity === 'SR').length;
       const someNew = r.pull.results.some((x) => x.isNew);
-      const ok = ssr >= 1 && sr >= (strict ? 2 : 1) && r.pull.gained > 0 && someNew;
+      const ok = ssr >= 1 && sr >= (strict ? 2 : 1) && someNew;
       return ok ? r : null;
     };
     let capsuleTen = null;
@@ -589,6 +569,8 @@ async function main() {
       guaranteed: capsuleTen.capsules.guaranteed,
       owned: capsuleTen.capsules.owned,
       ownedCount: Object.keys(capsuleTen.capsules.owned).length,
+      bonds: Object.fromEntries(Object.entries(capsuleTen.capsules.owned).map(([id, n]) => [id, n >= 4 ? 3 : n >= 2 ? 2 : 1])),
+      bondNames: { 1: '初见', 2: '熟悉', 3: '旅伴' },
       welcome: true,
     });
     afterCapsule.secondLife.gacha.stamps = capsuleTen.stamps;
@@ -612,14 +594,12 @@ async function main() {
       { name: 'book', fixture: 'home', auto: 'desk', hour: 15 },
       { name: 'diary', fixture: 'home', auto: 'diary', hour: 15 },
       { name: 'diary-short', fixture: 'home', auto: 'diary', hour: 15, size: '856,495' },
-      { name: 'old-object', fixture: 'home', auto: 'oldobj', hour: 15 },
-      { name: 'old-object-short', fixture: 'home', auto: 'oldobj', hour: 15, size: '856,495' },
       { name: 'book-later', fixture: 'home', auto: 'desk,booknext', hour: 15 },
-      { name: 'book-old-card', fixture: 'home', auto: 'desk,booknext,bookcard', hour: 15 },
-      { name: 'book-old-card-close', fixture: 'home', auto: 'desk,booknext,bookcard,closereal', hour: 15 },
-      { name: 'book-old-short', fixture: 'home', auto: 'desk,booknext', hour: 15, size: '856,495' },
-      { name: 'book-old-end', fixture: 'home', auto: 'desk,booknext,booknext', hour: 15 },
-      { name: 'book-old-end-short', fixture: 'home', auto: 'desk,booknext,booknext', hour: 15, size: '856,495' },
+      { name: 'journal', fixture: 'home', auto: 'desk,journal', hour: 15 },
+      { name: 'journal-short', fixture: 'home', auto: 'desk,journal', hour: 15, size: '856,495' },
+      { name: 'shop', fixture: 'home', auto: 'door,shop', hour: 15 },
+      { name: 'shop-short', fixture: 'home', auto: 'door,shop', hour: 15, size: '856,495' },
+      { name: 'shop-bought', fixture: 'home', auto: 'door,shop,buycam', hour: 15 },
       { name: 'book-card', fixture: 'home', auto: 'desk,bookcard', hour: 15 },
       { name: 'book-card-close', fixture: 'home', auto: 'desk,bookcard,closereal', hour: 15 },
       { name: 'cabinet', fixture: 'home', auto: 'shelf', hour: 15 },
@@ -637,7 +617,7 @@ async function main() {
     const scenes = only ? allScenes.filter((s) => only.includes(s.name)) : allScenes;
     console.error('capsule ten preview: SSR=' + capsuleTen.pull.results.filter((x) => x.rarity === 'SSR').length
       + ' SR=' + capsuleTen.pull.results.filter((x) => x.rarity === 'SR').length
-      + ' gained=' + capsuleTen.pull.gained + ' new=' + capsuleTen.pull.results.filter((x) => x.isNew).length);
+      + ' new=' + capsuleTen.pull.results.filter((x) => x.isNew).length);
 
     server = createServer(async (req, res) => {
       try {

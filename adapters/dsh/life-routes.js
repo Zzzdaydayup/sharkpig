@@ -13,9 +13,10 @@
 import { readFile, stat } from 'node:fs/promises';
 import {
   addBasket, removeBasket, clearBasket, markReturnSeen, toggleShelf, applyLifeVoice,
-  pullGacha, pullCapsules, harvestClover,
+  pullGacha, pullCapsules, harvestClover, normalizeSecondLife,
 } from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
+import { shopBuy, shopRemove, setJournalNote } from '../../core/second-life-v6.js';
 import { cityById } from '../../core/cities.js';
 import { composeLifeNote } from './life-llm.js';
 
@@ -219,15 +220,58 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     return json(res, 200, { ...snapshot(), pull: r.pull }), true;
   }
 
-  // Travel V5 三叶草：POST /life/clover（无 body；采一株 → clovers-1、gacha.stamps+1）。
-  // 成功 {...snapshot(), clover:{harvested:1,left}}；0 株 → 400 { ok:false, reason:'no-clover' }。
-  // 不设每日/冷却/倒计时；归来补到 3 由 tickSecondLife 的归来结算完成，这里只负责采。
+  // Travel V5 三叶草：POST /life/clover（无 body；采一株 → clovers-1）。
+  // Travel V6：采一株改加 cloverWallet+1（不再 +邮票）；成功 {...snapshot(), clover:{harvested:1,left}}；
+  // 0 株 → 400 { ok:false, reason:'no-clover' }。不设每日/冷却/倒计时；归来补到 3 由 tick 归来结算完成。
   if (rest === '/life/clover' && req.method === 'POST') {
     const r = harvestClover(state);
     if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'clover-failed');
     state.secondLife = r.secondLife;
     persist();
     return json(res, 200, { ...snapshot(), clover: r.clover }), true;
+  }
+
+  // Travel V6 三叶草小铺：POST /life/shop { action:'buy', id } | { action:'remove', slot }。
+  // 成功 {...snapshot(), ok:true, shop}；失败 400 { ok:false, reason }（no-clover/slot-busy/bad-item/bad-slot）。
+  // 买：扣 cloverWallet、pack[slot]=id；取下：清空槽并全额退款。规则全部在 core/second-life-v6.js。
+  if (rest === '/life/shop' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return bad(res, json, 'bad-request');
+    const life = normalizeSecondLife(state.secondLife);
+    const action = typeof body.action === 'string' ? body.action : '';
+    let r;
+    if (action === 'buy') {
+      const id = typeof body.id === 'string' ? body.id : '';
+      r = shopBuy({ cloverWallet: life.cloverWallet, pack: life.pack }, id);
+    } else if (action === 'remove') {
+      const slot = typeof body.slot === 'string' ? body.slot : '';
+      r = shopRemove({ cloverWallet: life.cloverWallet, pack: life.pack }, slot);
+    } else {
+      return bad(res, json, 'bad-action');
+    }
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'shop-failed');
+    state.secondLife = { ...life, cloverWallet: r.cloverWallet, pack: r.pack };
+    persist();
+    const view = secondLifeView(state, nowMs());
+    return json(res, 200, { ...snapshot(), ok: true, shop: view.shop }), true;
+  }
+
+  // Travel V6 旅行手账便签：POST /life/journal-note { entryId, text }。
+  // 存/清除 userNote（≤60；空文本清除）；下一次归来生成 entry 时带 reply；不改日常日记。
+  // 成功 {...snapshot(), ok:true, entry}；未知 entry → 400 { ok:false, reason:'bad-entry' }。
+  if (rest === '/life/journal-note' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return bad(res, json, 'bad-request');
+    const entryId = typeof body.entryId === 'string' ? body.entryId : '';
+    const text = typeof body.text === 'string' ? body.text : '';
+    const life = normalizeSecondLife(state.secondLife);
+    const r = setJournalNote(life.journal, { entryId, text });
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'bad-entry');
+    state.secondLife = { ...life, journal: r.journal || life.journal };
+    persist();
+    const view = secondLifeView(state, nowMs());
+    const entry = view.journal.entries.find((e) => e && e.id === entryId) || null;
+    return json(res, 200, { ...snapshot(), ok: true, entry }), true;
   }
 
   return false;

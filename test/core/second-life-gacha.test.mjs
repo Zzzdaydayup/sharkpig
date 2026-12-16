@@ -1210,8 +1210,9 @@ test('重复卡换邮票：R+1 / SR+3 / SSR+10；isNew 与 ×N 记录；十连�
 
 /* ── 9. 归来 +10 / 迁移不重送 / 与抽卡协同 ────────────────────────────────── */
 
-test('归来 +10 邮票：自动入库、不重复、上限 9999；抽卡后归来保留抽卡记录；旧档不重送', () => {
-  // 抽卡后归来：起始 10 → 单抽 1（剩 9）→ 归来 +10 → 19；pulls/卡册保留
+test('V6 归来不再 +10：邮票只按明信片首次收录新卡（R1/SR2/SSR3）；抽卡后归来保留旧卡册/抽数；不重复加；旧档迁移不重送', () => {
+  const albumStampSum = (life) => life.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  // 抽卡后归来：起始 10 → 单抽 1（剩 9）→ 归来只加本趟新卡邮票（不再 +10）；pulls/旧卡册保留
   let s = { secondLife: emptySecondLife(), inventory: {} };
   assert.equal(s.secondLife.gacha.stamps, 10);
   const pr = pullGacha(s, { count: 1, now: T0, seed: 'before-trip' });
@@ -1232,29 +1233,43 @@ test('归来 +10 邮票：自动入库、不重复、上限 9999；抽卡后归�
   r = tickSecondLife(s, { now: trip.dueAt, seed: 'back' });
   assert.ok(r.events.includes('returned'));
   s = merge(s, r);
-  assert.equal(s.secondLife.gacha.stamps, 19, '9 + 10：每趟归来自动 +10，无需领取');
+  const expected = 9 + albumStampSum(s.secondLife);
+  assert.equal(s.secondLife.gacha.stamps, expected, 'V6：9 + 首次收录新卡邮票（不再 +10）');
+  assert.ok(expected > 9, '至少主城市卡首次收录 → 有邮票收入');
+  assert.ok(expected < 19, '验证没有旧 +10：新卡最多主城+同行+纪念物');
   assert.equal(s.secondLife.gacha.pulls, 1, '归还不重置累计抽数');
-  assert.equal(s.secondLife.gacha.cards[pulledCard], 1, '归还不清空邮册');
+  assert.equal(s.secondLife.gacha.cards[pulledCard], 1, '归还不清空旧邮册');
   // 同一 now 再 tick：不重复加
   const dup = tickSecondLife(s, { now: trip.dueAt, seed: 'back' });
   assert.equal(dup.changed, false);
-  assert.equal(dup.secondLife.gacha.stamps, 19);
-  // normalize / 持久化往返：不重复送 welcome
-  assert.equal(normalizeSecondLife(s.secondLife).gacha.stamps, 19);
-  assert.equal(normalizeSecondLife(JSON.parse(JSON.stringify(s.secondLife))).gacha.stamps, 19, '持久化往返不重送');
+  assert.equal(dup.secondLife.gacha.stamps, expected);
+  // normalize / 持久化往返：不重复送 welcome、不重复加新卡邮票
+  assert.equal(normalizeSecondLife(s.secondLife).gacha.stamps, expected);
+  assert.equal(normalizeSecondLife(JSON.parse(JSON.stringify(s.secondLife))).gacha.stamps, expected, '持久化往返不重送/不重加');
 
-  // 当归：离上限不同距离 → +10 且夹到 9999；其它 gacha 字段保留
-  const awayRaw = (stamps) => normalizeSecondLife({
-    ...emptySecondLife(),
-    status: 'away',
-    trip: { cityId: 'chengdu', startedAt: T0, dueAt: T0 + HOUR, stage: 1, seed: 'cap-trip' },
-    gacha: { stamps, pulls: 7, srPity: 3, ssrPity: 20, guaranteed: true, cards: { 'object:ticket': 2 } },
-  });
-  for (const [before, after] of [[0, 10], [5, 15], [9995, 9999], [9999, 9999]]) {
+  // 旧在途（无 album → normalize seed from returns=空；缺 rhythmVersion：已出门 1h <24h → 延到 start+24h 才归）
+  const awayRaw = (stamps) => {
+    const raw = {
+      ...emptySecondLife(),
+      status: 'away',
+      awaySince: T0,
+      trip: { cityId: 'chengdu', startedAt: T0, dueAt: T0 + HOUR, stage: 1, seed: 'cap-trip' },
+      stats: { trips: 1, returns: 0, postcards: 0 },
+      gacha: { stamps, pulls: 7, srPity: 3, ssrPity: 20, guaranteed: true, cards: { 'object:ticket': 2 } },
+    };
+    delete raw.rhythmVersion; // 模拟 V5 旧档（缺 rhythmVersion）
+    return normalizeSecondLife(raw);
+  };
+  for (const before of [0, 5, 9995, 9999]) {
     const raw = awayRaw(before);
-    const rr = tickSecondLife({ secondLife: raw, inventory: {} }, { now: T0 + HOUR, seed: 'cap-return' });
+    const first = tickSecondLife({ secondLife: raw, inventory: {} }, { now: T0 + HOUR, seed: 'cap-return' });
+    assert.ok(first.events.includes('rhythm-migrated'), '缺 rhythmVersion 的旧档先迁移');
+    assert.equal(first.secondLife.status, 'away', '<24h 旧行程先延到 start+24h');
+    const rr = tickSecondLife({ secondLife: first.secondLife, inventory: {} }, { now: first.secondLife.trip.dueAt, seed: 'cap-return-2' });
     assert.ok(rr.events.includes('returned'));
-    assert.equal(rr.secondLife.gacha.stamps, after, before + ' + 10 → ' + after);
+    const gained = albumStampSum(rr.secondLife);
+    assert.equal(rr.secondLife.gacha.stamps, Math.min(9999, before + gained), 'V6：before + 首次收录新卡邮票（无 +10），上限 9999');
+    assert.ok(gained > 0);
     assert.equal(rr.secondLife.gacha.pulls, 7);
     assert.equal(rr.secondLife.gacha.srPity, 3);
     assert.equal(rr.secondLife.gacha.ssrPity, 20);
@@ -1270,7 +1285,7 @@ test('归来 +10 邮票：自动入库、不重复、上限 9999；抽卡后归�
 
   // 视图同步
   const v = secondLifeView(s, s.secondLife.lastReturnAt + 1);
-  assert.equal(v.gacha.stamps, 19);
+  assert.equal(v.gacha.stamps, expected);
   assert.equal(v.gacha.pulls, 1);
   assert.equal(v.gacha.owned[pulledCard], 1);
   assert.equal(v.gacha.ownedCount, Object.keys(s.secondLife.gacha.cards).length);

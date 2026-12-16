@@ -239,16 +239,15 @@ test('POST /life/gacha 单抽：无需 dev 头、200 快照+pull、扣 1 张、�
 
   // 抽卡只改 gacha（V5：capsules.stamps 是 gacha.stamps 的镜像，随邮票一起变；其余 capsules 字段不动）：
   // 旅行/篮子/归来/库存/旧旅行字段不变。
-  // V5.3：抽到旧城卡会按「旧日记忆」种子补 visited（旧卡=以前去过的地方），所以 visited 单独断言。
+  // V6：旧卡整套退役 —— 抽到旧城卡也不再 seed/修改 visited；旧 gacha.cards 数据仍原样保留。
   const strip = (sl) => { const { gacha, capsules, visited, ...rest } = sl; return rest; };
   assert.deepEqual(strip(res.body.secondLife), strip(beforeState.secondLife), '旧 gacha 抽卡不改变旅行/篮子/归来等字段');
   {
     const cardId = pull.results[0].cardId;
-    const beforeIds = new Set(beforeState.secondLife.visited.map((v) => v.id));
-    const newVisited = res.body.secondLife.visited.filter((v) => !beforeIds.has(v.id)).map((v) => v.id);
-    if (cardId.startsWith('city:')) assert.deepEqual(newVisited, [cardId.slice(5)], '抽到旧城卡 → visited 补该城旧日记忆');
-    else assert.deepEqual(newVisited, [], '抽到非城卡不新增 visited');
-    assert.deepEqual(res.body.secondLife.visited.filter((v) => beforeIds.has(v.id)), beforeState.secondLife.visited, '已有 visited 原样保留');
+    assert.equal(res.body.secondLife.visited.length, beforeState.secondLife.visited.length, 'V6：旧城卡不再 seed visited');
+    assert.deepEqual(new Set(res.body.secondLife.visited.map((v) => v.id)), new Set(beforeState.secondLife.visited.map((v) => v.id)), 'visited 与抽前一致（旧卡退役）');
+    assert.equal(cardId.startsWith('city:') && res.body.secondLife.visited.some((v) => v.id === cardId.slice(5) && !beforeState.secondLife.visited.some((b) => b.id === v.id)), false, '抽到旧城卡不新增 visited');
+    assert.deepEqual(res.body.secondLife.visited, beforeState.secondLife.visited, '已有 visited 原样保留');
   }
   assert.equal(res.body.secondLife.capsules.stamps, res.body.secondLife.gacha.stamps, 'V5：旧 gacha 与 capsules 共享同一罐邮票（镜像同步）');
   assert.deepEqual(res.body.secondLife.capsules.owned, beforeState.secondLife.capsules.owned, '旧 gacha 抽卡不动扭蛋卡册');

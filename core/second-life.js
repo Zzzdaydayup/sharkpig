@@ -21,17 +21,18 @@
  * ── 节奏（首趟与后续，全部由 SL_TIMING 决定；改这里必须同步改注释与报告）─────────────
  *   首趟是「探路」：为了让玩家在一顿饭 / 一个番茄钟里看到完整闭环（注意到 → 走了 →
  *   明信片 → 回来），第一次出门很短：
- *     · 首趟出发窗口 1–2 分钟（firstDepartMinMs / firstDepartMaxMs）：玩家先往门口放了东西
+ *     · 首趟出发窗口 10–15 分钟（V6；firstDepartMinMs / firstDepartMaxMs）：玩家先往门口放了东西
  *       就从放下那一刻起算（addBasket 排期，让「留了东西 → 它注意到 → 它不在了」在合理时间内
  *       发生）；没放东西则从第一次 tick 起算（它自己也会出门）。之后各趟的出发时刻不受篮子影响。
  *     · 首趟在外 20–40 分钟（firstTripMinMs / firstTripMaxMs）；
  *     · 首趟若门口有东西，它把能带的都带上（食物全部可用份 + 至多一件旧物），
  *       让「它真的带走了」立刻可见。
  *   之后节奏变慢且不固定：
- *     · 每次归来后在家休息 45 分钟–3 小时（restMinMs / restMaxMs）；
- *     · 之后每趟在外 6 小时–4 天，四档权重 35% / 35% / 22% / 8%：
- *       6–12h、18–36h、48–72h、84–96h；任何一趟的在外时长硬上限 = 4 天（maxTripMs），
- *       旧档/坏档里的 dueAt 也会被夹回 4 天内——它总会回来。
+ *     · 每次归来后在家休息 24–84 小时（V6；restBuckets 与出门同分布 50/30/20，期望 43.8h）；
+ *     · 之后每趟在外 24–36h 50% / 36–60h 30% / 60–84h 20%（期望 43.8h）；硬上限 = 84 小时（maxTripMs），
+ *       旧档/坏档里的 dueAt 也会被夹回 84h 内——它总会回来。
+ *     · 旧档（rhythmVersion 缺失）第一次 tick 一次性迁移：away <24h 延到 start+24h、≥24h/>84h 本拍归来；
+ *       home 重排 now+首趟 10–15m / 休息分布，本拍不出门；不改历史/奖励。
  *     · 首趟之后，它从篮子里取物是「它的选择」：约 50% 全带（食物 + 至多一件旧物）、
  *       35% 只挑一件、15% 这次什么都不带；没带走的东西原样留在篮子里，库存不扣。
  *     · 明信片：每趟最多一张，在行程 35%~55% 处寄到；离线错过就错过，不补发、不累积。
@@ -100,7 +101,7 @@
  *     初始化 capsules、`gacha.stamps += 10`（开张邮票，上限 9999）；已有 capsules 不重送。
  *     新档/空档 `emptySecondLife()` 起始仍是 10 张（不双送）；缺 gacha 的极旧档仍按 V3.1 送 10。
  *   - `state.secondLife.clovers` 0..3（初始/迁移 3）；每次归来补到 3（不叠加，不设每日/倒计时）；
- *     `harvestClover` 采一株 -1 并给 gacha.stamps +1。
+ *     `harvestClover` 采一株 -1 并给 cloverWallet +1（V6：不再 +邮票）。
  *   - 抽卡/采草不改旅行、篮子、归来；`version` 仍为 3。
  */
 import { CATALOG } from './economy.js';
@@ -110,11 +111,16 @@ import {
   buildMidMaterial, buildReturnMaterial,
 } from './second-life-content.js';
 import {
-  GACHA_RULES, emptyGacha, normalizeGacha, addGachaStamps, drawGacha,
+  emptyGacha, normalizeGacha, addGachaStamps, drawGacha,
 } from './second-life-gacha.js';
 import {
   CAPSULE_RULES, emptyCapsules, normalizeCapsules, normalizeClovers, drawCapsules,
 } from './second-life-capsules.js';
+import {
+  emptyPack, normalizePack, shopBuy, shopRemove, cloverIncomeFor, bentoDurationMs,
+  buildReturnCards, mergeCardsIntoAlbum, normalizeAlbum, emptyAlbum, seedAlbumFromReturns,
+  buildJournalEntry, normalizeJournal, seedJournalFromReturns, setJournalNote,
+} from './second-life-v6.js';
 
 /* ── 常量 ─────────────────────────────────────────────────────────────────── */
 
@@ -122,29 +128,39 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/**
+ * V6 常规轮次的三档分布（出门在外 / 回家休息共用）：
+ *   24–36h 50% / 36–60h 30% / 60–84h 20% → 期望 43.8h。
+ * 首趟探路是唯一例外：10–15m 后出发，在外 20–40m；之后普通轮次。
+ */
+const V6_RHYTHM_BUCKETS = Object.freeze([
+  Object.freeze({ minMs: 24 * HOUR, maxMs: 36 * HOUR, weight: 0.50 }),
+  Object.freeze({ minMs: 36 * HOUR, maxMs: 60 * HOUR, weight: 0.30 }),
+  Object.freeze({ minMs: 60 * HOUR, maxMs: 84 * HOUR, weight: 0.20 }),
+]);
+
 export const SL_TIMING = Object.freeze({
-  /** 首趟出发窗口：第一次调度后 1–2 分钟它就走，玩家不会等太久。 */
-  firstDepartMinMs: 1 * MINUTE,
-  firstDepartMaxMs: 2 * MINUTE,
-  /** 首趟「探路」时长：20–40 分钟，够走完 注意到→出发→明信片→归来 的完整闭环。 */
+  /** 节奏版本（内部迁移标记；不对外投影/不进 UI）。旧档缺省 → 0 → 第一次 tick 迁移到当前版本。 */
+  rhythmVersion: 3,
+  /** 首趟出发窗口（V6：10–15 分钟；给刚装/刚更新的用户先看到它在家）。 */
+  firstDepartMinMs: 10 * MINUTE,
+  firstDepartMaxMs: 15 * MINUTE,
+  /** 首趟「探路」时长：20–40 分钟（V6 不变），够走完 注意到→出发→明信片→归来 的完整闭环。 */
   firstTripMinMs: 20 * MINUTE,
   firstTripMaxMs: 40 * MINUTE,
   /**
-   * 后续每趟的在外时长（四档，权重和 = 1）。最短 6 小时仍明显慢于首趟最长 40 分钟；
-   * 最长 96 小时恰好 4 天，与 maxTripMs 对齐——「最长不超过 4 天」。
+   * 后续每趟的在外时长（V6）：24–36h 50% / 36–60h 30% / 60–84h 20%（期望 43.8h）。
+   * 最长 84h，与 maxTripMs 对齐——「单趟不超过 84 小时」。
    */
-  laterTripBuckets: Object.freeze([
-    Object.freeze({ minMs: 6 * HOUR, maxMs: 12 * HOUR, weight: 0.35 }),
-    Object.freeze({ minMs: 18 * HOUR, maxMs: 36 * HOUR, weight: 0.35 }),
-    Object.freeze({ minMs: 48 * HOUR, maxMs: 72 * HOUR, weight: 0.22 }),
-    Object.freeze({ minMs: 84 * HOUR, maxMs: 96 * HOUR, weight: 0.08 }),
-  ]),
-  /** 硬上限：任何一趟在外不超过 4 天（坏档 dueAt 也会被夹回这个窗口）。 */
-  maxTripMs: 4 * DAY,
-  /** 归来后在家休息：45 分钟–3 小时（固定值，不随行程浮动，节奏可预期）。 */
-  restMinMs: 45 * MINUTE,
-  restMaxMs: 3 * HOUR,
-  /** 明信片在行程的 35%~55% 处寄到（每趟最多一张）。 */
+  laterTripBuckets: V6_RHYTHM_BUCKETS,
+  /** 回家休息分布（V6）：与出门同分布 24–36h 50% / 36–60h 30% / 60–84h 20%（期望 43.8h）。 */
+  restBuckets: V6_RHYTHM_BUCKETS,
+  /** 硬上限（V6）：任何一趟在外不超过 84 小时（坏档/旧在途的 dueAt 也会被夹回这个窗口）。 */
+  maxTripMs: 84 * HOUR,
+  /** 归来后在家休息（V6）：24–84 小时（分布见 restBuckets；期望 43.8h）→ 在家约 50%。 */
+  restMinMs: 24 * HOUR,
+  restMaxMs: 84 * HOUR,
+  /** 明信片在行程的 35%~55% 处寄到（每趟最多一张；V6 不变）。 */
   postcardMinFraction: 0.35,
   postcardMaxFraction: 0.55,
   /** notice 的展示窗口：它注意到篮子后的短反馈，10 分钟后不再展示（也不承诺出发）。 */
@@ -158,7 +174,7 @@ export const SL_RULES = Object.freeze({
   maxShelf: 6,
   /** 公开视图里最多投影最近 20 条归来（状态里保留更多，供「所有归来」翻看）。 */
   viewReturns: 20,
-  /** 视图里「第几天」的上限：4 天（与 maxTripMs 一致；没有归期，也不显示第 5 天）。 */
+  /** 视图里「第几天」的上限保留 4（旧节奏兼容；V6 在途 ≤84h，day 最大 4）。 */
   maxDays: 4,
   /** 状态里保留的归来上限（坏档/超长寿命保护；500 趟≈数年）。 */
   maxReturns: 500,
@@ -397,14 +413,22 @@ export function emptySecondLife() {
     // Travel V5 扭蛋：40 只小生灵的收藏层；邮票仍是 gacha.stamps（capsules 不另存邮票）。
     // welcome:true = 开张 10 张已结清（新档/空档不再多送；老玩家缺 capsules 时由 normalize 补发一次）。
     capsules: emptyCapsules(),
-    // Travel V5 三叶草：0..3 株；初始/迁移 3，每次归来补到 3；采一株 +1 邮票。
+    // Travel V5 三叶草：0..3 株；初始/迁移 3，每次归来补到 3。
+    // Travel V6：三叶草变成钱包货币 cloverWallet（0..9999；旧档缺省 0）；采一株 +1 钱包，不再 +邮票。
     clovers: CAPSULE_RULES.cloverMax,
+    cloverWallet: 0,
+    // Travel V6：明信片册（唯一收录 + 复本）、旅行手账（每趟一页，at 倒序、最多 80）、行囊快照。
+    album: emptyAlbum(),
+    journal: seedJournalFromReturns([]),
+    pack: emptyPack(),
     stats: { trips: 0, returns: 0, postcards: 0 },
     // 以下为内部节奏字段，绝不出现在对外投影里：
     // 下一次「可以自己出门」的时刻；归来的那趟用 seed 决定休息多久。
     nextEligibleAt: 0,
     lastReturnAt: 0,
     firstReturnAt: 0,
+    // V6：节奏迁移版本（empty 默认当前；旧档缺省 normalize 为 0，tick 一次性迁移）。
+    rhythmVersion: SL_TIMING.rhythmVersion,
   };
 }
 
@@ -414,7 +438,7 @@ export function emptySecondLife() {
  *   - 只保留白名单字段；所有文本限长、所有数字夹到合理范围；
  *   - 未知城市 / 未知物件 / 未知朋友 / 重复 id 一律丢弃；
  *   - away 但 trip 不可用（城市不认识 / 缺字段）→ 退回 home，不让坏档把宠物永远锁在「不在家」；
- *   - dueAt 夹在 startedAt + (0, 4 天]；postcardAt 夹在 [startedAt+1, dueAt-1]；
+ *   - dueAt 夹在 startedAt + (0, 84 小时]；postcardAt 夹在 [startedAt+1, dueAt-1]；
  *   - 摆放超过 6 件时只保留前 6 件；篮子最多 2 件、key 不重复；
  *   - returns 按 at 倒序、去重，保留最近 maxReturns 条。
  * 纯函数：不修改 raw，返回全新对象（无共享引用）。
@@ -577,6 +601,8 @@ export function normalizeSecondLife(raw) {
         seed,
         takenFood,
         takenKeepsake,
+        // Travel V6：出发时带走的行囊快照（bento/tool/charm；重载后归来仍用这次带走的物品）。
+        pack: normalizePack(rawTrip.pack),
         postcard,
         postcardAt,
       };
@@ -614,39 +640,22 @@ export function normalizeSecondLife(raw) {
   let gacha = normalizeGacha(src.gacha);
   const capsules = normalizeCapsules(src.capsules);
   const clovers = normalizeClovers(src.clovers);
+  // V6：三叶草钱包（可花货币）；旧档缺省 0；旧 clovers（庭院株数）保留。
+  const cloverWallet = clampInt(src.cloverWallet, 0, 9999, 0);
   if (hadGachaObject && !hadCapsulesObject) {
     gacha = addGachaStamps(gacha, CAPSULE_RULES.welcomeStamps);
   }
 
-  // 10c) Travel V5.3：旧日旅行记忆种子 —— 旧卡不是收藏，是它以前去过的地方 / 认识的人。
-  //      从（清洗后的）gacha.cards 读取已拥有的旧卡：city:<id> → visited「以前去过」
-  //      {id, visits:1, lastAt:0}；friend:<id> → friends 旧识记录（metAt:0, lastMetAt:0, times:1）。
-  //      只补缺：已有 visited / friends 保留真实值，不覆盖；不 seed keepsakes（旧物由旧卡展示）；
-  //      不增加 stats、不碰 trip/status/awaySince；不修改 gacha.cards；重复 normalize 幂等。
-  for (const [cardKey, count] of Object.entries(gacha.cards)) {
-    if (!(Number(count) > 0)) continue;
-    if (cardKey.startsWith('city:')) {
-      const cid = cardKey.slice('city:'.length);
-      if (!cityOf(cid) || own(visited, cid)) continue;
-      visited[cid] = { id: cid, visits: 1, lastAt: 0 };
-    } else if (cardKey.startsWith('friend:')) {
-      const fid = cardKey.slice('friend:'.length);
-      const def = friendDefOf(fid);
-      if (!def || own(friends, fid)) continue;
-      const fc = def.cityId ? cityOf(def.cityId) : null;
-      friends[fid] = {
-        id: fid,
-        name: text(def.name, 40) || fid,
-        role: text(def.role, 40),
-        image: artUrl(def.image, 'friend', fid),
-        placeName: fc ? fc.name : '',
-        cityId: fc ? fc.id : '',
-        metAt: 0,
-        lastMetAt: 0,
-        times: 1,
-      };
-    }
-  }
+  // Travel V6：旧卡整套退役 —— 不再从 gacha.cards seed visited/friends（旧卡数据原样保留，不删）。
+  // 已有 visited/friends/keepsakes 全部原样保留；旧物不再参与进屋/旧日明信片。
+
+  // 10d) Travel V6：album / journal / pack。
+  //   - album/journal 只在原始档「没有该字段」时从已有 returns 迁移 seed（不给邮票、不给 copies 奖励）；
+  //     已有 album/journal 只清洗、不覆盖重算（幂等；旧 returns 迁移只做一次）。
+  //   - pack 是下一次出门的行囊；旧档缺省为空。trip.pack 在 trip 清洗里单独保留（见上）。
+  const album = isObj(src.album) ? normalizeAlbum(src.album) : seedAlbumFromReturns(returns);
+  const journal = isObj(src.journal) ? normalizeJournal(src.journal) : seedJournalFromReturns(returns);
+  const pack = normalizePack(src.pack);
 
   // 11) 内部节奏字段 + 诊断统计
   const rawStats = isObj(src.stats) ? src.stats : {};
@@ -661,6 +670,19 @@ export function normalizeSecondLife(raw) {
   const firstReturnAt = posInt(src.firstReturnAt) || (returns.length ? returns[returns.length - 1].at : 0);
   const lastReturnAt = posInt(src.lastReturnAt) || (returns.length ? returns[0].at : 0);
   const nextEligibleAt = posInt(src.nextEligibleAt) || 0;
+  // Travel V6：节奏版本是内部迁移标记。已有正版本保留；显式坏版本/0 → 0（旧档，触发迁移）；
+  // 完全空/坏输入（undefined/null/42/[]/{status:'away'} 这类没有旧档形状的）按新档处理 → 当前版本。
+  // 旧档（含 version/basket/trip/gacha/stats/... 任一件真实状态）缺 rhythmVersion → 0 → 第一次 tick 迁移。
+  const rawRhythm = Number(src.rhythmVersion);
+  const hasLegacyShape = isObj(raw) && [
+    'version', 'basket', 'notice', 'trip', 'postcards', 'returns', 'keepsakes', 'visited', 'friends',
+    'habits', 'promises', 'gacha', 'capsules', 'clovers', 'cloverWallet', 'album', 'journal', 'pack',
+    'stats', 'nextEligibleAt', 'lastReturnAt', 'firstReturnAt', 'awaySince',
+  ].some((k) => own(src, k));
+  let rhythmVersion;
+  if (Number.isFinite(rawRhythm) && rawRhythm > 0) rhythmVersion = Math.floor(rawRhythm);
+  else if (own(src, 'rhythmVersion')) rhythmVersion = 0;
+  else rhythmVersion = hasLegacyShape ? 0 : SL_TIMING.rhythmVersion;
 
   return {
     version: 3,
@@ -679,10 +701,15 @@ export function normalizeSecondLife(raw) {
     gacha,
     capsules,
     clovers,
+    cloverWallet,
+    album,
+    journal,
+    pack,
     stats: { trips: statTrips, returns: statReturns, postcards: statPostcards },
     nextEligibleAt,
     lastReturnAt,
     firstReturnAt,
+    rhythmVersion,
   };
 }
 
@@ -869,9 +896,37 @@ function laterTripDuration(seed) {
   return Math.max(1, Math.min(SL_TIMING.maxTripMs, ms));
 }
 
+/**
+ * V6：出发时长。首趟 20–40m 不受便当影响；常规行程若带便当，则覆盖为对应的均匀档：
+ *   bento_short → 24–36h 均匀；bento_long → 60–84h 均匀；无便当 → 原加权三档（laterTripDuration）。
+ */
+function packedTripDuration(seed, pack, first) {
+  if (first) return firstTripDuration(seed); // 首趟 20–40m 探路不受便当影响
+  const bento = isObj(pack) ? pack.bento : null;
+  if (bento === 'bento_short' || bento === 'bento_long') {
+    // 便当覆盖：bento_short → [24h,36h) / bento_long → [60h,84h) 均匀（无普通加权）。
+    const ms = bentoDurationMs(bento, seed);
+    if (ms > 0) return Math.max(1, Math.min(SL_TIMING.maxTripMs, ms));
+  }
+  return laterTripDuration(seed);
+}
+
 function restMsFor(seed) {
-  const { restMinMs, restMaxMs } = SL_TIMING;
-  return Math.floor(restMinMs + hashUnit(String(seed) + ':rest') * (restMaxMs - restMinMs));
+  // V6：回家休息与出门同分布（24–36h 50% / 36–60h 30% / 60–84h 20%）。
+  const key = String(seed) + ':rest';
+  const roll = hashUnit(key);
+  let acc = 0;
+  let bucket = null;
+  for (const b of SL_TIMING.restBuckets) {
+    acc += b.weight;
+    if (roll < acc) {
+      bucket = b;
+      break;
+    }
+  }
+  if (!bucket) bucket = SL_TIMING.restBuckets[SL_TIMING.restBuckets.length - 1];
+  const ms = Math.floor(bucket.minMs + hashUnit(key + ':len') * (bucket.maxMs - bucket.minMs));
+  return Math.max(1, Math.min(SL_TIMING.maxTripMs, ms));
 }
 
 function postcardAtOf(seed, startedAt, dueAt) {
@@ -895,47 +950,12 @@ function pickBySeed(pool, seed, salt) {
 }
 
 /**
- * 旧 gacha 卡册里的旧城 id（city:<id>，有效城，次数 > 0）。Travel V5.3：只作为「重访」分支的优先候选，
- * 不增加概率/路线；无旧城卡 → 空数组，选城与旧版完全一致。
- */
-function oldCityIdsFromGacha(gacha) {
-  const cards = isObj(gacha) && isObj(gacha.cards) ? gacha.cards : null;
-  if (!cards) return [];
-  const ids = [];
-  for (const [key, count] of Object.entries(cards)) {
-    if (!(Number(count) > 0) || !key.startsWith('city:')) continue;
-    const id = key.slice('city:'.length);
-    if (cityOf(id) && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
-}
-
-/**
- * 旧友卡里的「本地旧友」：friend:<id> 已拥有、friendDefOf 有效、非 guest、且朋友定义的城市就是本次返回的城。
- * 没有 → ''（旧友重逢不触发，既有 friend/guest 逻辑照旧）。
- */
-function oldLocalFriendForCity(gacha, cityId) {
-  const cards = isObj(gacha) && isObj(gacha.cards) ? gacha.cards : null;
-  if (!cards || !cityOf(cityId)) return '';
-  const ids = [];
-  for (const [key, count] of Object.entries(cards)) {
-    if (!(Number(count) > 0) || !key.startsWith('friend:')) continue;
-    const fid = key.slice('friend:'.length);
-    const def = friendDefOf(fid);
-    if (!def || def.guest === true) continue;
-    if (def.cityId === cityId) ids.push(fid);
-  }
-  ids.sort();
-  return ids[0] || '';
-}
-
-/**
  * 它自己选下一座城（内部函数，不导出——玩家没有选城接口）。
  * 首趟：SL_STARTER_CITIES 里挑一座还没去过的深度城（内容库的「首趟优先」）。
  * 之后：按 SL_RULES 的三条分支（赴约 / 重访 / 探索）从候选里确定性挑一座。
- * Travel V5.3：重访分支里若 oldCityIds 非空，优先旧城（visits<3 优先；否则旧城）；无旧城卡时与旧版一致。
+ * Travel V6：旧卡退役 —— 不再有 oldCityIds/旧城优先；已有 visited 仍按普通到访深度参与。
  */
-function chooseTripCity({ visited, promises, seed, first, oldCityIds }) {
+function chooseTripCity({ visited, promises, seed, first }) {
   const allIds = CITY_LIST.map((c) => c.id);
   if (first) {
     const starters = (Array.isArray(SL_STARTER_CITIES) ? SL_STARTER_CITIES : [])
@@ -958,26 +978,9 @@ function chooseTripCity({ visited, promises, seed, first, oldCityIds }) {
   if (promiseCities.length && roll < SL_RULES.promiseRouteChance) {
     pool = promiseCities;
   } else if (visitedIds.length && roll < SL_RULES.promiseRouteChance + SL_RULES.revisitRouteChance) {
-    // Travel V5.3：重访分支（既有 25% 区间）里，旧城卡城市优先「旧地重游」。
-    //  - 旧城且 visits<3 → 只从这些里挑；
-    //  - 否则若还有旧城（都到访 ≥3）→ 仍从旧城里挑（旧卡优先，不新增概率）；
-    //  - 无旧城卡 / 旧城已不在 visited（坏档）→ 完全走旧逻辑。
-    const oldSet = new Set((Array.isArray(oldCityIds) ? oldCityIds : [])
-      .map((v) => {
-        const s = typeof v === 'string' ? v.trim() : '';
-        return s.startsWith('city:') ? s.slice('city:'.length) : s;
-      })
-      .filter((id) => cityOf(id)));
-    const oldVisited = oldSet.size ? visitedIds.filter((id) => oldSet.has(id)) : [];
-    const oldDeepen = oldVisited.filter((id) => (visited[id].visits || 0) < 3);
-    if (oldDeepen.length) {
-      pool = oldDeepen;
-    } else if (oldVisited.length) {
-      pool = oldVisited;
-    } else {
-      const deepen = visitedIds.filter((id) => (visited[id].visits || 0) < 3);
-      pool = deepen.length ? deepen : (unvisited.length ? unvisited : visitedIds);
-    }
+    // V6：旧城卡优先已退役；重访分支完全回到原逻辑（deepen → 未去 → 已去）。
+    const deepen = visitedIds.filter((id) => (visited[id].visits || 0) < 3);
+    pool = deepen.length ? deepen : (unvisited.length ? unvisited : visitedIds);
   } else {
     pool = unvisited.length ? unvisited : (visitedIds.length ? visitedIds : allIds);
   }
@@ -1122,7 +1125,7 @@ function chooseTake({ basket, inventory, keepsakes, seed, first }) {
  * 卡片、人物、物件、变化、约定一律按内容库给的 id 落库；id 不合法就安全降级（null/兜底）。
  * 不要求玩家领取：物品与记忆在归来这一刻就已入库，seen 只表示有没有打开看过。
  */
-function makeReturnRecord(work, trip, city, at, oldFriendId = '') {
+function makeReturnRecord(work, trip, city, at) {
   const { keepsakes, friends, habits, promises } = work;
   const seed = trip.seed;
   const stage = trip.stage;
@@ -1132,11 +1135,6 @@ function makeReturnRecord(work, trip, city, at, oldFriendId = '') {
   );
   const mat = isObj(rawMaterial) ? rawMaterial : {};
   const rawPhoto = isObj(mat.photo) ? mat.photo : {};
-  // Travel V5.3 旧友重逢：已拥有该城本地旧友卡（非 guest；friendDefOf(id).cityId === city.id）时，
-  // 这次 return 的 friend 换成该旧友（覆盖内容材料给的 mat.friendId）。不新增卡/奖励；guest 逻辑不变。
-  const oldFriendWanted = idText(oldFriendId, 60);
-  const oldFriendDef = friendDefOf(oldFriendWanted);
-  const oldFriendUsed = !!(oldFriendDef && oldFriendDef.guest !== true && oldFriendDef.cityId === city.id);
 
   // 标题 / 短句 / 便条：内容优先；缺字段时用城市事实兜底（不编新事实）
   const title = text(mat.title, 60) || (city.name + ' · 第 ' + stage + ' 次');
@@ -1166,10 +1164,9 @@ function makeReturnRecord(work, trip, city, at, oldFriendId = '') {
     caption,
   };
 
-  // 朋友（本地熟人）：首次遇见 metBefore=false；每次相遇 times+1。
-  // 旧友重逢（oldFriendUsed）：friend 用旧友卡的人，metBefore 必为 true；times 仍按现有 friends 记录 +1。
+  // 朋友（本地熟人）：首次遇见 metBefore=false；每次相遇 times+1。（V6：旧友卡重逢已退役）
   let friend = null;
-  const friendId = oldFriendUsed ? oldFriendWanted : idText(mat.friendId, 60);
+  const friendId = idText(mat.friendId, 60);
   if (friendDefOf(friendId)) {
     const def = friendDefOf(friendId);
     const prev = own(friends, friendId) ? friends[friendId] : null;
@@ -1189,7 +1186,7 @@ function makeReturnRecord(work, trip, city, at, oldFriendId = '') {
       name: friends[friendId].name,
       role: friends[friendId].role,
       image: friends[friendId].image,
-      metBefore: oldFriendUsed || !!prev,
+      metBefore: !!prev,
     };
   }
 
@@ -1362,8 +1359,8 @@ function fail(reason, life, extra) {
  *   - 最多 2 件，key 不重复（同一食物 key 只能放一份；key 是元素的标识）；
  *   - 不预扣库存：只有它真的带走才扣；
  *   - 放下时立刻写 notice（它注意到了）；首趟之后它不一定带走；
- *   - 首趟：如果还没有排期，就按「放下这一刻 + 1–2 分钟」排第一次出发（不立刻走，也不是
- *     出发按钮——它只是注意到了，决定 1–2 分钟后出门看看）；之后各趟的出发时刻与篮子无关。
+ *   - 首趟：如果还没有排期，就按「放下这一刻 + 10–15 分钟」排第一次出发（不立刻走，也不是
+ *     出发按钮——它只是注意到了，决定 10–15 分钟后出门看看）；之后各趟的出发时刻与篮子无关。
  * @returns {{ok:boolean, secondLife:object, changed:boolean, reason?:string}}
  */
 export function addBasket(state, { key, now, inventory } = {}) {
@@ -1385,7 +1382,7 @@ export function addBasket(state, { key, now, inventory } = {}) {
   const at = posInt(now, 0);
   const next = { ...life, basket: [...life.basket, { key: fullKey, at }] };
   if (at > 0) next.notice = { at, text: noticeLine(fullKey, at) };
-  // 首趟：还没排期就按「放下这一刻 → 1–2 分钟后」排第一次出发；已有排期/后续趟不动。
+  // 首趟：还没排期就按「放下这一刻 → 10–15 分钟后」排第一次出发；已有排期/后续趟不动。
   // 没有 now（at=0）时排一个很小的时刻，下一次 tick 就能正常出发（不让 addBasket 卡住首趟）。
   if (life.stats.trips === 0 && !(life.nextEligibleAt > 0)) {
     next.nextEligibleAt = at + firstDepartDelay('basket:' + (at || 'now'));
@@ -1562,11 +1559,11 @@ export function harvestClover(state) {
   const ctx = contextOf(state);
   const life = ctx.life;
   if (life.clovers <= 0) return fail('no-clover', life);
-  const stamps = Math.min(GACHA_RULES.maxStamps, life.gacha.stamps + CAPSULE_RULES.cloverStamps);
+  // V6：采一株 → clovers-1、cloverWallet+1（不再 +邮票；gacha.cards/pulls/保底全部不动）。
   const next = {
     ...life,
     clovers: life.clovers - 1,
-    gacha: { ...life.gacha, stamps },
+    cloverWallet: Math.min(9999, (life.cloverWallet || 0) + 1),
   };
   return {
     ok: true,
@@ -1584,7 +1581,7 @@ export function harvestClover(state) {
  * 行为（一次调用最多发生一个「阶段变化」，离线再久也不补跑多趟）：
  *   1. 在家：
  *        · 清掉过期的 notice；库存已知时把「已不存在于库存」的门口食物清掉（坏档/被吃掉）；
- *        · 没有 nextEligibleAt 时排下一趟：首趟 = now + 1–2 分钟；之后 = now + 45 分钟–3 小时；
+ *        · 没有 nextEligibleAt 时排下一趟：首趟 = now + 10–15 分钟；之后 = now + 24–84 小时；
  *          （坏档里若 nextEligibleAt 远到不合理，也当没有，重新排）
  *        · now >= nextEligibleAt → 它自己出发：选城、算时长/明信片时刻、按规则取物；
  *          首趟取「能带的都带」；后代取物是它的选择；没带走的留在篮子；
@@ -1620,6 +1617,47 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
   let changed = false;
   let inventoryPatch = null;
 
+  // Travel V6：节奏版本一次性迁移（在 home/away 处理前；只发生一次）。
+  //   away：normalize 已按 maxTripMs=84h 夹过 dueAt/postcardAt；这里补版本并按新旧行程规则处理：
+  //     · 已出门 ≥24h（含 >84h）→ 把 dueAt 收到 ≤now（保留旧 trip.startedAt；不重置历史）→ 本拍照常归来；
+  //     · 已出门 <24h → 延到 startedAt+24h（dueAt 夹 [startedAt+24h, startedAt+84h]；postcardAt 夹到 due 前）。
+  //   home：只重排下一次出门（首趟 10–15m / 之后休息分布 24–84h）并补版本 → 本拍不会出门。
+  //   已迁移档（rhythmVersion === 当前）：完全跳过，走常规状态机。
+  if (life.rhythmVersion !== SL_TIMING.rhythmVersion) {
+    events.push('rhythm-migrated');
+    changed = true;
+    if (life.status === 'away' && life.trip) {
+      const oldTrip = life.trip;
+      const startedAt = oldTrip.startedAt;
+      const elapsed = roundAt - startedAt;
+      let dueAt;
+      if (elapsed >= 24 * HOUR) {
+        // 已出门 ≥24h（V6 规范：已到可归来时间；>84h 同样本拍归来）→ dueAt 收到 now 与 start+84h 的较小值。
+        dueAt = Math.max(startedAt + 24 * HOUR, Math.min(roundAt, startedAt + SL_TIMING.maxTripMs));
+      } else {
+        // 已出门 <24h → 最早也要 24h 后才回来（dueAt = startedAt + 24h，位于 [24h,84h] 内）。
+        dueAt = startedAt + 24 * HOUR;
+      }
+      const pcMin = startedAt + 1;
+      const pcMax = Math.max(pcMin, dueAt - 1);
+      const postcardAt = Math.max(pcMin, Math.min(pcMax, Number(oldTrip.postcardAt) || pcMax));
+      life = {
+        ...life,
+        rhythmVersion: SL_TIMING.rhythmVersion,
+        awaySince: startedAt,
+        trip: { ...oldTrip, dueAt, postcardAt },
+      };
+    } else if (life.status === 'away') {
+      life = { ...life, rhythmVersion: SL_TIMING.rhythmVersion };
+    } else {
+      const delay = life.stats.trips === 0
+        ? firstDepartDelay(seedStr)
+        : restMsFor(seedStr + ':resume:' + life.stats.trips);
+      life = { ...life, rhythmVersion: SL_TIMING.rhythmVersion, nextEligibleAt: roundAt + delay };
+      events.push('scheduled');
+    }
+  }
+
   // 门口食物若已不在库存（被吃掉 / 坏档），先从篮子里清掉；库存未知时不猜。
   if (inv && life.basket.length) {
     const kept = life.basket.filter((b) => {
@@ -1645,7 +1683,7 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
       events.push('notice-cleared');
     }
 
-    // 排下一次出发：首趟 1–2 分钟；之后 45 分钟–3 小时；坏档里离谱的未来时刻当没有
+    // 排下一次出发：首趟 10–15 分钟；之后 24–84 小时；坏档里离谱的未来时刻当没有
     const maxWait = life.stats.trips === 0 ? SL_TIMING.firstDepartMaxMs : SL_TIMING.restMaxMs;
     const eligible = life.nextEligibleAt;
     const corruptEligible = !(eligible > 0) || eligible > roundAt + maxWait + 1000;
@@ -1666,14 +1704,14 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         promises: life.promises,
         seed: seedStr,
         first,
-        // Travel V5.3：旧城卡城市只作为「重访」分支的优先候选；首趟/赴约/探索分支不变。
-        oldCityIds: oldCityIdsFromGacha(life.gacha),
       });
       const city = cityOf(cityId);
       if (city) {
         const priorVisits = life.visited[cityId] ? life.visited[cityId].visits || 0 : 0;
         const stage = Math.max(1, Math.min(3, priorVisits + 1));
-        const duration = first ? firstTripDuration(seedStr) : laterTripDuration(seedStr);
+        // Travel V6：出发时把行囊快照带走并清空；便当只覆盖常规时长（首趟 20–40m 不受影响）。
+        const carriedPack = normalizePack(life.pack);
+        const duration = packedTripDuration(seedStr, carriedPack, first);
         const startedAt = roundAt;
         const dueAt = startedAt + Math.min(SL_TIMING.maxTripMs, Math.max(1, duration));
         const postcardAt = postcardAtOf(seedStr, startedAt, dueAt);
@@ -1704,6 +1742,7 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
           awaySince: startedAt,
           basket,
           notice: null,
+          pack: emptyPack(),
           trip: {
             cityId: city.id,
             stage,
@@ -1712,6 +1751,7 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
             seed: seedStr,
             takenFood: take.food,
             takenKeepsake: take.keepsake,
+            pack: carriedPack,
             postcard: null,
             postcardAt,
           },
@@ -1760,9 +1800,7 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
       const friends = { ...life.friends };
       const habits = life.habits.map((h) => ({ ...h }));
       const promises = life.promises.map((p) => ({ ...p }));
-      // Travel V5.3：返回到该城时若拥有本地旧友卡 → 本次 return 的 friend 换成该旧友（metBefore:true / times+1）。
-      const oldFriendId = oldLocalFriendForCity(life.gacha, city.id);
-      let ret = makeReturnRecord({ keepsakes, friends, habits, promises }, trip, city, roundAt, oldFriendId);
+      let ret = makeReturnRecord({ keepsakes, friends, habits, promises }, trip, city, roundAt);
       // 极坏档：同一时刻同一城已有同 id 归来 → 加后缀，绝不覆盖记忆
       if (life.returns.some((r) => r.id === ret.id)) {
         let n = 2;
@@ -1773,6 +1811,33 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         }
         ret = { ...ret, id: rid };
       }
+
+      // Travel V6：归来生成明信片（album，唯一收录/复本/首次才给邮票）与旅行手账（每趟一页）。
+      //   - prevEntry 取旧 journal.entries[0]（at 倒序最新），带玩家便签 → 本趟生成 reply；
+      //   - 本趟 entry prepend，最多 80 条；album 旧档在 normalize 已从旧 returns seed（不给邮票）；
+      //   - 三叶草钱包收益：cloverIncomeFor(trip.seed) ∈ 6..10（确定性），上限 9999；clovers 仍补 3。
+      //   - 首趟 20–40m 探路不受便当影响：首趟归来生成手账时把便当从 trip.pack 视图剔除（便当被消耗无效），
+      //     避免 clue 误报“便当让这趟变长”；相机/提灯/护身符仍按 trip.pack 生效。
+      const tripPack = normalizePack(trip.pack);
+      const wasFirstTrip = life.stats.trips === 1;
+      const builtCards = buildReturnCards({ trip, city, ret, pack: tripPack });
+      const merged = mergeCardsIntoAlbum(life.album || emptyAlbum(), Array.isArray(builtCards) ? builtCards : []);
+      const albumNext = merged && merged.album ? merged.album : (life.album || emptyAlbum());
+      const foundCards = merged && Array.isArray(merged.found) ? merged.found : [];
+      const newCopies = merged && Array.isArray(merged.copies) ? merged.copies : [];
+      const stampsGained = merged && Number.isFinite(Number(merged.stamps))
+        ? Math.max(0, Math.floor(Number(merged.stamps))) : 0;
+      const prevEntry = life.journal && Array.isArray(life.journal.entries)
+        ? (life.journal.entries[0] || null) : null;
+      const journalTrip = wasFirstTrip && tripPack.bento ? { ...trip, pack: { ...tripPack, bento: null } } : trip;
+      const newEntry = buildJournalEntry({ trip: journalTrip, city, ret, prevEntry, foundCards, copies: newCopies });
+      const oldEntries = life.journal && Array.isArray(life.journal.entries) ? life.journal.entries : [];
+      const journalNext = normalizeJournal({ entries: newEntry ? [newEntry, ...oldEntries] : oldEntries });
+      const walletGainRaw = Number(cloverIncomeFor(trip.seed));
+      const walletGain = Number.isFinite(walletGainRaw) ? Math.max(0, Math.floor(walletGainRaw)) : 0;
+      const nextWallet = Math.max(0, Math.min(9999, (life.cloverWallet || 0) + walletGain));
+      const nextStamps = Math.max(0, Math.min(9999, (life.gacha.stamps || 0) + stampsGained));
+
       const visited = {
         ...life.visited,
         [city.id]: {
@@ -1797,10 +1862,14 @@ export function tickSecondLife(state, { now, seed, inventory } = {}) {
         visited,
         habits,
         promises,
-        // Travel V3.1：每趟归来自动 +10 张邮票（直接入库、无需领取；上限 9999）。
-        // 同一 now 再 tick 不会重复结算 → 不会重复加；其它 gacha 字段（卡册/保底/累计抽数）原样保留。
-        gacha: addGachaStamps(life.gacha, GACHA_RULES.tripStamps),
-        // Travel V5：每次归来三叶草补到 3 株（不叠加、不设每日/倒计时；采完归来就又长好）。
+        // Travel V6：不再有每趟 +10 邮票；唯一来源是明信片首次收录（stampsGained 来自 album merge）。
+        // 旧 gacha.cards/pulls/保底原样保留，只更新共享邮票 gacha.stamps。
+        gacha: { ...life.gacha, stamps: nextStamps },
+        album: albumNext,
+        journal: journalNext,
+        cloverWallet: nextWallet,
+        pack: emptyPack(),
+        // 每次归来三叶草仍补到 3 株（庭院待采）；三叶草钱包收益见上 cloverWallet。
         clovers: CAPSULE_RULES.cloverMax,
         notice: null,
         stats: { ...life.stats, returns: life.stats.returns + 1 },

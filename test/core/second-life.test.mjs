@@ -80,11 +80,11 @@ function firstDepart(state, { at = T0, seed = 'first-depart' } = {}) {
   const scheduledAt = s.secondLife.nextEligibleAt;
   assert.ok(
     scheduledAt > at && scheduledAt <= at + SL_TIMING.firstDepartMaxMs,
-    '首趟排期应在放下/首次 tick 后的 1–2 分钟内，实际 ' + scheduledAt + ' (at=' + at + ')',
+    '首趟排期应在放下/首次 tick 后的 10–15 分钟内（V6），实际 ' + scheduledAt + ' (at=' + at + ')',
   );
   const r = tickSecondLife(s, { now: at + SL_TIMING.firstDepartMaxMs, seed });
   assert.equal(r.ok, true);
-  assert.ok(r.events.includes('departed'), '首趟应在 1–2 分钟窗口内出发');
+  assert.ok(r.events.includes('departed'), '首趟应在 10–15 分钟窗口内出发（V6）');
   s = merge(s, r);
   return { state: s, tick: r, scheduledAt };
 }
@@ -157,10 +157,12 @@ const TOP_KEYS = [
   'gacha',
   // Travel V5：40 小生灵扭蛋投影 + 三叶草株数（§3.4）
   'capsules', 'clovers',
+  // Travel V6：三叶草钱包 + 明信片册 / 旅行手账 / 小铺行囊
+  'cloverWallet', 'album', 'journal', 'shop',
 ];
 const CAPSULE_KEYS = [
-  'beginnerSSR', 'catalog', 'featured', 'featuredId', 'guaranteed', 'owned', 'ownedCount',
-  'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+  'beginnerSSR', 'bonds', 'bondLevelNames', 'bondNames', 'catalog', 'featured', 'featuredId',
+  'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
 ];
 const CAPSULE_CARD_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
 /** V5 写死的扭蛋公开规则（独立于实现，防止规则被悄悄改掉还能变绿）。 */
@@ -170,10 +172,10 @@ const CAPSULE_RULES_EXPECT = {
   srPity: 10,
   ssrPity: 60,
   beginnerSSR: 10,
-  dupStamps: { R: 1, SR: 3, SSR: 10 },
-  tripStamps: 10,
+  dupStamps: { R: 0, SR: 0, SSR: 0 },
+  tripStamps: 0,
   welcomeStamps: 10,
-  cloverStamps: 1,
+  cloverStamps: 0,
   cloverMax: 3,
 };
 const CAPSULE_RARITY_COUNT = { SSR: 8, SR: 16, R: 16 };
@@ -217,6 +219,8 @@ const FORBIDDEN_KEYS = [
   'hunger', 'hungry', 'stamina', 'attrs', 'progress', 'nextEligibleAt', 'seed', 'trip',
   'takenFood', 'takenKeepsake', 'postcardAt', 'restUntil', 'awayMs', 'planMs', 'planDays',
   'extraDays', 'pending', 'choice', 'choices', 'leaveAt', 'departAt',
+  // V6 内部迁移标记 / 行囊快照也不许投影
+  'rhythmVersion',
 ];
 
 function allKeys(v, acc = new Set()) {
@@ -671,11 +675,11 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   assert.equal(vHome.meta.firstTime, true);
   assert.equal(vHome.unseenReturns, 0);
 
-  // 2.3 放下东西时已排好首趟出发窗口（1–2 分钟后），但不会立刻走
+  // 2.3 放下东西时已排好首趟出发窗口（V6：10–15 分钟后），但不会立刻走
   const scheduledAt = s.secondLife.nextEligibleAt;
   assert.ok(
     scheduledAt > T0 && scheduledAt <= T0 + SL_TIMING.firstDepartMaxMs,
-    '首趟排期应在放下后的 1–2 分钟内（不立刻走，也不是出发按钮）',
+    '首趟排期应在放下后的 10–15 分钟内（不立刻走，也不是出发按钮）',
   );
   r = tickSecondLife(s, { now: T0, seed: 'phase-1' });
   assert.equal(r.ok, true);
@@ -686,8 +690,10 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   assert.equal(r.inventory, undefined);
   s = { secondLife: r.secondLife, inventory: s.inventory };
 
-  // 还没到出发窗口：不动
-  const early = tickSecondLife(s, { now: scheduledAt - 1, seed: 'phase-1' });
+  // 还没到出发窗口：不动。V6：首趟出发窗口 10–15 分钟 > notice TTL 10 分钟；
+  // 为了不混入「notice 过期」事件，这里取刚放下后的时刻（T0+1000，notice 尚新鲜、离出发还早）。
+  assert.ok(T0 + 1000 < scheduledAt, '刚放下时离首趟出发窗口还早');
+  const early = tickSecondLife(s, { now: T0 + 1000, seed: 'phase-1' });
   assert.equal(early.changed, false);
   assert.deepEqual(early.events, []);
   assert.equal(early.secondLife.status, 'home');
@@ -794,8 +800,12 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   assert.equal(back.secondLife.awaySince, 0);
   assert.equal(back.secondLife.returns.length, 1);
   assert.equal(back.secondLife.stats.returns, 1);
-  // Travel V3.1：归来事件自动 +10 张邮票（起始 10 → 20），无需领取；其它邮局字段不动
-  assert.equal(back.secondLife.gacha.stamps, 20, '首趟归来自动 +10 邮票');
+  // Travel V6：归来不再 +10 邮票；唯一来源是明信片首次收录（新卡 R=1 / SR=2 / SSR=3；复本 0）。
+  const gainedCards = back.secondLife.album.cards.filter((c) => c.tripAt === trip.startedAt);
+  const stampsGained = gainedCards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.ok(gainedCards.length >= 1 && stampsGained > 0, '首趟归来至少收录主城市卡 + 新卡邮票');
+  assert.equal(back.secondLife.gacha.stamps, 10 + stampsGained, 'V6：10 + 首次收录新卡邮票（无每趟 +10）');
+  assert.equal(back.secondLife.album.cards.length, gainedCards.length, '首趟前 album 为空 → 本趟卡全是新卡');
   assert.equal(back.secondLife.gacha.pulls, 0);
   assert.deepEqual(back.secondLife.gacha.cards, {});
   assert.ok(back.secondLife.nextEligibleAt >= tBack + SL_TIMING.restMinMs && back.secondLife.nextEligibleAt <= tBack + SL_TIMING.restMaxMs, '归来后有休息窗口');
@@ -869,7 +879,7 @@ test('首趟闭环：notice → 自己出发并带走食物 → 一张明信片 
   if (ret.promise) assert.ok(vRet.promises.some((p) => p.id === ret.promise.id));
   assert.equal(vRet.meta.trips, 1);
   assert.equal(vRet.meta.firstTime, undefined);
-  assert.equal(vRet.gacha.stamps, 20, '视图反映归来的 +10 邮票（10 → 20）');
+  assert.equal(vRet.gacha.stamps, 10 + stampsGained, '视图反映归来后的邮票（只按首次收录新卡）');
   assert.equal(vRet.gacha.pulls, 0);
   assert.equal(vRet.basket.length, 0);
   assert.equal(vRet.offerings.length, 2, '库存只剩 1 份 corn + 1 件新物件 → 1 食物 + 1 旧物');
@@ -918,7 +928,7 @@ test('未看归来不重复结算；markReturnSeen 幂等且不发奖励；物�
   assert.equal(r1.secondLife.returns.length, 1);
   assert.equal(r1.secondLife.visited[base.trip.cityId].visits, 1);
   assert.equal(Object.keys(r1.secondLife.keepsakes).length, Object.keys(base.state.secondLife.keepsakes).length);
-  assert.equal(r1.secondLife.gacha.stamps, 20, '未看/再 tick 不会重复加邮票');
+  assert.equal(r1.secondLife.gacha.stamps, base.state.secondLife.gacha.stamps, '未看/再 tick 不会重复加邮票');
 
   // 未知 id / 空 id：安全失败，不改状态
   for (const bad of [{ id: 'r-nope' }, { id: '' }, {}]) {
@@ -939,7 +949,7 @@ test('未看归来不重复结算；markReturnSeen 幂等且不发奖励；物�
   assert.deepEqual(m1.secondLife.visited, visitedBefore);
   assert.equal(m1.secondLife.returns.length, 1);
   assert.equal(m1.secondLife.stats.returns, 1);
-  assert.equal(m1.secondLife.gacha.stamps, 20, '看过归来不改邮票（邮票在归来时已入账）');
+  assert.equal(m1.secondLife.gacha.stamps, base.state.secondLife.gacha.stamps, '看过归来不改邮票（邮票在归来时已入账）');
 
   // 幂等：再标一次 ok 且不变
   const m2 = markReturnSeen({ secondLife: m1.secondLife, inventory: base.state.inventory }, { id: ret.id });
@@ -1525,35 +1535,43 @@ test('坏档清洗：任何形状不抛错、不污染原型；坏值退化成�
   assert.equal(weirdAway.trip.stage, 3, 'stage 夹到 1..3');
   assert.deepEqual(weirdAway.trip.takenFood, []);
   assert.equal(weirdAway.trip.postcard, null);
-  // dueAt 被夹进 (0, 4 天]
+  // dueAt 被夹进 (0, 84h]；旧档（缺 rhythmVersion）<24h 的旧行程迁移到 startedAt+24h，到点必归
   const dur = weirdAway.trip.dueAt - weirdAway.trip.startedAt;
-  assert.ok(dur >= 1 && dur <= SL_TIMING.maxTripMs);
-  const homeAgain = tickSecondLife({ secondLife: weirdAway, inventory: {} }, { now: weirdAway.trip.dueAt, seed: 'weird' });
-  assert.equal(homeAgain.secondLife.status, 'home', '坏时间戳也一定会回来');
+  assert.ok(dur >= 1 && dur <= SL_TIMING.maxTripMs, '旧 trip 先按 maxTripMs=84h 夹');
+  const weirdFirst = tickSecondLife({ secondLife: weirdAway, inventory: {} }, { now: weirdAway.trip.dueAt, seed: 'weird' });
+  assert.ok(weirdFirst.events.includes('rhythm-migrated'), '旧档首次 tick 迁移');
+  assert.equal(weirdFirst.secondLife.status, 'away', '已出门 <24h → 延到 startedAt+24h（旧 dueAt 20m 时不归）');
+  assert.equal(weirdFirst.secondLife.trip.dueAt, weirdFirst.secondLife.trip.startedAt + 24 * HOUR, 'V6：<24h 的旧行程 dueAt=startedAt+24h');
+  const homeAgain = tickSecondLife({ secondLife: weirdFirst.secondLife, inventory: {} }, { now: weirdFirst.secondLife.trip.dueAt, seed: 'weird-2' });
+  assert.equal(homeAgain.secondLife.status, 'home', '坏时间戳/旧行程也一定会回来');
   assert.equal(homeAgain.secondLife.returns.length, 1);
 
-  // away 的 dueAt 被写到 30 天后：夹回 4 天内，4 天整必归；day 封顶 4
+  // away 的 dueAt 被写到 30 天后：V6 夹回 84h；旧档 elapsed=84h ≥24h → 本拍归来（不等到 30 天后）
   const farAway = normalizeSecondLife({ status: 'away', trip: { cityId: 'chengdu', startedAt: T0, dueAt: T0 + 30 * DAY, stage: 2, seed: 'far' } });
   assert.equal(farAway.status, 'away');
-  assert.equal(farAway.trip.dueAt, T0 + 4 * DAY, '最长不超过 4 天');
-  const vFar = secondLifeView({ secondLife: farAway, inventory: {} }, T0 + 4 * DAY - 1);
+  assert.equal(farAway.trip.dueAt, T0 + 84 * HOUR, '最长不超过 84 小时（maxTripMs）');
+  assert.equal(farAway.rhythmVersion, 0, '旧档缺 rhythmVersion');
+  const vFar = secondLifeView({ secondLife: farAway, inventory: {} }, T0 + 84 * HOUR - 1);
   assertViewShape(vFar);
-  assert.equal(vFar.day, 4);
-  const farHome = tickSecondLife({ secondLife: farAway, inventory: {} }, { now: T0 + 4 * DAY, seed: 'far-home' });
+  assert.equal(vFar.day, 4, '84h 在途 → 第 4 天（day 封顶 4）');
+  const farHome = tickSecondLife({ secondLife: farAway, inventory: {} }, { now: T0 + 84 * HOUR, seed: 'far-home' });
+  assert.ok(farHome.events.includes('rhythm-migrated'));
   assert.ok(farHome.events.includes('returned'), '坏档也不能永远不回来');
   assert.equal(farHome.secondLife.status, 'home');
+  assert.ok(farHome.secondLife.nextEligibleAt - (T0 + 84 * HOUR) >= 24 * HOUR, '归来休息 24–84h');
 
-  // 出发时刻跑到未来（时钟回拨/坏档）：tick 把整趟平移回 now，仍会在剩余时长后回来
+  // 出发时刻跑到未来（时钟回拨/坏档）：迁移先补 24h 最短，再整趟平移回 now，仍会在剩余时长后回来
   const futureAway = normalizeSecondLife({ status: 'away', trip: { cityId: 'chengdu', startedAt: T0 + 10 * DAY, dueAt: T0 + 11 * DAY, stage: 1, seed: 'future' } });
   const shifted = tickSecondLife({ secondLife: futureAway, inventory: {} }, { now: T0, seed: 'shift' });
+  assert.ok(shifted.events.includes('rhythm-migrated'));
   assert.ok(shifted.events.includes('trip-shifted'));
   assert.equal(shifted.secondLife.status, 'away');
   assert.equal(shifted.secondLife.trip.startedAt, T0);
-  assert.equal(shifted.secondLife.trip.dueAt, T0 + DAY);
+  assert.equal(shifted.secondLife.trip.dueAt, T0 + 24 * HOUR, '未来 startedAt 的旧行程：迁移补 24h 最短后平移');
   const vShift = secondLifeView(shifted, T0 + 1);
   assertViewShape(vShift);
   assert.equal(vShift.day, 1);
-  const shiftHome = tickSecondLife({ secondLife: shifted.secondLife, inventory: {} }, { now: T0 + DAY, seed: 'shift-home' });
+  const shiftHome = tickSecondLife({ secondLife: shifted.secondLife, inventory: {} }, { now: T0 + 24 * HOUR, seed: 'shift-home' });
   assert.ok(shiftHome.events.includes('returned'), '未来时间戳也不会让它永远不回来');
 
   // 坏 now：不抛错、不改、不出发
@@ -1981,10 +1999,13 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
       assert.equal(s.secondLife.returns.length, trips);
       assert.equal(s.secondLife.stats.returns, trips);
       assert.equal(s.secondLife.stats.trips, trips);
-      // Travel V3.1：每趟归来自动 +10 张邮票（本 soak 不抽卡 → 起始 10 + 10×趟数；无领取动作）
-      assert.equal(s.secondLife.gacha.stamps, 10 + 10 * trips, '每趟归来自动 +10 邮票');
+      // Travel V6：无每趟 +10；邮票只来自明信片首次收录（R1/SR2/SSR3；复本 0）。
+      // 本 soak 不抽卡 → 邮票 = 起始 10 + album 里所有首次收录卡的邮票总和（album 无重复卡）。
+      const albumStamps = s.secondLife.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+      assert.equal(s.secondLife.gacha.stamps, 10 + albumStamps, '每趟归来只按首次收录新卡加邮票（无每趟 +10）');
+      assert.ok(albumStamps > 0, '每趟归来至少收录主城市卡 → 至少 +1 邮票');
       assert.equal(s.secondLife.gacha.pulls, 0);
-      assert.deepEqual(s.secondLife.gacha.cards, {}, '只归来不抽卡 → 邮册为空');
+      assert.deepEqual(s.secondLife.gacha.cards, {}, '只归来不抽卡 → 旧邮册为空');
       assert.equal(s.secondLife.visited[trip.cityId].visits, (visitsBefore[trip.cityId] || 0) + 1);
       assert.equal(s.secondLife.visited[trip.cityId].lastAt, trip.dueAt);
       assert.equal(ret.keepsake.isNew, !ownedBefore.has(ret.keepsake.id), 'isNew = 此前没有这件');
@@ -2025,7 +2046,7 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
       const vRet = secondLifeView(s, trip.dueAt + 1);
       assertViewShape(vRet);
       assert.equal(vRet.latestReturn.id, ret.id);
-      assert.equal(vRet.gacha.stamps, 10 + 10 * trips, '视图里的邮票 = 起始 10 + 每趟归来 10');
+      assert.equal(vRet.gacha.stamps, 10 + albumStamps, '视图里的邮票 = 起始 10 + 首次收录新卡邮票');
       assert.equal(vRet.gacha.ownedCount, 0);
       assert.equal(vRet.returns.length, Math.min(trips, 20));
       assert.equal(vRet.unseenReturns, trips, '都没看过 → 全部未看');
@@ -2046,7 +2067,9 @@ test('长时间线 30 趟：全部归来、id 合法、首趟最快、每趟≤4
   assert.equal(s.secondLife.stats.returns, TARGET);
   assert.equal(s.secondLife.stats.trips, TARGET);
   assert.equal(s.secondLife.status, 'home');
-  assert.equal(s.secondLife.gacha.stamps, 10 + 10 * TARGET, '30 趟归来：起始 10 + 30×10 = 310 张邮票');
+  const finalAlbumStamps = s.secondLife.album.cards.reduce((n, c) => n + ({ R: 1, SR: 2, SSR: 3 }[c.rarity] || 0), 0);
+  assert.equal(s.secondLife.gacha.stamps, 10 + finalAlbumStamps, '30 趟归来：起始 10 + 首次收录新卡邮票（无每趟 +10）');
+  assert.equal(s.secondLife.gacha.stamps < 310, true, 'V6 取消了每趟 +10 → 邮票不再按 10×趟数增长');
   assert.equal(postcards, TARGET, '每趟至多一张，且这里每趟都寄到一张');
   assert.equal(new Set(postcardIds).size, TARGET);
   assert.ok(firstDuration > 0, '首趟有时长');

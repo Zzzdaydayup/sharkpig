@@ -81,8 +81,9 @@ import {
 } from './second-life.js';
 import { SL_CARDS, GACHA_RULES, featuredCardId } from './second-life-gacha.js';
 import {
-  SL_CHARMS, CAPSULE_RULES, featuredCharmId,
+  SL_CHARMS, CAPSULE_RULES, featuredCharmId, BOND_NAMES, bondsOf,
 } from './second-life-capsules.js';
+import { SHOP_ITEMS } from './second-life-v6.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOOD_PIC_BASE = '/sharkpig-games/pic/';
@@ -406,6 +407,10 @@ export function secondLifeView(state, now = 0) {
     // normalizeCapsules 已保证只留合法 charm id 与正整数次数；这里再复制一份，避免交 state 引用。
     if (count > 0) charmsOwned[charmId] = count;
   }
+  // Travel V6：3 阶羁绊（由 owned 份数派生；仅已拥有 id→1|2|3；不改存储形状）。
+  const bonds = bondsOf(charmsOwned);
+  const bondNames = {};
+  for (const [id, level] of Object.entries(bonds)) bondNames[id] = BOND_NAMES[level] || '';
   const capsules = {
     // 邮票唯一权威是 gacha.stamps；capsules 视图只做镜像（两者恒等）。
     stamps: life.gacha.stamps,
@@ -417,6 +422,9 @@ export function secondLifeView(state, now = 0) {
     featuredId: charmFeaturedId,
     ownedCount: Object.keys(charmsOwned).length,
     owned: charmsOwned,
+    bonds,
+    bondNames,
+    bondLevelNames: { 1: BOND_NAMES[1], 2: BOND_NAMES[2], 3: BOND_NAMES[3] },
     featured: charmView(charmFeaturedSrc),
     catalog: charmCatalog,
     rules: {
@@ -436,6 +444,54 @@ export function secondLifeView(state, now = 0) {
       cloverMax: CAPSULE_RULES.cloverMax,
     },
   };
+
+  // ── Travel V6：明信片册 / 旅行手账 / 三叶草小铺 + 行囊投影 ───────────────────
+  // 只读、可公开：album（唯一收录 cards + copies + total/cityCount/cityMax）、journal（每趟一页，at 倒序）、
+  // cloverWallet、shop（wallet/items/pack）、capsules.bonds（在上方 capsules 内）。
+  const albumCards = (life.album && Array.isArray(life.album.cards) ? life.album.cards : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c }));
+  const albumCopies = {};
+  if (life.album && isObj(life.album.copies)) {
+    for (const [id, n] of Object.entries(life.album.copies)) {
+      const count = Math.floor(Number(n));
+      if (count >= 1) albumCopies[id] = count;
+    }
+  }
+  const cityCount = new Set(
+    albumCards.filter((c) => c.kind === 'city' && typeof c.cityId === 'string' && c.cityId).map((c) => c.cityId),
+  ).size;
+  const album = {
+    cards: albumCards,
+    copies: albumCopies,
+    total: albumCards.length,
+    cityCount,
+    cityMax: 100,
+    cityTotal: 100,
+  };
+  const journalEntries = (life.journal && Array.isArray(life.journal.entries) ? life.journal.entries : [])
+    .filter((e) => e && typeof e === 'object')
+    .map((e) => ({
+      ...e,
+      lines: Array.isArray(e.lines) ? [...e.lines] : [],
+      ...(e.ticket && typeof e.ticket === 'object' ? { ticket: { ...e.ticket } } : {}),
+      cardIds: Array.isArray(e.cardIds) ? [...e.cardIds] : [],
+      copies: Array.isArray(e.copies) ? [...e.copies] : [],
+    }))
+    .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+  const journal = { entries: journalEntries };
+  const pack = life.pack && typeof life.pack === 'object'
+    ? { bento: life.pack.bento || null, tool: life.pack.tool || null, charm: life.pack.charm || null }
+    : { bento: null, tool: null, charm: null };
+  const shopItems = (Array.isArray(SHOP_ITEMS) ? SHOP_ITEMS : Object.values(SHOP_ITEMS || {}))
+    .filter((it) => it && typeof it === 'object')
+    .map((it) => ({
+      ...it,
+      // 兼容两种命名：v6 模块用 kind/emoji；视图同时给 slot/icon 方便客户端（同一值）。
+      slot: it.slot || it.kind || '',
+      icon: it.icon || it.emoji || '',
+    }));
+  const shop = { wallet: life.cloverWallet, items: shopItems, pack: { ...pack } };
 
   return {
     exists: true,
@@ -462,5 +518,9 @@ export function secondLifeView(state, now = 0) {
     gacha,
     capsules,
     clovers: life.clovers,
+    cloverWallet: life.cloverWallet,
+    album,
+    journal,
+    shop,
   };
 }
