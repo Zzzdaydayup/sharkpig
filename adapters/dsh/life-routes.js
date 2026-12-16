@@ -16,7 +16,7 @@ import {
   pullGacha, pullCapsules, harvestClover, normalizeSecondLife,
 } from '../../core/second-life.js';
 import { secondLifeView } from '../../core/second-life-view.js';
-import { shopBuy, shopRemove, setJournalNote } from '../../core/second-life-v6.js';
+import { shopBuy, shopRemove, setJournalNote, setJournalCollage } from '../../core/second-life-v6.js';
 import { cityById } from '../../core/cities.js';
 import { composeLifeNote } from './life-llm.js';
 
@@ -47,6 +47,7 @@ async function serveArt(req, res, name) {
   // 最后回落 assets/travel 根目录的旧图（room.jpg/yard.jpg/train.jpg/map-world.jpg…，给 V5 舞台
   // 直接走 /life/art/ 取旧场景用）。先命中的目录优先；都不存在 → 404。
   const dirs = [
+    ['v7', '../../assets/travel/v7/'],
     ['v5', '../../assets/travel/v5/'],
     ['v3', '../../assets/travel/v3/'],
     ['travel', '../../assets/travel/'],
@@ -266,6 +267,22 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     const text = typeof body.text === 'string' ? body.text : '';
     const life = normalizeSecondLife(state.secondLife);
     const r = setJournalNote(life.journal, { entryId, text });
+    if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'bad-entry');
+    state.secondLife = { ...life, journal: r.journal || life.journal };
+    persist();
+    const view = secondLifeView(state, nowMs());
+    const entry = view.journal.entries.find((e) => e && e.id === entryId) || null;
+    return json(res, 200, { ...snapshot(), ok: true, entry }), true;
+  }
+
+  // Travel V7 手账拼贴：POST /life/journal-collage { entryId, collage:[{id,kind,ref,x,y,rot,z}] }。
+  // 纯布局（≤16 件、白名单），不改奖励/便签；空数组=清回自动拼贴；坏 entry→400 bad-entry。
+  if (rest === '/life/journal-collage' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    if (!body) return bad(res, json, 'bad-request');
+    const entryId = typeof body.entryId === 'string' ? body.entryId : '';
+    const life = normalizeSecondLife(state.secondLife);
+    const r = setJournalCollage(life.journal, { entryId, collage: body.collage });
     if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'bad-entry');
     state.secondLife = { ...life, journal: r.journal || life.journal };
     persist();

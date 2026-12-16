@@ -334,6 +334,7 @@ window.fetch = (url, opts) => {
   }
   if (autoSteps.length) {
     let step = 0;
+    let waitUntil = 0;
     const sel = {
       // V5 世界热点（WorldStage，默认无文字标签，DOM 可点）
       door: '[data-v5-hot="door"]',
@@ -367,7 +368,14 @@ window.fetch = (url, opts) => {
     };
     const timer = setInterval(function () {
       if (step >= autoSteps.length) { clearInterval(timer); return; }
+      if (Date.now() < waitUntil) return;
       const s = autoSteps[step];
+      if (String(s).startsWith('wait:')) {
+        waitUntil = Date.now() + Math.max(0, Number(String(s).slice(5)) || 0);
+        step++;
+        try { document.body.setAttribute('data-auto-step', String(step) + ':' + s); } catch (e2) {}
+        return;
+      }
       if (s === 'closereal') {
         // 回归：真实浏览器关闭浮层会先发 mousedown。DSH 的 panelOutside 在 document 捕获阶段监听
         // mousedown，若浮层不在 .spg 里会把整个旅行面板关掉（用户报的 bug）。
@@ -383,7 +391,8 @@ window.fetch = (url, opts) => {
         }
         return;
       }
-      const query = /^flip\\d+$/.test(s) ? '[data-sl-flip="' + s.slice(4) + '"]' : sel[s];
+      const query = /^flip\\d+$/.test(s) ? '[data-sl-flip="' + s.slice(4) + '"]'
+        : (String(s).startsWith('click:') ? String(s).slice(6) : sel[s]);
       const el = query ? document.querySelector(query) : null;
       if (el) {
         el.click();
@@ -391,7 +400,7 @@ window.fetch = (url, opts) => {
         try { document.body.setAttribute('data-auto-step', String(step) + ':' + s); } catch (e2) {}
       }
     }, 200);
-    setTimeout(function () { clearInterval(timer); }, 9500);
+    setTimeout(function () { clearInterval(timer); }, 16000);
   }
 })();
 </script>
@@ -427,14 +436,14 @@ function findChrome() {
   throw new Error('没找到 Chrome/Edge；设 CHROME_PATH');
 }
 
-function shoot(url, outPath, sizeArg) {
+function shoot(url, outPath, sizeArg, budgetArg) {
   const chrome = findChrome();
   const profile = mkdtempSync(join(tmpdir(), 'spg-shot-profile-'));
   const winSize = sizeArg || (process.argv.find((a) => a.startsWith('--size=')) || '--size=820,780').slice(7);
   const args = [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
     '--window-size=' + winSize, '--force-device-scale-factor=2', '--run-all-compositor-stages-before-draw',
-    '--virtual-time-budget=11000', '--user-data-dir=' + profile, '--screenshot=' + outPath, url,
+        '--virtual-time-budget=' + (Number(budgetArg) || 18000), '--user-data-dir=' + profile, '--screenshot=' + outPath, url,
   ];
   return new Promise((resolveShot, reject) => {
     const child = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -531,6 +540,14 @@ async function main() {
     fixtures.away = withDiary(withV5(fixtures.awayBase, 30));
     fixtures.return = withDiary(withV5(fixtures.returnBase, 30));
     fixtures.awayNoPostcard = withDiary(withV5(fixtures.awayNoPostcard, 30));
+    // V7 小铺「空袋→买下→取下」：预览用空行囊（真实玩家首次打开也是空袋）
+    fixtures.shop = (() => {
+      const s = JSON.parse(JSON.stringify(fixtures.home));
+      const sl = s.secondLife;
+      sl.pack = { bento: null, tool: null, charm: null };
+      if (sl.shop && typeof sl.shop === 'object') sl.shop = { ...sl.shop, wallet: sl.cloverWallet, pack: sl.pack };
+      return s;
+    })();
 
     // V5 扭蛋预览夹具：真实 core.second-life-capsules.drawCapsules 预计算十连结果
     // （同一 now、固定 seed）；页面 mock 只回「抽完后的快照 + pull」，不重新掷骰。
@@ -575,6 +592,7 @@ async function main() {
     });
     afterCapsule.secondLife.gacha.stamps = capsuleTen.stamps;
     const capsuleShot = { after: afterCapsule, pull: capsuleTen.pull };
+    const ssrIdx = capsuleTen.pull.results.findIndex((x) => x.rarity === 'SSR');
 
     const allScenes = [
       // V5：默认进入有自主鲨猪的小屋；一切由场景物件进入，无页签。
@@ -592,23 +610,39 @@ async function main() {
       { name: 'parcel-close', fixture: 'return', auto: 'parcel,closereal', hour: 15 },
       { name: 'postcard-close', fixture: 'away', auto: 'postcard,flip,closereal', hour: 18 },
       { name: 'book', fixture: 'home', auto: 'desk', hour: 15 },
+      { name: 'book-pending', fixture: 'home', auto: 'desk,click:[data-v7-action="goto-new"],wait:500', hour: 15 },
+      { name: 'book-lift', fixture: 'home', auto: 'desk,click:[data-v7-action="goto-new"],wait:500,click:[data-v7-envelope-open],wait:450', hour: 15 },
+      { name: 'book-pasted', fixture: 'home', auto: 'desk,click:[data-v7-action="goto-new"],wait:400,click:[data-v7-action="stick-all"],wait:800', hour: 15 },
       { name: 'diary', fixture: 'home', auto: 'diary', hour: 15 },
       { name: 'diary-short', fixture: 'home', auto: 'diary', hour: 15, size: '856,495' },
       { name: 'book-later', fixture: 'home', auto: 'desk,booknext', hour: 15 },
+      { name: 'book-atlas', fixture: 'home', auto: 'desk,click:[data-v7-action="tab-atlas"]', hour: 15 },
+      { name: 'book-atlas-short', fixture: 'home', auto: 'desk,click:[data-v7-action="tab-atlas"]', hour: 15, size: '856,495' },
       { name: 'journal', fixture: 'home', auto: 'desk,journal', hour: 15 },
       { name: 'journal-short', fixture: 'home', auto: 'desk,journal', hour: 15, size: '856,495' },
-      { name: 'shop', fixture: 'home', auto: 'door,shop', hour: 15 },
-      { name: 'shop-short', fixture: 'home', auto: 'door,shop', hour: 15, size: '856,495' },
-      { name: 'shop-bought', fixture: 'home', auto: 'door,shop,buycam', hour: 15 },
+      { name: 'shop', fixture: 'shop', auto: 'door,shop', hour: 15 },
+      { name: 'shop-short', fixture: 'shop', auto: 'door,shop', hour: 15, size: '856,495' },
+      { name: 'shop-bought', fixture: 'shop', auto: 'door,shop,click:[data-v5-shop-item="bento_short"],wait:350,click:[data-v5-shop-buy="bento_short"],wait:1200', hour: 15 },
+      { name: 'shop-selected', fixture: 'shop', auto: 'door,shop,click:[data-v5-shop-item="camera"]', hour: 15 },
+      { name: 'shop-remove', fixture: 'home', auto: 'door,shop,click:[data-v5-shop-remove="tool"]', hour: 15 },
       { name: 'book-card', fixture: 'home', auto: 'desk,bookcard', hour: 15 },
       { name: 'book-card-close', fixture: 'home', auto: 'desk,bookcard,closereal', hour: 15 },
+      { name: 'book-card-open', fixture: 'home', auto: 'desk,click:[data-v7-action="goto-new"],wait:400,click:[data-v7-action="stick-all"],wait:800,bookcard', hour: 15 },
+      { name: 'book-card-open-short', fixture: 'home', auto: 'desk,click:[data-v7-action="goto-new"],wait:400,click:[data-v7-action="stick-all"],wait:800,bookcard', hour: 15, size: '856,495' },
       { name: 'cabinet', fixture: 'home', auto: 'shelf', hour: 15 },
       { name: 'gacha', fixture: 'home', auto: 'door,gate,machine', hour: 15 },
-      { name: 'gacha-insert', fixture: 'home', auto: 'door,gate,machine,coin10', hour: 15 },
-      { name: 'gacha-capsules', fixture: 'home', auto: 'door,gate,machine,coin10,crank', capsuleShot, hour: 15 },
-      { name: 'gacha-open', fixture: 'home', auto: 'door,gate,machine,coin10,crank,openall', capsuleShot, hour: 15 },
+      { name: 'gacha-insert', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-1"],wait:650', hour: 15 },
+      { name: 'gacha-capsules', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3200', capsuleShot, hour: 15, budget: 8000 },
+      { name: 'gacha-open', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-action="open-all"],wait:450,click:[data-v5-action="skip-reveal"],wait:600', capsuleShot, hour: 15 },
       { name: 'gacha-short', fixture: 'home', auto: 'door,gate,machine', hour: 15, size: '856,495' },
-      { name: 'gacha-open-short', fixture: 'home', auto: 'door,gate,machine,coin10,crank,openall', capsuleShot, hour: 15, size: '856,495' },
+      { name: 'gacha-open-short', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-action="open-all"],wait:450,click:[data-v5-action="skip-reveal"],wait:600', capsuleShot, hour: 15, size: '856,495' },
+      // V7 扭蛋剧场：落蛋托盘 / 单开 SSR 揭示 / 十连总览（时序由 shots.mjs 的 wait/click 驱动）
+      { name: 'gacha-tray', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900', capsuleShot, hour: 15, budget: 8000 },
+      { name: 'gacha-ssr', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-capsule="' + ssrIdx + '"]', capsuleShot, hour: 15, budget: 7300 },
+      { name: 'gacha-overview', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-action="open-all"],wait:450,click:[data-v5-action="skip-reveal"],wait:600', capsuleShot, hour: 15 },
+      { name: 'gacha-tray-short', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900', capsuleShot, hour: 15, budget: 8000, size: '856,495' },
+      { name: 'gacha-ssr-short', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-capsule="' + ssrIdx + '"]', capsuleShot, hour: 15, budget: 7300, size: '856,495' },
+      { name: 'gacha-overview-short', fixture: 'home', auto: 'door,gate,machine,click:[data-v5-action="coin-10"],wait:350,click:[data-v5-action="crank"],wait:3900,click:[data-v5-action="open-all"],wait:450,click:[data-v5-action="skip-reveal"],wait:600', capsuleShot, hour: 15, size: '856,495' },
       { name: 'book-short', fixture: 'home', auto: 'desk', hour: 15, size: '856,495' },
       { name: 'book-card-short', fixture: 'home', auto: 'desk,bookcard', hour: 15, size: '856,495' },
     ];
@@ -635,7 +669,8 @@ async function main() {
           const name = decodeURIComponent(u.pathname.slice('/sharkpig-games/life/art/'.length));
           // 与真实 /life/art 路由一致：素材文件名允许下划线（friend-tram_cat.jpg / object-toy_cat.jpg）。
           if (!/^[a-z0-9][a-z0-9_-]*\.(jpg|jpeg|png)$/i.test(name)) { res.writeHead(404); return res.end(); }
-          // V5 优先：assets/travel/v5 有就用 v5，否则回退 v3（旧素材）。
+          // V7 优先：assets/travel/v7 新图（100 城第二场景/小铺/旅装）→ v5 → v3。
+          if (existsSync(join(ROOT, 'assets', 'travel', 'v7', name))) return sendFile(res, join(ROOT, 'assets', 'travel', 'v7', name));
           if (existsSync(join(ROOT, 'assets', 'travel', 'v5', name))) return sendFile(res, join(ROOT, 'assets', 'travel', 'v5', name));
           return sendFile(res, join(ROOT, 'assets', 'travel', 'v3', name));
         }
@@ -681,7 +716,7 @@ async function main() {
       const child = spawn(chrome, [
         '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
         '--window-size=' + dbgSize, '--force-device-scale-factor=2', '--run-all-compositor-stages-before-draw',
-        '--virtual-time-budget=11000', '--user-data-dir=' + profile,
+        '--virtual-time-budget=18000', '--user-data-dir=' + profile,
         '--enable-logging=stderr', '--v=1', '--dump-dom', base + '/page?scene=' + encodeURIComponent(sceneArg) + '&probe=1',
       ], { stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
@@ -701,7 +736,7 @@ async function main() {
     for (const s of scenes) {
       const out = join(OUT, s.name + '.png');
       if (existsSync(out)) unlinkSync(out);
-      await shoot(base + '/page?scene=' + s.name, out, s.size);
+      await shoot(base + '/page?scene=' + s.name, out, s.size, s.budget);
       console.log('✓ ' + s.name + '.png');
     }
   } finally {

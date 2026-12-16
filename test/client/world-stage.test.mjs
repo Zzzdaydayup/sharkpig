@@ -31,15 +31,70 @@ const BANNED = [
 
 // ───────────────────────────── 源码守卫 ─────────────────────────────
 
-test('源码守卫：88 用真实 /runtime/atlas 动作图集，不是静态贴图', () => {
+test('源码守卫：88 用真实 /runtime/atlas 动作图集，不是静态贴图；V7 移动 clip 全在加载表里', () => {
   assert.ok(SRC_88.includes("'/runtime/atlas/atlas.json'") || SRC_88.includes('/runtime/atlas/atlas.json'), '必须从 /runtime/atlas 读 atlas.json');
   assert.ok(SRC_88.includes('runtime/atlas/'), '必须从 /runtime/atlas/ 取页图');
   assert.ok(SRC_88.includes('tgLoadActionAtlas') || SRC_88.includes('v5wOwnLoadActionAtlas'), '可复用 81f loader 或自建 loader');
+  const at = SRC_88.indexOf('const V5W_ATLAS_ACTIONS = [');
+  assert.ok(at >= 0, '应有 V5W_ATLAS_ACTIONS 加载表');
+  const atlasList = SRC_88.slice(at, SRC_88.indexOf('];', at));
   for (const act of ['idle', 'walk', 'react', 'hop', 'shy', 'lookup', 'sleep', 'eat', 'celebrate', 'work', 'wait', 'aftertaste']) {
-    assert.ok(SRC_88.includes("'" + act + "'"), '动作表应包含 ' + act);
+    assert.ok(atlasList.includes("'" + act + "'"), '动作表应包含 ' + act);
   }
+  // V7：atlas 已有的 4 个移动片段 + 原地转圈都必须进加载表（引擎才会预加载并播放）
+  for (const clip of ['移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈']) {
+    assert.ok(atlasList.includes("'" + clip + "'"), 'V5W_ATLAS_ACTIONS 缺移动片段 ' + clip);
+  }
+  assert.ok(SRC_88.includes("V5W_ATLAS_ACTIONS.filter((n) => n !== 'idle')"), '加载链遍历 V5W_ATLAS_ACTIONS（新片段会被预加载）');
+  assert.ok(SRC_88.includes('V5W_MOVE_RATE[action]'), 'drawMain 按片段调步频（小跑更快）');
+  assert.ok(SRC_88.includes("atlas = (ai.phase === 'walk' && atl.walk) ? atl.walk : atl.idle"), '新片段还没加载时走路先退 walk');
   assert.ok(SRC_88.includes('function WorldStage('), '必须导出 WorldStage React 组件函数');
   assert.ok(!/data:image\/|\.jpg['"]\s*\)\s*;?\s*\/\/\s*猪/.test(SRC_88), '不应用静态图冒充猪');
+});
+
+test('源码守卫：V7 远窗无猪——删掉 far canvas / drawFar / farCanvasRef / far-pig；火车/雨/天际线/小灯/邮车仍在', () => {
+  for (const bad of ['v5w-far-pig', 'drawFar', 'farCanvasRef', 'V5W_FAR_BOX', 'V5W_FAR_SCALE', 'lastFarSig', 'v5wDrawPigFrame(ctx, atlas, elapsed, V5W_FAR']) {
+    assert.ok(!SRC_88.includes(bad), '88 不应再有远窗猪残留：' + bad);
+  }
+  assert.ok(!SRC_33.includes('v5w-far-pig'), '33 不应再有 .v5w-far-pig 样式');
+  for (const cls of ['v5w-far-train', 'v5w-far-rain', 'v5w-far-skyline', 'v5w-far-lamp', 'v5w-far-van', 'v5w-far-ground', 'v5w-far-glow']) {
+    assert.ok(SRC_88.includes(cls), '远窗空夜应保留/新增：' + cls);
+  }
+  assert.ok(SRC_88.includes("'data-v5-far-empty': '1'"), '远窗要标 data-v5-far-empty');
+  // 88 里只能有主猪这一个 canvas（远窗不再有 canvas）
+  const canvases = SRC_88.match(/h\('canvas'/g) || [];
+  assert.equal(canvases.length, 1, '88 只应有主猪一个 canvas，实际 ' + canvases.length);
+  assert.ok(SRC_88.includes('ref: pigCanvasRef'), '唯一 canvas 必须是主猪');
+  assert.ok(!SRC_88.includes("h('canvas', { key: 'pig', ref: farCanvasRef"), '远窗不能再有 canvas');
+});
+
+test('源码守卫：V7 引擎接线——漫游点/移动 clip/burst/绕池路线/recent 防固定顺序 都已接进 rAF 引擎', () => {
+  assert.ok(SRC_88.includes("if (pick.id === 'roam')"), '选择结果 id=roam → 走去随机点');
+  assert.ok(SRC_88.includes("startWalkTo({ id: 'roam', x: pick.x, y: pick.y }, pick.act || 'idle', 'roam', clock)"), '漫游点走 startWalkTo(roam)');
+  assert.ok(SRC_88.includes('const burst = v5wBurstKind(Math.random)'), '每次决定下一站掷 burst');
+  assert.ok(SRC_88.includes("burst === 'spin'") && SRC_88.includes('ai.action = V5W_SPIN_CLIP'), 'spin burst → 原地转圈 clip');
+  assert.ok(SRC_88.includes('V5W_BURST_CLIPS[burst]') && SRC_88.includes("V5W_BURST_MIN_DIST"), 'trot/hop/slide burst 用真实移动 clip + 最少跑距');
+  assert.ok(SRC_88.includes('const route = v5wPlanRoute(scene, from, target)'), '走路前规划路线（花园绕池塘）');
+  assert.ok(SRC_88.includes('v5wRoutePos(w.from, w.route || [w.to], e)'), 'rAF 沿折线 route 推进');
+  assert.ok(SRC_88.includes('v5wRoamDwellMs(Math.random)'), '漫游/burst 后停 1–5 秒');
+  assert.ok(SRC_88.includes('lastWhy: ai.lastWhy') && SRC_88.includes('recent: ai.recent') && SRC_88.includes('currentPos: { x: ai.pos.x, y: ai.pos.y }'),
+    'chooseNext 拿到当前坐标 / recent / lastWhy（权重 + 不固定顺序 + 连续 roam）');
+  assert.ok(SRC_88.includes("walk.anchor !== 'roam'") && SRC_88.includes('walk.anchor !== \'parcel\''), 'recent 只记锚点，不记 roam/parcel/wall');
+  assert.ok(SRC_88.includes("if (ai.anchor === anchorId)") && SRC_88.includes('startWalkTo(target, \'lookup\', \'nudge\', ai.clock)'), 'nudge 仍可把猪叫到热点旁（走后也成立）');
+  assert.ok(SRC_88.includes("ai.action = V5W_POKE_ACTS[Math.floor(Math.random() * V5W_POKE_ACTS.length)]"), 'poke 仍走 react/hop/shy');
+  assert.ok(SRC_88.includes("ai.phase === 'walk' && atl.walk"), '新 clip 未加载时退 walk（不会不动）');
+  assert.ok(SRC_88.includes('V5W_MOVE_RATE[action]'), '按 clip 调步频');
+  // V7.1：burst 冷却 + 空地召唤 + 小铺透明命中层
+  assert.ok(SRC_88.includes('ai.burstCool') && SRC_88.includes('ai.burstCool = V5W_BURST_COOLDOWN'), 'burst 要隔站冷却');
+  assert.ok(SRC_88.includes('const goTo = (raw) =>') && SRC_88.includes('engineRef.current = { poke, nudge, goTo }'), '引擎要有 goTo（空地召唤）');
+  assert.ok(SRC_88.includes('const pt = v5wCallPoint(scene, raw)') && SRC_88.includes("startWalkTo({ id: 'roam', x: pt.x, y: pt.y }, 'lookup', 'summon', ai.clock, { clip: '移动-小跑' })"),
+    '空地召唤：取点吸附 + 用 移动-小跑 跑过去（why=summon）');
+  assert.ok(SRC_88.includes("walk.why === 'roam' || walk.why === 'burst' || walk.why === 'summon'"), 'summon 落点只小停 1–5s');
+  assert.ok(SRC_88.includes('const onStageClick = (e) =>') && SRC_88.includes('onClick: onStageClick'), '根节点空白点击走 onStageClick');
+  assert.ok(SRC_88.includes("t.closest('[data-v5-hot],button,a,input,select,textarea,[data-v5-pig],[data-v5-shop-hit]')"), '召唤不抢热点/猪/按钮点击');
+  assert.ok(SRC_88.includes("'data-v5-shop-hit': '1'") && SRC_88.includes('className: \'v5w-hot v5w-shop-hit\''), '小铺要有独立透明命中层（不占 data-v5-hot）');
+  assert.ok(SRC_88.includes("onClick: () => handleHot(s.id)"), 'shop 命中层 click → handleHot(shop)');
+  assert.ok(!SRC_88.includes("'data-v5-hot': 'shop-hit'"), '命中层不能挂 data-v5-hot（清单必须唯一）');
 });
 
 test('源码守卫：写范围只碰 88/33（89/34 只读对照），不接旧 87/TgStage 的 DOM 热点', () => {
@@ -57,7 +112,7 @@ test('源码守卫：data-v5-* 锚点齐全，默认不常显文字（只有 .v5
     'data-v5-pig-action', 'data-v5-pig-pos', 'data-v5-pig-moving', 'data-v5-daypart',
     'data-v5-hot', 'data-v5-wall-card', 'data-v5-wall-new', 'data-v5-parcel', 'data-v5-clover',
     'data-v5-clover-bare', 'data-v5-charm', 'data-v5-charm-rarity', 'data-v5-bg', 'data-v5-fg',
-    'data-v5-far', 'data-v5-bubble', 'data-v5-note', 'data-v5-machine', 'data-v5-postbox', 'data-v5-diary',
+    'data-v5-far', 'data-v5-far-empty', 'data-v5-bubble', 'data-v5-note', 'data-v5-machine', 'data-v5-postbox', 'data-v5-diary',
     'data-v5-shop',
   ]) {
     assert.ok(SRC_88.includes(attr), '缺少锚点 ' + attr);
@@ -82,10 +137,17 @@ test('源码守卫：CSS 覆盖 88 用到的全部 v5w- 类；关键氛围/降�
   const tokens = [...new Set(SRC_88.match(/v5w-[a-z0-9-]+/g) || [])];
   const missing = tokens.filter((t) => !SRC_33.includes('.' + t) && !SRC_33.includes('--' + t));
   assert.deepEqual(missing, [], '这些类在 33 里没有样式：' + missing.join(', '));
-  for (const k of ['v5wDust', 'v5wSteam', 'v5wLeaf', 'v5wSmoke', 'v5wRipple', 'v5wTrain', 'v5wRain', 'v5wWallGlow',
-    'v5wCharmFloat', 'v5wParcelGlow', 'v5wDiaryGlow', 'v5wShopGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
+  for (const k of ['v5wDust', 'v5wSteam', 'v5wLeaf', 'v5wSmoke', 'v5wRipple', 'v5wTrain', 'v5wRain', 'v5wFarLamp', 'v5wFarVan',
+    'v5wWallGlow', 'v5wCharmFloat', 'v5wParcelGlow', 'v5wDiaryGlow', 'v5wShopGlow', 'v5wSceneIn', 'v5wBubbleIn', 'v5wMusic']) {
     assert.ok(SRC_33.includes('@keyframes ' + k), '缺少动画 ' + k);
   }
+  // V7 远窗空夜细节：没熄的小灯（呼吸）+ 邮车（缓行）；reduced 下隐藏动的
+  for (const sel of ['.v5w-far-lamp{', '.v5w-far-lamp::before', '.v5w-far-lamp::after', '.v5w-far-van{',
+    '.v5w-far-van::before', '.v5w-far-van::after']) {
+    assert.ok(SRC_33.includes(sel), '33 缺远窗空夜细节样式：' + sel);
+  }
+  assert.ok(SRC_33.includes('.v5w-reduced .v5w-far-van') || /\.v5w-reduced[^{]*\.v5w-far-van/.test(SRC_33), 'reduced 下隐藏移动的邮车');
+  assert.ok(SRC_33.includes('.v5w-far-train{') && SRC_33.includes('.v5w-far-rain{'), '缓行火车/雨仍保留');
   // V6 三叶草小铺（garden）：纯 CSS 小摊（条纹雨棚/木招牌/木柜台/小罐/草叶/暖灯）+ 夜间提亮 + 暖晕
   for (const sel of ['.v5w-shop{', '.v5w-shop::after', '.v5w-shop-stall{', '.v5w-shop-awning{', '.v5w-shop-awning::after',
     '.v5w-shop-sign{', '.v5w-shop-mark{', '.v5w-shop-counter{', '.v5w-shop-jar{', '.v5w-shop-sprig{', '.v5w-shop-lamp{']) {
@@ -94,8 +156,20 @@ test('源码守卫：CSS 覆盖 88 用到的全部 v5w- 类；关键氛围/降�
   assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-shop::after'), '小铺夜间暖晕');
   assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-shop-awning'), '小铺夜间雨棚提亮');
   assert.ok(SRC_33.includes('.v5w[data-v5-daypart="night"] .v5w-shop-lamp'), '小铺夜间暖灯更亮');
-  assert.match(SRC_33, /\.v5w-shop\{[^}]*z-index:8/, '小铺 z-index:8（可见小摊浮在院子之上）');
+  assert.match(SRC_33, /\.v5w-shop\{[^}]*z-index:8/, '小铺基础 z-index:8');
+  // V7：猪会在院子里自由走动常到摊前 → garden 里小铺降到 z4（< 猪 5），猪不被摊子盖头；hover 仍抬 12
+  assert.ok(SRC_33.includes('.v5w[data-v5-scene="garden"] .v5w-shop{z-index:4}'), 'garden 里小铺要降到 z4（< 猪 5）');
+  assert.ok(SRC_33.includes('.v5w[data-v5-scene="garden"] .v5w-shop:hover'), 'garden 小铺 hover 仍抬回 12');
   assert.ok(SRC_33.includes('.v5w-hot.v5w-shop::before'), '小铺用自己的暖晕，不叠通用高亮块');
+  // V7.1：小铺透明命中层 z6 在猪之上（仅点击、无视觉）；视觉摊位仍 z4；hover 经 :has(+ hit) 让摊位抬起
+  assert.match(SRC_33, /\.v5w-hot\.v5w-shop-hit\{[^}]*z-index:6/, '小铺透明命中层 z-index:6（> 猪 5）');
+  assert.match(SRC_33, /\.v5w-hot\.v5w-shop-hit\{[^}]*pointer-events:auto/, '小铺命中层必须可点');
+  assert.match(SRC_33, /\.v5w-hot\.v5w-shop-hit\{[^}]*background:transparent/, '命中层透明无视觉');
+  assert.ok(SRC_33.includes('.v5w-hot.v5w-shop-hit::before{display:none}'), '命中层不叠通用高亮块');
+  assert.ok(SRC_33.includes('.v5w-shop:has(+ .v5w-shop-hit:hover)'), 'hover 命中层时下方视觉摊位同样抬起');
+  assert.ok(!/\.v5w\[data-v5-scene="garden"\] \.v5w-shop\{z-index:8/.test(SRC_33), '不能把 garden 视觉摊位抬回 z8');
+  // V7.1：pig 盒 pointer-events:none 但命中按钮必须 auto（真鼠标才点得到猪 → poke）
+  assert.match(SRC_33, /\.v5w-pighit\{[^}]*pointer-events:auto/, 'pighit 必须重新开启 pointer-events（父盒是 none）');
   // V5.2 日记本小道具（CSS 画的纸本）：样式/夜间提亮/不挡猪层级
   for (const sel of ['.v5w-diary{', '.v5w-diary::after', '.v5w-diary-book{', '.v5w-diary-pages{', '.v5w-diary-cover{',
     '.v5w-diary-spine{', '.v5w-diary-band{', '.v5w-diary-mark{', '.v5w-diary-ribbon{', '.v5w-diary-pencil{']) {
@@ -111,6 +185,8 @@ test('源码守卫：CSS 覆盖 88 用到的全部 v5w- 类；关键氛围/降�
   assert.ok(SRC_33.includes("data-v5-daypart=\"night\""), '夜间暖光/压暗必须按 data-v5-daypart 走');
   assert.ok(SRC_33.includes('.v5w-fg{') && SRC_33.includes('z-index:6'), '前景层必须盖在猪（z-index:5）前面');
   assert.ok(SRC_33.includes('.v5w-pig{') && SRC_33.includes('z-index:5'), '猪要独立成层（在图集 canvas 与热点之上）');
+  assert.ok(SRC_33.includes('.v5w-pig.is-left .v5w-pig-canvas{transform:scaleX(-1)}'), '向左走用 scaleX(-1) 翻面');
+  assert.match(SRC_33, /\.v5w-pig-canvas\{[^}]*transition:none/, 'V7：换向直接翻转，不能走 scaleX 过渡（否则会压成纸片猪）');
   assert.ok(!/\.v5w-hot\{[^}]*z-index:\s*[1-9]/.test(SRC_33), '热点本体不要建正 z-index 栈（tooltip 才能浮到最上层）');
 });
 
@@ -141,9 +217,14 @@ const J = (v) => JSON.parse(JSON.stringify(v));
 test('vm 冒烟：SPG_WORLD_STAGE 导出完整（供测试/预览/坐标表）', () => {
   assert.ok(W && typeof W === 'object', '应挂 globalThis.SPG_WORLD_STAGE');
   for (const key of ['ANCHORS', 'HOTSPOTS', 'PROPS', 'ART', 'SSR_IDS', 'SR_IDS', 'R_IDS', 'chooseNext', 'frameIndex',
-    'drawPigFrame', 'normalizePostcards', 'normalizeCharms', 'charmLayout', 'daypartForHour', 'expectedHotspotIds']) {
+    'drawPigFrame', 'normalizePostcards', 'normalizeCharms', 'charmLayout', 'daypartForHour', 'expectedHotspotIds',
+    'ATLAS_ACTIONS', 'MOVE_CLIPS', 'MOVE_SPEED', 'MOVE_RATE', 'WALKABLE', 'WALK_AVOID', 'WALK_HUBS',
+    'ROAM_WEIGHT', 'ROAM_CHAIN_WEIGHT', 'ROAM_MIN_DIST', 'ROAM_ACTS', 'ROAM_DWELL_MIN', 'ROAM_DWELL_MAX',
+    'BURST_CHANCE', 'BURST_COOLDOWN', 'BURST_KINDS', 'BURST_CLIPS', 'BURST_MIN_DIST',
+    'roamPoint', 'callPoint', 'roamDwellMs', 'moveClip', 'moveMs', 'burstKind', 'planRoute', 'routeLen', 'routePos']) {
     assert.ok(key in W, '缺少导出 ' + key);
   }
+  assert.ok(!('FAR_BOX' in W) && !('FAR_SCALE' in W), 'V7 远窗猪退役：FAR_BOX / FAR_SCALE 不再导出');
   assert.deepEqual(J(W.SCENES), ['room', 'garden', 'post']);
 });
 
@@ -176,6 +257,14 @@ test('锚点：room ≥5（+墙/包裹 2 个状态位）、garden ≥4、post 1�
   }
   // 站位 x 不能压住门/桌等热点主体区域之外的古怪位置（在画面中段的可行走带里）
   for (const a of W.ANCHORS.room) assert.ok(a.x >= 20 && a.x <= 80, a.id + ' 应避开左右两角前景');
+  // V7：原 tree 锚点 (13.5,81.5) 在池塘水面里 → 挪到池北草岸 (14,75.4)；所有 garden 锚点都不踩池水/不在避让区
+  const pondAvoid = W.WALKABLE.garden.avoid[0];
+  for (const a of W.ANCHORS.garden) {
+    assert.ok(!(a.x >= pondAvoid.xMin && a.x <= pondAvoid.xMax && a.y >= pondAvoid.yMin && a.y <= pondAvoid.yMax),
+      'garden 锚点 ' + a.id + ' 不能落在池塘水域里');
+  }
+  assert.deepEqual([W.anchorAt('garden', 'tree').x, W.anchorAt('garden', 'tree').y], [14, 75.4], 'tree 锚点在池北草岸');
+  assert.ok(W.anchorAt('garden', 'tree').y < pondAvoid.yMin, 'tree 在池塘北岸（水面上方）');
 });
 
 test('热点：三场景清单与 internal/parent 分工与 spec 对齐（V5.2 room diary + V6 garden shop）', () => {
@@ -318,25 +407,48 @@ test('V6 三叶草小铺摆位：garden 中央草坪 x45–57% × y43.4–61.0%�
   assert.ok(!('oldObjects' in W) && !('oldFriends' in W));
 });
 
-test('选路 chooseNext：首次去窗边/池塘/柜台；有包裹先看包裹；新明信片去墙边；否则换点换事', () => {
+test('V7 选路 chooseNext：首站/包裹/明信片优先；按权重在锚点与随机漫游间选、不固定顺序、可连续 roam', () => {
   const r0 = () => 0;
-  const r9 = () => 0.999;
+  const r1 = () => 0.999;
+  // 首站引导不变
   assert.equal(W.chooseNext({ scene: 'room', current: 'rug', first: true, rand: r0 }).id, 'window');
   assert.equal(W.chooseNext({ scene: 'garden', current: 'gate', first: true, rand: r0 }).id, 'pond');
   assert.equal(W.chooseNext({ scene: 'post', current: 'counter', first: true, rand: r0 }).id, 'counter-right');
+  // 包裹 / 明信片优先不变（即使 rand 会掷到漫游）
   assert.equal(W.chooseNext({ scene: 'room', current: 'window', returning: true, flags: { parcelDone: false }, rand: r0 }).id, 'parcel');
-  assert.equal(W.chooseNext({ scene: 'room', current: 'window', returning: true, flags: { parcelDone: true }, rand: r0 }).why, 'normal');
+  assert.equal(W.chooseNext({ scene: 'room', current: 'window', returning: true, flags: { parcelDone: false }, rand: r0 }).why, 'parcel');
   assert.equal(W.chooseNext({ scene: 'room', current: 'window', hasPostcards: true, flags: { wallVisit: false }, rand: r0 }).id, 'wall');
   assert.equal(W.chooseNext({ scene: 'room', current: 'window', hasPostcards: true, newPostcard: true, flags: { wallVisit: true, wallNewSeen: false }, rand: r0 }).id, 'wall');
-  assert.equal(W.chooseNext({ scene: 'room', current: 'window', hasPostcards: true, flags: { wallVisit: true, wallNewSeen: false }, rand: r0 }).why, 'normal', '看过且无新卡就不反复去墙边');
+  // 包裹看过、新卡看过 → 不再反复去包裹/墙；r1 去锚点（normal），r0 去漫游
+  assert.equal(W.chooseNext({ scene: 'room', current: 'window', returning: true, flags: { parcelDone: true }, rand: r1 }).why, 'normal');
+  const afterWall = W.chooseNext({ scene: 'room', current: 'window', hasPostcards: true, flags: { wallVisit: true, wallNewSeen: false }, rand: r1 });
+  assert.equal(afterWall.why, 'normal');
+  assert.notEqual(afterWall.id, 'wall', '看过且无新卡就不反复去墙边');
+  assert.equal(W.chooseNext({ scene: 'room', current: 'window', hasPostcards: true, flags: { wallVisit: true, wallNewSeen: false }, rand: r0 }).why, 'roam');
   // 已站在包裹/墙边时不再选它，避免原地死循环
-  assert.equal(W.chooseNext({ scene: 'room', current: 'parcel', returning: true, flags: { parcelDone: false }, rand: r0 }).id !== 'parcel', true);
-  assert.equal(W.chooseNext({ scene: 'room', current: 'wall', hasPostcards: true, flags: { wallVisit: false }, rand: r0 }).id !== 'wall', true);
-  // normal 一定换点、动作来自锚点的 acts
+  assert.notEqual(W.chooseNext({ scene: 'room', current: 'parcel', returning: true, flags: { parcelDone: false }, rand: r1 }).id, 'parcel');
+  assert.notEqual(W.chooseNext({ scene: 'room', current: 'wall', hasPostcards: true, flags: { wallVisit: false }, rand: r1 }).id, 'wall');
+  // 漫游：r0 → id 'roam'，落在 walkable 带内 + 不在 avoid 区 + 离当前位置 ≥ ROAM_MIN_DIST + act 在 ROAM_ACTS
+  const roam = W.chooseNext({ scene: 'room', current: 'rug', currentPos: { x: 53, y: 84 }, rand: r0 });
+  assert.equal(roam.id, 'roam');
+  assert.equal(roam.why, 'roam');
+  assert.ok(Number.isFinite(roam.x) && Number.isFinite(roam.y));
+  const band = W.WALKABLE.room;
+  assert.ok(roam.x >= band.xMin && roam.x <= band.xMax && roam.y >= band.yMin && roam.y <= band.yMax, '漫游点在可行走带内');
+  assert.equal(roam.face, roam.x < 53 ? 'left' : 'right');
+  assert.ok(W.ROAM_ACTS.includes(roam.act));
+  assert.ok(Math.hypot(roam.x - 53, roam.y - 84) >= W.ROAM_MIN_DIST - 1e-9, '漫游点不贴脸');
+  // 权重 & 连续 roam：0.5 普通时去锚点（0.5 ≥ 0.42）；刚 roam/burst 完 0.5 < 0.62 → 继续 roam
+  assert.equal(W.chooseNext({ scene: 'room', current: 'rug', currentPos: { x: 53, y: 84 }, rand: () => 0.5 }).why, 'normal');
+  assert.equal(W.chooseNext({ scene: 'room', current: 'rug', currentPos: { x: 53, y: 84 }, lastWhy: 'roam', rand: () => 0.5 }).why, 'roam');
+  assert.equal(W.chooseNext({ scene: 'room', current: 'rug', currentPos: { x: 53, y: 84 }, lastWhy: 'burst', rand: () => 0.5 }).why, 'roam');
+  assert.ok(W.ROAM_WEIGHT > 0 && W.ROAM_WEIGHT < 0.5 && W.ROAM_CHAIN_WEIGHT > 0.5 && W.ROAM_CHAIN_WEIGHT <= 1, 'ROAM_WEIGHT < 0.5 < ROAM_CHAIN_WEIGHT');
+  // 锚点分支：一定换点、动作来自锚点 acts（r=0.5/0.99 都不会掷进 roam）
   for (const sc of W.SCENES) {
     for (const a of W.ANCHORS[sc]) {
-      for (const r of [r0, () => 0.37, () => 0.5, r9]) {
+      for (const r of [() => 0.5, () => 0.99]) {
         const pick = W.chooseNext({ scene: sc, current: a.id, rand: r });
+        assert.equal(pick.why, 'normal', sc + '/' + a.id + ' 应去锚点');
         assert.notEqual(pick.id, a.id, sc + ': 不该原地选同一个点');
         const target = W.anchorAt(sc, pick.id);
         assert.ok(target, sc + ' 选了不存在的锚点 ' + pick.id);
@@ -344,6 +456,9 @@ test('选路 chooseNext：首次去窗边/池塘/柜台；有包裹先看包裹�
       }
     }
   }
+  // recent：刚去过的 2 个点不马上回访（还有别的锚点可选时）
+  const avoidRecent = W.chooseNext({ scene: 'room', current: 'rug', recent: ['window', 'desk'], rand: r1 });
+  assert.ok(avoidRecent.why === 'normal' && avoidRecent.id !== 'window' && avoidRecent.id !== 'desk' && avoidRecent.id !== 'rug', '刚去过的点不马上回访');
   // 特殊锚点也能被 anchorAt 找到
   assert.ok(W.anchorAt('room', 'wall') && W.anchorAt('room', 'parcel'));
   assert.equal(W.anchorAt('garden', 'wall'), null);
@@ -353,13 +468,68 @@ test('选路 chooseNext：首次去窗边/池塘/柜台；有包裹先看包裹�
   assert.ok(W.anchorAt('room', 'window').x === 37);
 });
 
-test('节奏：每段停留 6–14s；走路 1.5–2.9s；气泡 ≤22 字；内部小字更短', () => {
+test('V7 节奏：锚点停 6–14s、漫游停 1–5s；移动片段按速度折算（小跑明显更快）、按距离选片段、偶发 burst', () => {
   assert.equal(W.dwellMs(() => 0), 6000);
   assert.equal(W.dwellMs(() => 1), 14000);
   assert.ok(W.dwellMs(() => 0.5) > 6000 && W.dwellMs(() => 0.5) < 14000);
+  assert.equal(W.roamDwellMs(() => 0), 1000);
+  assert.equal(W.roamDwellMs(() => 1), 5000);
+  assert.ok(W.roamDwellMs(() => 0.5) > 1000 && W.roamDwellMs(() => 0.5) < 5000);
+  assert.equal(W.ROAM_DWELL_MIN, 1000);
+  assert.equal(W.ROAM_DWELL_MAX, 5000);
   assert.ok(W.walkMs({ x: 0, y: 0 }, { x: 0, y: 0 }) >= 1500);
   assert.ok(W.walkMs({ x: 0, y: 0 }, { x: 100, y: 100 }) <= 2900);
   assert.ok(W.walkMs({ x: 37, y: 79 }, { x: 53, y: 84 }) >= 1500);
+  // 4 个移动片段的映射与速度：小跑最快（并且步频加快）
+  assert.deepEqual(J(W.MOVE_CLIPS), ['移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进']);
+  assert.ok(W.MOVE_SPEED['移动-小跑'] > W.MOVE_SPEED['移动-滑行'], '小跑比滑行快');
+  assert.ok(W.MOVE_SPEED['移动-小跑'] > W.MOVE_SPEED['移动-蹦跳前进'] && W.MOVE_SPEED['移动-蹦跳前进'] > W.MOVE_SPEED['walk']);
+  assert.ok(W.MOVE_SPEED['移动-滑行'] > W.MOVE_SPEED['walk'] && W.MOVE_SPEED['walk'] > W.MOVE_SPEED['移动-摇摆走']);
+  assert.ok(W.MOVE_RATE['移动-小跑'] > 1, '小跑步频加快（drawMain 用 MOVE_RATE）');
+  const a30 = { x: 0, y: 0 };
+  const b30 = { x: 30, y: 0 };
+  const base = W.walkMs(a30, b30);
+  assert.equal(W.moveMs(a30, b30, 'walk'), base, 'walk 片段 = 基础时长');
+  assert.ok(W.moveMs(a30, b30, '移动-小跑') <= base * 0.58, '小跑明显更快（duration 缩短到约一半）');
+  assert.ok(W.moveMs(a30, b30, '移动-小跑') < W.moveMs(a30, b30, '移动-滑行'));
+  assert.ok(W.moveMs(a30, b30, '移动-滑行') < W.moveMs(a30, b30, 'walk'));
+  assert.ok(W.moveMs(a30, b30, '移动-摇摆走') > W.walkMs(a30, b30), '摇摆走略慢于 walk（duration 稍长）');
+  assert.ok(W.moveMs(a30, b30, '移动-小跑') >= W.MOVE_MIN_MS, '再快也不瞬移');
+  // 距离决定片段池：远 → 更容易小跑；很近 → 不会小跑；force 优先
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0 }), '移动-小跑');
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0.999 }), '移动-蹦跳前进');
+  assert.equal(W.moveClip({ from: { x: 0, y: 0 }, to: { x: 4, y: 0 }, rand: () => 0 }), 'walk');
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0.3, force: '移动-滑行' }), '移动-滑行');
+  const seen = {};
+  for (let i = 0; i < 200; i += 1) {
+    const r = ((i * 37) % 100) / 100;
+    seen[W.moveClip({ from: a30, to: b30, rand: () => r })] = (seen[W.moveClip({ from: a30, to: b30, rand: () => r })] || 0) + 1;
+  }
+  for (const c of W.MOVE_CLIPS) assert.ok(seen[c], '长距离片段池应覆盖 ' + c);
+  // burst 掷骰：V7.1 调到 11% + 2 站冷却（更像慢日子里偶尔撒欢，不赶地铁）；kind 四选一；否则 null
+  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
+  assert.equal(W.burstKind(seq([0.05, 0.05])), 'trot');
+  assert.equal(W.burstKind(seq([0.05, 0.3])), 'hop');
+  assert.equal(W.burstKind(seq([0.05, 0.55])), 'slide');
+  assert.equal(W.burstKind(seq([0.05, 0.8])), 'spin');
+  assert.equal(W.burstKind(seq([0.11, 0.1])), null, '≥11% 不触发');
+  assert.equal(W.burstKind(seq([0.16, 0.1])), null);
+  assert.equal(W.burstKind(seq([0.5, 0.1])), null);
+  assert.ok(W.BURST_CHANCE >= 0.08 && W.BURST_CHANCE <= 0.12, 'burst 是偶发（10–12%），当前 ' + W.BURST_CHANCE);
+  assert.equal(W.BURST_CHANCE, 0.11);
+  assert.equal(W.BURST_COOLDOWN, 2, '一次 burst 后至少隔 2 站再掷');
+  assert.deepEqual(J(W.BURST_CLIPS), { trot: '移动-小跑', hop: '移动-蹦跳前进', slide: '移动-滑行' });
+  assert.equal(W.SPIN_CLIP, '转向-原地转一圈');
+  // V7.1 长距小跑占比 42%→36%（保留跑动，但没那么多）；滑行/摇摆/walk 略增
+  let longTrot = 0;
+  for (let i = 0; i < 1000; i += 1) {
+    if (W.moveClip({ from: a30, to: b30, rand: () => (i + 0.5) / 1000 }) === '移动-小跑') longTrot += 1;
+  }
+  assert.ok(longTrot >= 330 && longTrot <= 390, '长距小跑占比应约 36%（当前 ' + longTrot + '/1000）');
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0.5 }), 'walk', '长距 0.5 落在 walk 段');
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0.8 }), '移动-摇摆走', '长距 0.8 落在摇摆走段');
+  assert.equal(W.moveClip({ from: a30, to: b30, rand: () => 0.9 }), '移动-蹦跳前进', '长距 0.9 落在蹦跳段');
+  // 短句/气泡不回归
   for (const sc of W.SCENES) {
     const lines = W.bubbleLines(sc);
     assert.ok(lines.length >= 12, sc + ' 短句池太少');
@@ -371,9 +541,201 @@ test('节奏：每段停留 6–14s；走路 1.5–2.9s；气泡 ≤22 字；内
   }
   for (const [k, line] of Object.entries(W.ACT_LINES)) assert.ok(line.length <= 22, '到站短句超 22 字：' + k + '=' + line);
   for (const act of W.POKE_ACTS) assert.ok(['react', 'hop', 'shy'].includes(act), '摸猪只应触发 react/hop/shy');
-  // 短句不含禁用词
   const allText = [...W.BUBBLES, ...Object.values(W.SCENE_BUBBLES).flat(), ...Object.values(W.INTERNAL_LINES).flat(), ...Object.values(W.ACT_LINES)].join('\n');
   for (const word of BANNED) assert.ok(!allText.includes(word), '短句含禁用词：' + word);
+});
+
+test('V7 漫游范围：三场景可行走带 + 避让区（不踩池塘水/不站 z8 道具正前）；随机点始终在带内且不贴脸', () => {
+  assert.deepEqual([W.WALKABLE.room.xMin, W.WALKABLE.room.xMax, W.WALKABLE.room.yMin, W.WALKABLE.room.yMax], [22, 76, 78, 89], 'room 木地板带约 x22–76/y78–89');
+  assert.deepEqual([W.WALKABLE.garden.xMin, W.WALKABLE.garden.xMax, W.WALKABLE.garden.yMin, W.WALKABLE.garden.yMax], [12, 75, 80, 91], 'garden 带约 x12–75/y80–91');
+  assert.deepEqual([W.WALKABLE.post.xMin, W.WALKABLE.post.xMax, W.WALKABLE.post.yMin, W.WALKABLE.post.yMax], [24, 72, 84, 91], 'post 带约 x24–72/y84–91');
+  const inBand = (sc, p) => { const b = W.WALKABLE[sc]; return p.x >= b.xMin - 1e-9 && p.x <= b.xMax + 1e-9 && p.y >= b.yMin - 1e-9 && p.y <= b.yMax + 1e-9; };
+  const inAvoid = (sc, p) => (W.WALKABLE[sc].avoid || []).some((r) => p.x >= r.xMin && p.x <= r.xMax && p.y >= r.yMin && p.y <= r.yMax);
+  const lcg = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+  for (const sc of W.SCENES) {
+    for (const a of W.ANCHORS[sc]) {
+      for (let k = 0; k < 40; k += 1) {
+        const p = W.roamPoint(sc, { x: a.x, y: a.y }, lcg(k * 977 + 13));
+        assert.ok(inBand(sc, p), sc + '/' + a.id + ' 漫游点越界：' + JSON.stringify(p));
+        assert.ok(!inAvoid(sc, p), sc + '/' + a.id + ' 漫游点落在避让区（池塘/道具正前）：' + JSON.stringify(p));
+        assert.ok(Math.hypot(p.x - a.x, p.y - a.y) >= W.ROAM_MIN_DIST - 0.02, sc + '/' + a.id + ' 漫游点离当前位置太近：' + JSON.stringify(p));
+        assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+        assert.equal(p.face, p.x < a.x ? 'left' : 'right');
+      }
+    }
+  }
+  // 池塘避让：garden 有效 roam 带在池塘右侧（x≥35）；池北岸 tree 锚点不在水域内
+  const gp = W.roamPoint('garden', { x: 50, y: 88 }, () => 0);
+  assert.ok(gp.x >= 35, 'garden 漫游点不落池塘水域（x≥35）：' + JSON.stringify(gp));
+  assert.ok(gp.x <= 75 && gp.y >= 80 && gp.y <= 91);
+  assert.ok(W.WALKABLE.garden.avoid.some((r) => r.xMin <= 0 && r.xMax >= 35 && r.yMin <= 80 && r.yMax >= 91), '池塘水域在 garden avoid 里');
+  // 所有锚点都不在避让区（room 的 desk 贴着包裹前方但 x 73.5 已在 73.2 外）
+  for (const sc of W.SCENES) {
+    for (const a of W.ANCHORS[sc]) assert.ok(!inAvoid(sc, a), sc + '/' + a.id + ' 锚点落在避让区');
+  }
+  // room / post 锚点仍在各自地板带里（room shelf y77 贴近书架，留 1% 余量）
+  for (const a of W.ANCHORS.room) assert.ok(a.y >= 76 && a.y <= 89.5 && a.x >= 22 && a.x <= 76, 'room 锚点 ' + a.id + ' 应在木地板带');
+  for (const a of W.ANCHORS.post) assert.ok(a.x >= 24 && a.x <= 72 && a.y >= 84 && a.y <= 91, 'post 锚点 ' + a.id + ' 应在柜台前地板带');
+  // 避让区本身：parcel 正前、邮筒正前
+  const parcel = W.PROPS.room.parcel;
+  assert.ok(W.WALKABLE.room.avoid.some((r) => r.xMin < parcel.x && r.xMax > parcel.x && r.yMin > 84 && r.yMax >= 89), 'room 要走避包裹正前方');
+  const postbox = W.PROPS.garden.postbox;
+  assert.ok(W.WALKABLE.garden.avoid.some((r) => r.xMin < postbox.x && r.xMax > postbox.x && r.yMin >= 88), 'garden 要走避邮筒正前方');
+});
+
+test('V7 路线 planRoute / routePos：花园去/回树下绕池塘北岸（不穿水），右岸内部直达；沿折线走完整条路', () => {
+  const pond = W.WALK_AVOID.garden[0];
+  const seg = (a, b, r) => {
+    for (let i = 0; i <= 28; i += 1) {
+      const t = i / 28;
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      if (x > r.xMin + 0.4 && x < r.xMax - 0.4 && y > r.yMin + 0.4 && y < r.yMax - 0.4) return true;
+    }
+    return false;
+  };
+  const tree = W.anchorAt('garden', 'tree');
+  const pondA = W.anchorAt('garden', 'pond');
+  const gate = W.anchorAt('garden', 'gate');
+  for (const [from, to] of [[pondA, tree], [gate, tree], [tree, pondA], [tree, { x: 70, y: 86 }], [{ x: 70, y: 86 }, tree]]) {
+    const route = W.planRoute('garden', from, to);
+    assert.ok(route.length >= 2, '跨池塘的路线应经 hub 绕行：' + JSON.stringify(from) + '→' + JSON.stringify(to));
+    let prev = from;
+    for (const p of route) {
+      assert.equal(seg(prev, p, pond), false, '绕行段不应穿过池塘水域');
+      prev = p;
+    }
+    assert.deepEqual([route[route.length - 1].x, route[route.length - 1].y], [to.x, to.y], '路线终点 = 目标点');
+  }
+  // 右岸两点直达；room / post 无绕路
+  assert.deepEqual(J(W.planRoute('garden', pondA, gate)), [{ x: 50, y: 88 }]);
+  assert.deepEqual(J(W.planRoute('garden', { x: 60, y: 86 }, { x: 70, y: 84 })), [{ x: 70, y: 84 }]);
+  assert.deepEqual(J(W.planRoute('room', { x: 37, y: 79 }, { x: 53, y: 84 })), [{ x: 53, y: 84 }]);
+  assert.deepEqual(J(W.planRoute('post', { x: 34, y: 89 }, { x: 71, y: 88.5 })), [{ x: 71, y: 88.5 }]);
+  // routePos：0=起点，1=终点，中间沿折线；跨池路线更长但采样点全程不进水
+  const r = W.planRoute('garden', pondA, tree);
+  assert.deepEqual(J(W.routePos(pondA, r, 0)), { x: 39, y: 82 });
+  assert.deepEqual(J(W.routePos(pondA, r, 1)), { x: 14, y: 75.4 });
+  const total = W.routeLen(pondA, r);
+  assert.ok(total > W.dist(pondA, tree), '绕行路线比直线长');
+  assert.ok(Math.abs(W.routeLen(pondA, [r[0]]) - W.dist(pondA, r[0])) < 1e-9);
+  for (const e of [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99]) {
+    const p = W.routePos(pondA, r, e);
+    assert.ok(!seg(pondA, p, pond) || p.x > pond.xMax || p.y < pond.yMin, '沿路采样不穿水：e=' + e + ' ' + JSON.stringify(p));
+  }
+  const mid = W.routePos(pondA, r, 0.5);
+  assert.ok(mid.x >= 14 && mid.x <= 39 && mid.y >= 74 && mid.y <= 82, '中点仍在池北/池右岸之间');
+  // 单段路线 / 空 route 也不崩
+  assert.deepEqual(J(W.routePos({ x: 0, y: 0 }, [{ x: 10, y: 0 }], 0.5)), { x: 5, y: 0 });
+  assert.deepEqual(J(W.routePos({ x: 3, y: 4 }, [], 0.5)), { x: 3, y: 4 });
+});
+
+test('V7.1 P2 短句分池：房间专属句只在 room 池（花园/邮局不说「这页写得不错/地毯/信纸/屋里」）；公共池三场景通用', () => {
+  const roomOnly = ['这页写得不错。', '书翻到一半，先歇会儿。', '信纸有太阳的味道。', '地毯踩着软软的。', '在屋里转两圈。', '窗外的云好软。'];
+  const common = W.BUBBLES;
+  assert.ok(common.length >= 6, '公共池不能空');
+  for (const line of roomOnly) {
+    assert.ok(!common.includes(line), '房间专属句不应留在公共池：' + line);
+    assert.ok(W.SCENE_BUBBLES.room.includes(line), '房间专属句应挪进 room 池：' + line);
+    assert.ok(W.bubbleLines('room').includes(line), 'room 池应能说到：' + line);
+    assert.ok(!W.bubbleLines('garden').includes(line), 'garden 不该说房间专属句：' + line);
+    assert.ok(!W.bubbleLines('post').includes(line), 'post 不该说房间专属句：' + line);
+  }
+  // 公共池只留真正通用词（不带屋里/窗/书/信纸/地毯/铅笔/明信片/院子/池塘/邮票/柜台/鸽子这类地点专属词）
+  for (const word of ['屋里', '窗', '书', '信纸', '地毯', '铅笔', '明信片', '院子', '池塘', '邮票', '柜台', '鸽子']) {
+    for (const line of common) assert.ok(!line.includes(word), '公共池混入场景专属词「' + word + '」：' + line);
+  }
+  // 每个场景池都非空、短句长度 ≤22、都含公共句
+  for (const sc of W.SCENES) {
+    assert.ok(W.SCENE_BUBBLES[sc].length >= 3, sc + ' 场景池太少');
+    assert.ok(W.bubbleLines(sc).length >= 12, sc + ' 短句池太少');
+    for (const line of W.bubbleLines(sc)) assert.ok(line.length <= 22, sc + ' 气泡超 22 字：' + line);
+  }
+});
+
+test('V7.1 callPoint 空地召唤取点：夹进 walkable 带 + 推出 avoid 区（取最近合法点）', () => {
+  const inBand = (sc, p) => { const b = W.WALKABLE[sc]; return p.x >= b.xMin - 1e-9 && p.x <= b.xMax + 1e-9 && p.y >= b.yMin - 1e-9 && p.y <= b.yMax + 1e-9; };
+  const inAvoid = (sc, p) => W.WALKABLE[sc].avoid.some((r) => p.x >= r.xMin && p.x <= r.xMax && p.y >= r.yMin && p.y <= r.yMax);
+  // 带内合法点：原样吸附（保留两位小数）
+  assert.deepEqual(J(W.callPoint('room', { x: 40, y: 84 })), { x: 40, y: 84 });
+  assert.deepEqual(J(W.callPoint('garden', { x: 50, y: 85 })), { x: 50, y: 85 });
+  assert.deepEqual(J(W.callPoint('post', { x: 40, y: 88 })), { x: 40, y: 88 });
+  // 带外：夹进带内（点墙/桌面 → 最近可行走点）
+  assert.deepEqual(J(W.callPoint('room', { x: 40, y: 10 })), { x: 40, y: 78 }, '点墙 → 夹到木地板带顶');
+  assert.deepEqual(J(W.callPoint('room', { x: 95, y: 84 })), { x: 76, y: 84 }, '点右侧大叶 → 夹到 x76');
+  assert.deepEqual(J(W.callPoint('post', { x: 5, y: 50 })), { x: 24, y: 84 }, 'post 左上 → 夹到带角');
+  assert.deepEqual(J(W.callPoint('garden', { x: 80, y: 50 })), { x: 75, y: 80 }, 'garden 右上 → 夹到带角');
+  // 点进 avoid：沿边缘推到最近合法点
+  assert.deepEqual(J(W.callPoint('garden', { x: 20, y: 84 })), { x: 35.8, y: 84 }, '池塘里 → 推到池右岸');
+  assert.deepEqual(J(W.callPoint('garden', { x: 60, y: 90 })), { x: 60, y: 87.4 }, '邮筒正前 → 推到筒后草地');
+  assert.deepEqual(J(W.callPoint('room', { x: 60, y: 88 })), { x: 60, y: 85.6 }, '包裹正前 → 推到包裹上方');
+  assert.deepEqual(J(W.callPoint('room', { x: 40, y: 86 })), { x: 40, y: 86 }, 'room 左边地板 valid');
+  // 大量随机点击：结果永远在带内 + 不在 avoid
+  const lcg = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+  for (const sc of W.SCENES) {
+    for (let i = 0; i < 120; i += 1) {
+      const raw = { x: (lcg(i * 31 + 7)() * 2 - 0.5) * 100, y: (lcg(i * 17 + 3)() * 2 - 0.5) * 100 };
+      const p = W.callPoint(sc, raw);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+      assert.ok(inBand(sc, p), sc + ' callPoint 越界: ' + JSON.stringify(p));
+      assert.ok(!inAvoid(sc, p), sc + ' callPoint 落 avoid: ' + JSON.stringify(p));
+    }
+  }
+  // 缺省/坏入参：落到带内合法点，不崩
+  for (const bad of [null, {}, { x: 'x', y: NaN }, { x: 1e9, y: -1e9 }]) {
+    const p = W.callPoint('garden', bad);
+    assert.ok(inBand('garden', p) && !inAvoid('garden', p), '坏入参也要落到合法点：' + JSON.stringify(p));
+  }
+});
+
+test('渲染 · V7.1 小铺透明命中层：z6 盖猪只接点击（data-v5-shop-hit，不占 data-v5-hot），点三处都 → shop', () => {
+  const got = [];
+  const r = loadStageForRender({ scene: 'garden', clovers: 3, onHotspot: (id) => got.push(id), hour: 15 });
+  assert.equal(r.attr('data-v5-hot', 'shop').length, 1, 'data-v5-hot=shop 仍唯一（命中层不占 hot 清单）');
+  assert.equal(r.attr('data-v5-shop-hit').length, 1, '应有唯一的透明 shop 命中层');
+  const hit = r.one('data-v5-shop-hit', '1');
+  assert.equal(hit.tag, 'button');
+  assert.equal(hit.props['data-v5-hot'], undefined, '命中层不能挂 data-v5-hot');
+  assert.equal(hit.props['aria-hidden'], 'true');
+  assert.equal(hit.props.tabIndex, -1, '命中层不抢 tab 顺序（可见 shop 按钮仍可键盘访问）');
+  assert.ok(hit.props.className.includes('v5w-shop-hit'));
+  assert.equal(hit.props.title, undefined, '命中层无视觉/无原生 title；小字用 .v5w-tip');
+  assert.deepEqual([hit.props.style.left, hit.props.style.top, hit.props.style.width, hit.props.style.height],
+    ['45%', '43.4%', '12%', '17.6%'], '命中层覆盖整个小铺热区（雨棚/招牌/柜台）');
+  // 无视觉：不含 stall/awning/sign/counter 等任何摊位部件；只有 tooltip
+  assert.deepEqual(hit.children.map((c) => c.props.className), ['v5w-tip']);
+  assert.equal(hit.children[0].props.children, '三叶草小铺');
+  // 紧跟在可见 shop 按钮后（CSS :has(+ .v5w-shop-hit:hover) 才能联动抬起）
+  const inner = r.tree.children.find((c) => c.props && c.props.className === 'v5w-inner');
+  const shopIdx = inner.children.findIndex((c) => c.props && c.props['data-v5-hot'] === 'shop');
+  assert.ok(shopIdx >= 0);
+  assert.equal(inner.children[shopIdx + 1], hit, '命中层必须紧邻 shop 按钮之后');
+  assert.equal(inner.children.filter((c) => c.props && c.props['data-v5-hot'] === 'shop').length, 1);
+  assert.equal(r.hots().filter((x) => x === 'shop').length, 1, 'hots 清单仍只有 1 个 shop');
+  // 点命中层 → onHotspot('shop')；点可见 shop 本体也仍可
+  hit.props.onClick();
+  r.one('data-v5-hot', 'shop').props.onClick();
+  assert.deepEqual(got, ['shop', 'shop']);
+  // room / post 不渲染命中层
+  assert.equal(loadStageForRender({ scene: 'room', onHotspot: () => {}, hour: 15 }).attr('data-v5-shop-hit').length, 0);
+  assert.equal(loadStageForRender({ scene: 'post', onHotspot: () => {}, hour: 15 }).attr('data-v5-shop-hit').length, 0);
+});
+
+test('渲染 · V7.1 空地召唤：根节点有 onClick；不是热点/按钮/猪的点击才走 goTo；没有引擎时安全不崩', () => {
+  const r = loadStageForRender({ scene: 'room', onHotspot: () => {}, hour: 15 });
+  const root = r.one('data-v5-world', '1');
+  assert.equal(typeof root.props.onClick, 'function', '根节点应挂 onStageClick');
+  // 假 React 不跑 effect → engineRef 为空：空白点击也不能崩
+  const ev = (target) => ({ target, clientX: 300, clientY: 300, stopPropagation() {} });
+  assert.doesNotThrow(() => root.props.onClick(ev({ closest: () => ({}) })));
+  assert.doesNotThrow(() => root.props.onClick(ev(null)));
+  assert.doesNotThrow(() => root.props.onClick(undefined));
+  // 源码已有：不抢热点/猪/按钮；goTo 用 移动-小跑；reduced/paused/away 不响应；点脚边只张望
+  assert.ok(SRC_88.includes('if (away || reduced || paused) return;'));
+  assert.ok(SRC_88.includes("if (t.closest('[data-v5-hot],button,a,input,select,textarea,[data-v5-pig],[data-v5-shop-hit]')) return;"));
+  assert.ok(SRC_88.includes('if (disposed || isAway || reducedNow || pausedRef.current) return false;'));
+  assert.ok(SRC_88.includes('eng.goTo({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 })'));
+  assert.ok(SRC_88.includes('v5wDist(from, pt) < 1.2'), '点脚边不原地瞎跑');
 });
 
 test('帧索引 frameIndex：cycle / pingpong / 停末帧，尊重 fps', () => {
@@ -772,7 +1134,7 @@ test('渲染 · room 在家+归来+新明信片：热点/墙/包裹/小生灵/�
   assert.ok(tipNodes.every((n) => n.props['aria-hidden'] === 'true'), 'tooltip 对读屏隐藏（aria-label 才是可达名）');
 });
 
-test('渲染 · away 的 room：没有猪，但窗里有远窗（迷你猪/火车/雨）、明信片墙照旧微光、小生灵还在', () => {
+test('渲染 · away 的 room：整屏无猪（主猪/远窗猪都不画），远窗是空夜（火车/雨/天际线/小灯/邮车）、明信片墙照旧微光、小生灵还在', () => {
   const r = loadStageForRender({
     scene: 'room', away: true, returning: true, newPostcard: true,
     postcards: POSTCARDS.slice(0, 4), clovers: 3, charms: ALL_SSR, onHotspot: () => {}, hour: 18.8,
@@ -791,10 +1153,17 @@ test('渲染 · away 的 room：没有猪，但窗里有远窗（迷你猪/火�
   assert.equal(r.attr('data-v5-parcel').length, 0);
   const far = r.one('data-v5-far', '1');
   assert.ok(far, 'away 的 room 要有远窗');
-  assert.ok(far.children.some((c) => c.tag === 'canvas' && c.props.className.includes('v5w-far-pig')), '远窗里要画迷你猪（同一图集 canvas）');
-  assert.ok(far.children.some((c) => (c.props.className || '').includes('v5w-far-train')), '远窗里要有缓行火车');
-  assert.ok(far.children.some((c) => (c.props.className || '').includes('v5w-far-rain')), '远窗里要有雨');
-  assert.ok(far.children.some((c) => (c.props.className || '').includes('v5w-far-skyline')), '远窗里要有城市剪影');
+  assert.equal(far.props['data-v5-far-empty'], '1', '远窗标 data-v5-far-empty（它不在的空夜）');
+  // V7：away 整屏没有任何猪：主猪不渲染，远窗里的图集猪 canvas 也撤了
+  assert.equal(r.all((n) => n.tag === 'canvas').length, 0, 'away 时整屏不能有任何 canvas（主猪与远窗猪都不画）');
+  assert.equal(r.attr('data-v5-pig').length, 0, 'away 时没有主猪节点（data-v5-pig）');
+  assert.equal(far.children.filter((c) => c.tag === 'canvas').length, 0, '远窗里绝不能有 canvas / 猪');
+  assert.ok(!far.children.some((c) => /far-pig/.test(c.props.className || '')), '远窗里没有 far-pig');
+  assert.ok(far.children.every((c) => c.tag === 'span'), '远窗只由纯 CSS span 组成（无 img/canvas/猪）');
+  // 空夜的细节仍在：缓行火车 + 雨 + 天际线 + 没熄的小灯 + 邮车 + 地面/暖光
+  for (const cls of ['v5w-far-train', 'v5w-far-rain', 'v5w-far-skyline', 'v5w-far-lamp', 'v5w-far-van', 'v5w-far-ground', 'v5w-far-glow']) {
+    assert.ok(far.children.some((c) => (c.props.className || '').includes(cls)), '远窗空夜应有 ' + cls);
+  }
   assert.equal(r.attr('data-v5-wall-new', '1').length, 1, 'away 时 newPostcard 仍让最新墙卡发光');
   assert.equal(r.attr('data-v5-charm').length, 8, '小生灵还住在屋里');
   // 点击 window/radio 引擎自己接（不回调）

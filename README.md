@@ -10,9 +10,16 @@
 
 - **番茄钟**：25–120 分钟（5 分钟一档），完成一轮必得 1 份食材（传说 2% / 史诗 12% / 稀有 30% / 普通 56%；连续 9 轮没出史诗+，第 10 轮必出史诗以上）。
 - **猪猪食堂**：12 种食材、图鉴、3 合 1 合成、委托；每天 12:00 / 17:30 自动发饭票，饭点转盘转一次耗 1 张；饱食 / 水分每 15 分钟 −1。
-- **旅行（V6.0）**：鲨猪自主出门，**24–84 小时出门 / 24–84 小时回家休息**（首趟 10–15 分钟后出发，20–40 分钟探路）。
-  明信片册全 100 城收录、每趟 1–5 张卡；旅行手账每趟一页；三叶草小铺可买行粮、相机、提灯、护身符；
-  扭蛋 40 个原创小生灵/小物，重复升 3 阶羁绊（初见 / 熟悉 / 旅伴）。契约见 [docs/TRAVEL-V6-SPEC.md](docs/TRAVEL-V6-SPEC.md)。
+- **旅行（V7.0）**：鲨猪自主出门，**24–84 小时出门 / 24–84 小时回家休息**（首趟 10–15 分钟后出发，20–40 分钟探路）。
+  明信片册全 100 城收录、每趟 1–5 张卡；旅行手账每趟一页；三叶草小铺可买行粮、相机、提灯、护身符。
+  **V7.0 把五页当游戏重做**：明信片册＝桌上摊开的实体旅行册 + 100 城世界集邮折页（新卡封套拆开/贴进册子/翻折）；
+  扭蛋＝夜场「慢吞吞扭蛋剧场」电影级开蛋（投币→摇柄→落蛋→开壳、R/SR/SSR 分层演出 + 8 母题 + WebAudio + 可跳过/降级）；
+  小生灵柜＝暖灯木柜展台（可横滑 64 只）；寄便当＝后厨木桌装盒→合盖→绑丝带→鸽邮差衔飞→邮戳→空饭盒回执；
+  三叶草小铺＝院子里的条纹棚小铺 + 旧行囊（5 件商品真插画、选中吊牌、买/取三叶草飞行）；旅行手账＝可拖拽拼贴的实体手账
+  （票根/卡片/线索撕纸/便签/回信，拼贴布局经 `/life/journal-collage` 持久化）；小邮筒＝原地信箱（不再等同院门去邮局）。
+  世界层：旅行面板打开时页面桌宠退场（只有世界里的它）；away 屋内窗外不再出现猪；猪自由 roam/小跑/滑行/蹦跳 + 空地召唤；
+  「出门啦」木牌可拖动（主页面与桌面浮窗，持久化/双击归位）。扭蛋 **64 只** = 旧 40 + 旅装季 24（SSR 16 / SR 24 / R 24；重复升 3 阶羁绊）；
+  旧 8 SSR 满阶「旅伴」换旅装异画；全 100 城新增 AI 第二场景（`assets/travel/v7/photo-*.jpg`）。契约见 [docs/TRAVEL-V7-SPEC.md](docs/TRAVEL-V7-SPEC.md) 与 [docs/TRAVEL-V7-DIRECTION.md](docs/TRAVEL-V7-DIRECTION.md)。
 - **出门时的食堂**：不能直接喂食（`/feed` 会拒绝）。食堂隐藏饱食 / 水分与心情徽章，奶蛙改说随机出门台词，
   委托页显示「鲨猪不在家，暂无委托」，饭点转盘保留（可以继续囤食材）；「菜单」正下方出现「寄便当」，
   一盒最多 3 件、一趟一份，归来先保底 50 再加便当增益（封顶 100）并留一张空饭盒回执。
@@ -92,17 +99,17 @@ dsh plugin --profile web remove dsh-pet-games
 ```powershell
 node scripts/build-client.mjs            # lib/client/parts/*.js + core/fight.js → lib/client.js / client-build.json
 node scripts/build-client.mjs --check    # 产物一致性门禁
-node --test "test/client/*.test.mjs"     # 客户端纯逻辑 / 渲染 / 源码守卫（当前 193 项）
-npm test                                 # core + integration（当前 891 项）
+node --test "test/client/*.test.mjs"     # 客户端纯逻辑 / 渲染 / 源码守卫（当前 264 项）
+npm test                                 # core + integration（当前 903 项）
 powershell -File test/run.ps1            # 无头 Chrome harness + 宿主 API（会备份并恢复真实存档）
 powershell -File scripts/precommit.ps1   # BOM / doc-gate / ESM 语法 / build 自证 / 图集门禁
 ```
 
 - 需要本机有 Chrome（可用 `CHROME_PATH` 指定）。
-- 客户端有 32 个 `lib/client/parts/*.js` 片段，由 `scripts/build-client.mjs` 拼成 `lib/client.js`；**别手改 `lib/client.js`**。
+- 客户端有 44 个 `lib/client/parts/*.js` 片段，由 `scripts/build-client.mjs` 拼成 `lib/client.js`；**别手改 `lib/client.js`**。
 - 改代码后的完整流程、staging、构建自证与踩坑红线见 [AGENTS.md](AGENTS.md)。
 - 架构、模块与依赖规则见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；设计契约见本仓库 `docs/` 下的
-  [TRAVEL-V6-SPEC.md](docs/TRAVEL-V6-SPEC.md)、[TRAVEL-V5.2-SPEC.md](docs/TRAVEL-V5.2-SPEC.md)、
+  [TRAVEL-V7-SPEC.md](docs/TRAVEL-V7-SPEC.md)、[TRAVEL-V7-DIRECTION.md](docs/TRAVEL-V7-DIRECTION.md)、[TRAVEL-V6-SPEC.md](docs/TRAVEL-V6-SPEC.md)、[TRAVEL-V5.2-SPEC.md](docs/TRAVEL-V5.2-SPEC.md)、
   [CANTEEN-V4.md](docs/CANTEEN-V4.md)、[FIGHT-SLICE.md](docs/FIGHT-SLICE.md)、[BONGO-MODE.md](docs/BONGO-MODE.md)。
 
 ## License

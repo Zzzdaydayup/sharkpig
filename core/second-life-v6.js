@@ -392,6 +392,32 @@ export function emptyJournal() {
   return { entries: [] };
 }
 
+/* ── 手账拼贴布局（V7）──────────────────────────────────────────────────────
+ * 玩家把票根/卡片/短句/线索/便签/回信/贴纸拖到页面上；坐标 x/y 0..1000，rot 度，z 层。
+ * 纯展示布局，不改任何领取/奖励；仅白名单字段，最多 16 件；坏项静默丢弃（旧档无 collage 合法）。 */
+export const COLLAGE_MAX_ITEMS = 16;
+export const COLLAGE_KINDS = Object.freeze(['ticket', 'card', 'copy', 'note', 'clue', 'sticker', 'reply']);
+
+export function normalizeCollage(raw) {
+  const src = Array.isArray(raw) ? raw : [];
+  const out = [];
+  const seen = new Set();
+  for (const it of src) {
+    if (!isObj(it) || out.length >= COLLAGE_MAX_ITEMS) continue;
+    const id = str(it.id, 48);
+    const kind = str(it.kind, 24);
+    if (!id || !COLLAGE_KINDS.includes(kind) || seen.has(id)) continue;
+    const x = Math.max(0, Math.min(1000, Math.round(Number(it.x))));
+    const y = Math.max(0, Math.min(1000, Math.round(Number(it.y))));
+    const rot = Math.max(-45, Math.min(45, Math.round(Number(it.rot) || 0)));
+    const z = Math.max(0, Math.min(999, Math.round(Number(it.z) || 0)));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    seen.add(id);
+    out.push({ id, kind, ref: str(it.ref, 100), x, y, rot, z });
+  }
+  return out;
+}
+
 function normalizeJournalEntry(raw) {
   if (!isObj(raw)) return null;
   const id = str(raw.id, 100);
@@ -417,6 +443,10 @@ function normalizeJournalEntry(raw) {
   if (userNote) e.userNote = userNote;
   const reply = str(raw.reply, 120);
   if (reply) e.reply = reply;
+  if (Array.isArray(raw.collage)) {
+    const collage = normalizeCollage(raw.collage);
+    if (collage.length) e.collage = collage;
+  }
   return e;
 }
 
@@ -498,6 +528,28 @@ export function setJournalNote(journal, { entryId, text } = {}) {
     const copy = { ...e };
     if (note) copy.userNote = note;
     else delete copy.userNote;
+    return copy;
+  });
+  return { ok: true, journal: { entries: next }, changed: true, entry: next[idx] };
+}
+
+/** 保存/清除一页手账的拼贴布局；空数组 = 清回自动拼贴。 */
+export function setJournalCollage(journal, { entryId, collage } = {}) {
+  const j = normalizeJournal(journal);
+  const id = str(entryId, 100);
+  const idx = j.entries.findIndex((e) => e.id === id);
+  if (!id || idx < 0) return { ok: false, reason: 'bad-entry', journal: j, changed: false };
+  if (!Array.isArray(collage)) return { ok: false, reason: 'bad-collage', journal: j, changed: false };
+  const nextCollage = normalizeCollage(collage);
+  const prev = j.entries[idx].collage || [];
+  if (JSON.stringify(prev) === JSON.stringify(nextCollage)) {
+    return { ok: true, journal: j, changed: false, entry: j.entries[idx] };
+  }
+  const next = j.entries.map((e, i) => {
+    if (i !== idx) return e;
+    const copy = { ...e };
+    if (nextCollage.length) copy.collage = nextCollage;
+    else delete copy.collage;
     return copy;
   });
   return { ok: true, journal: { entries: next }, changed: true, entry: next[idx] };

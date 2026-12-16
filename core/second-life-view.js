@@ -74,7 +74,7 @@
  *     给 true（缺省不出现）。
  */
 import { CATALOG } from './economy.js';
-import { cityById } from './cities.js';
+import { cityById, CITY_LIST } from './cities.js';
 import { cityPoint } from './city-geo.js';
 import {
   normalizeSecondLife, SL_TIMING, SL_RULES, _unwrapState,
@@ -468,6 +468,10 @@ export function secondLifeView(state, now = 0) {
     cityCount,
     cityMax: 100,
     cityTotal: 100,
+    // V7 世界集邮折页：100 城 id/中文名/洲（只读公开数据；不含故事正文）。
+    atlas: (Array.isArray(CITY_LIST) ? CITY_LIST : []).map((c) => ({
+      id: c.id, name: c.name, country: c.country || '', continent: c.continent || '', tier: c.tier || 0, deep: !!c.deep,
+    })),
   };
   const journalEntries = (life.journal && Array.isArray(life.journal.entries) ? life.journal.entries : [])
     .filter((e) => e && typeof e === 'object')
@@ -477,6 +481,7 @@ export function secondLifeView(state, now = 0) {
       ...(e.ticket && typeof e.ticket === 'object' ? { ticket: { ...e.ticket } } : {}),
       cardIds: Array.isArray(e.cardIds) ? [...e.cardIds] : [],
       copies: Array.isArray(e.copies) ? [...e.copies] : [],
+      ...(Array.isArray(e.collage) ? { collage: e.collage.map((it) => ({ ...it })) } : {}),
     }))
     .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
   const journal = { entries: journalEntries };

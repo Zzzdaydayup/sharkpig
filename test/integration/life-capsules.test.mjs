@@ -1,11 +1,11 @@
 /**
- * Travel V5 扭蛋机（40 小生灵）+ 三叶草 集成测试。
+ * Travel V5 扭蛋机 + V7 旅装新系列（64 小生灵）+ 三叶草 集成测试。
  *
  * 只验 HTTP/存档/迁移/路由接线；概率、保底、50-50、启程、重复、三叶草规则在
  * test/core/second-life-capsules.test.mjs。一个进程一个独立 DSH_HOME，绝不碰真实存档。
  *
  * 重点：
- *   · 新档 /state.capsules：40 张 catalog、初始 3 株三叶草、共享 10 张邮票；旧 gacha 132 张保留；
+ *   · 新档 /state.capsules：64 张 catalog（16 SSR/24 SR/24 R；旧 40 + V7 旅装 24）、初始 3 株三叶草、共享 10 张邮票；旧 gacha 132 张保留；
  *   · 真实用户状态迁移（gacha.stamps=1、旧卡 9 张、away 到霍巴特明信片已到）→ stamps=11、capsules 空、
  *     首十连启程保底 SSR；旧卡/旧 gacha 计数/在途旅行保留；只送一次；
  *   · POST /life/capsule {count:1|10}：无需 dev 头；成功 {...snapshot, pull}；失败 400 no-stamps/bad-count；
@@ -84,7 +84,11 @@ const RULES = {
   cloverMax: 3,
 };
 const DUP = { R: 0, SR: 0, SSR: 0 };
-const CHARM_SSR_IDS = ['cloud', 'moon_cat', 'crane', 'sun_lamp', 'dew', 'star_snail', 'chime_ray', 'tea_time'];
+const CHARM_SSR_IDS = ['cloud', 'moon_cat', 'crane', 'sun_lamp', 'dew', 'star_snail', 'chime_ray', 'tea_time',
+  'suitcase_sprite', 'atlas_moth', 'ticket_grub', 'postmark_bird', 'harbor_lighthouse', 'cloud_cable', 'raincoat_sprite', 'stargazer'];
+const CHARM_V7_IDS = ['suitcase_sprite', 'atlas_moth', 'ticket_grub', 'postmark_bird', 'harbor_lighthouse', 'cloud_cable', 'raincoat_sprite', 'stargazer',
+  'bento_box', 'picnic_cloth', 'ticket_punch', 'umbrella', 'thermos', 'map_fold', 'snow_globe', 'walking_stick',
+  'luggage_tag', 'striped_sock', 'sleep_mask', 'film_roll', 'train_whistle', 'enamel_mug', 'bus_token', 'bandaid'];
 const POSTCARD_CITIES = [
   'chengdu', 'kyoto', 'lisbon', 'istanbul', 'capetown', 'marrakech', 'mexicocity', 'newyork',
   'lima', 'rio', 'melbourne', 'sydney', 'hobart', 'tunis', 'shanghai', 'tokyo', 'paris',
@@ -108,24 +112,25 @@ function assertCapsuleView(sl, { stamps, pulls, clovers } = {}) {
   assert.equal(cap.beginnerSSR, 10);
   assert.equal(cap.rules.beginnerSSR, 10);
   assert.deepEqual(cap.rules, RULES, 'capsules.rules 严格符合 V5 契约');
-  assert.equal(cap.catalog.length, 40, '40 只小生灵');
-  assert.equal(new Set(cap.catalog.map((c) => c.id)).size, 40, 'charm id 不重复');
-  assert.equal(cap.catalog.filter((c) => c.rarity === 'SSR').length, 8);
-  assert.equal(cap.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(cap.catalog.filter((c) => c.rarity === 'R').length, 16);
+  assert.equal(cap.catalog.length, 64, '64 只小生灵（旧 40 + V7 旅装 24）');
+  assert.equal(new Set(cap.catalog.map((c) => c.id)).size, 64, 'charm id 不重复');
+  assert.equal(cap.catalog.filter((c) => c.rarity === 'SSR').length, 16);
+  assert.equal(cap.catalog.filter((c) => c.rarity === 'SR').length, 24);
+  assert.equal(cap.catalog.filter((c) => c.rarity === 'R').length, 24);
   for (const c of cap.catalog) {
     assert.deepEqual(Object.keys(c).sort(), [...CHARM_KEYS].sort(), 'charm 卡面 5 字段: ' + c.id);
     assert.ok(c.name && c.quip);
-    assert.ok(Array.from(c.quip).length <= 24);
+    assert.ok(Array.from(c.quip).length <= 32);
     assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png');
   }
+  for (const id of CHARM_V7_IDS) assert.ok(cap.catalog.some((c) => c.id === id), 'V7 新系列在 catalog: ' + id);
   assert.ok(cap.catalog.some((c) => c.id === cap.featuredId), 'featuredId 在 catalog 中');
   assert.equal(cap.featured.id, cap.featuredId);
   assert.deepEqual(cap.featured, cap.catalog.find((c) => c.id === cap.featuredId));
   assert.equal(cap.featured.rarity, 'SSR');
-  assert.ok(CHARM_SSR_IDS.includes(cap.featuredId), 'featured 只从 8 只 SSR 小生灵里轮换');
+  assert.ok(CHARM_SSR_IDS.includes(cap.featuredId), 'featured 只从 16 只 SSR 小生灵里轮换（旧 8 + V7 新 8）');
   assert.equal(cap.ownedCount, Object.keys(cap.owned).length);
-  assert.equal(cap.ownedCount <= 40, true);
+  assert.equal(cap.ownedCount <= 64, true);
   for (const [id, n] of Object.entries(cap.owned)) {
     assert.ok(cap.catalog.some((c) => c.id === id), 'owned 只含合法 charm: ' + id);
     assert.ok(Number.isInteger(n) && n >= 1 && n <= 9999);
@@ -154,14 +159,14 @@ function assertCapsuleResponse(res, { count, before, charmIds, catalog }) {
   assert.equal(pull.count, count);
   assert.equal(pull.spent, count === 1 ? 1 : 10);
   assert.ok(Array.isArray(pull.results) && pull.results.length === count);
-  assert.ok(CHARM_SSR_IDS.includes(pull.featuredId), 'pull.featuredId 是 charm id（8 只 SSR 之一）');
-  assert.ok(catalog.some((c) => c.id === pull.featuredId), 'pull.featuredId 在 40 只 catalog 里');
+  assert.ok(CHARM_SSR_IDS.includes(pull.featuredId), 'pull.featuredId 是 charm id（16 只 SSR 之一）');
+  assert.ok(catalog.some((c) => c.id === pull.featuredId), 'pull.featuredId 在 64 只 catalog 里');
   let dupSum = 0;
   for (const r of pull.results) {
     assert.deepEqual(Object.keys(r).sort(), [...RESULT_KEYS].sort(), 'result 字段严格为 5 个');
     assert.equal(Object.hasOwn(r, 'cardId'), false, '结果用 charmId 而不是 cardId');
     const charm = charmIds.get(r.charmId);
-    assert.ok(charm, '结果 charm 必须在 40 只 catalog 里: ' + r.charmId);
+    assert.ok(charm, '结果 charm 必须在 64 只 catalog 里: ' + r.charmId);
     assert.equal(r.rarity, charm.rarity);
     assert.equal(r.dupStamps, r.isNew ? 0 : DUP[r.rarity], '新 charm 不换；重复按稀有度换邮票');
     assert.equal(r.featured, r.charmId === pull.featuredId, 'featured 只表示当期 UP');
@@ -191,7 +196,7 @@ function assertCapsuleResponse(res, { count, before, charmIds, catalog }) {
   assert.equal(body.secondLife.clovers, before.clovers, '扭蛋不动三叶草');
   // 快照中 capsules 也满足公开形状（stamps 镜像相等）
   assert.equal(cap.stamps, g.stamps);
-  assert.equal(cap.catalog.length, 40);
+  assert.equal(cap.catalog.length, 64);
   for (const bad of ['welcome', 'seed', 'trip', 'dueAt', 'remainMs', 'remainingMs', 'failChance', 'foodNeed', 'stamina', 'attrs', 'progress']) {
     assert.equal(hasKeyDeep(cap, bad), false, 'capsules 不应含内部字段 ' + bad);
   }
@@ -243,7 +248,7 @@ after(async () => {
 
 /* ── 1. 新档 /state：capsules/clovers 投影 + 旧 gacha 132 保留；/life/tick 仍轻量 ── */
 
-test('新档 /state：capsules 40（SSR 8/SR 16/R 16）、clovers 3、共享 10 张邮票；旧 gacha 132 保留；/life/tick 不含扭蛋/三叶草', async () => {
+test('新档 /state：capsules 64（SSR 16/SR 24/R 24；旧 40 + V7 旅装 24）、clovers 3、共享 10 张邮票；旧 gacha 132 保留；/life/tick 不含扭蛋/三叶草', async () => {
   const s = await get('/sharkpig-games/state');
   const sl = s.secondLife;
   const { g, cap } = assertCapsuleView(sl, { stamps: 10, pulls: 0, clovers: 3 });
@@ -399,7 +404,7 @@ test('真实用户状态迁移：gacha.stamps=1 + 旧 9 卡 + away 霍巴特明�
   const lastSsr = ssrResults[ssrResults.length - 1];
   assert.equal(pull.guaranteed, !lastSsr.featured, 'guaranteed 取决于最后一次 SSR 是否当期');
   for (const r of ssrResults) {
-    assert.ok(CHARM_SSR_IDS.includes(r.charmId), 'SSR 只出 8 只 SSR 小生灵');
+    assert.ok(CHARM_SSR_IDS.includes(r.charmId), 'SSR 只出 16 只 SSR 小生灵（旧 8 + V7 新 8）');
     assert.equal(r.featured, r.charmId === pull.featuredId);
   }
   assert.ok(res.body.secondLife.capsules.catalog.some((c) => c.id === pull.featuredId));
@@ -638,7 +643,7 @@ test('V6 /life/clover：采一株 clovers-1、cloverWallet+1（不再 +邮票）
   assert.deepEqual(res.body.secondLife.capsules.owned, { cloud: 2 }, '采草不动扭蛋卡册');
   assert.deepEqual(res.body.secondLife.gacha.owned, cards, '采草不动旧 132 卡册');
   assert.equal(res.body.secondLife.gacha.pulls, 10);
-  assert.ok(Array.isArray(res.body.secondLife.capsules.catalog) && res.body.secondLife.capsules.catalog.length === 40, '采草返回完整快照（含 capsules）');
+  assert.ok(Array.isArray(res.body.secondLife.capsules.catalog) && res.body.secondLife.capsules.catalog.length === 64, '采草返回完整快照（含 capsules）');
   await sleep(80);
   let saved = readSave();
   assert.equal(saved.secondLife.clovers, 2, '采草已落盘');
@@ -756,7 +761,7 @@ test('V6 归来：away 到点后 clovers 0 → 3、cloverWallet +6..10、邮票�
   const seen = await post('/sharkpig-games/life/see', { id: ret.id });
   assert.equal(seen.status, 200);
   assert.equal(seen.body.secondLife.returns.find((r) => r.id === ret.id).seen, true);
-  assert.ok(Array.isArray(seen.body.secondLife.capsules.catalog) && seen.body.secondLife.capsules.catalog.length === 40, '/life/see 快照含 capsules');
+  assert.ok(Array.isArray(seen.body.secondLife.capsules.catalog) && seen.body.secondLife.capsules.catalog.length === 64, '/life/see 快照含 capsules');
   assert.equal(seen.body.secondLife.clovers, 2, '/life/see 快照含 clovers');
   assert.equal(seen.body.secondLife.capsules.stamps, expectedStamps);
   assert.equal(seen.body.secondLife.gacha.stamps, expectedStamps);
@@ -809,13 +814,22 @@ test('旧 /life/gacha 保留：仍可抽 132 卡；只动旧 gacha 与共享邮�
   assert.equal(res2.body.secondLife.capsules.pulls, before2.pulls + 1);
 });
 
-/* ── 9. /life/art：v5 优先、v3 回落、根旧图回落、穿越 404；40 charm + 24 明信片可服务 ── */
+/* ── 9. /life/art：v7 优先（V7 新 24）→ v5（旧 40 + 场景）→ v3 回落 → 根旧图；64 charm + 24 明信片可服务 ── */
 
-test('/life/art：v5 优先（capsule-machine/charm-*/room-v5/postcard-*）、v3 回落（旧 132 卡/clover）；穿越/非法名 404；全部 v5 素材 200', async () => {
+test('/life/art：v7 优先（V7 新 charm 24）、v5（旧 40 charm + capsule-machine/room-v5/postcard-*）、v3 回落（旧 132 卡/clover）；穿越/非法名 404；全部 64 charm 素材 200', async () => {
   const fetchArt = async (name) => {
     const r = await fetch(host.url + '/sharkpig-games/life/art/' + name);
     return { r, buf: Buffer.from(await r.arrayBuffer()) };
   };
+  // v7 新素材（ETag 前缀 v7- 证明优先从 assets/travel/v7 取；V7 charm 图由 asset-forge 产出，已落盘的都应 200）
+  for (const name of ['charm-suitcase_sprite.png', 'charm-atlas_moth.png', 'charm-bento_box.png', 'charm-picnic_cloth.png', 'charm-stargazer.png']) {
+    assert.equal(existsSync(join(process.cwd(), 'assets', 'travel', 'v7', name)), true, 'v7 素材应已落盘: ' + name);
+    const { r, buf } = await fetchArt(name);
+    assert.equal(r.status, 200, 'v7 素材应 200: ' + name);
+    assert.match(r.headers.get('content-type') || '', /image\/png/, 'v7 charm 是透明 PNG: ' + name);
+    assert.ok(buf.length > 1000, 'v7 图片内容不应为空: ' + name);
+    assert.match(r.headers.get('etag') || '', /^"v7-/, 'V7 新 charm 应优先来自 v7 目录: ' + name);
+  }
   // v5 新素材（ETag 前缀 v5- 证明优先从 assets/travel/v5 取）
   const v5Names = [
     'capsule-machine.png', 'room-v5.jpg', 'post-v5.jpg', 'room-v5-fg.png', 'post-v5-fg.png',
@@ -844,17 +858,31 @@ test('/life/art：v5 优先（capsule-machine/charm-*/room-v5/postcard-*）、v3
     assert.match(r.headers.get('content-type') || '', /image\/jpeg/);
     assert.match(r.headers.get('etag') || '', /^"travel-/);
   }
-  // 全部 40 只 charm 图都存在并可服务（v5）
+  // 64 只 charm 图：旧 40 走 v5（ETag v5-）；V7 新 24 走 v7（ETag v7-）。
+  // 注：V7 新图由 asset-forge 产出；尚未落盘的 V7 图跳过并统计（落盘后自动校验其 v7 ETag/PNG/内容）。
   const s = await get('/sharkpig-games/state');
   const catalog = s.secondLife.capsules.catalog;
-  assert.equal(catalog.length, 40);
+  assert.equal(catalog.length, 64);
+  const v7Set = new Set(CHARM_V7_IDS);
+  const missingV7 = [];
+  let servedV7 = 0;
   for (const c of catalog) {
     const name = c.image.slice('/sharkpig-games/life/art/'.length);
+    const isV7 = v7Set.has(c.id);
+    if (isV7 && !existsSync(join(process.cwd(), 'assets', 'travel', 'v7', name))) {
+      missingV7.push(c.id);
+      continue; // asset-forge 还在出图；缺图不作为当前核心/路由回归失败
+    }
     const { r, buf } = await fetchArt(name); // fetchArt 已读完 body；不要再对 r 二次读取
     assert.equal(r.status, 200, 'charm 图应可访问: ' + c.image);
     assert.match(r.headers.get('content-type') || '', /image\/png/, 'charm 是透明 PNG: ' + c.id);
     assert.ok(buf.length > 1000, 'charm 图片内容不应为空: ' + c.id);
+    assert.match(r.headers.get('etag') || '', isV7 ? /^"v7-/ : /^"v5-/, 'charm 图目录: ' + c.id);
+    if (isV7) servedV7 += 1;
   }
+  assert.equal(servedV7 + missingV7.length, 24, 'V7 新 24 只：已出图校验 + 待出图统计 = 24');
+  // 24 只 V7 图现已全部落盘 → 全部必须已校验 200/PNG/v7 ETag；若 asset-forge 尚缺图会给出明确清单
+  assert.equal(missingV7.length, 0, 'V7 24 只 charm 图应全部落盘（当前缺 ' + missingV7.length + '：' + missingV7.join(',') + '）');
   // 24 张原创明信片插画（spec §6.2）都存在并可服务（v5）
   for (const city of POSTCARD_CITIES) {
     const { r, buf } = await fetchArt('postcard-' + city + '.jpg');

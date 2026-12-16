@@ -20,6 +20,8 @@ const SRC_35 = readPart('35-travel-diary-css.js');
 const SRC_80 = readPart('80-canteen.js');
 const SRC_30 = readPart('30-css.js');
 const SRC_31 = readPart('31-away-css.js');
+const SRC_37B = readPart('37b-gacha-v7.js');
+const SRC_37C = readPart('37c-cabinet-v7.js');
 const API_BASE = '/sharkpig-games';
 
 const BANNED = ['出发', '目的地', '选城', '选目的地', '排路线', '路线', '失败', '倒计时', '归期', '领取', '属性', '点数',
@@ -515,6 +517,12 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(SRC_89.includes('function TwBook') && SRC_89.includes('function twAlbumData'), 'TwBook 改吃 album 派生卡（twAlbumData）');
   assert.ok(SRC_89.includes('function twAlbumData') && SRC_89.includes('function twAlbumPostcard') && SRC_89.includes("source: 'album'"), 'album.cards → 客户端明信片映射');
   assert.ok(SRC_89.includes('albumPcs') && SRC_89.includes('pcs: albumPcs'), 'book 使用 albumPcs（唯一收录）');
+  // V7 接线：新 overlay 优先、旧版 typeof 兜底；postbox 不再是 gate 的别名。
+  assert.ok(SRC_89.includes('TwAlbumBookV7') && SRC_89.includes('TwJournalBookV7') && SRC_89.includes('TwShopBookV7'), 'V7 明信片册/手账/小铺优先接线');
+  assert.ok(SRC_89.includes('TwMailboxV7') && SRC_89.includes("overlay.type === 'mailbox'") && SRC_89.includes("hot === 'postbox'"), 'V7 邮筒 overlay 接线');
+  assert.ok(SRC_89.includes('TwGachaCinemaV7') && SRC_89.includes('TwCabinetV7'), 'V7 扭蛋剧场/小生灵柜接线');
+  assert.ok(!/hot === 'gate' \|\| hot === 'postbox'/.test(SRC_89), 'postbox 不再与 gate 同义');
+  assert.ok(/typeof Tw[A-Za-z0-9]+ === 'function' \? Tw/.test(SRC_89), 'V7 组件用 typeof 安全兜底');
   assert.ok(SRC_89.includes('onOpenJournal') && SRC_89.includes("data-v5-book-tab") && SRC_89.includes('data-v5-action') , '明信片册内有旅行手账入口');
   assert.ok(SRC_89.includes('function TwJournalBook') === false && SRC_89B.includes('function TwJournalBook') && SRC_89B.includes('function TwShopBook'), '89b 提供 TwJournalBook/TwShopBook');
   assert.ok(SRC_89.includes('TwJournalBook') && SRC_89.includes('TwShopBook') && SRC_89.includes("hot === 'shop'"), '89 接 shop hotspot 并挂手账/小铺');
@@ -590,7 +598,7 @@ test('第一眼：room 直接挂 WorldStage；无页签/无清单/无常显文�
 
 // ═════════════════════════════ 3. 场景：门/院门/邮筒 ═════════════════════════════
 
-test('场景切换：room door→garden；garden gate/postbox→post；post door→garden；不请求网络', async () => {
+test('场景切换：room door→garden；garden gate→post；post door→garden；postbox→mailbox 浮层（不切场景）；不请求网络', async () => {
   const hh = makeHarness({ phase: 'idle', secondLife: worldHome() }, null);
   hh.paint();
   assert.equal(hh.stageProps().scene, 'room');
@@ -607,10 +615,20 @@ test('场景切换：room door→garden；garden gate/postbox→post；post door
   assert.equal(hh.stageProps().scene, 'garden', '邮局门→小院');
   await hh.click(hh.hot('door'));
   assert.equal(hh.stageProps().scene, 'room');
-  // 小院 postbox 也去邮局
+  // V7：小院 postbox 就地打开邮筒浮层；不再与院门同义、不切去邮局 scene
   await hh.click(hh.hot('door'));
   await hh.click(hh.hot('postbox'));
-  assert.equal(hh.stageProps().scene, 'post');
+  assert.equal(hh.stageProps().scene, 'garden', 'postbox 不切场景');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'mailbox').props['data-v5-overlay'], 'mailbox');
+  assert.equal(hh.oneAttr('data-v5-shell', '1').props['data-v5-open'], 'mailbox');
+  assert.equal(hh.stageProps().paused, true, '邮筒浮层打开时暂停舞台');
+  assertClean(hh, '邮筒浮层');
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0);
+  assert.equal(hh.stageProps().scene, 'garden');
+  // gate 仍然去邮局 scene
+  await hh.click(hh.hot('gate'));
+  assert.equal(hh.stageProps().scene, 'post', '院门仍去邮局');
   assert.equal(hh.state.calls.length, 0, '走场景不请求');
   assertClean(hh, '场景走完');
 });
@@ -636,8 +654,11 @@ test('明信片：墙上点开→正反面 3D flip；正面原创插画+手写�
   for (const phrase of ['的黎波里', '坡很陡，我走得很慢。']) {
     assert.ok(text.includes(phrase), '明信片正面应出现：' + phrase);
   }
-  // 非 24 城：无原创插画，用城市照（排版仍是明信片）
-  assert.equal(hh.one('tw-pc-art').props.src, API_BASE + '/travel/photo/tripoli.jpg');
+  // 非 24 城：V7 主卡用新 AI 场景；新图缺失时回退旧城市照（同城同图）
+  assert.equal(hh.one('tw-pc-art').props.src, API_BASE + '/life/art/photo-tripoli.jpg');
+  hh.one('tw-pc-art').props.onError();
+  hh.paint();
+  assert.equal(hh.one('tw-pc-art').props.src, API_BASE + '/travel/photo/tripoli.jpg', 'V7 新图缺失回退旧城市照');
   assert.equal(hh.byClass('tw-pc-art').length, 1, '不再有目的地大图页/第二张大图');
   // 正面短句来自 return lines[0]；背面才看到便条
   assert.ok(text.includes('坡很陡，我走得很慢。'));
@@ -693,14 +714,17 @@ test('明信片：墙上点开→正反面 3D flip；正面原创插画+手写�
   assertClean(ah, '途中明信片');
 });
 
-test('明信片翻转：3D 类与 reduced-motion；非 24 城插画缺失回退链不裂图', async () => {
+test('明信片翻转：3D 类与 reduced-motion；非 24 城 V7 新图缺失→旧照→纸面回退链不裂图', async () => {
   const initial = worldHome({ returns: [makeRet({ id: 'ret-x', cityId: 'tripoli', cityName: '的黎波里', title: ' bookstore', note: 'x' })] });
   const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
   hh.paint();
   await hh.click(hh.oneAttr('data-v5-wall-card', 'ret-x'));
   const art = hh.one('tw-pc-art');
-  assert.equal(art.props.src, API_BASE + '/travel/photo/tripoli.jpg');
+  assert.equal(art.props.src, API_BASE + '/life/art/photo-tripoli.jpg');
   art.props.onError();
+  hh.paint();
+  assert.equal(hh.one('tw-pc-art').props.src, API_BASE + '/travel/photo/tripoli.jpg', '第一层回退：旧城市照');
+  hh.one('tw-pc-art').props.onError();
   hh.paint();
   assert.ok(hh.one('tw-pc-art-fallback'), '城市照也缺时回退纸面 ✉，不裂图');
   await hh.click(hh.oneAttr('data-v5-action', 'postcard-flip'));
@@ -762,10 +786,13 @@ test('明信片册（album）：唯一卡每页 4 张；城市/随手拍/同行/
   assert.equal(hh.byAttr('data-v5-kind-badge', 'photo').length, 1, '随手拍标');
   assert.equal(hh.byAttr('data-v5-kind-badge', 'companion').length, 1, '同行标');
   assert.equal(hh.byAttr('data-v5-kind-badge', 'keepsake').length, 1, '纪念物标');
-  // 图映射：city→postcard 插画、photo→城市照、companion→朋友图、keepsake→物件图
+  // 图映射：city→postcard 插画、photo→V7 第二场景（缺图回退城市照）、companion→朋友图、keepsake→物件图
   const imgOf = (node) => { let out = null; walk(node, (n) => { if (!out && n && n.__host && n.type === 'img') out = n; }); return out; };
   assert.ok(String(imgOf(lis).props.src).includes('postcard-lisbon'), 'city 卡用 postcard-lisbon');
-  assert.ok(String(imgOf(hh.oneAttr('data-v5-book-card', 'p:lisbon')).props.src).includes('/travel/photo/lisbon'), 'photo 卡用城市照片');
+  assert.ok(String(imgOf(hh.oneAttr('data-v5-book-card', 'p:lisbon')).props.src).includes('/life/art/photo-lisbon.jpg'), 'photo 卡优先用 V7 第二场景');
+  imgOf(hh.oneAttr('data-v5-book-card', 'p:lisbon')).props.onError();
+  hh.paint();
+  assert.ok(String(imgOf(hh.oneAttr('data-v5-book-card', 'p:lisbon')).props.src).includes('/travel/photo/lisbon'), 'V7 新图缺失时回退旧城市照');
   assert.ok(String(imgOf(hh.oneAttr('data-v5-book-card', 'f:grandma')).props.src).includes('friend-grandma'), 'companion 用朋友图');
   assert.ok(String(imgOf(hh.oneAttr('data-v5-book-card', 'o:ticket')).props.src).includes('object-ticket'), 'keepsake 用物件图');
   assert.ok(!text.includes('旧日') && !text.includes('旧邮册') && hh.byAttr('data-v5-old-album').length === 0 && hh.byAttr('data-v5-old-card').length === 0, '旧日/旧邮册不存在');
@@ -1079,14 +1106,14 @@ test('三叶草小铺 + 行囊：garden shop 入口；钱包/三槽/商品/效�
 
 // ═════════════════════════════ 6. 小生灵柜 ═════════════════════════════
 
-test('小生灵柜：40 项三层木柜；已拥有彩色/未拥有剪影；点看大图/名字/怪癖/稀有度/×N；UP；无筛选/无进度条', async () => {
+test('小生灵柜：全目录（40/64 动态）三层木柜；已拥有彩色/未拥有剪影；点看大图/名字/怪癖/稀有度/×N；UP；无筛选/无进度条', async () => {
   const initial = worldHome();
   const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
   hh.paint();
   await hh.click(hh.hot('shelf'));
   const cab = hh.oneAttr('data-v5-overlay', 'cabinet');
   assert.ok(cab);
-  assert.equal(hh.byAttr('data-v5-charm').length, 40, '柜子 40 项');
+  assert.equal(hh.byAttr('data-v5-charm').length, makeCatalog().length, '柜子项数 = 后端目录长度（不写死 40）');
   assert.equal(hh.byAttr('data-v5-shelf', 'SSR').length, 1);
   assert.equal(hh.byAttr('data-v5-shelf', 'SR').length, 1);
   assert.equal(hh.byAttr('data-v5-shelf', 'R').length, 1);
@@ -1632,9 +1659,26 @@ test('数据缺失/旧字段：无 secondLife、无 capsules/clovers、旧状态
   assert.ok(!hh.text().includes('旧日') && !hh.text().includes('旧邮册'), '旧 gacha 数据不展示旧日卡');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   await hh.click(hh.hot('shelf'));
-  assert.equal(hh.byAttr('data-v5-charm').length, 40, 'capsules 空也有 40 项柜子');
+  assert.equal(hh.byAttr('data-v5-charm').length, makeCatalog().length, 'capsules 空也有全目录柜子（动态）');
   assert.equal(hh.byAttr('data-v5-charm-owned', '0').length, 1, '未拥有详情显示 0');
   assert.equal(hh.byAttr('data-v5-charm').filter((n) => n.props['data-v5-owned'] === '1').length, 0, '空 capsules 时柜子全为剪影');
+});
+
+test('目录动态 64：后端 64 只（SSR 16 / SR 24 / R 24）不被截断；不在 40 兜底里的新 id 也能开详情', async () => {
+  const cat = makeCatalog().concat(Array.from({ length: 24 }, (_, i) => ({
+    id: 's2_' + i, name: '旅装新客' + i, rarity: i < 8 ? 'SSR' : (i < 16 ? 'SR' : 'R'),
+    quip: '新系列的小家伙', image: API_BASE + '/life/art/charm-s2_' + i + '.png',
+  })));
+  const initial = worldHome({ catalog: cat });
+  const hh = makeHarness({ phase: 'idle', secondLife: initial }, null);
+  hh.paint();
+  await hh.click(hh.hot('shelf'));
+  assert.equal(hh.byAttr('data-v5-charm').length, 64, '64 项目录全进柜子（TW_CHARM_ROWS 兜底不截断后端目录）');
+  assert.equal(hh.byAttr('data-v5-charm').filter((n) => n.props['data-v5-owned'] === '0').length, 60, '默认 owned 4 只 + 60 只未拥有');
+  await hh.click(hh.oneAttr('data-v5-charm', 's2_0'));
+  assert.equal(hh.oneAttr('data-v5-charm-view', 's2_0').props['data-v5-charm-view'], 's2_0', '新 id 可以选中看详情');
+  assert.equal(hh.oneAttr('data-v5-charm-view', 's2_0').props['data-v5-rarity'], 'SSR');
+  assert.ok(hh.text().includes('？？？') || hh.text().includes('还没遇见'), '未拥有的新 id 只显示剪影/占位，不崩');
 });
 
 // ═════════════════════════════ 10b. V5.2 日记本（日记归家） ═════════════════════════════
@@ -1740,8 +1784,8 @@ test('日记本：room diary hotspot → V5 日记本 overlay（复用 DiaryPage
 
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════
 
-test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34 的 PANEL_CSS 里有规则；关键动画存在', () => {
-  const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n' + SRC_34 + '\n' + SRC_35 + '\n;PANEL_CSS;', { console }, { filename: 'css-combined-v5' });
+test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34(+V7 37b/37c) 的 PANEL_CSS 里有规则；关键动画存在', () => {
+  const css = vm.runInNewContext(SRC_30 + '\n' + SRC_31 + '\n' + SRC_34 + '\n' + SRC_35 + '\n' + SRC_37B + '\n' + SRC_37C + '\n;PANEL_CSS;', { console }, { filename: 'css-combined-v5' });
   assert.ok(ALL_TW.size > 55, '渲染过的 tw- class 应足够多，实际 ' + ALL_TW.size);
   const missing = [...ALL_TW].filter((cls) => !css.includes('.' + cls));
   assert.deepEqual(missing, [], '渲染用到但 CSS 没定义的 tw- class：' + missing.join(', '));

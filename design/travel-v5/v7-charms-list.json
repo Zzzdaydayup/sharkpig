@@ -1,0 +1,290 @@
+[
+  {
+    "key": "charm-suitcase_sprite",
+    "id": "suitcase_sprite",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "行李箱精灵",
+    "quirk": "总想再塞进一件小东西，箱子合上时还会满足地打个嗝。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-suitcase_sprite.png"
+  },
+  {
+    "key": "charm-atlas_moth",
+    "id": "atlas_moth",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "地图蛾",
+    "quirk": "夜里沿着虚线飞，翅膀上的山和海会泛起微光。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-atlas_moth.png"
+  },
+  {
+    "key": "charm-ticket_grub",
+    "id": "ticket_grub",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "车票虫",
+    "quirk": "每爬过一站，身体就悄悄长出一截新票根。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-ticket_grub.png"
+  },
+  {
+    "key": "charm-postmark_bird",
+    "id": "postmark_bird",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "邮戳鸟",
+    "quirk": "落在谁的信上，就给谁盖一枚看不见的邮戳。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-postmark_bird.png"
+  },
+  {
+    "key": "charm-harbor_lighthouse",
+    "id": "harbor_lighthouse",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "守港小灯塔",
+    "quirk": "总在等一艘晚归的小船，灯一亮就精神百倍。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-harbor_lighthouse.png"
+  },
+  {
+    "key": "charm-cloud_cable",
+    "id": "cloud_cable",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "云上缆车",
+    "quirk": "上坡时慢吞吞，下坡时忍不住哼起歌。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-cloud_cable.png"
+  },
+  {
+    "key": "charm-raincoat_sprite",
+    "id": "raincoat_sprite",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "雨衣精灵",
+    "quirk": "只在下雨天出门，喜欢把雨声折起来收进口袋。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-raincoat_sprite.png"
+  },
+  {
+    "key": "charm-stargazer",
+    "id": "stargazer",
+    "kind": "charm",
+    "rarity": "SSR",
+    "name": "观星小镜",
+    "quirk": "白天打盹，夜里踮着脚找最亮的那颗星。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-stargazer.png"
+  },
+  {
+    "key": "charm-bento_box",
+    "id": "bento_box",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "旅行便当盒",
+    "quirk": "盖子一掀开，香味先替它打招呼。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-bento_box.png"
+  },
+  {
+    "key": "charm-picnic_cloth",
+    "id": "picnic_cloth",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "野餐布",
+    "quirk": "只要铺开来，哪儿都能变成草地。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-picnic_cloth.png"
+  },
+  {
+    "key": "charm-ticket_punch",
+    "id": "ticket_punch",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "检票小夹",
+    "quirk": "见到票根就轻轻咬一口，留下一颗小星星。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-ticket_punch.png"
+  },
+  {
+    "key": "charm-umbrella",
+    "id": "umbrella",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "晴雨小伞",
+    "quirk": "撑开时总往旁边偏一点，把晴天让给同行的人。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-umbrella.png"
+  },
+  {
+    "key": "charm-thermos",
+    "id": "thermos",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "保温小壶",
+    "quirk": "抱在怀里能暖很久，倒出来的总是刚刚好。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-thermos.png"
+  },
+  {
+    "key": "charm-map_fold",
+    "id": "map_fold",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "地图折页",
+    "quirk": "折起来是口袋，摊开来是一整片远方。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-map_fold.png"
+  },
+  {
+    "key": "charm-snow_globe",
+    "id": "snow_globe",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "旅行水晶球",
+    "quirk": "摇一摇，就能把一座城重新下起雪来。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-snow_globe.png"
+  },
+  {
+    "key": "charm-walking_stick",
+    "id": "walking_stick",
+    "kind": "charm",
+    "rarity": "SR",
+    "name": "手杖先生",
+    "quirk": "走三步就要歇一歇，却总说自己在探路。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-walking_stick.png"
+  },
+  {
+    "key": "charm-luggage_tag",
+    "id": "luggage_tag",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "行李牌",
+    "quirk": "背面写着只有风能看懂的名字。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-luggage_tag.png"
+  },
+  {
+    "key": "charm-striped_sock",
+    "id": "striped_sock",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "条纹旅行袜",
+    "quirk": "总少一只，另一只正在洗衣机里旅行。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-striped_sock.png"
+  },
+  {
+    "key": "charm-sleep_mask",
+    "id": "sleep_mask",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "云朵眼罩",
+    "quirk": "一戴上，白天也能梦见夜里的星星。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-sleep_mask.png"
+  },
+  {
+    "key": "charm-film_roll",
+    "id": "film_roll",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "小胶卷",
+    "quirk": "每按一下快门，就偷偷收走一寸光。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-film_roll.png"
+  },
+  {
+    "key": "charm-train_whistle",
+    "id": "train_whistle",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "小火车哨",
+    "quirk": "轻轻一吹，整条街都以为火车进站了。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-train_whistle.png"
+  },
+  {
+    "key": "charm-enamel_mug",
+    "id": "enamel_mug",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "搪瓷小杯",
+    "quirk": "杯沿磕掉的一小点瓷，是上次露营的纪念。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-enamel_mug.png"
+  },
+  {
+    "key": "charm-bus_token",
+    "id": "bus_token",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "乘车小币",
+    "quirk": "被摸得发亮，却怎么也舍不得花掉。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-bus_token.png"
+  },
+  {
+    "key": "charm-bandaid",
+    "id": "bandaid",
+    "kind": "charm",
+    "rarity": "R",
+    "name": "小创可贴",
+    "quirk": "走累了贴上它，连路都变得温柔。",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\charm-bandaid.png"
+  },
+  {
+    "key": "trip-cloud",
+    "id": "cloud",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "糖霜云",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-cloud.png"
+  },
+  {
+    "key": "trip-moon_cat",
+    "id": "moon_cat",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "月光猫",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-moon_cat.png"
+  },
+  {
+    "key": "trip-crane",
+    "id": "crane",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "纸鹤邮差",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-crane.png"
+  },
+  {
+    "key": "trip-sun_lamp",
+    "id": "sun_lamp",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "小太阳灯",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-sun_lamp.png"
+  },
+  {
+    "key": "trip-dew",
+    "id": "dew",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "露水精灵",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-dew.png"
+  },
+  {
+    "key": "trip-star_snail",
+    "id": "star_snail",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "星屑蜗牛",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-star_snail.png"
+  },
+  {
+    "key": "trip-chime_ray",
+    "id": "chime_ray",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "风铃鳐",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-chime_ray.png"
+  },
+  {
+    "key": "trip-tea_time",
+    "id": "tea_time",
+    "kind": "trip",
+    "rarity": "SSR",
+    "name": "时间茶壶",
+    "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\trip-tea_time.png"
+  }
+]

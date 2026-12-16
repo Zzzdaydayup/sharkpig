@@ -61,7 +61,16 @@ test('新档 /state：album/journal/cloverWallet/shop/capsules.bonds 形状；V6
   const s = await get('/sharkpig-games/state');
   assert.equal(s.phase, 'idle');
   const sl = s.secondLife;
-  assert.deepEqual(sl.album, { cards: [], copies: {}, total: 0, cityCount: 0, cityMax: 100, cityTotal: 100 });
+  // album 基础字段 + V7 世界集邮折页 atlas（100 城公开只读数据）
+  assert.deepEqual(sl.album.cards, []);
+  assert.deepEqual(sl.album.copies, {});
+  assert.equal(sl.album.total, 0);
+  assert.equal(sl.album.cityCount, 0);
+  assert.equal(sl.album.cityMax, 100);
+  assert.equal(sl.album.cityTotal, 100);
+  assert.equal(Array.isArray(sl.album.atlas), true, 'V7 album.atlas 世界集邮折页');
+  assert.equal(sl.album.atlas.length, 100, 'atlas 100 城');
+  assert.equal(sl.album.atlas.some((c) => c.id === 'chengdu' && c.name === '成都' && c.continent === 'asia'), true, 'atlas 有城 id/中文名/洲');
   assert.deepEqual(sl.journal, { entries: [] });
   assert.equal(sl.cloverWallet, 0);
   assert.deepEqual(sl.shop.pack, { bento: null, tool: null, charm: null });

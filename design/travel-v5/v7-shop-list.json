@@ -1,0 +1,47 @@
+[
+  {
+    "id": "bento_short",
+    "name": "饭团便当",
+    "price": 5,
+    "desc": "走短一点：这趟会变成 24–36 小时的小远门。",
+    "palette": "暖木棕、海苔墨绿、奶油白、芥末黄、梅子红",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\shop-bento_short.png",
+    "kb": 633
+  },
+  {
+    "id": "bento_long",
+    "name": "丰盛便当",
+    "price": 10,
+    "desc": "走远一点：这趟会变成 60–84 小时的长途。",
+    "palette": "朱红漆木、奶油白、玉子金、西兰花绿、葡萄紫、草莓红",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\shop-bento_long.png",
+    "kb": 704
+  },
+  {
+    "id": "camera",
+    "name": "小相机",
+    "price": 14,
+    "desc": "这趟会多带一张「随手拍」明信片。",
+    "palette": "橄榄绿、奶油白、黄铜金、赭棕皮绳、枫叶橙",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\shop-camera.png",
+    "kb": 726
+  },
+  {
+    "id": "lantern",
+    "name": "小提灯",
+    "price": 12,
+    "desc": "这趟会多带一张「夜色」明信片。",
+    "palette": "蜂蜜橘、暖纸白、竹篾棕、砖红流苏、黄铜金",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\shop-lantern.png",
+    "kb": 647
+  },
+  {
+    "id": "charm",
+    "name": "四叶护身符",
+    "price": 16,
+    "desc": "这趟的主城市明信片稀有度升一档。",
+    "palette": "四叶草绿、黄铜金、奶油白、砖红丝带、干花暖褐",
+    "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\shop-charm.png",
+    "kb": 660
+  }
+]

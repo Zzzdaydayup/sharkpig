@@ -1,7 +1,7 @@
 /**
- * core/second-life-capsules.js —— Travel V5 扭蛋机：40 只小生灵 / 小物 / 贴纸（TRAVEL-V5 §3.4 / §6.1）
+ * core/second-life-capsules.js —— Travel V5 扭蛋机 + V7 旅装新系列：64 只小生灵 / 小物 / 贴纸（TRAVEL-V5 §3.4 / §6.1 + v7-charms-manifest）
  *
- * 这是 V5 的新收藏层：40 只原创小生灵（8 SSR 小生灵 + 16 SR 小物 + 16 R 小贴纸），
+ * 这是 V5 的新收藏层（V7 扩充旅装新系列）：64 只原创小生灵（16 SSR 小生灵 + 24 SR 小物 + 24 R 小贴纸），
  * 不再复用城市照片 / 朋友头像 / 物件图。旧 gacha（132 张卡）数据保留不动；两者共享同一罐邮票
  * （`secondLife.gacha.stamps`），本模块只负责新扭蛋的规则、状态清洗与纯抽卡。
  *
@@ -12,9 +12,9 @@
  *   - 基础概率 SSR 3% / SR 17% / R 80%；
  *   - SR+ 10 抽硬保底（srPity 0..9；第 10 抽必 SR+，SSR 仍按基础 3% 判）；
  *   - SSR 60 抽硬保底（ssrPity 0..59；第 60 抽必 SSR，优先于 SR+ 保底）；
- *   - 本期 UP 小生灵：8 只 SSR 里每 7 天（epoch 桶）轮换一只；未大保底时 SSR 50% 当期 / 50% 其它 7 只；
+ *   - 本期 UP 小生灵：16 只 SSR 里每 7 天（epoch 桶）轮换一只；未大保底时 SSR 50% 当期 / 50% 其它 15 只；
  *     歪了 `guaranteed=true`，下一只 SSR 必为当期；只有抽到当期才清除；跨周/跨会话延续；
- *     8 只 SSR 始终在池中，不是限定；
+ *     16 只 SSR 始终在池中，不是限定；
  *   - 启程保底：账号累计前 10 抽内必出至少 1 张 SSR（`capsules.pulls === 9 && ssrPity >= 9` → 强制 SSR；
  *     前 9 抽已出 SSR 则 ssrPity<9 不额外强塞；pulls>=10 不生效）；
  *   - 十连 = 连续 10 次单抽（同 seed 逐张等价），必含 ≥1 张 SR+，不绕过/不重置 SSR 保底；
@@ -39,33 +39,37 @@ import { GACHA_RULES } from './second-life-gacha.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_STAMPS = GACHA_RULES.maxStamps;
-/** 卡面主视觉前缀：40 张原创 charm-<id>.png 都在 assets/travel/v5（/life/art 先找 v5 再回落 v3）。 */
+/** 卡面主视觉前缀：64 张原创 charm-<id>.png（旧 40 在 assets/travel/v5，V7 新 24 在 assets/travel/v7；/life/art 先找 v7）。 */
 const CHARM_ART_BASE = '/sharkpig-games/life/art/charm-';
-/** charm 短句上限（按「字」算；当前全部 ≤ 16 字，不截断）。 */
-const QUIP_MAX = 24;
+/** charm 短句上限（按「字」算；V7 旅装系列最长 25 字，不截断）。 */
+const QUIP_MAX = 32;
 
-/* ── 40 只小生灵 / 小物 / 贴纸（顺序固定 = catalog 顺序 = SSR → SR → R）──────── */
+/* ── 64 只小生灵 / 小物 / 贴纸（顺序固定 = catalog 顺序 = SSR → SR → R；同稀有度内旧 40 在前、V7 旅装新 24 在后）──────── */
 
-/** 8 只 SSR 小生灵（本期 UP 只在这 8 只里轮换）。 */
+/** 16 只 SSR 小生灵（本期 UP 在这 16 只里轮换；旧 8 + V7 旅装 8）。 */
 export const SSR_CHARM_IDS = Object.freeze([
   'cloud', 'moon_cat', 'crane', 'sun_lamp', 'dew', 'star_snail', 'chime_ray', 'tea_time',
+  'suitcase_sprite', 'atlas_moth', 'ticket_grub', 'postmark_bird', 'harbor_lighthouse', 'cloud_cable', 'raincoat_sprite', 'stargazer',
 ]);
 
-/** 16 只 SR 小物。 */
+/** 24 只 SR 小物（旧 16 + V7 旅装 8）。 */
 export const SR_CHARM_IDS = Object.freeze([
   'snore_pot', 'salt', 'postmark', 'snowball', 'music_box', 'cactus', 'candle', 'magnifier',
   'compass', 'pudding', 'wind_chime', 'knit_spider', 'shell_radio', 'star_jar', 'ink', 'travel_pillow',
+  'bento_box', 'picnic_cloth', 'ticket_punch', 'umbrella', 'thermos', 'map_fold', 'snow_globe', 'walking_stick',
 ]);
 
-/** 16 张 R 小贴纸。 */
+/** 24 张 R 小贴纸（旧 16 + V7 旅装 8）。 */
 export const R_CHARM_IDS = Object.freeze([
   'stamp', 'paper_boat', 'keyring', 'badge', 'shell', 'button', 'feather', 'pebble',
   'candy_wrap', 'dried_flower', 'ticket', 'map_scrap', 'bell', 'cap', 'clothespin', 'sticker',
+  'luggage_tag', 'striped_sock', 'sleep_mask', 'film_roll', 'train_whistle', 'enamel_mug', 'bus_token', 'bandaid',
 ]);
 
 /**
- * 40 只小生灵的原始设定（id / 名称 / 稀有度 / 怪癖短句）。
- * 名称与怪癖来自 TRAVEL-V5-SPEC §6.1；短句只微调为可独立成句的短卡面，不写长文案、不新增设定。
+ * 64 只小生灵的原始设定（id / 名称 / 稀有度 / 怪癖短句）。
+ * 旧 40：TRAVEL-V5-SPEC §6.1；V7 旅装新 24：design/travel-v5/v7-charms-manifest.mjs（名字/quip 原样）。
+ * 短句只微调为可独立成句的短卡面，不写长文案、不新增设定。
  */
 const CHARM_DEFS = [
   // ── SSR 8（小生灵）──
@@ -77,7 +81,16 @@ const CHARM_DEFS = [
   { id: 'star_snail', name: '星屑蜗牛', rarity: 'SSR', quip: '壳上有一小片银河' },
   { id: 'chime_ray', name: '风铃鳐', rarity: 'SSR', quip: '游过时留下一串风铃' },
   { id: 'tea_time', name: '时间茶壶', rarity: 'SSR', quip: '壶嘴冒着慢吞吞的钟表蒸汽' },
-  // ── SR 16（小物）──
+  // ── V7 SSR 8（旅装新系列；与旧 8 同稀有度，旧在前）──
+  { id: 'suitcase_sprite', name: '行李箱精灵', rarity: 'SSR', quip: '总想再塞进一件小东西，箱子合上时还会满足地打个嗝。' },
+  { id: 'atlas_moth', name: '地图蛾', rarity: 'SSR', quip: '夜里沿着虚线飞，翅膀上的山和海会泛起微光。' },
+  { id: 'ticket_grub', name: '车票虫', rarity: 'SSR', quip: '每爬过一站，身体就悄悄长出一截新票根。' },
+  { id: 'postmark_bird', name: '邮戳鸟', rarity: 'SSR', quip: '落在谁的信上，就给谁盖一枚看不见的邮戳。' },
+  { id: 'harbor_lighthouse', name: '守港小灯塔', rarity: 'SSR', quip: '总在等一艘晚归的小船，灯一亮就精神百倍。' },
+  { id: 'cloud_cable', name: '云上缆车', rarity: 'SSR', quip: '上坡时慢吞吞，下坡时忍不住哼起歌。' },
+  { id: 'raincoat_sprite', name: '雨衣精灵', rarity: 'SSR', quip: '只在下雨天出门，喜欢把雨声折起来收进口袋。' },
+  { id: 'stargazer', name: '观星小镜', rarity: 'SSR', quip: '白天打盹，夜里踮着脚找最亮的那颗星。' },
+  // ── SR 16（旧小物）──
   { id: 'snore_pot', name: '打鼾茶壶', rarity: 'SR', quip: '一犯困就咕噜咕噜' },
   { id: 'salt', name: '海盐瓶', rarity: 'SR', quip: '摇一摇会撒出一点海风' },
   { id: 'postmark', name: '邮戳印章', rarity: 'SR', quip: '每盖一下都像在点头' },
@@ -94,7 +107,16 @@ const CHARM_DEFS = [
   { id: 'star_jar', name: '星星罐', rarity: 'SR', quip: '夜里悄悄数自己的星星' },
   { id: 'ink', name: '墨水瓶', rarity: 'SR', quip: '瓶底藏着一句没写完的话' },
   { id: 'travel_pillow', name: '旅行枕', rarity: 'SR', quip: '沾过哪座城的味道就记得' },
-  // ── R 16（小贴纸）──
+  // ── V7 SR 8（旅装新系列；与旧 16 同稀有度，旧在前）──
+  { id: 'bento_box', name: '旅行便当盒', rarity: 'SR', quip: '盖子一掀开，香味先替它打招呼。' },
+  { id: 'picnic_cloth', name: '野餐布', rarity: 'SR', quip: '只要铺开来，哪儿都能变成草地。' },
+  { id: 'ticket_punch', name: '检票小夹', rarity: 'SR', quip: '见到票根就轻轻咬一口，留下一颗小星星。' },
+  { id: 'umbrella', name: '晴雨小伞', rarity: 'SR', quip: '撑开时总往旁边偏一点，把晴天让给同行的人。' },
+  { id: 'thermos', name: '保温小壶', rarity: 'SR', quip: '抱在怀里能暖很久，倒出来的总是刚刚好。' },
+  { id: 'map_fold', name: '地图折页', rarity: 'SR', quip: '折起来是口袋，摊开来是一整片远方。' },
+  { id: 'snow_globe', name: '旅行水晶球', rarity: 'SR', quip: '摇一摇，就能把一座城重新下起雪来。' },
+  { id: 'walking_stick', name: '手杖先生', rarity: 'SR', quip: '走三步就要歇一歇，却总说自己在探路。' },
+  // ── R 16（旧小贴纸）──
   { id: 'stamp', name: '小邮票', rarity: 'R', quip: '角上总舍不得贴平' },
   { id: 'paper_boat', name: '纸船', rarity: 'R', quip: '只在杯垫那么大的水里航' },
   { id: 'keyring', name: '钥匙圈', rarity: 'R', quip: '一晃就叮叮响' },
@@ -111,6 +133,15 @@ const CHARM_DEFS = [
   { id: 'cap', name: '瓶盖', rarity: 'R', quip: '翻过来像枚小盾牌' },
   { id: 'clothespin', name: '小木夹', rarity: 'R', quip: '总想夹住一点什么' },
   { id: 'sticker', name: '贴纸', rarity: 'R', quip: '粘上了就舍不得撕' },
+  // ── V7 R 8（旅装新系列；与旧 16 同稀有度，旧在前）──
+  { id: 'luggage_tag', name: '行李牌', rarity: 'R', quip: '背面写着只有风能看懂的名字。' },
+  { id: 'striped_sock', name: '条纹旅行袜', rarity: 'R', quip: '总少一只，另一只正在洗衣机里旅行。' },
+  { id: 'sleep_mask', name: '云朵眼罩', rarity: 'R', quip: '一戴上，白天也能梦见夜里的星星。' },
+  { id: 'film_roll', name: '小胶卷', rarity: 'R', quip: '每按一下快门，就偷偷收走一寸光。' },
+  { id: 'train_whistle', name: '小火车哨', rarity: 'R', quip: '轻轻一吹，整条街都以为火车进站了。' },
+  { id: 'enamel_mug', name: '搪瓷小杯', rarity: 'R', quip: '杯沿磕掉的一小点瓷，是上次露营的纪念。' },
+  { id: 'bus_token', name: '乘车小币', rarity: 'R', quip: '被摸得发亮，却怎么也舍不得花掉。' },
+  { id: 'bandaid', name: '小创可贴', rarity: 'R', quip: '走累了贴上它，连路都变得温柔。' },
 ];
 
 function isObj(v) {
@@ -145,7 +176,7 @@ function buildCharms() {
   }));
 }
 
-/** 40 张 charm 卡面（固定顺序：SSR 8 → SR 16 → R 16；冻结只读）。 */
+/** 64 张 charm 卡面（固定顺序：SSR 16 → SR 24 → R 24；同稀有度旧 40 在前、V7 新 24 在后；冻结只读）。 */
 export const SL_CHARMS = Object.freeze(buildCharms());
 /** 兼容别名（与旧 SL_CARDS 命名对齐；同一个冻结数组）。 */
 export const CHARM_CATALOG = SL_CHARMS;
@@ -264,10 +295,10 @@ function seedKeyOf(seed) {
   return 'capsule-default';
 }
 
-/* ── 本期 UP 小生灵（每 7 天桶轮换 8 只 SSR；投影与抽卡共用同一个函数）──────── */
+/* ── 本期 UP 小生灵（每 7 天桶轮换 16 只 SSR；投影与抽卡共用同一个函数）──────── */
 
 /**
- * 当前本期 UP 的 charm id：按 epoch 毫秒每 7 天切一个桶，8 只 SSR 循环。
+ * 当前本期 UP 的 charm id：按 epoch 毫秒每 7 天切一个桶，16 只 SSR 循环（旧 8 之后接 V7 新 8）。
  * 坏 now（NaN/负数）当 0 处理（第 0 桶 = cloud）。
  */
 export function featuredCharmId(now) {
@@ -299,7 +330,7 @@ export function emptyCapsules() {
  *     发不发 +10 由 second-life.js 依据「旧 gacha 是否存在」决定）；
  *   - 普通对象 → 只清洗，不再发 welcome：
  *       · pulls 0..1e9；srPity 0..9；ssrPity 0..59；guaranteed 只认 true；
- *       · owned 只留 40 个合法 charm id（自有键，挡 __proto__），次数 1..9999；
+ *       · owned 只留 64 个合法 charm id（自有键，挡 __proto__），次数 1..9999；
  *       · welcome 归一为 true（开张 10 张已结清；仅状态字段，不投影）。
  *   - 结果永远全新对象（无共享引用）。
  */
@@ -399,7 +430,7 @@ export function drawCapsules({ capsules, stamps, count, now, seed } = {}) {
     let charmId = '';
     let featured = false;
     if (rarity === 'SSR') {
-      // 大保底：guaranteed=true 直接当期；否则 50% 当期 / 50% 其余 7 只（全池始终在池）
+      // 大保底：guaranteed=true 直接当期；否则 50% 当期 / 50% 其余 15 只（全池始终在池）
       const coin = hashUnit(seedKey + ':' + salt + 'featured');
       const takeFeatured = guaranteed || coin < FEATURED_CHANCE;
       if (takeFeatured) {

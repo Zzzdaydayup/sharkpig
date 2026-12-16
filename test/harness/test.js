@@ -1425,7 +1425,7 @@
     var slots0 = all('[data-v5-bento-slot]');
     var send0 = one('[data-v5-bento-send]');
     check('V5.2 便当 · 3：打开便当盒 → 3 个槽位；未选任何食材时发送按钮禁用、合计为 0，且不重复显示入口/回执',
-      !!one('[data-v5-bento-box]') && !!one('.spg-tiffin-veil') && slots0.length === 3
+      !!one('[data-v5-bento-box]') && !!one('.spg-bv7-veil') && slots0.length === 3
         && slots0.every(function (sl, i) { return sl.getAttribute('data-v5-bento-slot') === String(i); })
         && !!send0 && send0.disabled === true
         && text(one('[data-v5-bento-total-food]')).indexOf('+0') >= 0 && text(one('[data-v5-bento-total-drink]')).indexOf('+0') >= 0
@@ -1454,26 +1454,36 @@
 
     var feedBeforeSend = calls('/feed').length;
     var bentoBeforeSend = calls('/bento').length;
-    if (sendFull) { click(sendFull); await wait(900); }
+    if (sendFull) { click(sendFull); await wait(800); }
     var bentoNew = calls('/bento').slice(bentoBeforeSend);
     var sentBody = bentoNew[0] ? bentoNew[0].body : null;
-    var sendAfter = one('[data-v5-bento-send]');
-    var sentEl = one('[data-v5-bento-sent]');
-    check('V5.2 便当 · 5：点「装好了，交给鸽子」→ 只 POST 一次 /bento，body 恰为 {keys:[...]}；没有 /feed',
+    var tieBtn = one('[data-v5-bento-tie]');
+    var sendTying = one('[data-v5-bento-send]');
+    check('V7 便当 · 5：点「合上盖 · 交给鸽子」→ 只 POST 一次 /bento，body 恰为 {keys:[...]}；没有 /feed；先合盖/系带、未标已寄',
       bentoNew.length === 1 && calls('/feed').length === feedBeforeSend
         && JSON.stringify(sentBody) === JSON.stringify({ keys: ['snack.corn', 'snack.corn', 'drink.tea'] })
-        && !!bentoNew[0] && bentoNew[0].method === 'POST',
-      'bento=' + bentoNew.length + ' feed=' + (calls('/feed').length - feedBeforeSend) + ' body=' + JSON.stringify(sentBody) + ' method=' + (bentoNew[0] && bentoNew[0].method));
-    check('V5.2 便当 · 6：寄出成功后显示「已寄出」+ 已装食物，发送按钮禁用；不会走 /feed',
-      !!sentEl && text(sentEl).indexOf('水果玉米') >= 0 && text(sentEl).indexOf('东方树叶') >= 0
-        && text(sentEl).indexOf('这一趟已经寄出') >= 0
+        && !!bentoNew[0] && bentoNew[0].method === 'POST'
+        && !!tieBtn && text(tieBtn).indexOf('拉紧丝带') >= 0
+        && !one('[data-v5-bento-sent]') && !!sendTying && sendTying.disabled === true
+        && text(sendTying).indexOf('正在系丝带') >= 0,
+      'bento=' + bentoNew.length + ' feed=' + (calls('/feed').length - feedBeforeSend) + ' body=' + JSON.stringify(sentBody)
+        + ' tie=' + !!tieBtn + ' sent=' + !!one('[data-v5-bento-sent]') + ' sendTxt=' + (sendTying ? text(sendTying) : '-'));
+
+    if (tieBtn) { click(tieBtn); await wait(1850); }
+    var sendAfter = one('[data-v5-bento-send]');
+    var sentEl = one('[data-v5-bento-sent]');
+    var pmEl = one('[data-v5-bento-postmark]');
+    check('V7 便当 · 6：点「拉紧丝带」→ 鸽衔便当飞走 → 邮戳「已寄出」落下；已装食物小票 + 按钮锁好；不会走 /feed',
+      !!sentEl && text(sentEl).indexOf('已寄出') >= 0 && text(sentEl).indexOf('水果玉米') >= 0 && text(sentEl).indexOf('东方树叶') >= 0
+        && !!pmEl && text(pmEl).indexOf('已寄出') >= 0
         && !!sendAfter && sendAfter.disabled === true && text(sendAfter).indexOf('已寄出') >= 0
-        && calls('/feed').length === feedBeforeSend,
-      'sent=' + !!sentEl + ' txt=' + text(sentEl) + ' sendTxt=' + (sendAfter ? text(sendAfter) : '-')
+        && calls('/feed').length === feedBeforeSend && !one('[data-v5-bento-tie]'),
+      'sent=' + !!sentEl + ' txt=' + text(sentEl) + ' pm=' + text(pmEl) + ' sendTxt=' + (sendAfter ? text(sendAfter) : '-')
         + ' disabled=' + (sendAfter ? sendAfter.disabled : '-'));
     if (sendAfter) { click(sendAfter); await wait(450); }
     check('V5.2 便当 · 7：已寄出后再点发送按钮 → 不产生第二个 /bento、也不回退到 /feed（一趟一份）',
-      calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend,
+      calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend
+        && !one('[data-v5-bento-tie]'),
       'bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
 
     // 关面板重开（本地 sentLocal 随卸载清掉），只凭服务端 canteen.bento 匹配 tripId 再判「已寄出」。
@@ -1482,20 +1492,22 @@
     poke();
     await wait(1600);
     var remoteOpen = one('[data-v5-bento-open]');
-    if (remoteOpen) { click(remoteOpen); await wait(450); }
+    if (remoteOpen) { click(remoteOpen); await wait(650); }
     var remoteSend = one('[data-v5-bento-send]');
     var remoteAdds = all('[data-v5-bento-item="add"]');
-    check('V5.2 便当 · 8：重开面板后 canteen.bento 匹配 tripId → 仍是已寄出：发送禁用、库存按钮禁用、3 格仍是已装食物',
+    check('V7 便当 · 8：重开面板后 canteen.bento 匹配 tripId → 仍是已寄出：红章/锁态、12 格全禁用、3 格仍是已装食物、入口只一枚',
       !!remoteOpen && !!one('[data-v5-bento-sent]') && !!remoteSend && remoteSend.disabled === true
-        && text(one('[data-v5-bento-sent]')).indexOf('这一趟已经寄出') >= 0
-        && remoteAdds.length === 3 && remoteAdds.every(function (b) { return b.disabled === true; })
+        && text(one('[data-v5-bento-sent]')).indexOf('已寄出') >= 0
+        && !!one('[data-v5-bento-postmark]')
+        && remoteAdds.length === 12 && remoteAdds.every(function (b) { return b.disabled === true; })
         && all('[data-v5-bento-slot]').map(function (sl) { return sl.getAttribute('data-key') || ''; }).join(',') === 'snack.corn,snack.corn,drink.tea'
+        && !one('[data-v5-bento-tie]') && !one('[data-v5-bento-item="remove"]')
         && calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend,
       'open=' + !!remoteOpen + ' sent=' + !!one('[data-v5-bento-sent]') + ' sendDisabled=' + (remoteSend ? remoteSend.disabled : '-')
         + ' adds=' + remoteAdds.map(function (b) { return b.disabled; }).join('/')
         + ' bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
 
-    // 回来后的空饭盒回执（在家）：展示城市 + 食物名 + 「吃光啦」，不挡按钮、不再出现 away/便当入口。
+    // 回来后的空饭盒回执（在家）：食堂边角一枚回执夹（不盖菜单/主按钮/奶蛙）；点开是实体空饭盒回执。
     if (one('[data-v5-bento-close]')) { click(one('[data-v5-bento-close]')); await wait(300); }
     if (one('.spg-close')) { click(one('.spg-close')); await wait(350); }
     var receiptSt = window.__mkState({ openAt: Date.now() + 1200, openPanel: 'canteen', phase: 'idle' });
@@ -1514,17 +1526,50 @@
     await wait(1700);
     var receiptEl = one('[data-v5-bento-receipt]');
     var rText = text(receiptEl);
-    var receiptPE = receiptEl ? getComputedStyle(receiptEl).pointerEvents : '-';
+    var rLabel = receiptEl ? String(receiptEl.getAttribute('aria-label') || '') : '';
+    function rectsOverlap(a, b) { return !!(a && b) && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top); }
     var receiptBtn = one('.spg-actions .spg-btn');
-    check('V5.2 便当 · 9：bentoReceipt 在食堂显示「空饭盒回执」（城市 + 食物名 + 吃光啦），且不挡按钮；在家不再出现 away/便当入口',
-      !!receiptEl && rText.indexOf('空饭盒回执') >= 0 && rText.indexOf('霍巴特') >= 0
-        && rText.indexOf('水果玉米') >= 0 && rText.indexOf('东方树叶') >= 0 && rText.indexOf('吃光啦') >= 0
-        && receiptPE === 'none'
+    var menuBtn = one('.spg-allbtn');
+    var chefEl = one('.spg-chef');
+    var rRect = receiptEl ? receiptEl.getBoundingClientRect() : null;
+    var overlapNames = [];
+    if (rectsOverlap(rRect, receiptBtn && receiptBtn.getBoundingClientRect())) overlapNames.push('actions');
+    if (rectsOverlap(rRect, menuBtn && menuBtn.getBoundingClientRect())) overlapNames.push('menu');
+    if (rectsOverlap(rRect, chefEl && chefEl.getBoundingClientRect())) overlapNames.push('chef');
+    check('V7 便当 · 9：回执夹在食堂边角（不盖菜单/主按钮/奶蛙）；文字含空饭盒回执+霍巴特+吃光啦；在家无 away/便当入口',
+      !!receiptEl && rText.indexOf('空饭盒回执') >= 0 && rText.indexOf('霍巴特') >= 0 && rText.indexOf('吃光啦') >= 0
+        && rLabel.indexOf('水果玉米') >= 0 && rLabel.indexOf('东方树叶') >= 0
+        && rRect && rRect.width >= 36 && rRect.height >= 36 && rRect.width <= 110 && rRect.height <= 95
+        && overlapNames.length === 0
         && !!receiptBtn && receiptBtn.getBoundingClientRect().height > 0
         && !one('[data-v5-bento-away]') && !one('[data-v5-bento-open]') && !one('[data-v5-bento-send]')
         && !one('[data-v5-bento-box]') && !!one('.spg-scene'),
-      'receipt=' + !!receiptEl + ' txt=' + rText + ' pe=' + receiptPE
-        + ' away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]') + ' send=' + !!one('[data-v5-bento-send]'));
+      'receipt=' + !!receiptEl + ' txt=' + rText + ' rect=' + JSON.stringify(rRect && [Math.round(rRect.left), Math.round(rRect.top), Math.round(rRect.width), Math.round(rRect.height)])
+        + ' overlap=' + overlapNames.join(',') + ' away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]'));
+
+    // 点开实体回执：空盒 3 格 + 吃光痕迹 + 城市 + 食物名 + 吃光啦；可关、可再看、Esc 可关。
+    var bentoCallsBeforeReceipt = calls('/bento').length;
+    if (receiptEl) { click(receiptEl); await wait(650); }
+    var rv = one('[data-v5-bento-receipt-view]');
+    var rvText = text(rv);
+    check('V7 便当 · 10：点开「空饭盒回执」= 实体空盒（3 格吃光痕迹）+ 城市 + 食物名 + 吃光啦，可反复看',
+      !!rv && !!one('[data-v5-bento-receipt-empty]') && all('.spg-bv7-ecell').length === 3
+        && rvText.indexOf('空饭盒回执') >= 0 && rvText.indexOf('霍巴特') >= 0 && rvText.indexOf('水果玉米') >= 0
+        && rvText.indexOf('东方树叶') >= 0 && rvText.indexOf('吃光啦') >= 0 && rvText.indexOf('一粒不剩') >= 0
+        && calls('/bento').length === bentoCallsBeforeReceipt,
+      'view=' + !!rv + ' ecells=' + all('.spg-bv7-ecell').length + ' txt=' + rvText.slice(0, 80));
+    if (one('[data-v5-bento-receipt-close]')) { click(one('[data-v5-bento-receipt-close]')); await wait(350); }
+    var rvClosed = !one('[data-v5-bento-receipt-view]');
+    if (one('[data-v5-bento-receipt]')) { click(one('[data-v5-bento-receipt]')); await wait(450); }
+    var rvReopen = !!one('[data-v5-bento-receipt-view]');
+    try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) {}
+    await wait(300);
+    var rvEsc = !one('[data-v5-bento-receipt-view]');
+    // 注：Esc 同时会触发食堂面板既有的「Esc 收面板」监听（50-panels-core），所以 Esc 后整块面板可能一起收起；
+    // 回执本体的关闭/再看以 X 为主证据，Esc 只验证「回执层确实关掉」。
+    check('V7 便当 · 11：回执 X 可关、可再看（回执夹还在）；Esc 也能关掉回执层（既有 Esc 收面板行为不冲突）',
+      rvClosed && rvReopen && rvEsc && !one('[data-v5-bento-receipt-view]') && !one('[data-v5-bento-box]'),
+      'x=' + rvClosed + ' reopen=' + rvReopen + ' esc=' + rvEsc);
 
     finish();
   }

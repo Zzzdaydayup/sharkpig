@@ -1,12 +1,12 @@
 /**
- * test/core/second-life-capsules.test.mjs —— Travel V5 扭蛋机（40 小生灵）+ 三叶草 + 迁移
+ * test/core/second-life-capsules.test.mjs —— Travel V5 扭蛋机 + V7 旅装新系列（64 小生灵）+ 三叶草 + 迁移
  *
  * 单独跑：node --test test/core/second-life-capsules.test.mjs
  * 不启宿主、不读写存档、不联网、不用真实随机；now / seed 全部固定，结果可重放。
  *
  * 覆盖 TRAVEL-V5 §3.4 / §6.1 验收：
- *   · 40 张 charm 目录（8 SSR 小生灵 / 16 SR 小物 / 16 R 小贴纸）：id 顺序 = spec §6.1、名称、quip、image；
- *   · 本期 UP 只从 8 只 SSR 里按 7 天桶轮换；投影与抽卡共用同一个函数；
+ *   · 64 张 charm 目录（16 SSR 小生灵 / 24 SR 小物 / 24 R 小贴纸；旧 40 在前、V7 旅装新 24 在后）：id 顺序、名称、quip、image；
+ *   · 本期 UP 从 16 只 SSR 里按 7 天桶轮换（旧 8 → V7 新 8）；投影与抽卡共用同一个函数；
  *   · 规则与旧 gacha 完全一致：SSR 3% / SR 17% / R 80%；SR+ 10 抽；SSR 60 抽；50/50 + 歪了下次必出；
  *     启程保底（前 10 抽内必出 SSR）；十连=连续 10 单抽且必含 SR+；重复 R+1/SR+3/SSR+10；单抽 1/十连 10；
  *   · 迁移：旧 gacha 存在且 capsules 缺失 → 初始化 capsules、gacha.stamps +10（仅一次）；旧卡/旧计数保留；
@@ -60,13 +60,16 @@ function collectKeys(v, acc = new Set()) {
   return acc;
 }
 
-/** spec §6.1 的 40 个名称（顺序：SSR 8 → SR 16 → R 16）。 */
+/** 64 个名称（顺序：SSR 16 → SR 24 → R 24；同稀有度旧 40 在前、V7 旅装新 24 在后）。 */
 const EXPECT_NAMES = [
   '糖霜云', '月光猫', '纸鹤邮差', '小太阳灯', '露水精灵', '星屑蜗牛', '风铃鳐', '时间茶壶',
+  '行李箱精灵', '地图蛾', '车票虫', '邮戳鸟', '守港小灯塔', '云上缆车', '雨衣精灵', '观星小镜',
   '打鼾茶壶', '海盐瓶', '邮戳印章', '雪球', '音乐盒', '小盆栽', '烛台', '放大镜',
   '小罗盘', '布丁', '风铃', '织毛线的小蜘蛛', '贝壳收音机', '星星罐', '墨水瓶', '旅行枕',
+  '旅行便当盒', '野餐布', '检票小夹', '晴雨小伞', '保温小壶', '地图折页', '旅行水晶球', '手杖先生',
   '小邮票', '纸船', '钥匙圈', '小徽章', '贝壳', '纽扣', '羽毛', '小石子',
   '糖纸', '干花', '车票', '地图碎片', '小铃铛', '瓶盖', '小木夹', '贴纸',
+  '行李牌', '条纹旅行袜', '云朵眼罩', '小胶卷', '小火车哨', '搪瓷小杯', '乘车小币', '小创可贴',
 ];
 const EXPECT_IDS = [...SSR_CHARM_IDS, ...SR_CHARM_IDS, ...R_CHARM_IDS];
 
@@ -142,7 +145,7 @@ function assertPull(pull, { count, beforeStamps, now = T0 }) {
   const cost = count === 1 ? 1 : 10;
   assert.equal(pull.spent, cost, '单抽 1 / 十连 10');
   assert.equal(pull.featuredId, featuredCharmId(now), 'featuredId 必须用与视图同一个函数（charm id）');
-  assert.ok(SSR_CHARM_IDS.includes(pull.featuredId), 'featuredId 必须是 8 只 SSR 之一');
+  assert.ok(SSR_CHARM_IDS.includes(pull.featuredId), 'featuredId 必须是 16 只 SSR 之一');
   assert.equal(typeof pull.gained, 'number');
   assert.ok(Array.isArray(pull.results) && pull.results.length === count);
   let dupSum = 0;
@@ -151,7 +154,7 @@ function assertPull(pull, { count, beforeStamps, now = T0 }) {
     assert.deepEqual(Object.keys(res).sort(), [...RESULT_KEYS].sort(), 'V6 result 字段必须严格为 7 个（含 copies/bond）');
     assert.equal(Object.hasOwn(res, 'cardId'), false, '扭蛋结果用 charmId，不用 cardId');
     const charm = CHARM_BY_ID[res.charmId];
-    assert.ok(charm, '结果 charm 必须在 40 只目录里: ' + res.charmId);
+    assert.ok(charm, '结果 charm 必须在 64 只目录里: ' + res.charmId);
     assert.equal(res.rarity, charm.rarity, 'rarity 必须与卡面一致');
     assert.equal(typeof res.isNew, 'boolean');
     // V6：重复不返邮票（dupStamps 恒 0）；copies=抽后份数；bond=由份数派生的羁绊阶。
@@ -189,17 +192,29 @@ function v4Raw({ stamps = 1, cards = {}, pulls = 10 } = {}) {
   return raw;
 }
 
-/* ── 1. 40 只小生灵目录 ──────────────────────────────────────────────────── */
+/* ── 1. 64 只小生灵目录（旧 40 + V7 旅装 24）──────────────────────────────── */
 
-test('40 张 charm 目录：SSR 8 小生灵 / SR 16 小物 / R 16 小贴纸；id/名称/顺序 = spec §6.1；quip 短句与 charm 图 URL', () => {
-  assert.equal(SL_CHARMS.length, 40);
+test('64 张 charm 目录：SSR 16 小生灵 / SR 24 小物 / R 24 小贴纸；旧 40 在前、V7 新 24 在后；id/名称/顺序 = spec + manifest；quip 与图 URL', () => {
+  assert.equal(SL_CHARMS.length, 64);
   assert.equal(CHARM_CATALOG, SL_CHARMS, 'CHARM_CATALOG 是同一份冻结目录的别名');
-  assert.equal(Object.keys(CHARM_BY_ID).length, 40);
+  assert.equal(Object.keys(CHARM_BY_ID).length, 64);
   assert.ok(Object.isFrozen(SL_CHARMS));
-  assert.deepEqual([...SSR_CHARM_IDS], EXPECT_IDS.slice(0, 8));
-  assert.deepEqual([...SR_CHARM_IDS], EXPECT_IDS.slice(8, 24));
-  assert.deepEqual([...R_CHARM_IDS], EXPECT_IDS.slice(24));
-  assert.equal(new Set(EXPECT_IDS).size, 40);
+  assert.deepEqual([...SSR_CHARM_IDS], EXPECT_IDS.slice(0, 16));
+  assert.deepEqual([...SR_CHARM_IDS], EXPECT_IDS.slice(16, 40));
+  assert.deepEqual([...R_CHARM_IDS], EXPECT_IDS.slice(40));
+  assert.equal(new Set(EXPECT_IDS).size, 64);
+  // V7 新 24 只：与旧 40 不重叠、同稀有度排在旧之后
+  const oldIds = new Set([
+    ...EXPECT_IDS.slice(0, 8), ...EXPECT_IDS.slice(16, 32), ...EXPECT_IDS.slice(40, 56),
+  ]);
+  const newIds = [...EXPECT_IDS.slice(8, 16), ...EXPECT_IDS.slice(32, 40), ...EXPECT_IDS.slice(56)];
+  assert.equal(newIds.length, 24);
+  assert.equal(newIds.every((id) => !oldIds.has(id)), true, 'V7 新 id 不与旧 40 重复');
+  assert.deepEqual(newIds, [
+    'suitcase_sprite', 'atlas_moth', 'ticket_grub', 'postmark_bird', 'harbor_lighthouse', 'cloud_cable', 'raincoat_sprite', 'stargazer',
+    'bento_box', 'picnic_cloth', 'ticket_punch', 'umbrella', 'thermos', 'map_fold', 'snow_globe', 'walking_stick',
+    'luggage_tag', 'striped_sock', 'sleep_mask', 'film_roll', 'train_whistle', 'enamel_mug', 'bus_token', 'bandaid',
+  ]);
 
   const byRarity = { SSR: [], SR: [], R: [] };
   const ids = new Set();
@@ -214,7 +229,7 @@ test('40 张 charm 目录：SSR 8 小生灵 / SR 16 小物 / R 16 小贴纸；id
     assert.equal(CHARM_BY_ID[c.id], c);
     assert.ok(typeof c.name === 'string' && c.name.length > 0);
     assert.ok(typeof c.quip === 'string' && c.quip.length > 0, '每只 charm 都要有怪癖短句: ' + c.id);
-    assert.ok(Array.from(c.quip).length <= 24, '怪癖短句要短（≤24 字）: ' + c.id);
+    assert.ok(Array.from(c.quip).length <= 32, '怪癖短句要短（≤32 字，V7 旅装最长 25 字）: ' + c.id);
     assert.equal(/[\r\n]/.test(c.name + c.quip), false, 'charm 卡面必须单行: ' + c.id);
     assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png', 'charm 图 URL: ' + c.id);
     assert.ok(!/undefined|null|\[object/.test(c.name + c.quip));
@@ -222,18 +237,27 @@ test('40 张 charm 目录：SSR 8 小生灵 / SR 16 小物 / R 16 小贴纸；id
   }
   assert.deepEqual(
     { SSR: byRarity.SSR.length, SR: byRarity.SR.length, R: byRarity.R.length },
-    { SSR: 8, SR: 16, R: 16 },
-    'charm 池必须 8 SSR / 16 SR / 16 R',
+    { SSR: 16, SR: 24, R: 24 },
+    'charm 池必须 16 SSR / 24 SR / 24 R',
   );
-  // 顺序固定：SSR 8 → SR 16 → R 16；id 与名称严格按 spec §6.1 顺序
+  // 顺序固定：SSR 16 → SR 24 → R 24；同稀有度旧 40 在前、V7 新 24 在后
   assert.deepEqual(SL_CHARMS.map((c) => c.id), EXPECT_IDS);
   assert.deepEqual(SL_CHARMS.map((c) => c.name), EXPECT_NAMES);
-  assert.deepEqual(SL_CHARMS.slice(0, 8).map((c) => c.rarity), Array(8).fill('SSR'));
-  assert.deepEqual(SL_CHARMS.slice(8, 24).map((c) => c.rarity), Array(16).fill('SR'));
-  assert.deepEqual(SL_CHARMS.slice(24).map((c) => c.rarity), Array(16).fill('R'));
-  // 怪癖短句不重复、不写长文案；都是单句（不换行）
-  assert.equal(new Set(SL_CHARMS.map((c) => c.quip)).size, 40, '40 条怪癖短句应各不相同');
-  for (const c of SL_CHARMS) assert.ok(Array.from(c.quip).length <= 24);
+  assert.deepEqual(SL_CHARMS.slice(0, 16).map((c) => c.rarity), Array(16).fill('SSR'));
+  assert.deepEqual(SL_CHARMS.slice(16, 40).map((c) => c.rarity), Array(24).fill('SR'));
+  assert.deepEqual(SL_CHARMS.slice(40).map((c) => c.rarity), Array(24).fill('R'));
+  assert.equal(SL_CHARMS[0].id, 'cloud', '旧 40 第一只仍在最前');
+  assert.equal(SL_CHARMS[8].id, 'suitcase_sprite', 'V7 SSR 紧接旧 SSR 之后');
+  assert.equal(SL_CHARMS[16].id, 'snore_pot', '旧 SR 在 SSR 之后、V7 SR 之前');
+  assert.equal(SL_CHARMS[40].id, 'stamp', '旧 R 在 V7 R 之前');
+  // 怪癖短句不重复、不写长文案；都是单句（不换行）；V7 用 manifest 原文（最长 25 字）
+  assert.equal(new Set(SL_CHARMS.map((c) => c.quip)).size, 64, '64 条怪癖短句应各不相同');
+  for (const c of SL_CHARMS) assert.ok(Array.from(c.quip).length <= 32);
+  // V7 旅装：抽几只核对 name/quip/rarity 与 manifest 一致（不截断）
+  assert.deepEqual([CHARM_BY_ID.suitcase_sprite.name, CHARM_BY_ID.suitcase_sprite.rarity, CHARM_BY_ID.suitcase_sprite.quip], ['行李箱精灵', 'SSR', '总想再塞进一件小东西，箱子合上时还会满足地打个嗝。']);
+  assert.deepEqual([CHARM_BY_ID.bento_box.name, CHARM_BY_ID.bento_box.rarity, CHARM_BY_ID.bento_box.quip], ['旅行便当盒', 'SR', '盖子一掀开，香味先替它打招呼。']);
+  assert.deepEqual([CHARM_BY_ID.bandaid.name, CHARM_BY_ID.bandaid.rarity, CHARM_BY_ID.bandaid.quip], ['小创可贴', 'R', '走累了贴上它，连路都变得温柔。']);
+  for (const id of newIds) assert.equal(CHARM_BY_ID[id].image, '/sharkpig-games/life/art/charm-' + id + '.png', 'V7 图 URL 同规则 charm-<id>.png: ' + id);
   // 不是旧 132 卡换皮：旧卡 ID 全带 kind: 前缀，charm id 全是纯 id（无前缀），两组 ID 不相交
   assert.equal(SL_CARDS.every((x) => x.id.includes(':')), true, '旧 132 卡 ID 形如 kind:<id>');
   assert.equal(SL_CHARMS.some((c) => SL_CARDS.some((x) => x.id === c.id)), false, 'charm id 不与旧卡 ID 重名');
@@ -259,24 +283,30 @@ test('40 张 charm 目录：SSR 8 小生灵 / SR 16 小物 / R 16 小贴纸；id
   assert.deepEqual(Cap.bondsOf({ cloud: 1, moon_cat: 2, crane: 3, dew: 4, nope: 2 }), { cloud: 1, moon_cat: 2, crane: 2, dew: 3 });
 });
 
-/* ── 2. 本期 UP：8 只 SSR 每 7 天桶轮换；投影/抽卡同一函数 ──────────────────── */
+/* ── 2. 本期 UP：16 只 SSR 每 7 天桶轮换（旧 8 → V7 新 8）；投影/抽卡同一函数 ── */
 
-test('本期 UP：8 只 SSR 每 7 天桶轮换；同桶稳定；投影与抽卡共用同一函数；坏 now 安全', () => {
-  for (let b = 0; b < 24; b++) {
+test('本期 UP：16 只 SSR 每 7 天桶轮换（旧 8 之后接 V7 新 8）；同桶稳定；投影与抽卡共用同一函数；坏 now 安全', () => {
+  for (let b = 0; b < 40; b++) {
     const t = b * WEEK + Math.floor(WEEK / 2);
-    assert.equal(featuredCharmId(t), SSR_CHARM_IDS[b % 8], '第 ' + b + ' 桶');
-    assert.equal(featuredCharm(t).id, SSR_CHARM_IDS[b % 8]);
+    assert.equal(featuredCharmId(t), SSR_CHARM_IDS[b % 16], '第 ' + b + ' 桶');
+    assert.equal(featuredCharm(t).id, SSR_CHARM_IDS[b % 16]);
   }
   const b = Math.floor(T0 / WEEK);
   const start = b * WEEK;
-  assert.equal(featuredCharmId(start), SSR_CHARM_IDS[b % 8]);
-  assert.equal(featuredCharmId(start + WEEK - 1), SSR_CHARM_IDS[b % 8], '桶内最后一毫秒仍属本桶');
-  assert.equal(featuredCharmId(start + WEEK), SSR_CHARM_IDS[(b + 1) % 8], '下一毫秒换桶');
+  assert.equal(featuredCharmId(start), SSR_CHARM_IDS[b % 16]);
+  assert.equal(featuredCharmId(start + WEEK - 1), SSR_CHARM_IDS[b % 16], '桶内最后一毫秒仍属本桶');
+  assert.equal(featuredCharmId(start + WEEK), SSR_CHARM_IDS[(b + 1) % 16], '下一毫秒换桶');
   assert.notEqual(featuredCharmId(start), featuredCharmId(start + WEEK));
-  // 8 个连续桶恰好覆盖 8 只 SSR（轮换完整）
-  const cycle = new Set(Array.from({ length: 8 }, (_, i) => featuredCharmId(start + i * WEEK)));
-  assert.equal(cycle.size, 8);
+  // 16 个连续桶恰好覆盖 16 只 SSR（旧 8 + V7 新 8，轮换完整；第 16 桶回到 cloud）
+  const cycle = new Set(Array.from({ length: 16 }, (_, i) => featuredCharmId(start + i * WEEK)));
+  assert.equal(cycle.size, 16);
   assert.deepEqual([...cycle].sort(), [...SSR_CHARM_IDS].sort());
+  assert.equal(featuredCharmId(8 * WEEK), 'suitcase_sprite', '旧 8 只之后接 V7 新 8 只（epoch 第 8 桶=行李箱精灵）');
+  assert.equal(featuredCharmId(15 * WEEK), 'stargazer', 'V7 新 8 只最后一只是观星小镜');
+  assert.equal(featuredCharmId(16 * WEEK), 'cloud', '第 16 桶回到旧第一只 cloud（16 桶循环）');
+  assert.equal(featuredCharmId(start + 16 * WEEK), featuredCharmId(start), '16 桶循环');
+  assert.ok(SSR_CHARM_IDS.includes('stargazer'));
+  assert.equal(featuredCharmId(T0), featuredCharmId(T0));
   // 坏 now：NaN / 负数 / undefined / 字符串 → 当 0（第 0 桶 = cloud）
   for (const bad of [NaN, -1, -WEEK, undefined, null, 'later', Infinity]) {
     assert.equal(featuredCharmId(bad), 'cloud', '坏 now 当 0 处理: ' + String(bad));
@@ -471,7 +501,7 @@ test('三叶草清洗：默认 3、0..3 夹紧、坏值回落；capsules 坏档�
   assert.equal(normalizeCapsules({ welcome: false }).welcome, true, '归一后 welcome 恒为 true');
   assert.equal(normalizeCapsules({ welcome: 'no' }).welcome, true);
 
-  // owned：只留 40 只合法 charm；次数 1..9999；0/负/坏值/非法 id 丢弃
+  // owned：只留 64 只合法 charm；次数 1..9999；0/负/坏值/非法 id 丢弃
   const owned = normalizeCapsules({
     pulls: 1,
     owned: {
@@ -702,10 +732,11 @@ test('余额不足 no-stamps / 非法 count bad-count：不扣票、不改状态
   assert.equal(drawCapsules({ capsules: FRESH_CAPS, stamps: 9, count: 10, now: T0, seed: 'pure-nine' }).reason, 'no-stamps');
 });
 
-/* ── 5. 基础概率 / 当期 50/50 / 40 只可达 ─────────────────────────────────── */
+/* ── 5. 基础概率 / 当期 50/50 / 64 只可达（16 SSR / 24 SR / 24 R）──────────── */
 
-test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；40 只全部可达；SSR 只出 8 只', () => {
-  const N = 6000;
+test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；64 只全部可达；SSR 只出 16 只；V7 新 24 只也在池里', () => {
+  // 16 SSR 中 1 只当期、其余 15 只分 50% → 每只非当期约 0.1%；N=12000 时每只期望 ~12 次，保证可达
+  const N = 12000;
   const rc = { SSR: 0, SR: 0, R: 0 };
   const ssrFeat = { yes: 0, no: 0 };
   const seen = new Map();
@@ -741,14 +772,20 @@ test('基础概率：SSR 3% / SR 17% / R 80%；SSR 当期约 50%；40 只全部�
   const pFeat = ssrFeat.yes / ssrTotal;
   assert.ok(pFeat >= 0.32 && pFeat <= 0.68, 'SSR 当期概率应约 50%，实际 ' + (pFeat * 100).toFixed(1) + '%');
 
-  // 池可达：40 只全部出现过（8 SSR + 16 SR + 16 R）；SSR 池只出 8 只小生灵
+  // 池可达：64 只全部出现过（16 SSR + 24 SR + 24 R）；SSR 池只出 16 只小生灵（含 V7 新 8）
   for (const c of SL_CHARMS) assert.ok(seen.get(c.id) > 0, '扭蛋池里应能抽到: ' + c.id);
-  assert.equal(seen.size, 40, '40 只全部可达');
-  assert.equal(ssrSeen.size, 8);
-  assert.equal(ssrNonRare.size, 0, 'SSR 只会出 8 只 SSR 小生灵: ' + [...ssrNonRare].join(','));
-  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'SSR').length, 8);
-  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'SR').length, 16);
-  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'R').length, 16);
+  assert.equal(seen.size, 64, '64 只全部可达');
+  assert.equal(ssrSeen.size, 16);
+  assert.equal(ssrNonRare.size, 0, 'SSR 只会出 16 只 SSR 小生灵: ' + [...ssrNonRare].join(','));
+  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'SSR').length, 16);
+  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'SR').length, 24);
+  assert.equal([...seen.keys()].filter((id) => CHARM_BY_ID[id].rarity === 'R').length, 24);
+  // V7 新 24 只（8 SSR + 8 SR + 8 R）全部可达
+  for (const id of ['suitcase_sprite', 'atlas_moth', 'ticket_grub', 'postmark_bird', 'harbor_lighthouse', 'cloud_cable', 'raincoat_sprite', 'stargazer',
+    'bento_box', 'picnic_cloth', 'ticket_punch', 'umbrella', 'thermos', 'map_fold', 'snow_globe', 'walking_stick',
+    'luggage_tag', 'striped_sock', 'sleep_mask', 'film_roll', 'train_whistle', 'enamel_mug', 'bus_token', 'bandaid']) {
+    assert.ok(seen.get(id) > 0, 'V7 新系列可抽到: ' + id);
+  }
 });
 
 /* ── 6. 保底：启程 10 抽 SSR / SR+ 10 抽 / SSR 60 抽 / 大保底 50-50 ─────────── */
@@ -820,7 +857,7 @@ test('启程保底：前 10 抽内必出 SSR；前 9 抽已出 SSR 不重复强�
     assert.equal(r.capsules.ssrPity, 0);
     assert.equal(r.capsules.srPity, 0);
     assert.equal(r.capsules.guaranteed, !r.pull.results[0].featured, '启程 SSR 也走 50/50 大保底：歪了 → guaranteed=true');
-    assert.ok(SSR_CHARM_IDS.includes(r.pull.results[0].charmId), '启程 SSR 只会是 8 只 SSR 小生灵之一');
+    assert.ok(SSR_CHARM_IDS.includes(r.pull.results[0].charmId), '启程 SSR 只会是 16 只 SSR 小生灵之一');
     const B2 = { ...B, srPity: 9 };
     const r2 = drawCapsules({ capsules: B2, stamps: 5, count: 1, now: T0, seed: seedR9 });
     assert.equal(r2.pull.results[0].rarity, 'SSR', '启程保底（SSR）优先于 SR+ 保底');
@@ -1040,7 +1077,7 @@ test('计数跨调用延续：R 累加两条、SR 清 srPity、SSR 清两条；�
   assert.equal(miss.pull.results[0].rarity, 'SSR');
   assert.equal(miss.pull.results[0].featured, false, '歪了');
   assert.notEqual(miss.pull.results[0].charmId, featuredCharmId(T0));
-  assert.ok(SSR_CHARM_IDS.includes(miss.pull.results[0].charmId), '歪到的仍是 8 只 SSR 之一');
+  assert.ok(SSR_CHARM_IDS.includes(miss.pull.results[0].charmId), '歪到的仍是 16 只 SSR 之一');
   assert.equal(miss.capsules.guaranteed, true, '歪了 → 下次 SSR 必为当期');
   // 中间非 SSR：大保底不清除、计数继续
   const nonSeed = findSeed(miss.capsules, 100, 'R', { now: week2 });
@@ -1134,7 +1171,7 @@ test('V6 重复不返邮票：NEW/×N/copies/bond（1 初见 / 2–3 熟悉 / �
   assert.equal(dup.pull.results[0].bond, 2, '2 份 → 熟悉(2)');
   assert.equal(dup.capsules.guaranteed, true, '歪了 → 大保底仍生效（与换邮票无关）');
 
-  // 全 40 只已拥有 → 十连十张全重复；gained/dupStamps/×N/账目守恒（state 层，票从 gacha.stamps 共享）
+  // 全 64 只已拥有 → 十连十张全重复；gained/dupStamps/×N/账目守恒（state 层，票从 gacha.stamps 共享）
   const allOwned = Object.fromEntries(SL_CHARMS.map((c) => [c.id, 1]));
   const st = mkState({ gacha: { stamps: 100 }, capsules: { pulls: 10, owned: allOwned } });
   const ten = pullCapsules(st, { count: 10, now: T0, seed: 'capsule-dup-ten' });
@@ -1155,7 +1192,7 @@ test('V6 重复不返邮票：NEW/×N/copies/bond（1 初见 / 2–3 熟悉 / �
   assert.equal(ten.secondLife.gacha.stamps, 90, '共享邮票：gacha.stamps = 90');
   assert.equal(ten.secondLife.capsules.pulls, 20);
   for (const [id, n] of Object.entries(occ)) assert.equal(ten.secondLife.capsules.owned[id], 1 + n, '×N 记录累加: ' + id);
-  assert.equal(Object.values(ten.secondLife.capsules.owned).reduce((a, b) => a + b, 0), 40 + 10, '总获得次数 = 原 40 + 本次 10');
+  assert.equal(Object.values(ten.secondLife.capsules.owned).reduce((a, b) => a + b, 0), 64 + 10, '总获得次数 = 原 64 + 本次 10');
   assert.deepEqual(ten.secondLife.gacha.cards, {}, '扭蛋不写旧 132 卡册');
   assert.equal(ten.secondLife.gacha.pulls, 0);
 
@@ -1383,7 +1420,7 @@ test('V6 三叶草归来：0/1/2 株归来都补到 3；归来给 cloverWallet+6
 
 /* ── 9. 视图：capsules/clovers 投影与旧 gacha 保留 ─────────────────────────── */
 
-test('视图 capsules/clovers：字段严格、40 catalog、featured 轮换、owned/ownedCount、stamps 镜像、rules/beginnerSSR；抽卡与采草后同步；不泄露内部', () => {
+test('视图 capsules/clovers：字段严格、64 catalog、featured 轮换、owned/ownedCount、stamps 镜像、rules/beginnerSSR；抽卡与采草后同步；不泄露内部', () => {
   const fresh = { secondLife: emptySecondLife(), inventory: {} };
   const now = T0;
   const v = secondLifeView(fresh, now);
@@ -1401,21 +1438,21 @@ test('视图 capsules/clovers：字段严格、40 catalog、featured 轮换、ow
   assert.deepEqual(v.capsules.rules, RULES_EXPECT, 'capsules.rules 必须严格符合契约（含 cloverStamps/cloverMax）');
   assert.equal(v.capsules.rules.beginnerSSR, 10);
   assert.equal(Object.hasOwn(v.capsules, 'welcome'), false, 'welcome 只存状态，不投影');
-  assert.equal(v.capsules.catalog.length, 40);
+  assert.equal(v.capsules.catalog.length, 64);
   for (const c of v.capsules.catalog) {
     assert.deepEqual(Object.keys(c).sort(), [...CHARM_KEYS].sort());
     assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png');
     assert.ok(c.name && c.quip);
-    assert.ok(Array.from(c.quip).length <= 24);
+    assert.ok(Array.from(c.quip).length <= 32);
   }
-  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'SSR').length, 8);
-  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'SR').length, 16);
-  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'R').length, 16);
+  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'SSR').length, 16);
+  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'SR').length, 24);
+  assert.equal(v.capsules.catalog.filter((c) => c.rarity === 'R').length, 24);
   const feat = v.capsules.catalog.find((c) => c.id === v.capsules.featuredId);
   assert.ok(feat, 'featured 必须在 catalog 里');
   assert.deepEqual(v.capsules.featured, feat, 'featured 是 catalog 里的同一张');
   assert.equal(v.capsules.featured.rarity, 'SSR');
-  assert.ok(SSR_CHARM_IDS.includes(v.capsules.featuredId), 'featured 只从 8 只 SSR 里出');
+  assert.ok(SSR_CHARM_IDS.includes(v.capsules.featuredId), 'featured 只从 16 只 SSR 里出');
   // 旧 gacha 投影仍完整（132 张旧卡 + 旧规则）
   assert.equal(v.gacha.catalog.length, 132);
   assert.equal(v.gacha.catalog.filter((c) => c.rarity === 'SSR').length, 12);
@@ -1447,14 +1484,14 @@ test('视图 capsules/clovers：字段严格、40 catalog、featured 轮换、ow
   assert.deepEqual(v2.gacha.owned, {});
   assert.equal(v2.gacha.pulls, 0);
 
-  // 跨周：本期 UP 换一只（8 只循环）；catalog 仍是同一 40 只（全池始终在）；计数/卡册/邮票不变
+  // 跨周：本期 UP 换一只（16 只循环）；catalog 仍是同一 64 只（全池始终在）；计数/卡册/邮票不变
   const week2 = T0 + WEEK;
   const v3 = secondLifeView(st, week2);
   assert.notEqual(v3.capsules.featuredId, v2.capsules.featuredId, '跨周 → 本期 UP 换一只');
   assert.equal(v3.capsules.featuredId, featuredCharmId(week2));
   assert.equal(v3.capsules.featured.id, featuredCharmId(week2));
   assert.deepEqual(v3.capsules.catalog.map((c) => c.id), v2.capsules.catalog.map((c) => c.id), 'catalog 不随期变化');
-  assert.equal(v3.capsules.catalog.length, 40);
+  assert.equal(v3.capsules.catalog.length, 64);
   assert.equal(v3.capsules.stamps, v2.capsules.stamps);
   assert.equal(v3.capsules.pulls, v2.capsules.pulls);
   assert.equal(v3.capsules.srPity, v2.capsules.srPity);
@@ -1506,10 +1543,10 @@ test('视图 capsules/clovers：字段严格、40 catalog、featured 轮换、ow
   assert.equal(v5.capsules.rules.rates.SSR, 3);
   assert.equal(v5.capsules.owned[firstOwned], r.secondLife.capsules.owned[firstOwned]);
 
-  // 坏 now / 坏状态：安全默认（40 张、10 票、clovers 3、capsules 空）
+  // 坏 now / 坏状态：安全默认（64 张、10 票、clovers 3、capsules 空）
   for (const badState of [null, undefined, 42, 'x', [], {}, { secondLife: 'bad' }, { secondLife: { capsules: 'bad', gacha: 'bad', clovers: 'bad' } }]) {
     const vv = secondLifeView(badState, NaN);
-    assert.equal(vv.capsules.catalog.length, 40);
+    assert.equal(vv.capsules.catalog.length, 64);
     assert.equal(vv.capsules.stamps, 10, '缺胶囊/坏档 → 起始 10');
     assert.equal(vv.capsules.pulls, 0);
     assert.equal(vv.capsules.featuredId, featuredCharmId(0));

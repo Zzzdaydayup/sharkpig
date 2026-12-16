@@ -433,12 +433,65 @@
     sign.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;' +
       'padding:10px 14px;border-radius:12px;background:linear-gradient(180deg,rgba(255,235,205,.16),rgba(0,0,0,.26)),repeating-linear-gradient(90deg,#5b3a22 0 16px,#543420 16px 22px,#603e26 22px 38px);' +
       'border:3px solid #d9c49a;color:#f7ecd7;text-align:center;font:700 14px/1.4 "Microsoft YaHei UI",sans-serif;' +
-      'text-shadow:0 2px 0 rgba(0,0,0,.5);box-shadow:0 10px 22px rgba(0,0,0,.38);pointer-events:none;';
+      'text-shadow:0 2px 0 rgba(0,0,0,.5);box-shadow:0 10px 22px rgba(0,0,0,.38);pointer-events:auto;cursor:grab;touch-action:none;user-select:none;';
     sign.innerHTML = '<div id="spg-desk-sign-head" style="width:34px;height:34px;margin:0 auto 4px;border-radius:50%;background:#f6ecd8 center/cover no-repeat;"></div>' +
       '<div>出门啦</div><div id="spg-desk-sign-day" style="font-size:12px;color:#f0d9ae">第 1 天</div>';
     stage.appendChild(sign);
     const signHead = sign.querySelector('#spg-desk-sign-head');
     const signDay = sign.querySelector('#spg-desk-sign-day');
+    // V7：浮窗里的「出门啦」木牌也能拖到任意位置（存本机；双击回中间）。
+    sign.title = '拖动木牌可换位置，双击归位';
+    const DSIGN_KEY = 'sharkpig-games:desk-sign-pos-v1';
+    let dsPos = null;
+    try {
+      const dsRaw = window.localStorage.getItem(DSIGN_KEY);
+      if (dsRaw) {
+        const ds = JSON.parse(dsRaw);
+        if (ds && Number.isFinite(Number(ds.x)) && Number.isFinite(Number(ds.y))) dsPos = { x: Number(ds.x), y: Number(ds.y) };
+      }
+    } catch { /* ignore */ }
+    const applyDsPos = () => {
+      if (!dsPos) { sign.style.left = '50%'; sign.style.top = '50%'; return; }
+      sign.style.left = (Math.max(0.04, Math.min(0.96, dsPos.x)) * 100) + '%';
+      sign.style.top = (Math.max(0.06, Math.min(0.94, dsPos.y)) * 100) + '%';
+    };
+    applyDsPos();
+    let dsDrag = null;
+    sign.addEventListener('pointerdown', (ev) => {
+      if (ev.button != null && ev.button !== 0) return;
+      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
+      const sr = stage.getBoundingClientRect();
+      const r = sign.getBoundingClientRect();
+      dsDrag = { id: ev.pointerId, startX: ev.clientX, startY: ev.clientY, cx: r.left + r.width / 2 - sr.left, cy: r.top + r.height / 2 - sr.top, sw: sr.width || 1, sh: sr.height || 1, moved: false };
+      try { sign.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      sign.style.cursor = 'grabbing';
+    });
+    sign.addEventListener('pointermove', (ev) => {
+      if (!dsDrag || ev.pointerId !== dsDrag.id) return;
+      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
+      const dx = ev.clientX - dsDrag.startX;
+      const dy = ev.clientY - dsDrag.startY;
+      if (!dsDrag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      dsDrag.moved = true;
+      dsPos = { x: Math.max(0.04, Math.min(0.96, (dsDrag.cx + dx) / dsDrag.sw)), y: Math.max(0.06, Math.min(0.94, (dsDrag.cy + dy) / dsDrag.sh)) };
+      applyDsPos();
+    });
+    const dsEnd = (ev) => {
+      if (!dsDrag) return;
+      try { if (sign.releasePointerCapture && ev && ev.pointerId != null) sign.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+      try { ev.stopPropagation(); } catch { /* ignore */ }
+      sign.style.cursor = 'grab';
+      if (dsDrag.moved) { try { window.localStorage.setItem(DSIGN_KEY, JSON.stringify(dsPos)); } catch { /* ignore */ } }
+      dsDrag = null;
+    };
+    sign.addEventListener('pointerup', dsEnd);
+    sign.addEventListener('pointercancel', dsEnd);
+    sign.addEventListener('dblclick', (ev) => {
+      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
+      dsPos = null;
+      try { window.localStorage.removeItem(DSIGN_KEY); } catch { /* ignore */ }
+      applyDsPos();
+    });
     try { signHead.style.backgroundImage = 'url(' + API + '/travel/art/desk-sign-head.jpg?v=4)'; } catch { /* ignore */ }
 
     window.setInterval(async () => {

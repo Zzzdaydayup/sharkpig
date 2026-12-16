@@ -1,0 +1,2003 @@
+{
+  "summary": {
+    "total": 32,
+    "ok": 32,
+    "failed": [],
+    "warnings": {
+      "charm-postmark_bird": [
+        "边界平均亮度 211（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-thermos": [
+        "边界平均亮度 222（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-snow_globe": [
+        "边界平均亮度 220（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-walking_stick": [
+        "边界平均亮度 210（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-sleep_mask": [
+        "内部透明洞占 bbox 11.8%（确认不是抠图误伤）",
+        "边界平均亮度 216（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-film_roll": [
+        "边界平均亮度 218（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-train_whistle": [
+        "边界平均亮度 214（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "charm-enamel_mug": [
+        "边界平均亮度 220（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "trip-cloud": [
+        "边界平均亮度 232（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "trip-moon_cat": [
+        "边界平均亮度 210（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "trip-star_snail": [
+        "边界平均亮度 208（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "trip-tea_time": [
+        "边界平均亮度 219（疑似 RAW 自带的白色贴纸边）"
+      ]
+    },
+    "bytes_total": 4236904,
+    "kb_total": 4138,
+    "kb_min": 99.0,
+    "kb_max": 149.8,
+    "by_kind": {
+      "charm:SSR": 8,
+      "charm:SR": 8,
+      "charm:R": 8,
+      "trip:SSR": 8
+    }
+  },
+  "rows": [
+    {
+      "key": "charm-suitcase_sprite",
+      "id": "suitcase_sprite",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "行李箱精灵",
+      "quirk": "总想再塞进一件小东西，箱子合上时还会满足地打个嗝。",
+      "path": "assets/travel/v7/charm-suitcase_sprite.png",
+      "bytes": 101405,
+      "kb": 99.0,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 54.6,
+        "semi_pct": 2.8,
+        "opaque_pct": 42.6,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 9826,
+      "edge_lum": 132.2,
+      "bbox": [
+        33,
+        63,
+        475,
+        449
+      ],
+      "content_pct": {
+        "w": 86.3,
+        "h": 75.4
+      },
+      "margins_px": [
+        33,
+        63,
+        37,
+        63
+      ],
+      "center_offset_px": [
+        -2.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 1738,
+        "largest_px": 1481,
+        "pct_of_bbox": 1.02
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-atlas_moth",
+      "id": "atlas_moth",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "地图蛾",
+      "quirk": "夜里沿着虚线飞，翅膀上的山和海会泛起微光。",
+      "path": "assets/travel/v7/charm-atlas_moth.png",
+      "bytes": 150740,
+      "kb": 147.2,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 71.7,
+        "semi_pct": 2.1,
+        "opaque_pct": 26.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 131903,
+      "edge_lum": 192.0,
+      "bbox": [
+        35,
+        109,
+        476,
+        403
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 57.4
+      },
+      "margins_px": [
+        35,
+        109,
+        36,
+        109
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 2,
+        "largest_px": 1,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-ticket_grub",
+      "id": "ticket_grub",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "车票虫",
+      "quirk": "每爬过一站，身体就悄悄长出一截新票根。",
+      "path": "assets/travel/v7/charm-ticket_grub.png",
+      "bytes": 152078,
+      "kb": 148.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 62.6,
+        "semi_pct": 2.9,
+        "opaque_pct": 34.5,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 3,
+      "hidden_rgb_nonzero": 137809,
+      "edge_lum": 127.1,
+      "bbox": [
+        34,
+        50,
+        478,
+        460
+      ],
+      "content_pct": {
+        "w": 86.7,
+        "h": 80.1
+      },
+      "margins_px": [
+        34,
+        50,
+        34,
+        52
+      ],
+      "center_offset_px": [
+        0.0,
+        -1.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-postmark_bird",
+      "id": "postmark_bird",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "邮戳鸟",
+      "quirk": "落在谁的信上，就给谁盖一枚看不见的邮戳。",
+      "path": "assets/travel/v7/charm-postmark_bird.png",
+      "bytes": 109370,
+      "kb": 106.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 55.2,
+        "semi_pct": 2.8,
+        "opaque_pct": 42.0,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 14337,
+      "edge_lum": 210.6,
+      "bbox": [
+        39,
+        36,
+        472,
+        475
+      ],
+      "content_pct": {
+        "w": 84.6,
+        "h": 85.7
+      },
+      "margins_px": [
+        39,
+        36,
+        40,
+        37
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 211（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-harbor_lighthouse",
+      "id": "harbor_lighthouse",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "守港小灯塔",
+      "quirk": "总在等一艘晚归的小船，灯一亮就精神百倍。",
+      "path": "assets/travel/v7/charm-harbor_lighthouse.png",
+      "bytes": 151890,
+      "kb": 148.3,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 67.7,
+        "semi_pct": 2.5,
+        "opaque_pct": 29.9,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 1,
+      "hidden_rgb_nonzero": 159285,
+      "edge_lum": 167.2,
+      "bbox": [
+        56,
+        33,
+        455,
+        479
+      ],
+      "content_pct": {
+        "w": 77.9,
+        "h": 87.1
+      },
+      "margins_px": [
+        56,
+        33,
+        57,
+        33
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 7,
+        "largest_px": 2,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-cloud_cable",
+      "id": "cloud_cable",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "云上缆车",
+      "quirk": "上坡时慢吞吞，下坡时忍不住哼起歌。",
+      "path": "assets/travel/v7/charm-cloud_cable.png",
+      "bytes": 138004,
+      "kb": 134.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 61.2,
+        "semi_pct": 4.4,
+        "opaque_pct": 34.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 136408,
+      "edge_lum": 153.2,
+      "bbox": [
+        34,
+        44,
+        480,
+        467
+      ],
+      "content_pct": {
+        "w": 87.1,
+        "h": 82.6
+      },
+      "margins_px": [
+        34,
+        44,
+        32,
+        45
+      ],
+      "center_offset_px": [
+        1.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 993,
+        "largest_px": 954,
+        "pct_of_bbox": 0.53
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-raincoat_sprite",
+      "id": "raincoat_sprite",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "雨衣精灵",
+      "quirk": "只在下雨天出门，喜欢把雨声折起来收进口袋。",
+      "path": "assets/travel/v7/charm-raincoat_sprite.png",
+      "bytes": 133802,
+      "kb": 130.7,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 68.9,
+        "semi_pct": 3.6,
+        "opaque_pct": 27.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 160204,
+      "edge_lum": 123.6,
+      "bbox": [
+        98,
+        35,
+        413,
+        476
+      ],
+      "content_pct": {
+        "w": 61.5,
+        "h": 86.1
+      },
+      "margins_px": [
+        98,
+        35,
+        99,
+        36
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 248,
+        "largest_px": 243,
+        "pct_of_bbox": 0.18
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-stargazer",
+      "id": "stargazer",
+      "kind": "charm",
+      "rarity": "SSR",
+      "name": "观星小镜",
+      "quirk": "白天打盹，夜里踮着脚找最亮的那颗星。",
+      "path": "assets/travel/v7/charm-stargazer.png",
+      "bytes": 104891,
+      "kb": 102.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 63.7,
+        "semi_pct": 5.0,
+        "opaque_pct": 31.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 18867,
+      "edge_lum": 115.9,
+      "bbox": [
+        39,
+        33,
+        473,
+        479
+      ],
+      "content_pct": {
+        "w": 84.8,
+        "h": 87.1
+      },
+      "margins_px": [
+        39,
+        33,
+        39,
+        33
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 1523,
+        "largest_px": 1323,
+        "pct_of_bbox": 0.79
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-bento_box",
+      "id": "bento_box",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "旅行便当盒",
+      "quirk": "盖子一掀开，香味先替它打招呼。",
+      "path": "assets/travel/v7/charm-bento_box.png",
+      "bytes": 119894,
+      "kb": 117.1,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 67.0,
+        "semi_pct": 2.2,
+        "opaque_pct": 30.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 136769,
+      "edge_lum": 126.1,
+      "bbox": [
+        51,
+        75,
+        461,
+        437
+      ],
+      "content_pct": {
+        "w": 80.1,
+        "h": 70.7
+      },
+      "margins_px": [
+        51,
+        75,
+        51,
+        75
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 30,
+        "largest_px": 30,
+        "pct_of_bbox": 0.02
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-picnic_cloth",
+      "id": "picnic_cloth",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "野餐布",
+      "quirk": "只要铺开来，哪儿都能变成草地。",
+      "path": "assets/travel/v7/charm-picnic_cloth.png",
+      "bytes": 140098,
+      "kb": 136.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 65.7,
+        "semi_pct": 2.4,
+        "opaque_pct": 31.9,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 3,
+      "hidden_rgb_nonzero": 144692,
+      "edge_lum": 128.4,
+      "bbox": [
+        59,
+        51,
+        455,
+        461
+      ],
+      "content_pct": {
+        "w": 77.3,
+        "h": 80.1
+      },
+      "margins_px": [
+        59,
+        51,
+        57,
+        51
+      ],
+      "center_offset_px": [
+        1.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 1039,
+        "largest_px": 1032,
+        "pct_of_bbox": 0.64
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-ticket_punch",
+      "id": "ticket_punch",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "检票小夹",
+      "quirk": "见到票根就轻轻咬一口，留下一颗小星星。",
+      "path": "assets/travel/v7/charm-ticket_punch.png",
+      "bytes": 136555,
+      "kb": 133.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 79.3,
+        "semi_pct": 3.2,
+        "opaque_pct": 17.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 160109,
+      "edge_lum": 98.4,
+      "bbox": [
+        51,
+        93,
+        462,
+        418
+      ],
+      "content_pct": {
+        "w": 80.3,
+        "h": 63.5
+      },
+      "margins_px": [
+        51,
+        93,
+        50,
+        94
+      ],
+      "center_offset_px": [
+        0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 4243,
+        "largest_px": 2114,
+        "pct_of_bbox": 3.18
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-umbrella",
+      "id": "umbrella",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "晴雨小伞",
+      "quirk": "撑开时总往旁边偏一点，把晴天让给同行的人。",
+      "path": "assets/travel/v7/charm-umbrella.png",
+      "bytes": 150050,
+      "kb": 146.5,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 75.1,
+        "semi_pct": 2.9,
+        "opaque_pct": 22.0,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 4,
+      "hidden_rgb_nonzero": 172452,
+      "edge_lum": 91.5,
+      "bbox": [
+        62,
+        46,
+        449,
+        470
+      ],
+      "content_pct": {
+        "w": 75.6,
+        "h": 82.8
+      },
+      "margins_px": [
+        62,
+        46,
+        63,
+        42
+      ],
+      "center_offset_px": [
+        -0.5,
+        2.0
+      ],
+      "interior_holes": {
+        "total_px": 5,
+        "largest_px": 1,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-thermos",
+      "id": "thermos",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "保温小壶",
+      "quirk": "抱在怀里能暖很久，倒出来的总是刚刚好。",
+      "path": "assets/travel/v7/charm-thermos.png",
+      "bytes": 130503,
+      "kb": 127.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 62.8,
+        "semi_pct": 2.7,
+        "opaque_pct": 34.5,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 137574,
+      "edge_lum": 221.6,
+      "bbox": [
+        61,
+        48,
+        448,
+        463
+      ],
+      "content_pct": {
+        "w": 75.6,
+        "h": 81.1
+      },
+      "margins_px": [
+        61,
+        48,
+        64,
+        49
+      ],
+      "center_offset_px": [
+        -1.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 4090,
+        "largest_px": 4014,
+        "pct_of_bbox": 2.55
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 222（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-map_fold",
+      "id": "map_fold",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "地图折页",
+      "quirk": "折起来是口袋，摊开来是一整片远方。",
+      "path": "assets/travel/v7/charm-map_fold.png",
+      "bytes": 144402,
+      "kb": 141.0,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 58.4,
+        "semi_pct": 2.8,
+        "opaque_pct": 38.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 120436,
+      "edge_lum": 110.7,
+      "bbox": [
+        48,
+        60,
+        462,
+        452
+      ],
+      "content_pct": {
+        "w": 80.9,
+        "h": 76.6
+      },
+      "margins_px": [
+        48,
+        60,
+        50,
+        60
+      ],
+      "center_offset_px": [
+        -1.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 726,
+        "largest_px": 723,
+        "pct_of_bbox": 0.45
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-snow_globe",
+      "id": "snow_globe",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "旅行水晶球",
+      "quirk": "摇一摇，就能把一座城重新下起雪来。",
+      "path": "assets/travel/v7/charm-snow_globe.png",
+      "bytes": 143544,
+      "kb": 140.2,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 56.7,
+        "semi_pct": 1.7,
+        "opaque_pct": 41.6,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 125235,
+      "edge_lum": 219.7,
+      "bbox": [
+        89,
+        46,
+        422,
+        466
+      ],
+      "content_pct": {
+        "w": 65.0,
+        "h": 82.0
+      },
+      "margins_px": [
+        89,
+        46,
+        90,
+        46
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 220（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-walking_stick",
+      "id": "walking_stick",
+      "kind": "charm",
+      "rarity": "SR",
+      "name": "手杖先生",
+      "quirk": "走三步就要歇一歇，却总说自己在探路。",
+      "path": "assets/travel/v7/charm-walking_stick.png",
+      "bytes": 102120,
+      "kb": 99.7,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 87.0,
+        "semi_pct": 1.8,
+        "opaque_pct": 11.3,
+        "levels": 255
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 200643,
+      "edge_lum": 209.7,
+      "bbox": [
+        173,
+        43,
+        338,
+        468
+      ],
+      "content_pct": {
+        "w": 32.2,
+        "h": 83.0
+      },
+      "margins_px": [
+        173,
+        43,
+        174,
+        44
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 210（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-luggage_tag",
+      "id": "luggage_tag",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "行李牌",
+      "quirk": "背面写着只有风能看懂的名字。",
+      "path": "assets/travel/v7/charm-luggage_tag.png",
+      "bytes": 135985,
+      "kb": 132.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 74.9,
+        "semi_pct": 1.7,
+        "opaque_pct": 23.4,
+        "levels": 255
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 2,
+      "hidden_rgb_nonzero": 166633,
+      "edge_lum": 140.8,
+      "bbox": [
+        144,
+        53,
+        366,
+        459
+      ],
+      "content_pct": {
+        "w": 43.4,
+        "h": 79.3
+      },
+      "margins_px": [
+        144,
+        53,
+        146,
+        53
+      ],
+      "center_offset_px": [
+        -1.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 162,
+        "largest_px": 161,
+        "pct_of_bbox": 0.18
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-striped_sock",
+      "id": "striped_sock",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "条纹旅行袜",
+      "quirk": "总少一只，另一只正在洗衣机里旅行。",
+      "path": "assets/travel/v7/charm-striped_sock.png",
+      "bytes": 143733,
+      "kb": 140.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 72.3,
+        "semi_pct": 2.0,
+        "opaque_pct": 25.7,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 2,
+      "hidden_rgb_nonzero": 145775,
+      "edge_lum": 127.3,
+      "bbox": [
+        53,
+        85,
+        459,
+        429
+      ],
+      "content_pct": {
+        "w": 79.3,
+        "h": 67.2
+      },
+      "margins_px": [
+        53,
+        85,
+        53,
+        83
+      ],
+      "center_offset_px": [
+        0.0,
+        1.0
+      ],
+      "interior_holes": {
+        "total_px": 2,
+        "largest_px": 2,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-sleep_mask",
+      "id": "sleep_mask",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "云朵眼罩",
+      "quirk": "一戴上，白天也能梦见夜里的星星。",
+      "path": "assets/travel/v7/charm-sleep_mask.png",
+      "bytes": 136583,
+      "kb": 133.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 78.2,
+        "semi_pct": 2.5,
+        "opaque_pct": 19.2,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 134498,
+      "edge_lum": 215.8,
+      "bbox": [
+        56,
+        136,
+        456,
+        375
+      ],
+      "content_pct": {
+        "w": 78.1,
+        "h": 46.7
+      },
+      "margins_px": [
+        56,
+        136,
+        56,
+        137
+      ],
+      "center_offset_px": [
+        0.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 11278,
+        "largest_px": 11223,
+        "pct_of_bbox": 11.8
+      },
+      "problems": [],
+      "warnings": [
+        "内部透明洞占 bbox 11.8%（确认不是抠图误伤）",
+        "边界平均亮度 216（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-film_roll",
+      "id": "film_roll",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "小胶卷",
+      "quirk": "每按一下快门，就偷偷收走一寸光。",
+      "path": "assets/travel/v7/charm-film_roll.png",
+      "bytes": 129075,
+      "kb": 126.0,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 73.4,
+        "semi_pct": 1.7,
+        "opaque_pct": 24.9,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 138241,
+      "edge_lum": 217.7,
+      "bbox": [
+        53,
+        98,
+        458,
+        414
+      ],
+      "content_pct": {
+        "w": 79.1,
+        "h": 61.7
+      },
+      "margins_px": [
+        53,
+        98,
+        54,
+        98
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 218（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-train_whistle",
+      "id": "train_whistle",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "小火车哨",
+      "quirk": "轻轻一吹，整条街都以为火车进站了。",
+      "path": "assets/travel/v7/charm-train_whistle.png",
+      "bytes": 145720,
+      "kb": 142.3,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 69.2,
+        "semi_pct": 2.0,
+        "opaque_pct": 28.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 130146,
+      "edge_lum": 214.5,
+      "bbox": [
+        53,
+        97,
+        458,
+        415
+      ],
+      "content_pct": {
+        "w": 79.1,
+        "h": 62.1
+      },
+      "margins_px": [
+        53,
+        97,
+        54,
+        97
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 214（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-enamel_mug",
+      "id": "enamel_mug",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "搪瓷小杯",
+      "quirk": "杯沿磕掉的一小点瓷，是上次露营的纪念。",
+      "path": "assets/travel/v7/charm-enamel_mug.png",
+      "bytes": 138595,
+      "kb": 135.3,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 69.0,
+        "semi_pct": 2.1,
+        "opaque_pct": 28.9,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 149477,
+      "edge_lum": 220.5,
+      "bbox": [
+        73,
+        53,
+        439,
+        458
+      ],
+      "content_pct": {
+        "w": 71.5,
+        "h": 79.1
+      },
+      "margins_px": [
+        73,
+        53,
+        73,
+        54
+      ],
+      "center_offset_px": [
+        0.0,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 3405,
+        "largest_px": 3405,
+        "pct_of_bbox": 2.3
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 220（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "charm-bus_token",
+      "id": "bus_token",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "乘车小币",
+      "quirk": "被摸得发亮，却怎么也舍不得花掉。",
+      "path": "assets/travel/v7/charm-bus_token.png",
+      "bytes": 134252,
+      "kb": 131.1,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 64.3,
+        "semi_pct": 2.3,
+        "opaque_pct": 33.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 140573,
+      "edge_lum": 147.6,
+      "bbox": [
+        88,
+        56,
+        424,
+        456
+      ],
+      "content_pct": {
+        "w": 65.6,
+        "h": 78.1
+      },
+      "margins_px": [
+        88,
+        56,
+        88,
+        56
+      ],
+      "center_offset_px": [
+        0.0,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 283,
+        "largest_px": 283,
+        "pct_of_bbox": 0.21
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "charm-bandaid",
+      "id": "bandaid",
+      "kind": "charm",
+      "rarity": "R",
+      "name": "小创可贴",
+      "quirk": "走累了贴上它，连路都变得温柔。",
+      "path": "assets/travel/v7/charm-bandaid.png",
+      "bytes": 130482,
+      "kb": 127.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 70.4,
+        "semi_pct": 2.2,
+        "opaque_pct": 27.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 137406,
+      "edge_lum": null,
+      "bbox": [
+        56,
+        85,
+        455,
+        426
+      ],
+      "content_pct": {
+        "w": 77.9,
+        "h": 66.6
+      },
+      "margins_px": [
+        56,
+        85,
+        57,
+        86
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 64,
+        "largest_px": 63,
+        "pct_of_bbox": 0.05
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "trip-cloud",
+      "id": "cloud",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "糖霜云",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-cloud.png",
+      "bytes": 116636,
+      "kb": 113.9,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 48.8,
+        "semi_pct": 2.9,
+        "opaque_pct": 48.3,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 9245,
+      "edge_lum": 232.0,
+      "bbox": [
+        35,
+        42,
+        476,
+        470
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 83.6
+      },
+      "margins_px": [
+        35,
+        42,
+        36,
+        42
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 138,
+        "largest_px": 114,
+        "pct_of_bbox": 0.07
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 232（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "trip-moon_cat",
+      "id": "moon_cat",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "月光猫",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-moon_cat.png",
+      "bytes": 151231,
+      "kb": 147.7,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 58.1,
+        "semi_pct": 3.1,
+        "opaque_pct": 38.9,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 132058,
+      "edge_lum": 210.2,
+      "bbox": [
+        56,
+        35,
+        455,
+        475
+      ],
+      "content_pct": {
+        "w": 77.9,
+        "h": 85.9
+      },
+      "margins_px": [
+        56,
+        35,
+        57,
+        37
+      ],
+      "center_offset_px": [
+        -0.5,
+        -1.0
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 210（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "trip-crane",
+      "id": "crane",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "纸鹤邮差",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-crane.png",
+      "bytes": 130946,
+      "kb": 127.9,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 67.4,
+        "semi_pct": 3.3,
+        "opaque_pct": 29.3,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 17,
+      "hidden_rgb_nonzero": 143963,
+      "edge_lum": 81.2,
+      "bbox": [
+        35,
+        66,
+        476,
+        446
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 74.2
+      },
+      "margins_px": [
+        35,
+        66,
+        36,
+        66
+      ],
+      "center_offset_px": [
+        -0.5,
+        0.0
+      ],
+      "interior_holes": {
+        "total_px": 9,
+        "largest_px": 4,
+        "pct_of_bbox": 0.01
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "trip-sun_lamp",
+      "id": "sun_lamp",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "小太阳灯",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-sun_lamp.png",
+      "bytes": 102847,
+      "kb": 100.4,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 58.1,
+        "semi_pct": 3.6,
+        "opaque_pct": 38.4,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 11027,
+      "edge_lum": null,
+      "bbox": [
+        41,
+        36,
+        470,
+        475
+      ],
+      "content_pct": {
+        "w": 83.8,
+        "h": 85.7
+      },
+      "margins_px": [
+        41,
+        36,
+        42,
+        37
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 0,
+        "largest_px": 0,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "trip-dew",
+      "id": "dew",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "露水精灵",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-dew.png",
+      "bytes": 130257,
+      "kb": 127.2,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 73.1,
+        "semi_pct": 3.2,
+        "opaque_pct": 23.7,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 4,
+      "hidden_rgb_nonzero": 141670,
+      "edge_lum": 193.4,
+      "bbox": [
+        35,
+        95,
+        476,
+        416
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 62.7
+      },
+      "margins_px": [
+        35,
+        95,
+        36,
+        96
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 164,
+        "largest_px": 147,
+        "pct_of_bbox": 0.12
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "trip-star_snail",
+      "id": "star_snail",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "星屑蜗牛",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-star_snail.png",
+      "bytes": 142235,
+      "kb": 138.9,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 63.0,
+        "semi_pct": 2.4,
+        "opaque_pct": 34.6,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 111157,
+      "edge_lum": 208.3,
+      "bbox": [
+        35,
+        104,
+        476,
+        407
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 59.2
+      },
+      "margins_px": [
+        35,
+        104,
+        36,
+        105
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 1,
+        "largest_px": 1,
+        "pct_of_bbox": 0.0
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 208（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    },
+    {
+      "key": "trip-chime_ray",
+      "id": "chime_ray",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "风铃鳐",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-chime_ray.png",
+      "bytes": 153393,
+      "kb": 149.8,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 64.8,
+        "semi_pct": 4.5,
+        "opaque_pct": 30.8,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 3,
+      "hidden_rgb_nonzero": 137513,
+      "edge_lum": 115.0,
+      "bbox": [
+        33,
+        59,
+        476,
+        451
+      ],
+      "content_pct": {
+        "w": 86.5,
+        "h": 76.6
+      },
+      "margins_px": [
+        33,
+        59,
+        36,
+        61
+      ],
+      "center_offset_px": [
+        -1.5,
+        -1.0
+      ],
+      "interior_holes": {
+        "total_px": 47,
+        "largest_px": 18,
+        "pct_of_bbox": 0.03
+      },
+      "problems": [],
+      "warnings": [],
+      "ok": true
+    },
+    {
+      "key": "trip-tea_time",
+      "id": "tea_time",
+      "kind": "trip",
+      "rarity": "SSR",
+      "name": "时间茶壶",
+      "quirk": "旅装异画 · 同一只 SSR 换上旅行装与行囊",
+      "path": "assets/travel/v7/trip-tea_time.png",
+      "bytes": 105588,
+      "kb": 103.1,
+      "png_magic": true,
+      "mode": "RGBA",
+      "w": 512,
+      "h": 512,
+      "alpha": {
+        "transparent_pct": 60.8,
+        "semi_pct": 3.6,
+        "opaque_pct": 35.6,
+        "levels": 256
+      },
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "outer_ring_max_alpha": 0,
+      "magenta_left_alpha64": 0,
+      "pink_fringe_alpha16": 0,
+      "hidden_rgb_nonzero": 15444,
+      "edge_lum": 219.2,
+      "bbox": [
+        35,
+        37,
+        476,
+        474
+      ],
+      "content_pct": {
+        "w": 86.1,
+        "h": 85.4
+      },
+      "margins_px": [
+        35,
+        37,
+        36,
+        38
+      ],
+      "center_offset_px": [
+        -0.5,
+        -0.5
+      ],
+      "interior_holes": {
+        "total_px": 1769,
+        "largest_px": 1672,
+        "pct_of_bbox": 0.92
+      },
+      "problems": [],
+      "warnings": [
+        "边界平均亮度 219（疑似 RAW 自带的白色贴纸边）"
+      ],
+      "ok": true
+    }
+  ]
+}

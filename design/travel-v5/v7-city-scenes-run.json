@@ -1,0 +1,41 @@
+{
+  "final": {
+    "photos": 100,
+    "expected": 100,
+    "failed": 0,
+    "dims": "1024x768",
+    "bytes_total": 31795914,
+    "bytes_min": 258901,
+    "bytes_max": 339935,
+    "max_allowed_bytes": 345000,
+    "check": "100/100 pass",
+    "city_ids": "exact match with core/cities.js CITY_LIST (100/100, same order)",
+    "pig": "none — 100 pure scenes (pig easter-egg attempt produced 10–14% wide front-facing pigs; lead decided pure scenes; UI stickers instead)",
+    "grade": "auto-crop Seedream paper edge → LANCZOS 1024×768 → print grade (Color 0.90, gamma 0.89, cream screen 6.5%, contrast 0.95, warm 2.5%, fine+coarse paper grain) → adaptive JPEG q86–q92"
+  },
+  "composition": {
+    "types": 12,
+    "table_foreground": 9,
+    "table_ids": ["chengdu", "xian", "chiangmai", "hanoi", "jaipur", "lisbon", "paris", "helsinki", "sydney"],
+    "table_max": 25,
+    "counts": {
+      "table": 9, "bridge": 12, "alley": 8, "window": 7, "shop": 6, "laundry": 6,
+      "roof": 5, "trail": 3, "shore": 11, "rail": 7, "market": 18, "other": 8
+    },
+    "times": { "duskNight": 13, "rain": 11, "snow": 3, "morning": 87, "allInQuota": true },
+    "neighbors": "design/travel-v5/v7-composition-neighbors.json (top-1 cosine 0.881 busan<->capetown; no >=5 same-template cluster; director: pass)"
+  },
+  "attempts": [
+    { "name": "old-prompt batch (before review)", "raws_generated": 22, "disposition": "discarded — archived to .raw-v7-scenes/_discarded-old-prompts/; 3 old finals deleted; record in v7-city-scenes-discarded.md" },
+    { "name": "v2 compliance probe (3 chengdu variants)", "requests": 3, "accepted": 3, "note": "found explicit religious/pork/ivory keywords trigger InputTextSensitiveContentDetected; sanitized wording passed" },
+    { "name": "v2 review samples (8)", "targets": 8, "ok": 8, "note": "pure scenes (after pig attempt); approved by game-director + lead" },
+    { "name": "v3 full batch", "targets": 84, "ok": 83, "failed": ["losangeles"], "failed_reason": "InputTextSensitiveContentDetected caused by 加州罂粟 (California poppy) in prompt", "concurrency": 6, "durationSec": 651 },
+    { "name": "losangeles retry after prompt fix (加州野花)", "targets": 1, "ok": 1, "durationSec": 60.6 }
+  ],
+  "discarded_old_prompt_raws": ["bangkok", "busan", "chengdu", "chiangmai", "colombo", "dubai", "hanoi", "hochiminh", "hoian", "jaipur", "kualalumpur", "kyoto", "lisbon", "manila", "penang", "seoul", "shanghai", "singapore", "tokyo", "ubud", "xian", "yogyakarta"],
+  "model": "doubao-seedream-5-0-pro-260628",
+  "api_base": "https://ark.cn-beijing.volces.com/api/v3",
+  "raw_dir": "design/travel-v5/.raw-v7-scenes/",
+  "output_dir": "assets/travel/v7/",
+  "date": "2026-12-17"
+}

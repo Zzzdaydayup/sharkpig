@@ -1,0 +1,146 @@
+[
+  {
+    "id": "suitcase_sprite",
+    "rarity": "SSR",
+    "name": "行李箱精灵",
+    "quip": "总想再塞进一件小东西，箱子合上时还会满足地打个嗝。"
+  },
+  {
+    "id": "atlas_moth",
+    "rarity": "SSR",
+    "name": "地图蛾",
+    "quip": "夜里沿着虚线飞，翅膀上的山和海会泛起微光。"
+  },
+  {
+    "id": "ticket_grub",
+    "rarity": "SSR",
+    "name": "车票虫",
+    "quip": "每爬过一站，身体就悄悄长出一截新票根。"
+  },
+  {
+    "id": "postmark_bird",
+    "rarity": "SSR",
+    "name": "邮戳鸟",
+    "quip": "落在谁的信上，就给谁盖一枚看不见的邮戳。"
+  },
+  {
+    "id": "harbor_lighthouse",
+    "rarity": "SSR",
+    "name": "守港小灯塔",
+    "quip": "总在等一艘晚归的小船，灯一亮就精神百倍。"
+  },
+  {
+    "id": "cloud_cable",
+    "rarity": "SSR",
+    "name": "云上缆车",
+    "quip": "上坡时慢吞吞，下坡时忍不住哼起歌。"
+  },
+  {
+    "id": "raincoat_sprite",
+    "rarity": "SSR",
+    "name": "雨衣精灵",
+    "quip": "只在下雨天出门，喜欢把雨声折起来收进口袋。"
+  },
+  {
+    "id": "stargazer",
+    "rarity": "SSR",
+    "name": "观星小镜",
+    "quip": "白天打盹，夜里踮着脚找最亮的那颗星。"
+  },
+  {
+    "id": "bento_box",
+    "rarity": "SR",
+    "name": "旅行便当盒",
+    "quip": "盖子一掀开，香味先替它打招呼。"
+  },
+  {
+    "id": "picnic_cloth",
+    "rarity": "SR",
+    "name": "野餐布",
+    "quip": "只要铺开来，哪儿都能变成草地。"
+  },
+  {
+    "id": "ticket_punch",
+    "rarity": "SR",
+    "name": "检票小夹",
+    "quip": "见到票根就轻轻咬一口，留下一颗小星星。"
+  },
+  {
+    "id": "umbrella",
+    "rarity": "SR",
+    "name": "晴雨小伞",
+    "quip": "撑开时总往旁边偏一点，把晴天让给同行的人。"
+  },
+  {
+    "id": "thermos",
+    "rarity": "SR",
+    "name": "保温小壶",
+    "quip": "抱在怀里能暖很久，倒出来的总是刚刚好。"
+  },
+  {
+    "id": "map_fold",
+    "rarity": "SR",
+    "name": "地图折页",
+    "quip": "折起来是口袋，摊开来是一整片远方。"
+  },
+  {
+    "id": "snow_globe",
+    "rarity": "SR",
+    "name": "旅行水晶球",
+    "quip": "摇一摇，就能把一座城重新下起雪来。"
+  },
+  {
+    "id": "walking_stick",
+    "rarity": "SR",
+    "name": "手杖先生",
+    "quip": "走三步就要歇一歇，却总说自己在探路。"
+  },
+  {
+    "id": "luggage_tag",
+    "rarity": "R",
+    "name": "行李牌",
+    "quip": "背面写着只有风能看懂的名字。"
+  },
+  {
+    "id": "striped_sock",
+    "rarity": "R",
+    "name": "条纹旅行袜",
+    "quip": "总少一只，另一只正在洗衣机里旅行。"
+  },
+  {
+    "id": "sleep_mask",
+    "rarity": "R",
+    "name": "云朵眼罩",
+    "quip": "一戴上，白天也能梦见夜里的星星。"
+  },
+  {
+    "id": "film_roll",
+    "rarity": "R",
+    "name": "小胶卷",
+    "quip": "每按一下快门，就偷偷收走一寸光。"
+  },
+  {
+    "id": "train_whistle",
+    "rarity": "R",
+    "name": "小火车哨",
+    "quip": "轻轻一吹，整条街都以为火车进站了。"
+  },
+  {
+    "id": "enamel_mug",
+    "rarity": "R",
+    "name": "搪瓷小杯",
+    "quip": "杯沿磕掉的一小点瓷，是上次露营的纪念。"
+  },
+  {
+    "id": "bus_token",
+    "rarity": "R",
+    "name": "乘车小币",
+    "quip": "被摸得发亮，却怎么也舍不得花掉。"
+  },
+  {
+    "id": "bandaid",
+    "rarity": "R",
+    "name": "小创可贴",
+    "quip": "走累了贴上它，连路都变得温柔。"
+  }
+]

@@ -1,0 +1,131 @@
+{
+  "method": "64x48 gray, 16x16 block luminance + Sobel edge density, cosine",
+  "top": [
+    {
+      "similarity": 0.881,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "capetown",
+      "b_comp": "shore"
+    },
+    {
+      "similarity": 0.875,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "manila",
+      "b_comp": "shore"
+    },
+    {
+      "similarity": 0.873,
+      "a": "sydney",
+      "a_comp": "table",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.869,
+      "a": "sanfrancisco",
+      "a_comp": "market",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.868,
+      "a": "manila",
+      "a_comp": "shore",
+      "b": "capetown",
+      "b_comp": "shore"
+    },
+    {
+      "similarity": 0.866,
+      "a": "capetown",
+      "a_comp": "shore",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.862,
+      "a": "sanfrancisco",
+      "a_comp": "market",
+      "b": "sydney",
+      "b_comp": "table"
+    },
+    {
+      "similarity": 0.859,
+      "a": "manila",
+      "a_comp": "shore",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.854,
+      "a": "saopaulo",
+      "a_comp": "bridge",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.847,
+      "a": "sydney",
+      "a_comp": "table",
+      "b": "queenstown",
+      "b_comp": "shore"
+    },
+    {
+      "similarity": 0.847,
+      "a": "capetown",
+      "a_comp": "shore",
+      "b": "saopaulo",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.846,
+      "a": "yogyakarta",
+      "a_comp": "laundry",
+      "b": "sydney",
+      "b_comp": "table"
+    },
+    {
+      "similarity": 0.843,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "vancouver",
+      "b_comp": "market"
+    },
+    {
+      "similarity": 0.843,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "brisbane",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.842,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "losangeles",
+      "b_comp": "trail"
+    },
+    {
+      "similarity": 0.842,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "saopaulo",
+      "b_comp": "bridge"
+    },
+    {
+      "similarity": 0.837,
+      "a": "busan",
+      "a_comp": "rail",
+      "b": "wellington",
+      "b_comp": "rail"
+    },
+    {
+      "similarity": 0.836,
+      "a": "sanfrancisco",
+      "a_comp": "market",
+      "b": "queenstown",
+      "b_comp": "shore"
+    }
+  ]
+}

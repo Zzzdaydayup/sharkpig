@@ -1,93 +1,118 @@
-# Travel V6 · 鲨猪的慢日子（真机截图与预览）
+# Travel V7.0 · 把五页当游戏重做（真机截图与预览）
 
-本目录是 V6 体验层重做的真机截图、素材生成脚本/提示词与预览工具。
-产品契约见 [docs/TRAVEL-V6-SPEC.md](../../docs/TRAVEL-V6-SPEC.md)；V5/V5.1/V5.2/V5.3 文档与旧截图留在 git 历史。
+本目录是 V7 体验层重做的真机截图、独立 `game-director` 审片证据与 AI 素材文档。
+契约见 [docs/TRAVEL-V7-SPEC.md](../../docs/TRAVEL-V7-SPEC.md) 与 [docs/TRAVEL-V7-DIRECTION.md](../../docs/TRAVEL-V7-DIRECTION.md)（审计/方向/每页验收清单/§8 终态/§9 变更）。
+V5/V5.1/V5.2/V5.3/V6 的实现与旧截图见 git 历史；V6 的节奏、邮票、小铺/行囊/手账语义继续有效。
 
-## 截图（真实宿主状态 + 真实构建 + 真实图集/素材；820×780 与 856×495，面板 500 高）
+## 主截图（820×780 与 856×495，真实 build / 真 WorldStage / 真宿主或 shots 夹具）
 
-播放顺序建议：`home-room` → `home-garden` → `post-office` → `away` → `away-postcard` → `parcel-open` → `book` → `book-card` → `book-later` → `journal` → `shop` → `shop-bought` → `cabinet` → `gacha` → `gacha-capsules` → `gacha-open` → `home-night`。
-
+### 世界 / 壳层
 | 文件 | 内容 |
 |---|---|
-| [home-room.png](home-room.png) | 白天的暖色阁楼：自主鲨猪、糖霜云、月光猫、书架小物；明信片/书桌/书架/门是可点物件。V6：旧物/旧城卡已整套退役，房间不再有旧卡纸片 |
-| [home-garden.png](home-garden.png) | 小院（白天）：树/池塘/屋门/三叶草/邮筒 + 新「**三叶草小铺**」小摊；左下三叶草钱包 chip（`三叶草 23`） |
-| [garden-night.png](garden-night.png) | 小院夜景（876×550）：天空压深蓝、草地保绿、窗灯更暖、萤火虫；小铺夜间暖灯 |
-| [post-office.png](post-office.png) | 小邮局：鸽子邮差、明信片架、扭蛋机、柜台边的鲨猪（旧识照片已撤） |
-| [away.png](away.png) | 不在家：屋里没有猪；窗里是「远方的窗」、雨、缓行火车、夜城；明信片钉墙 |
-| [away-postcard.png](away-postcard.png) | 途中明信片正面：水彩插画 + 手写题名 + 邮票/邮戳/日期/胶带 |
-| [away-postcard-back.png](away-postcard-back.png) | 途中明信片背面：便条、「在路上」小签、日期、邮戳；不再是「展开这趟小记」 |
-| [return.png](return.png) | 归来：鲨猪回到小屋，地毯上放着包裹（不弹整页文字） |
-| [parcel-open.png](parcel-open.png) | 拆开包裹：一张新明信片（城市图兜底排版）+「这次带回来的」纪念物小票 |
-| [parcel-back.png](parcel-back.png) | 翻到背面：便条、几行字、同行朋友/纪念物/一点变化 |
-| [parcel-close.png](parcel-close.png) | 修 bug 回归：拆包后真实 `mousedown` 点关闭 → 只合上明信片，旅行面板保持打开 |
-| [postcard-close.png](postcard-close.png) | 修 bug 回归：away 墙上明信片翻面后真实 `mousedown` 关闭 → 回 away 小屋，面板不关 |
-| [book.png](book.png) | **V6 明信片册**：唯一收录，一页 4 张（主城市卡/同行/纪念物/随手拍/夜色）；卡面有稀有度（R/SR/SSR）、同行/纪念物小标、日期、城名；计数「已收录 7 张 · 城市图鉴 2/100 · 复本 +3」；顶部有「明信片册 / 旅行手账」两个 tab 与「新明信片首次收录得邮票」提示 |
-| [book-card.png](book-card.png) | 从册页拿起的单张明信片正反面（`p.albumCard`，`data-v5-pc-source="album"`）；合上回原册页 |
-| [book-card-close.png](book-card-close.png) | 关闭单张 → 回明信片册原页，不关面板 |
-| [book-later.png](book-later.png) | 明信片册第 2 页（复本 ×1、纪念物、同行；`cityCount` 2/100） |
-| [book-short.png](book-short.png) / [book-card-short.png](book-card-short.png) | 856×495 的明信片册 / 单张明信片：一屏完整 |
-| [journal.png](journal.png) | **V6 旅行手账（独立特性，和床边日常日记分开）**：每趟一页——票根 `TKT-…`、地点/第几趟、2 行小记、短签、线索、本趟卡片缩略、复本、玩家便签 textarea +「收好这句」；可翻页。不写第二本长日记 |
-| [journal-short.png](journal-short.png) | 856×495 的旅行手账：票根/线索/卡片/便签/翻页全在视口内 |
-| [shop.png](shop.png) | **三叶草小铺**（入口：garden 小摊 / `data-v5-hot="shop"`）：三叶草钱包、三格行囊（行粮/随身物/护身符）、5 件商品（饭团便当 5 / 丰盛便当 10 / 小提灯 12 / 小相机 14 / 四叶护身符 16）与效果；买下进对应槽，取下全额退；明确说明和食堂寄便当不是一回事 |
-| [shop-short.png](shop-short.png) | 856×495 的小铺：钱包/槽/商品/按钮完整 |
-| [shop-bought.png](shop-bought.png) | 买下小相机后：行囊槽显示 `📷 小相机`、钱包扣 14、可取下；`data-v5-shop-slot-item="camera"` |
-| [cabinet.png](cabinet.png) | 木质小生灵柜：8 SSR / 16 SR / 16 R 三层；V6 每格带 **3 阶羁绊**（初见/熟悉/旅伴）与下一阶所需份数；已拥有彩色、未拥有剪影 |
-| [gacha.png](gacha.png) | **真扭蛋机**：一打开就是一台大机器站在木台上；下方木盘两枚实物票币（单抽 1 / 十连 10）、黄铜摇柄、UP 小海报、小纸签规则（V6：新明信片首次收录得邮票；重复升羁绊，不返邮票） |
-| [gacha-insert.png](gacha-insert.png) | 投入十枚票币：投币口发光、机上小牌「已投 10 枚」、摇柄亮起；票币盘渐隐 |
-| [gacha-capsules.png](gacha-capsules.png) | 摇完出蛋：油墨胶囊排在木托盘里（一颗颗「点开」/「全部打开」）；机器缩到左边 |
-| [gacha-open.png](gacha-open.png) | 十颗拧开：SSR 金 / SR 紫 / R 米蓝、NEW、羁绊标签；重复显示「羁绊 +1 · 熟悉（第 2 份）」或「已满阶」；不再显示返邮票 |
-| [gacha-short.png](gacha-short.png) / [gacha-open-short.png](gacha-open-short.png) | 856×495 的扭蛋初始页 / 十连结果：机器、票币、摇柄、托盘、按钮、羁绊标签全在视口内 |
-| [diary.png](diary.png) | **V5.2 日记归家（保留）**：点床边日记本 → 「鲨猪的日记本」overlay；一页一天、默认昨天、懒生成/翻页/空页；书桌的明信片册与旅行手账是另外两本 |
-| [diary-short.png](diary-short.png) | 856×495 的日记本：标题/关闭/纸页/翻页/「记完啦」全在视口内 |
-| [canteen-bento-away.png](canteen-bento-away.png) | **V5.2 食堂**（独立 340 面板，560×820）：只有「食堂 / 委托」两页签；出门时隐藏饱食/水分与心情徽章，奶蛙说随机出门台词，委托页「鲨猪不在家，暂无委托」，转盘保留；「菜单」下多一枚「寄便当」 |
-| [canteen-bento-open.png](canteen-bento-open.png) | 便当盒（856×780）：3 格 + 背包库存列表；未选时发送禁用、合计 0 |
-| [canteen-bento-picked.png](canteen-bento-picked.png) | 装好 3 件（水果玉米 + 酱香饼 + 东方树叶）：合计 饱食 +70 / 水分 +44；每趟一份；点「装好了，交给鸽子」→ `/bento`（不走 `/feed`） |
-| [canteen-bento-sent.png](canteen-bento-sent.png) | 已寄出：三格锁住、显示已装食物；「已寄出」不可再寄，一趟一份 |
-| [canteen-bento-receipt.png](canteen-bento-receipt.png) | 归来空饭盒回执：城市 + 食物名 + 吃光啦；小纸条不挡按钮（不是货币/收藏） |
-| [canteen-bento-short.png](canteen-bento-short.png) | 856×495 短视口下便当盒完整居中（3 件已选）；面板可操作 |
-| [home-night.png](home-night.png) | 21 点夜灯：轻量夜色 + 暖灯 + 小生灵；仍在同一间小屋生活（V6 旧物已撤） |
+| [home-room.png](home-room.png) | 屋里的 V7 世界：猪自由 roam；旧物/旧卡已撤；**手账从明信片册书签进入**（无独立桌面入口，P1 缺口如实保留） |
+| [home-garden.png](home-garden.png) | 小院：V7 小铺仍在；三叶草钱包 chip；猪可站在摊前点雨棚/招牌/柜台（透明命中层 z6） |
+| [away.png](away.png) | away 屋内：**窗外无猪**（只有夜城/雨/慢火车/没熄的小灯/慢邮车）；away 整屏 0 猪 canvas |
+| [post-office.png](post-office.png) | 小邮局（gate 进入）；`postbox` 不再来这里 |
+| [home-night.png](home-night.png) / [garden-night.png](garden-night.png) | 夜景（小铺暖灯/萤火虫） |
+| [return.png](return.png) / [parcel-open.png](parcel-open.png) / [parcel-back.png](parcel-back.png) | 归来 / 拆包 / 明信片正反（旧卡无） |
 
-> 预览为静帧禁用了 CSS 入场动画（headless 的 virtual-time 会停在 0%），并固定了本地小时（15/16/18/21）；
-> 真实构建不加载这些预览设置，转场/日夜变化照常。
+### 明信片册 V7 · 桌上摊开的旅行册 + 世界集邮折页
+| 文件 | 内容 |
+|---|---|
+| [book.png](book.png) | 初始落在有已贴卡的跨页（1 张/页、大图、纸纹书脊/相角/胶带/火漆、手写页码）；右下「去贴新到 2 张」小签；无 KPI 行/教程/分页胶囊 |
+| [book-pending.png](book-pending.png) | 点「去贴新到」→ 空相角「等你贴上」+ 硫酸纸封套「刚寄到 · 2 张」+「拆开看看」+「都贴好」 |
+| [book-lift.png](book-lift.png) | 拆开→抽出相纸浮层（`data-v7-newlayer`/`data-v7-lift`/「贴进册子」） |
+| [book-pasted.png](book-pasted.png) | 贴进册子后：SR 火漆/相角/描述；`book-later.png` 第 5/6 页（开普敦/码头渔夫） |
+| [book-card-open.png](book-card-open.png) / [book-card-open-short.png](book-card-open-short.png) | V7 单张明信片（深胡桃木桌板、木牌翻面、无旧系统提示）；`book-card-close.png` 关闭回原页 |
+| [book-atlas.png](book-atlas.png) / [book-atlas-short.png](book-atlas-short.png) | 日常态世界集邮折页（2/100）：5 列大票、地图缩略/图例、未到压纹空票、已到彩色城票 |
+| [book-atlas-empty.png](book-atlas-empty.png) / [book-atlas-full.png](book-atlas-full.png) / [book-atlas-full-europe.png](book-atlas-full-europe.png) | 0/100 / 100/100 满版（亚洲第1折/欧洲）/ 各洲翻折 9 折（亚 11+11、欧 12+12、南美 8+8…）；100/100 均为新 v7 城图（首尔/曼谷/清迈已无旧寺庙图） |
+| [book-full-short.png](book-full-short.png) / [book-seoul-new.png](book-seoul-new.png) / [book-76-bangkok.png](book-76-bangkok.png) | 856 满册；东京老插画+首尔新 v7 对照；76 城主卡=新 v7 场景 + 随手拍示例 |
+| [book-empty.png](book-empty.png) | 空册留白（等它带回第一张） |
 
-## 复现截图
+### 扭蛋机 V7 · 夜场「慢吞吞扭蛋剧场」+ 64 只小生灵柜
+| 文件 | 内容 |
+|---|---|
+| [gacha.png](gacha.png) / [gacha-short.png](gacha-short.png) | 夜场初始：灯串/机台/本期 UP=邮戳鸟（旅装季新 SSR）/单抽/十连/规则小票/「先投币」；删步骤条与说明堆 |
+| [gacha-insert.png](gacha-insert.png) | 投币后：飞币入槽/已投/摇柄亮起 |
+| [gacha-capsules.png](gacha-capsules.png) / [gacha-tray.png](gacha-tray.png) | 十连落蛋：10 颗胶囊进木托盘，可逐颗/全部打开/跳过 |
+| [gacha-ssr.png](gacha-ssr.png) / [gacha-ssr-short.png](gacha-ssr-short.png) | SSR 揭示定格（旅装季·邮戳鸟）：暗场→金缝→光爆/光柱/金粒/震屏→母题装饰（信封/邮戳/羽毛）+ 大图 + UP + NEW·初遇 + 三铜印 + 收下 |
+| [gacha-ssr-motifs.png](gacha-ssr-motifs.png) | 旧 8 SSR 母题拼图（太阳灯/糖霜云/月光猫/纸鹤/露水/星屑蜗牛/风铃鳐/时间茶壶，各有配色/装饰/粒子/母题词） |
+| [gacha-sr.png](gacha-sr.png) / [gacha-r.png](gacha-r.png) | SR 紫光旋转 / R 轻 pop 定格 |
+| [gacha-overview.png](gacha-overview.png) / [gacha-overview-short.png](gacha-overview-short.png) | 十连总览（5×2 大卡、最亮一颗、NEW/羁绊、去柜子看看/再摇一次/收下；64 池含旅装季） |
+| [gacha-reduced.png](gacha-reduced.png) | reduced-motion：摇完直接总览（无演出定时器） |
+| [cabinet.png](cabinet.png) / [cabinet-short.png](cabinet-short.png) | 暖灯木柜展台：默认选已拥有的糖霜云（旅伴/旅装大图）；三层 SSR16/SR24/R24 动态可滑；新住客/三铜印/名字两行 |
+| [cabinet-scrolled.png](cabinet-scrolled.png) / [cabinet-new-series.png](cabinet-new-series.png) | SR/R 横滑到尾；SSR 行尾部旅装季新 8 只（「季」标）+ 选中邮戳鸟（SSR/UP/新住客/旅装季四签） |
+| [cabinet.png](cabinet.png) 相关证据 | `preview/v7-cabinet-{full,new,locked,empty}.png`（满柜 64/新住客/未拥有/空柜） |
+
+### 寄便当 V7 · 后厨木桌小仪式
+| 文件 | 内容 |
+|---|---|
+| [canteen-bento-open.png](canteen-bento-open.png) | 木桌夜窗+鸽邮差+3 格漆盒+藤篮 12 食材（54px 真图）+两枚「饱足/水分」小票；无旧说明/KPI |
+| [canteen-bento-picked.png](canteen-bento-picked.png) | 装好 3 格（水果玉米/酱香饼/东方树叶）；满格提示；「合上盖·交给鸽子」 |
+| [canteen-bento-tie.png](canteen-bento-tie.png) | 合盖后拉丝带（可点/Enter/Space；2.6s 自动系好） |
+| [canteen-bento-flying.png](canteen-bento-flying.png) | 鸽邮差衔着包袱飞出夜窗（不剧透目的地） |
+| [canteen-bento-sent.png](canteen-bento-sent.png) | 邮戳「已寄出」+ 锁态「这一趟锁好了」（重开仍锁、一趟一份） |
+| [canteen-bento-receipt-home.png](canteen-bento-receipt-home.png) / [canteen-bento-receipt.png](canteen-bento-receipt.png) | 食堂左角回执小纸袋（不挡奶蛙/按钮）→ 实体空盒回执（吃光痕迹/食物名/城/吃光啦/日期） |
+| [canteen-bento-empty.png](canteen-bento-empty.png) | 未装空篮/空盒态；失败回滚/重试/各尺寸见 `D:\pet\_bento-shots`（本地证据） |
+| [canteen-bento-away.png](canteen-bento-away.png) | 出门态食堂（独立 340 面板；「菜单」正下方小「寄便当」入口，不挡场景） |
+
+### 三叶草小铺 V7 · 院子条纹棚小摊 + 旧行囊
+| 文件 | 内容 |
+|---|---|
+| [shop.png](shop.png) / [shop-short.png](shop-short.png) | 空行囊：两层木架+格子布+藤蔓+暖灯；5 件真插画（饭团/丰盛便当、小提灯、小相机、四叶护身符）；行囊三布袋格+玻璃三叶草罐（23） |
+| [shop-selected.png](shop-selected.png) | 选中商品→手写吊牌+效果 1 行+「装进行囊」 |
+| [shop-bought.png](shop-bought.png) / [shop-short-bought.png](shop-short-bought.png) | 买下：三叶草 23→18、行粮袋出现饭团便当+「取出」、商品挂「已取走」、气泡 |
+| [shop-remove.png](shop-remove.png) | 取下：回摊、三叶草退回 23、袋空 |
+| [shop-full.png](shop-full.png) / [shop-poor.png](shop-poor.png) / [shop-empty-wallet.png](shop-empty-wallet.png) | 槽满「这格已经装着了」/三叶草不够 / 空罐；不常驻规则文 |
+
+### 旅行手账 V7 · 它带回来的一页拼贴手账
+| 文件 | 内容 |
+|---|---|
+| [journal.png](journal.png) / [journal-short.png](journal-short.png) | 装订环/纸纹/胶带/图钉；票根、卡片/照片、短句纸条、牛皮纸撕边线索、便签+回信纸；可拖 5 类元素（边界/抬层/键盘/删除/重摆），520ms 防抖保存 `entry.collage`；无旧表单/绿条公告/复本报告行 |
+| [journal-short.png](journal-short.png) | 856×495 全可读、无重叠；顶部提示首次拖动后淡出；便签字数仅聚焦/近上限显示 |
+| 更多 | `design/travel-v5/v7-paper/journal-{real,page2,minimal,empty}{,-short}.png`（真实长文案/第 2 页/最简/空态，本地证据）；拖拽/持久化/回滚/翻页测试见 `v7-journal-shop.test.mjs` 13/13 |
+
+### 小邮筒 V7 · 原地信箱（不再等于邮局）
+| 文件 | 内容 |
+|---|---|
+| [mailbox.png](mailbox.png) / [mailbox-short.png](mailbox-short.png) | home：院里的旧信箱 / TO·下一次出门的它 / 收进手账 / 屋里还留着 n 个邮包（纯信息）/ 手写信纸 / 投进邮筒 |
+| [mailbox-away.png](mailbox-away.png) | away：TO·正在路上的它；投信写 `/life/journal-note` 最新页 |
+| [mailbox-sent.png](mailbox-sent.png) / [mailbox-sent-reopen.png](mailbox-sent-reopen.png) | 投递后「记下了」+ 已收好禁用 + 最近便签；真实 mousedown 关闭重开仍在（已落盘） |
+| [mailbox-empty.png](mailbox-empty.png) | 无手账页的优雅空信纸 |
+
+### 日常保留（V5.2，未改）
+[diary.png](diary.png) / [diary-short.png](diary-short.png)（床边日记本，独立于旅行手账与册子）；[canteen-bento-away.png](canteen-bento-away.png)（出门态食堂入口）；旧 `book` 的 4 张/页报表、旧 `old-object`/`book-old-*` 与旧 gacha 图已删除/替换。
+
+## 证据（本地未入库目录，文件较大，不入 git）
+
+- `preview/v7-*.png`（32 张扭蛋/柜子定调图）+ `preview/v7-EVIDENCE.md`（演出时间线/测试覆盖/shots token）。
+- `v7-paper/v7-*.png`（真实 89 集成：邮筒 home/away/sent-reopen/esc、小铺空袋→买→取→槽满→不足、手账持久化）+ `v7-paper/README.md`（锚点全表）。
+- `v7-album-evidence/`（38 张：9 折全亮/0-100/100-100/跳卡/空满册/76 城主卡示例/24 城随手拍；`shoot-evidence.mjs` 可复现）。
+- `v7-*.md/json`：`v7-final-report.md`、`v7-city-scenes.md`、`v7-charms.md`、`v7-shop.md`、`v7-charms-final.json`、`v7-*-qa.json`、`v7-contact-scenes-{1..4,all}.jpg`、`v7-ssr-motifs-contact.png` 等。
+- 便当 48 张（856/560/820 状态矩阵）在 `D:\pet\_bento-shots`；`REPORT.md` 有复跑说明。
+- 现场 live 证据（1262×704 headless Chrome 真 3080）：`live-v7-travel-open.png`（旅行开→runtime `display:none`，世界内 1 只猪）、`live-v7-travel-closed.png`（关→runtime `block`、猪恢复）、`live-v7-sign-dragged.png`（木牌 (1013,136)→(753,161)，saved localStorage，title 提示）。
+- 生成复现：`gen-v7-city-scenes.mjs`、`gen-v7-charms.mjs`、`gen-v7-shop-art.mjs` + `v7-*.py`；raw 在 `.raw-v7-*`（不入库）；`assets/travel/v7/` 137 文件 / 37.65MB 为入库素材。
+
+## 截图复现
 
 ```powershell
 node scripts/build-client.mjs
-$env:SPG_SHOT_CLIENT = "$env:TEMP\spg-v6-client.js"
-Copy-Item lib/client.js $env:SPG_SHOT_CLIENT -Force
-node design/travel-v5/shots.mjs                 # 全部：V6 明信片册/手账/小铺/扭蛋羁绊 + 基础 + diary/bento
-node design/travel-v5/shots.mjs --only=book,journal,shop,shop-bought,gacha-open
-node design/travel-v5/shots.mjs --only=journal-short,shop-short --size=856,495
-# V5.2 食堂便当（未改；shot.html 真实 80-canteen + 当前 build；shot.ps1 支持 -Query）
-& ./scripts/shot.ps1 -Panel canteen -Theme rich -W 560 -H 820 -Out design/travel-v5/canteen-bento-picked.png -Query 'secondLife=away&auto=bento-picked'
-& ./scripts/shot.ps1 -Panel canteen -Theme rich -W 560 -H 820 -Out design/travel-v5/canteen-bento-receipt.png -Query 'receipt=1'
+node design/travel-v5/shots.mjs                       # 全部主截图（V7 新场景 + 旧保留）
+node design/travel-v5/shots.mjs --only=book,book-atlas,book-pending,book-lifted
+node design/travel-v5/shots.mjs --only=journal,journal-short,shop,shop-short,shop-selected
+node design/travel-v5/shots.mjs --only=gacha,gacha-short,gacha-tray,gacha-ssr,gacha-overview,cabinet
+node design/travel-v5/shots.mjs --only=mailbox,mailbox-short,mailbox-away,mailbox-empty,mailbox-sent
 ```
+- `shots.mjs` 的 auto token 支持 `wait:<ms>`、`click:<cssSelector>`；V7 扭蛋总览需 `open-all` 后 `click:[data-v5-action="skip-reveal"]` 才直达；album 待贴流程：`desk,click:[data-v7-action="goto-new"],wait:400,click:[data-v7-action="stick-all"],wait:800`；旧 gacha auto 已更新。
+- 便当/手账/信箱集成图与 100 城满册证据由 `v7-paper/integration.mjs`、`v7-album-evidence/shoot-evidence.mjs`、`_bento-shots/gen-preview.mjs` 等生成（见各自 README/REPORT）。
+- 真实预览 `shots.mjs` 使用临时 `createHost`（临时 DSH home，不碰用户存档）；V7 夹具：30 邮票、空/已买行囊（`fixtures.shop` 空袋）、12 只已拥有小生灵、21 张 album 卡、3 篇手账、100 城 atlas、全 100 城 v7 图、64 池；扭蛋十连用真实 `core` 预计算；不写真实档。
 
-- `shots.mjs` 起临时 `createHost`（临时 DSH home，不碰用户存档），用真实 `core` 预计算扭蛋十连；V6 预览夹具：30 邮票、12 只已拥有小生灵（`cloud`×4=旅伴、`moon_cat`×2=熟悉…）、`cloverWallet=23`、行囊预置小相机+护身符、3 次归来（album 7 卡 / 2 城 / 复本 3）、2+1 篇旅行手账；不写真实档。
-- 页面 mock 只回「抽完后的快照 + pull」，不重新掷骰；外部接口/静态资源走真实路由实现。
-- V6 截图裁剪/样例由 `shots.mjs` 真实 `lib/client.js` + 真实 88 舞台 + 真实素材生成；`journal/shop` 弹层通过 `data-v5-action="open-journal"` 与 `data-v5-hot="shop"` 自动打开。
+## 验证（2026-12-17 01:10 终态）
 
-## 素材（`assets/travel/v5/`，69 张，12.76 MB）
-
-| 组 | 文件 | 数量 | 说明 |
-|---|---|---|---|
-| 场景 | `room-v5.jpg`、`post-v5.jpg`（1536×960）；`room-v5-fg.png`、`post-v5-fg.png`（真 RGBA 前景）；`capsule-machine.png`（640×800 RGBA） | 5 | 暖色手绘风；前景层叠在猪前做遮挡；扭蛋机在邮局右侧 |
-| 明信片 | `postcard-<cityId>.jpg`（1024×768） | 24 | 12 深度城 + 12 精选城（含霍巴特/突尼斯/开普敦）；每张藏一只小鲨猪；无文字/邮戳/边框；其余 76 城用 `assets/travel/photos/` 城市照片兜底（100 城全可出主卡） |
-| 小生灵 | `charm-<id>.png`（512×512 RGBA） | 40 | 8 SSR 小生灵 + 16 SR 小物 + 16 R 贴纸；四角透明、无文字/边框 |
-
-生成可复现：
-- 场景/前景/扭蛋机：`gen-v5-art.mjs` + `cutout-v5.py` + `compose-v5.py`；提示词 `prompt-*.txt`；坐标 `coords-v5.md`、`coord-room-v5.jpg`、`coord-post-v5.jpg`。
-- 明信片：`gen-postcards.mjs` + `postcards-manifest.mjs` + `shrink-postcards.py`；`postcards.md` 有 24 条 prompt/验收。
-- 小生灵：A 组 `gen-charms-a.mjs` + `charms-a.md` + `cutout-charms-a.py` / `optimize-charms-a.py` / `qa-charms-a.py`；B 组 `gen-charms-b.mjs` + `charms-b.md` + `cutout-charms-b.py` / `qa-charms-b.py`；QA 报告 `charms-a-report.json` / `charms-b-report.json`；暗底证据 `charms-b-fringe-dark.png`、`charms-b-contact.png`。
-- V6.0 **未新增 AI 插画**：先复用现有 24 张插画 + 100 城照片 + 旧素材（旅伴/纪念物/道具/护手）；AI-native 的 100 城多场景新插画、新系列小生灵/旅装、手账贴纸素材为下一增量批次。
-
-## 验证（2026-12-16，V6.0 收口）
-
-- **V6.0**：`npm test` **891/891**（core 672 + integration 219；含新 `second-life-v6.test.mjs` 9 条：节奏/迁移/100 城卡/bento·相机·提灯·护身符/album 唯一+复本+邮票/journal 便签回信/gacha 羁绊/无 +10 邮票；新 `life-v6.test.mjs` 4 条：/state 新形状、/life/shop、行囊→出发→归来、当前用户场景）；`node --test test/client/*.test.mjs` **193/193**（travel-world 20 条含 album/journal/shop/bonds 全流程；world-stage 36；travel-hots 11；canteen-bento 5 等）。
-- `node scripts/build-client.mjs --check`：32 片段、27,730 行、1,498,582 B、build `a76e23be…`、fileSha `a72d2a76…`（含并行 canteen 后续提交 c622efb/c030fa3；线上 hash 一致）。
-- **V6 语义**：旧城/旧物/旧友卡整套退役（旧日/旧物/旧识/旧城优先重游/旧友重逢全撤，旧 `gacha.cards` 与素材保留）；所有旧 DOM/旧文案守卫通过。节奏出门/休息 24–84h 同分布 50/30/20（期望 43.8h；约 1.92 趟/周，在家/在外各 50%）；首趟 10–15m 后 20–40m。旧在途 <24h 延到 24h（当前 Queenstown 00:17 出发 → 12-17 00:17 归来）；≥24h 当拍归；旧 home 重排；幂等。
-- **album/手账/小铺/扭蛋**：新卡 R1/SR2/SSR3 邮票、复本不给、首次才给；旧 returns seed 不给邮票；不再每趟 +10 邮票；重复不返邮票、3 阶羁绊（1/2–3/4+）；5 件小铺商品（饭团/丰盛便当、小相机、小提灯、四叶护身符）影响时长/随手拍/夜色/主卡稀有度；`cloverWallet` 归来 +6–10、采一株 +1 钱包（不再 +邮票）；食堂 `/bento` 寄便当保持独立。
-- **预览**：39 张（`book`/`book-later`/`book-card`/`journal`/`shop`/`shop-bought`/`gacha-open` 等）；旧 V5.3 `book-old-*`/`old-object*` 截图已删（git 历史保留）。`home-garden` 可见 garden 小摊；`home-room` 旧物已消失。
-- **遗留（下一增量，非 V6.0 缺陷）**：AI 100 城多场景新插画/新小生灵系列与旅装；旅行手账的自由拼贴编辑（V6.0 已有点击卡片/复本/票根/线索/便签回信，未做拖拽排版）；旧素材复用仅用于新 album 的同伴/纪念物/道具/护身符图；`design/travel-v5` 目录名保留历史。
-- V5.2 饭盒/日记、V5.1 手账册/扭蛋等历史验证见 git 历史与本文件旧版；本版未重跑 `test/run.ps1`（会碰真实宿主）与 harness（canteen 未改，client 193 覆盖）；线上部署见最终回复。
+- `npm test` **903/903**（core 680 + integration 223；含 V7 第二系列 64 目录/16 桶 featured、collage API、album.atlas）。
+- `node --test test/client/*.test.mjs` **264/264**（v7-album 13、v7-gacha 21、v7-journal-shop 13、v7-shell-fixes 4、travel-world 21、world-stage 44、canteen-bento 14、runtime-away/runtime-mount 等）。
+- `build-client --check`：**44 片段 / 37,128 行 / 2,143,097 B / build `888368d31421a7c4` / fileSha `7319139fa3307a1a`**（V7 终态；线上 hash 一致）。
+- `precommit` / `doc-gate` / atlas-gate 通过；无头 Chrome 便当 harness 188 PASS/0 FAIL；`test/run.ps1` 整套未对真实 3080 跑（避免碰在线存档），已跑上述 + live CDP。
+- 线上 3080：home，album 8/atlas 100/journal 3/wallet 6/clovers 3/stamps 19、catalog 64（SSR16/SR24/R24）、featured `postmark_bird`；v7 图 `/life/art` 200。
+- 遗留：独立手账桌面入口未接（从册内书签进，P1）；新旅装季 SSR 尚未进房间小屋装饰布局（柜/扭蛋/收藏有）；其余 P2 见 `docs/TRAVEL-V7-SPEC.md` §6。
+- 素材：100 城新图 100/100（30.32MB，1024×768，≤345KB，纯场景无宗教/人/字，餐桌 9/100、12 类前景）；旅装季 24/24；旅装 8/8；小铺 5/5；旧 24 插画/旧 40 charm/旧照片保留。

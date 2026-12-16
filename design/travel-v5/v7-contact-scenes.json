@@ -1,0 +1,905 @@
+{
+  "title": "Travel V7 · 100 城「随手拍 / 另一面」新场景",
+  "items": [
+    {
+      "id": "chengdu",
+      "name": "成都",
+      "mood": "雨后清晨 · 青城山竹林茶棚",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "307KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-chengdu.jpg"
+    },
+    {
+      "id": "shanghai",
+      "name": "上海",
+      "mood": "清晨薄雾 · 苏州河",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "315KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-shanghai.jpg"
+    },
+    {
+      "id": "xian",
+      "name": "西安",
+      "mood": "清晨 · 洒金桥早市",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "316KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-xian.jpg"
+    },
+    {
+      "id": "kyoto",
+      "name": "京都",
+      "mood": "雨后清晨 · 岚山竹林",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-kyoto.jpg"
+    },
+    {
+      "id": "tokyo",
+      "name": "东京",
+      "mood": "梅雨傍晚 · 谷中老街",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "322KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-tokyo.jpg"
+    },
+    {
+      "id": "seoul",
+      "name": "首尔",
+      "mood": "雨后清晨 · 益善洞韩屋巷",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "320KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-seoul.jpg"
+    },
+    {
+      "id": "busan",
+      "name": "釜山",
+      "mood": "清晨 · 海边胶囊列车",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "294KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-busan.jpg"
+    },
+    {
+      "id": "bangkok",
+      "name": "曼谷",
+      "mood": "清晨 · 运河早市",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "318KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-bangkok.jpg"
+    },
+    {
+      "id": "chiangmai",
+      "name": "清迈",
+      "mood": "薄雾清晨 · 山间咖啡",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "302KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-chiangmai.jpg"
+    },
+    {
+      "id": "hanoi",
+      "name": "河内",
+      "mood": "雨后清晨 · 老城巷子",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "323KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-hanoi.jpg"
+    },
+    {
+      "id": "hoian",
+      "name": "会安",
+      "mood": "清晨 · 河边集市",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "293KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-hoian.jpg"
+    },
+    {
+      "id": "hochiminh",
+      "name": "胡志明市",
+      "mood": "雨后清晨 · 老邮局拱窗",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-hochiminh.jpg"
+    },
+    {
+      "id": "singapore",
+      "name": "新加坡",
+      "mood": "雨后傍晚 · 组屋小贩中心",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-singapore.jpg"
+    },
+    {
+      "id": "kualalumpur",
+      "name": "吉隆坡",
+      "mood": "雨后夜晚 · 夜市与双子塔远景",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "328KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-kualalumpur.jpg"
+    },
+    {
+      "id": "penang",
+      "name": "槟城",
+      "mood": "清晨 · 骑楼茶室窗边",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "316KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-penang.jpg"
+    },
+    {
+      "id": "ubud",
+      "name": "乌布",
+      "mood": "清晨 · 蜡染院落与棕榈",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "313KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-ubud.jpg"
+    },
+    {
+      "id": "yogyakarta",
+      "name": "日惹",
+      "mood": "清晨 · 火山下的蜡染院",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "320KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-yogyakarta.jpg"
+    },
+    {
+      "id": "manila",
+      "name": "马尼拉",
+      "mood": "日落 · 马尼拉湾海堤",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "316KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-manila.jpg"
+    },
+    {
+      "id": "jaipur",
+      "name": "斋浦尔",
+      "mood": "清晨 · 花市与茶摊",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "326KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-jaipur.jpg"
+    },
+    {
+      "id": "colombo",
+      "name": "科伦坡",
+      "mood": "清晨 · 海边茶亭窗口",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "326KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-colombo.jpg"
+    },
+    {
+      "id": "dubai",
+      "name": "迪拜",
+      "mood": "夜晚 · 沙漠星空营地",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-dubai.jpg"
+    },
+    {
+      "id": "kathmandu",
+      "name": "加德满都",
+      "mood": "清晨 · 山城早市（俯看）",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "331KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-kathmandu.jpg"
+    },
+    {
+      "id": "lisbon",
+      "name": "里斯本",
+      "mood": "黄昏 · 阿尔法玛山丘",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "302KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-lisbon.jpg"
+    },
+    {
+      "id": "porto",
+      "name": "波尔图",
+      "mood": "雨后清晨 · 花砖窗台",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "311KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-porto.jpg"
+    },
+    {
+      "id": "seville",
+      "name": "塞维利亚",
+      "mood": "黄昏 · 特里亚纳桥与河岸",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "329KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-seville.jpg"
+    },
+    {
+      "id": "barcelona",
+      "name": "巴塞罗那",
+      "mood": "雨后清晨 · 哥特区窗前",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-barcelona.jpg"
+    },
+    {
+      "id": "paris",
+      "name": "巴黎",
+      "mood": "清晨 · 蒙马特高地",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "290KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-paris.jpg"
+    },
+    {
+      "id": "lyon",
+      "name": "里昂",
+      "mood": "清晨 · 室内市场摊位",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "326KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-lyon.jpg"
+    },
+    {
+      "id": "rome",
+      "name": "罗马",
+      "mood": "清晨 · 百叶窗外的巷子",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "295KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-rome.jpg"
+    },
+    {
+      "id": "florence",
+      "name": "佛罗伦萨",
+      "mood": "清晨薄雾 · 山丘观景台",
+      "comp": "roof",
+      "compLabel": "屋顶/阳台/露台/观景台",
+      "kb": "294KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-florence.jpg"
+    },
+    {
+      "id": "venice",
+      "name": "威尼斯",
+      "mood": "清晨 · 布拉诺彩屋与晾衣绳",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "305KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-venice.jpg"
+    },
+    {
+      "id": "vienna",
+      "name": "维也纳",
+      "mood": "傍晚 · 普拉特摩天轮与栗树",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "317KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-vienna.jpg"
+    },
+    {
+      "id": "prague",
+      "name": "布拉格",
+      "mood": "冬夜 · 老城广场冬日集市",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "310KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-prague.jpg"
+    },
+    {
+      "id": "budapest",
+      "name": "布达佩斯",
+      "mood": "清晨 · 中央市场拱廊",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-budapest.jpg"
+    },
+    {
+      "id": "berlin",
+      "name": "柏林",
+      "mood": "清晨 · 哈克庭院",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "321KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-berlin.jpg"
+    },
+    {
+      "id": "amsterdam",
+      "name": "阿姆斯特丹",
+      "mood": "清晨薄雾 · 辛格花市与运河桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "311KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-amsterdam.jpg"
+    },
+    {
+      "id": "copenhagen",
+      "name": "哥本哈根",
+      "mood": "清晨 · 室内市场大厅",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "310KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-copenhagen.jpg"
+    },
+    {
+      "id": "stockholm",
+      "name": "斯德哥尔摩",
+      "mood": "清晨 · 蓝白岩洞地铁站",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "301KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-stockholm.jpg"
+    },
+    {
+      "id": "helsinki",
+      "name": "赫尔辛基",
+      "mood": "冬日清晨 · 雪中木屋桑拿",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "318KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-helsinki.jpg"
+    },
+    {
+      "id": "reykjavik",
+      "name": "雷克雅未克",
+      "mood": "清晨 · 地热温泉",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "272KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-reykjavik.jpg"
+    },
+    {
+      "id": "edinburgh",
+      "name": "爱丁堡",
+      "mood": "清晨 · 迪恩村石桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "331KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-edinburgh.jpg"
+    },
+    {
+      "id": "london",
+      "name": "伦敦",
+      "mood": "清晨 · 波多贝罗路市集",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-london.jpg"
+    },
+    {
+      "id": "dublin",
+      "name": "都柏林",
+      "mood": "清晨 · 公园湖上白桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "312KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-dublin.jpg"
+    },
+    {
+      "id": "zurich",
+      "name": "苏黎世",
+      "mood": "傍晚 · 利马特河冬日集市与桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "314KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-zurich.jpg"
+    },
+    {
+      "id": "athens",
+      "name": "雅典",
+      "mood": "清晨 · 普拉卡白墙蓝门石阶",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "290KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-athens.jpg"
+    },
+    {
+      "id": "istanbul",
+      "name": "伊斯坦布尔",
+      "mood": "清晨 · 香料集市拱廊",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "332KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-istanbul.jpg"
+    },
+    {
+      "id": "capetown",
+      "name": "开普敦",
+      "mood": "清晨 · 坎普斯湾海滩",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "253KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-capetown.jpg"
+    },
+    {
+      "id": "marrakech",
+      "name": "马拉喀什",
+      "mood": "清晨 · 花砖窗外的面包巷",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "286KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-marrakech.jpg"
+    },
+    {
+      "id": "fez",
+      "name": "非斯",
+      "mood": "清晨 · 染坊露台俯瞰",
+      "comp": "roof",
+      "compLabel": "屋顶/阳台/露台/观景台",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-fez.jpg"
+    },
+    {
+      "id": "casablanca",
+      "name": "卡萨布兰卡",
+      "mood": "清晨 · 中央市场鱼摊",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "320KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-casablanca.jpg"
+    },
+    {
+      "id": "cairo",
+      "name": "开罗",
+      "mood": "清晨 · 铜灯铺门口",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "316KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-cairo.jpg"
+    },
+    {
+      "id": "luxor",
+      "name": "卢克索",
+      "mood": "黄昏 · 尼罗河码头帆影",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "307KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-luxor.jpg"
+    },
+    {
+      "id": "nairobi",
+      "name": "内罗毕",
+      "mood": "清晨 · 帆布棚工艺集市",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "322KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-nairobi.jpg"
+    },
+    {
+      "id": "zanzibar",
+      "name": "桑给巴尔",
+      "mood": "清晨 · 石头城雕花木门与香料铺",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "288KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-zanzibar.jpg"
+    },
+    {
+      "id": "addis",
+      "name": "亚的斯亚贝巴",
+      "mood": "清晨 · 咖啡仪式小院",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "319KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-addis.jpg"
+    },
+    {
+      "id": "lagos",
+      "name": "拉各斯",
+      "mood": "清晨 · 维多利亚岛海滩",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-lagos.jpg"
+    },
+    {
+      "id": "accra",
+      "name": "阿克拉",
+      "mood": "清晨 · 詹姆斯敦灯塔与独木舟",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "290KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-accra.jpg"
+    },
+    {
+      "id": "dakar",
+      "name": "达喀尔",
+      "mood": "清晨 · 戈雷岛露台俯瞰",
+      "comp": "roof",
+      "compLabel": "屋顶/阳台/露台/观景台",
+      "kb": "319KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-dakar.jpg"
+    },
+    {
+      "id": "tunis",
+      "name": "突尼斯",
+      "mood": "清晨 · 麦地那蓝门小店",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "317KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-tunis.jpg"
+    },
+    {
+      "id": "windhoek",
+      "name": "温得和克",
+      "mood": "黄昏 · 高原星空营地",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "322KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-windhoek.jpg"
+    },
+    {
+      "id": "mexicocity",
+      "name": "墨西哥城",
+      "mood": "清晨 · 霍奇米尔科花船",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "309KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-mexicocity.jpg"
+    },
+    {
+      "id": "oaxaca",
+      "name": "瓦哈卡",
+      "mood": "清晨 · 手工艺集市",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "300KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-oaxaca.jpg"
+    },
+    {
+      "id": "guanajuato",
+      "name": "瓜纳华托",
+      "mood": "清晨 · 彩色山城石阶巷",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "319KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-guanajuato.jpg"
+    },
+    {
+      "id": "newyork",
+      "name": "纽约",
+      "mood": "清晨 · 中央车站大厅",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "327KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-newyork.jpg"
+    },
+    {
+      "id": "boston",
+      "name": "波士顿",
+      "mood": "清晨 · 灯塔山鹅卵石街",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "299KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-boston.jpg"
+    },
+    {
+      "id": "chicago",
+      "name": "芝加哥",
+      "mood": "清晨 · 芝加哥河铁桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "328KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-chicago.jpg"
+    },
+    {
+      "id": "sanfrancisco",
+      "name": "旧金山",
+      "mood": "清晨 · 渡轮大厦农贸市场",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "295KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-sanfrancisco.jpg"
+    },
+    {
+      "id": "losangeles",
+      "name": "洛杉矶",
+      "mood": "黄昏 · 天文台山坡小径",
+      "comp": "trail",
+      "compLabel": "山间/山坡小径",
+      "kb": "294KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-losangeles.jpg"
+    },
+    {
+      "id": "seattle",
+      "name": "西雅图",
+      "mood": "清晨 · 渡轮甲板",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "307KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-seattle.jpg"
+    },
+    {
+      "id": "vancouver",
+      "name": "温哥华",
+      "mood": "清晨 · 格兰维尔岛市场",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "291KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-vancouver.jpg"
+    },
+    {
+      "id": "montreal",
+      "name": "蒙特利尔",
+      "mood": "清晨 · 让-塔隆市场",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "331KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-montreal.jpg"
+    },
+    {
+      "id": "quebec",
+      "name": "魁北克城",
+      "mood": "冬雪清晨 · 小尚普兰巷",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-quebec.jpg"
+    },
+    {
+      "id": "neworleans",
+      "name": "新奥尔良",
+      "mood": "清晨 · 花园区铸铁阳台",
+      "comp": "roof",
+      "compLabel": "屋顶/阳台/露台/观景台",
+      "kb": "328KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-neworleans.jpg"
+    },
+    {
+      "id": "havana",
+      "name": "哈瓦那",
+      "mood": "清晨 · 老城咖啡窗口",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "307KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-havana.jpg"
+    },
+    {
+      "id": "lima",
+      "name": "利马",
+      "mood": "清晨 · 巴兰科蓝窗看海雾",
+      "comp": "window",
+      "compLabel": "窗框/百叶窗/窗台",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-lima.jpg"
+    },
+    {
+      "id": "cusco",
+      "name": "库斯科",
+      "mood": "清晨 · 库斯科中央市场",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "303KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-cusco.jpg"
+    },
+    {
+      "id": "buenosaires",
+      "name": "布宜诺斯艾利斯",
+      "mood": "清晨 · 博卡区卡米尼托晾衣阳台",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "329KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-buenosaires.jpg"
+    },
+    {
+      "id": "rio",
+      "name": "里约热内卢",
+      "mood": "清晨 · 山坡露台俯瞰海湾",
+      "comp": "roof",
+      "compLabel": "屋顶/阳台/露台/观景台",
+      "kb": "302KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-rio.jpg"
+    },
+    {
+      "id": "saopaulo",
+      "name": "圣保罗",
+      "mood": "清晨 · 伊比拉布埃拉公园湖桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "331KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-saopaulo.jpg"
+    },
+    {
+      "id": "salvador",
+      "name": "萨尔瓦多",
+      "mood": "清晨 · 巴拉海滩与灯塔",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "328KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-salvador.jpg"
+    },
+    {
+      "id": "bogota",
+      "name": "波哥大",
+      "mood": "清晨 · 拉坎德拉里亚彩巷",
+      "comp": "alley",
+      "compLabel": "巷口/石阶/庭院",
+      "kb": "321KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-bogota.jpg"
+    },
+    {
+      "id": "cartagena",
+      "name": "卡塔赫纳",
+      "mood": "清晨 · 赫塞马尼九重葛阳台",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "299KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-cartagena.jpg"
+    },
+    {
+      "id": "quito",
+      "name": "基多",
+      "mood": "清晨 · 安第斯山缆车",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "298KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-quito.jpg"
+    },
+    {
+      "id": "lapaz",
+      "name": "拉巴斯",
+      "mood": "清晨 · 拉巴斯织物与花巷",
+      "comp": "laundry",
+      "compLabel": "晾衣绳/花架/垂挂织物",
+      "kb": "310KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-lapaz.jpg"
+    },
+    {
+      "id": "santiago",
+      "name": "圣地亚哥",
+      "mood": "清晨 · 贝拉维斯塔山坡壁画巷",
+      "comp": "trail",
+      "compLabel": "山间/山坡小径",
+      "kb": "292KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-santiago.jpg"
+    },
+    {
+      "id": "valparaiso",
+      "name": "瓦尔帕莱索",
+      "mood": "清晨 · 斜坡缆车",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-valparaiso.jpg"
+    },
+    {
+      "id": "montevideo",
+      "name": "蒙得维的亚",
+      "mood": "清晨 · 港口市场炭火",
+      "comp": "other",
+      "compLabel": "其他（营地/温泉/摩天轮/咖啡仪式等）",
+      "kb": "313KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-montevideo.jpg"
+    },
+    {
+      "id": "asuncion",
+      "name": "亚松森",
+      "mood": "清晨 · 老城手工艺铺",
+      "comp": "shop",
+      "compLabel": "店铺门脸/窗口",
+      "kb": "298KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-asuncion.jpg"
+    },
+    {
+      "id": "manaus",
+      "name": "马瑙斯",
+      "mood": "清晨 · 雨林河道",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "300KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-manaus.jpg"
+    },
+    {
+      "id": "ushuaia",
+      "name": "乌斯怀亚",
+      "mood": "清晨 · 火地岛小火车",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "325KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-ushuaia.jpg"
+    },
+    {
+      "id": "melbourne",
+      "name": "墨尔本",
+      "mood": "清晨 · 维多利亚女王市场",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "303KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-melbourne.jpg"
+    },
+    {
+      "id": "sydney",
+      "name": "悉尼",
+      "mood": "清晨 · 邦迪海滩",
+      "comp": "table",
+      "compLabel": "前景餐桌+茶点",
+      "kb": "297KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-sydney.jpg"
+    },
+    {
+      "id": "brisbane",
+      "name": "布里斯班",
+      "mood": "清晨 · 南岸河畔与故事桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "303KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-brisbane.jpg"
+    },
+    {
+      "id": "perth",
+      "name": "珀斯",
+      "mood": "清晨 · 弗里曼特尔港",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "289KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-perth.jpg"
+    },
+    {
+      "id": "adelaide",
+      "name": "阿德莱德",
+      "mood": "清晨薄雾 · 巴罗莎葡萄园小径",
+      "comp": "trail",
+      "compLabel": "山间/山坡小径",
+      "kb": "293KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-adelaide.jpg"
+    },
+    {
+      "id": "hobart",
+      "name": "霍巴特",
+      "mood": "清晨 · 里士满石拱桥",
+      "comp": "bridge",
+      "compLabel": "桥/河岸/渡船甲板",
+      "kb": "306KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-hobart.jpg"
+    },
+    {
+      "id": "auckland",
+      "name": "奥克兰",
+      "mood": "清晨 · 皮哈黑沙滩",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "321KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-auckland.jpg"
+    },
+    {
+      "id": "wellington",
+      "name": "惠灵顿",
+      "mood": "清晨 · 维多利亚山红色缆车",
+      "comp": "rail",
+      "compLabel": "电车/缆车/铁道/车站",
+      "kb": "295KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-wellington.jpg"
+    },
+    {
+      "id": "queenstown",
+      "name": "皇后镇",
+      "mood": "冬雪清晨 · 湖畔木屋与栈桥",
+      "comp": "shore",
+      "compLabel": "海滩/河岸码头/栈桥/运河",
+      "kb": "286KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-queenstown.jpg"
+    },
+    {
+      "id": "suva",
+      "name": "苏瓦",
+      "mood": "雨后清晨 · 苏瓦市场花摊",
+      "comp": "market",
+      "compLabel": "集市摊位侧面/摊棚/室内市场",
+      "kb": "330KB",
+      "path": "D:\\pet\\dsh-pet-games\\assets\\travel\\v7\\photo-suva.jpg"
+    }
+  ]
+}
