@@ -1343,11 +1343,23 @@
     window.__state = bentoState();
     poke();
     await wait(1800);
-    check('V5.2 便当 · 1：away 时食堂出现「它出门了 · 可以寄一份便当」与打开便当盒入口；未寄出时没有已寄/回执',
-      !!one('.spg-scene') && !!one('[data-v5-bento-away]') && !!one('[data-v5-bento-open]')
-        && text(one('[data-v5-bento-away]')).indexOf('出门') >= 0 && text(one('[data-v5-bento-open]')).indexOf('便当') >= 0
+    var bentoEntry = one('[data-v5-bento-open]');
+    var canteenMenuBtn = one('.spg-scene .spg-allbtn');
+    var bentoEntryBelowMenu = false;
+    if (bentoEntry && canteenMenuBtn) {
+      var menuRect = canteenMenuBtn.getBoundingClientRect();
+      var entryRect = bentoEntry.getBoundingClientRect();
+      bentoEntryBelowMenu = entryRect.width > 0 && entryRect.height > 0
+        && entryRect.top >= menuRect.bottom - 0.5 && entryRect.top - menuRect.bottom < 16
+        && Math.abs(entryRect.left - menuRect.left) <= 2;
+    }
+    check('V5.2 便当 · 1：away 时「菜单」正下方只有一个「寄便当」按钮（不再是整条横幅）；未寄出时没有已寄/回执',
+      !!one('.spg-scene') && !!bentoEntry && !!one('[data-v5-bento-away]')
+        && bentoEntry === one('[data-v5-bento-away]') && bentoEntry.tagName === 'BUTTON'
+        && text(bentoEntry) === '寄便当' && text(canteenMenuBtn) === '菜单' && bentoEntryBelowMenu
         && !one('[data-v5-bento-sent]') && !one('[data-v5-bento-receipt]'),
-      'away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]') + ' txt=' + text(one('[data-v5-bento-away]'))
+      'away=' + !!one('[data-v5-bento-away]') + ' open=' + !!bentoEntry + ' txt=' + text(bentoEntry)
+        + ' belowMenu=' + bentoEntryBelowMenu + ' menu=' + (canteenMenuBtn ? text(canteenMenuBtn) : '-')
         + ' sent=' + !!one('[data-v5-bento-sent]') + ' receipt=' + !!one('[data-v5-bento-receipt]'));
 
     // away 时不能喂：选中食材后主按钮应变成「它出门了」且禁用；点了也不发 /feed。

@@ -10,6 +10,7 @@ import vm from 'node:vm';
 const PART_DIR = new URL('../../lib/client/parts/', import.meta.url);
 const readPart = (name) => readFileSync(new URL(name, PART_DIR), 'utf8');
 const SRC_80 = readPart('80-canteen.js');
+const SRC_32 = readPart('32-canteen-v4.js');
 const SRC_82 = readPart('82-diary.js');
 const SRC_89 = readPart('89-travel-world.js');
 const SRC_89A = readPart('89a-travel-diary.js');
@@ -131,7 +132,11 @@ function bentoState(opts = {}) {
 
 function makeBento(st, actImpl) {
   const fake = createFakeReact();
-  const sandbox = { console, React: fake.React, h: fake.React.createElement };
+  const IcoStub = (name, opts) => fake.React.createElement('svg', {
+    'aria-hidden': 'true', 'data-ico': name,
+    width: (opts && opts.size) || 14, height: (opts && opts.size) || 14,
+  });
+  const sandbox = { console, React: fake.React, h: fake.React.createElement, Ico: IcoStub };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(SRC_89A + '\n;globalThis.__Bento = CanteenBento;\n', sandbox, { filename: '89a-travel-diary.js' });
   let stNow = st;
@@ -189,6 +194,14 @@ test('源码守卫：80 只留 食堂/委托、无 DiaryPage/diary tab、记进�
   assert.ok(!SRC_89A.includes("'/feed'") && !SRC_89A.includes('fetch('), '89a 不碰 /feed、不 fetch');
   assert.ok(SRC_89A.includes("actFn('/bento'") && SRC_89A.includes('data-v5-bento-open') && SRC_89A.includes('data-v5-bento-send') && SRC_89A.includes('data-v5-bento-receipt'), '便当只走 /bento + 契约锚点');
   assert.ok(SRC_89A.includes('这一趟已经寄过一份了') && !SRC_89A.includes('倒计时'), '一趟一份；无倒计时');
+  assert.ok(SRC_89A.includes("className: 'spg-allbtn spg-tiffin-entry'") && SRC_89A.includes("'寄便当'")
+    && SRC_89A.includes("'data-v5-bento-away': '1'") && SRC_89A.includes("'data-v5-bento-open': '1'"),
+    'away 入口是「寄便当」按钮（复用菜单按钮样式）');
+  assert.ok(!SRC_89A.includes('spg-tiffin-away') && !SRC_89A.includes('装便当')
+    && !SRC_35.includes('spg-tiffin-away') && !SRC_35.includes('spg-tiffin-open'),
+    '旧 away 横幅与「装便当」入口已删除');
+  assert.ok(SRC_32.includes('.spg.spg-pixel .spg-allbtn.spg-tiffin-entry{top:130px}'),
+    '「寄便当」贴在「菜单」（top:96 + 28 + 6）正下方');
   assert.ok(!SRC_82.includes('🐷') && SRC_82.includes('spg-diary-paper') && SRC_82.includes('diaryShift(today, -1)') && SRC_82.includes("fetch(API + '/diary/compose'"), '82 逻辑保留、V5 里去掉大猪 emoji');
 
   assert.ok(SRC_35.includes('.tw-diary-book{') && SRC_35.includes('.spg-tiffin-veil{') && SRC_35.includes('.spg-tiffin-receipt{'), '35 纸本/便当样式');
@@ -204,7 +217,7 @@ test('源码守卫：80 只留 食堂/委托、无 DiaryPage/diary tab、记进�
 
 // ═════════════════════════════ 2. 在家 / away 入口 ═════════════════════════════
 
-test('便当：在家无回执时不渲染任何便当物件（原有食堂不受影响）；away 显示提示 + 打开入口；无倒计时', () => {
+test('便当：在家无回执时不渲染任何便当物件（原有食堂不受影响）；away 只显示「寄便当」按钮；无倒计时', () => {
   const hh = makeBento(bentoState({ away: false }), null);
   hh.paint();
   assert.equal(hh.byAttr('data-v5-bento-away').length, 0);
@@ -219,7 +232,11 @@ test('便当：在家无回执时不渲染任何便当物件（原有食堂不�
   assert.equal(aw.byAttr('data-v5-bento-open', '1').length, 1, '打开便当盒入口');
   assert.equal(aw.byAttr('data-v5-bento-box').length, 0, '默认不占主画面');
   const t = aw.text();
-  assert.ok(t.includes('它出门了 · 可以寄一份便当'), 'away 文案');
+  const entry = aw.oneAttr('data-v5-bento-open', '1');
+  assert.equal(entry.type, 'button', '入口必须是一个按钮');
+  assert.equal(t, '寄便当', '只显示「寄便当」三个字，不再有整条提示横幅');
+  assert.equal(entry, aw.oneAttr('data-v5-bento-away', '1'), '一个节点同时是 away 入口与打开入口');
+  assert.ok(clsOf(entry).includes(' spg-allbtn ') && clsOf(entry).includes(' spg-tiffin-entry '), '复用食堂菜单按钮的像素样式');
   assert.ok(!t.includes('倒计时') && !t.includes('再等') && !t.includes('奖励') && !t.includes('饭票'));
   assert.equal(aw.calls.length, 0, '仅显示不发请求');
 });
