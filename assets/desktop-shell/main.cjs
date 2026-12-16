@@ -11,6 +11,7 @@
 const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { spawn } = require('node:child_process');
 
 const argOf = (name, dflt) => {
   const hit = process.argv.find((a) => a.startsWith('--' + name + '='));
@@ -18,6 +19,9 @@ const argOf = (name, dflt) => {
 };
 const URL_ = argOf('url', 'http://127.0.0.1:3080/sharkpig-games/desktop');
 const API_BASE = argOf('api', 'http://127.0.0.1:3080/sharkpig-games');
+// dsh web 的浏览器登录 cookie：desktop-routes 把发起 /desktop/launch 的请求 Cookie 传进来。
+// Electron 是独立会话，不注入就会在 /sharkpig-games/desktop 上拿到 401（透明空窗）。
+const AUTH_COOKIE = process.env.SPG_DESKTOP_COOKIE || '';
 const SHOT = argOf('shot', '');
 const TRACE = argOf('trace', process.env.TEMP ? path.join(process.env.TEMP, 'sharkpig-desktop-trace.log') : '');
 
@@ -28,10 +32,80 @@ let locked = false;
 let pollBusy = false;
 let hitStreak = 0;
 let tray = null;
+let globalKeys = null;
+let globalKeyBuf = '';
 
 function trace(line) {
   if (!TRACE) return;
   try { fs.appendFileSync(TRACE, new Date().toISOString() + ' ' + line + '\n'); } catch { /* ignore */ }
+}
+
+function globalKeyName(vk) {
+  if (vk >= 65 && vk <= 90) return String.fromCharCode(vk);
+  if (vk >= 48 && vk <= 57) return String.fromCharCode(vk);
+  switch (vk) {
+    case 8: return 'Backspace';
+    case 9: return 'Tab';
+    case 13: return 'Enter';
+    case 20: return 'CapsLock';
+    case 27: return 'Escape';
+    case 32: return 'Space';
+    case 46: return 'Delete';
+    case 160: return 'Shift';
+    case 161: return 'ShiftRight';
+    case 162: return 'Ctrl';
+    case 163: return 'CtrlRight';
+    case 164: return 'Alt';
+    case 165: return 'AltRight';
+    case 91: case 92: return 'Meta';
+    case 191: return 'Slash';
+    case 192: return 'Backquote';
+    default: return '';
+  }
+}
+
+function stopGlobalKeys() {
+  const proc = globalKeys;
+  globalKeys = null;
+  globalKeyBuf = '';
+  try { if (proc && proc.exitCode === null) proc.kill(); } catch { /* ignore */ }
+}
+
+/** bongo 在桌面窗里激活时，用系统轮询给 renderer 送全屏键鼠（无需 npm 原生模块）。 */
+function startGlobalKeys() {
+  if (globalKeys || process.platform !== 'win32') return;
+  try {
+    const script = path.join(__dirname, 'global-keys.ps1');
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const proc = spawn(ps, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], {
+      stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    });
+    globalKeys = proc;
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk) => {
+      if (globalKeys !== proc) return;
+      globalKeyBuf += chunk;
+      let at = -1;
+      while ((at = globalKeyBuf.indexOf('\n')) >= 0) {
+        const line = globalKeyBuf.slice(0, at).trim();
+        globalKeyBuf = globalKeyBuf.slice(at + 1);
+        const m = /^([DU])\s+(\d+)$/.exec(line);
+        if (!m) continue;
+        const down = m[1] === 'D';
+        const vk = Number(m[2]);
+        try {
+          if (!win || win.isDestroyed()) continue;
+          if (vk === 1 || vk === 2) win.webContents.send('spg-desktop-global', { type: 'mouse', button: vk === 1 ? 'left' : 'right', down });
+          else {
+            const name = globalKeyName(vk);
+            if (name) win.webContents.send('spg-desktop-global', { type: 'key', name, down });
+          }
+        } catch { /* ignore */ }
+      }
+    });
+    proc.on('exit', () => { if (globalKeys === proc) globalKeys = null; });
+    proc.on('error', () => { if (globalKeys === proc) globalKeys = null; });
+  } catch { globalKeys = null; }
 }
 
 function setInteractive(next) {
@@ -128,6 +202,22 @@ app.whenReady().then(async () => {
     },
   });
   win.setMenuBarVisibility(false);
+  if (AUTH_COOKIE) {
+    try {
+      win.webContents.session.webRequest.onBeforeSendHeaders(
+        { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+        (details, callback) => {
+          try {
+            const old = details.requestHeaders.Cookie;
+            details.requestHeaders.Cookie = old ? (old + '; ' + AUTH_COOKIE) : AUTH_COOKIE;
+          } catch { /* ignore */ }
+          callback({ requestHeaders: details.requestHeaders });
+        },
+      );
+    } catch (e) {
+      trace('cookie-filter-error=' + String(e && e.message || e));
+    }
+  }
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -141,6 +231,10 @@ app.whenReady().then(async () => {
   ipcMain.on('spg-desktop-lock', (_event, value) => {
     locked = value === true;
     setInteractive(hover || locked);
+  });
+  ipcMain.on('spg-desktop-global', (_event, value) => {
+    if (value === true) startGlobalKeys();
+    else stopGlobalKeys();
   });
   ipcMain.on('spg-desktop-close', () => {
     quitDesktop();
@@ -202,6 +296,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => {
+  stopGlobalKeys();
   try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   try { if (tray) tray.destroy(); } catch { /* ignore */ }
   tray = null;

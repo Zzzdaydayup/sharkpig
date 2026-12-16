@@ -469,6 +469,7 @@ export function createRouteHandler(deps) {
               + 'body{position:relative}#stage{position:fixed;inset:0}</style></head>'
               + '<body><div id="stage"></div>'
               + '<script src="' + ROUTE + '/runtime/renderer.js"></script>'
+              + '<script src="' + ROUTE + '/bongo/controller.js"></script>'
               + '<script src="' + ROUTE + '/desktop.js"></script></body></html>');
           }
           if (rest === '/desktop.js' && req.method === 'GET') {

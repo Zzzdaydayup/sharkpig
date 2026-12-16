@@ -30,6 +30,7 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
     if (trip.status !== 'away' && life.away) {
       return json(res, 200, {
         ok: true, serverNow: nowMs(), dnd: !!(state.settings && state.settings.dnd),
+        desktop: !!(state.settings && state.settings.desktop),
         trip: { status: 'away', day: life.day, city: null, resting: false },
       }), true;
     }
@@ -37,6 +38,7 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
       ok: true,
       serverNow: nowMs(),
       dnd: !!(state.settings && state.settings.dnd),
+      desktop: !!(state.settings && state.settings.desktop),
       trip: {
         status: trip.status,
         dest: trip.dest,

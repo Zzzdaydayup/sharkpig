@@ -12,12 +12,34 @@
   if (!stage) return;
   const nativeBridge = window.spgDesktop && window.spgDesktop.native ? window.spgDesktop : null;
   let renderer = null;
+  let RT = null;
+  let atlasData = null;
+  let lastSnap = null;
+  let bongoCtrl = null;
+  let bongoStarting = false;
+  let awayNow = false;
   let lastKey = '';
   let drag = null;
   let audio = null;
   let lastPose = { x: 0.5, y: 0.92, scale: 1, flip: false };
   let lastSpeechKey = '';
   let menuEl = null;
+
+  try {
+    if (nativeBridge && typeof nativeBridge.onGlobalInput === 'function') {
+      nativeBridge.onGlobalInput((evt) => {
+        if (!bongoCtrl || !evt) return;
+        try {
+          if (evt.type === 'key') {
+            if (evt.down) bongoCtrl.instance.press(evt.name);
+            else bongoCtrl.instance.release(evt.name);
+          } else if (evt.type === 'mouse') {
+            bongoCtrl.instance.mouse(evt.button, evt.down === true);
+          }
+        } catch { /* ignore */ }
+      });
+    }
+  } catch { /* ignore */ }
 
   function setLock(value) {
     try { nativeBridge && nativeBridge.setLock(value === true); } catch { /* ignore */ }
@@ -172,6 +194,24 @@
       closeDesktopMenu();
       try { if (nativeBridge) nativeBridge.close(); else window.close(); } catch { /* ignore */ }
     };
+    if (!awayNow) {
+      const kb = document.createElement('button');
+      kb.type = 'button';
+      kb.textContent = bongoCtrl ? '⌨️ 退出敲键盘模式' : '⌨️ 敲键盘模式';
+      Object.assign(kb.style, {
+        display: 'block', width: '100%', padding: '7px 9px', borderRadius: '6px',
+        border: '0', background: 'transparent', color: '#fff', textAlign: 'left', cursor: 'pointer',
+        font: 'inherit', whiteSpace: 'nowrap',
+      });
+      kb.onmouseenter = () => { kb.style.background = 'rgba(255,255,255,.12)'; };
+      kb.onmouseleave = () => { kb.style.background = 'transparent'; };
+      kb.onclick = () => {
+        closeDesktopMenu();
+        if (bongoCtrl) exitBongo();
+        else void enterBongo();
+      };
+      el.appendChild(kb);
+    }
     el.appendChild(close);
     document.body.appendChild(el);
     menuEl = el;
@@ -182,6 +222,8 @@
   // 原生壳的主进程会按屏幕坐标轮询这个函数；返回 true 时窗口才接收鼠标。
   window.__spgDesktopHitAt = (x, y) => {
     if (menuContains(x, y)) return true;
+    if (bongoCtrl) { try { return !!bongoCtrl.hitAt(x, y); } catch { return false; } }
+    if (awayNow) return false;
     try { return !!(renderer && renderer.hitTest(x, y)); } catch { return false; }
   };
 
@@ -288,17 +330,96 @@
     } catch { /* 输入失败不影响画面 */ }
   }
 
+  /** 默认帧图集渲染器；bongo 进入时销毁、退出/回家时从这里重建。 */
+  function ensureRenderer() {
+    if (renderer || !RT || !atlasData) return false;
+    try {
+      renderer = RT.createRenderer({ container: stage, atlas: atlasData, onInput: input, maxPages: 4 });
+      try { window.__spgDesktopRenderer = renderer; } catch { /* ignore */ }
+      renderer.mount();
+      return true;
+    } catch {
+      renderer = null;
+      return false;
+    }
+  }
+
+  function bongoRectFromCanvas() {
+    const c = stage.querySelector('canvas');
+    if (c) {
+      try {
+        const r = c.getBoundingClientRect();
+        if (r.width > 40 && r.height > 20) return r;
+      } catch { /* fall through */ }
+    }
+    const width = Math.min(420, Math.max(180, innerWidth - 32));
+    const height = width * 236.25 / 420;
+    return { left: Math.max(8, innerWidth - 24 - width), top: 100, width, height, bottom: 100 + height };
+  }
+
+  /** 桌面页的 bongo：84 的默认渲染器销毁掉，canvas/键盘/拖拽交给同一份 SPG_BONGO。 */
+  async function enterBongo() {
+    if (bongoCtrl || bongoStarting || awayNow || !renderer) return false;
+    if (!window.SPG_BONGO || typeof window.SPG_BONGO.create !== 'function') return false;
+    closeDesktopMenu();
+    stopFlight(true);
+    bongoStarting = true;
+    let ctrl = null;
+    try {
+      ctrl = await window.SPG_BONGO.create({
+        shadow: stage,
+        api: API,
+        rect: bongoRectFromCanvas(),
+        getViewport: () => ({ w: innerWidth, h: innerHeight }),
+        onDragStart() { setLock(true); },
+        onDragEnd(info) {
+          setLock(false);
+          if (!info || !info.moved || !bongoCtrl) return;
+          const x = Math.max(0, Math.min(1, lastPose.x + (Number(info.dx) || 0) / Math.max(1, innerWidth)));
+          const y = Math.max(0, Math.min(1, lastPose.y + (Number(info.dy) || 0) / Math.max(1, innerHeight)));
+          lastPose = { ...lastPose, x, y };
+          postPose(lastPose);
+        },
+        onContextMenu(evt) { openDesktopMenu(evt.clientX, evt.clientY); },
+      });
+    } catch { ctrl = null; }
+    bongoStarting = false;
+    if (!ctrl) return false;
+    if (awayNow) { try { ctrl.close(); } catch { /* ignore */ } return false; }
+    bongoCtrl = ctrl;
+    try { if (nativeBridge && nativeBridge.startGlobalInput) nativeBridge.startGlobalInput(); } catch { /* ignore */ }
+    if (renderer) {
+      try { renderer.destroy(); } catch { /* ignore */ }
+      renderer = null;
+      try { window.__spgDesktopRenderer = null; } catch { /* ignore */ }
+    }
+    return true;
+  }
+
+  function exitBongo() {
+    if (!bongoCtrl) return;
+    const ctrl = bongoCtrl;
+    bongoCtrl = null;
+    try { ctrl.close(); } catch { /* ignore */ }
+    try { if (nativeBridge && nativeBridge.stopGlobalInput) nativeBridge.stopGlobalInput(); } catch { /* ignore */ }
+    try { setLock(false); } catch { /* ignore */ }
+    lastKey = '';
+    if (!awayNow) {
+      ensureRenderer();
+      if (lastSnap) { try { apply(lastSnap); } catch { /* ignore */ } }
+    }
+  }
+
   async function boot() {
-    const RT = window.SPG_RUNTIME;
+    RT = window.SPG_RUNTIME;
     if (!RT || typeof RT.createRenderer !== 'function') return;
     const atlas = await (await fetch(API + '/runtime/atlas/atlas.json', { cache: 'no-store' })).json();
     // 图集里的 image 是相对文件名；desktop 页面在 /sharkpig-games/desktop，必须补 atlas 目录。
     for (const p of (atlas.pages || [])) {
       if (p && typeof p.image === 'string' && p.image.charAt(0) !== '/') p.image = API + '/runtime/atlas/' + p.image;
     }
-    renderer = RT.createRenderer({ container: stage, atlas, onInput: input, maxPages: 4 });
-    try { window.__spgDesktopRenderer = renderer; } catch { /* ignore */ }
-    renderer.mount();
+    atlasData = atlas;
+    ensureRenderer();
     const first = await (await fetch(API + '/runtime', { cache: 'no-store' })).json();
     apply(first);
     window.setInterval(async () => {
@@ -320,7 +441,6 @@
     const signDay = sign.querySelector('#spg-desk-sign-day');
     try { signHead.style.backgroundImage = 'url(' + API + '/travel/art/desk-sign-head.jpg?v=4)'; } catch { /* ignore */ }
 
-    let awayNow = false;
     window.setInterval(async () => {
       try {
         const r = await fetch(API + '/travel/tick', { cache: 'no-store' });
@@ -329,9 +449,31 @@
         const away = !!(j && j.trip && j.trip.status === 'away');
         if (away !== awayNow) {
           awayNow = away;
-          sign.style.display = away ? 'block' : 'none';
-          const cv = stage.querySelector('canvas');
-          if (cv) cv.style.display = away ? 'none' : '';
+          if (away) {
+            if (bongoCtrl) {
+              const ctrl = bongoCtrl;
+              bongoCtrl = null;
+              try { ctrl.close(); } catch { /* ignore */ }
+              try { if (nativeBridge && nativeBridge.stopGlobalInput) nativeBridge.stopGlobalInput(); } catch { /* ignore */ }
+            }
+            closeDesktopMenu();
+            if (renderer) {
+              const cv = stage.querySelector('canvas');
+              if (cv) cv.style.display = 'none';
+            }
+            sign.style.display = 'block';
+          } else {
+            sign.style.display = 'none';
+            if (!renderer && !bongoCtrl) {
+              lastKey = '';
+              ensureRenderer();
+              if (lastSnap) { try { apply(lastSnap); } catch { /* ignore */ } }
+            }
+            if (renderer && !bongoCtrl) {
+              const cv = stage.querySelector('canvas');
+              if (cv) cv.style.display = '';
+            }
+          }
         }
         if (away) signDay.textContent = '第 ' + (Number(j.trip.day) || 1) + ' 天';
       } catch { /* 读不到就保持现状 */ }
@@ -339,7 +481,9 @@
   }
 
   function apply(snap) {
-    if (!snap || snap.enabled === false || !renderer) return;
+    if (!snap || typeof snap !== 'object') return;
+    lastSnap = snap;
+    if (snap.enabled === false || !renderer) return;
     if (snap.pose && !flight && !drag && Date.now() >= holdPoseUntil) {
       const pose = { x: Number(snap.pose.x), y: Number(snap.pose.y), scale: Number(snap.pose.scale), flip: snap.pose.flip === true };
       if (pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 && pose.scale > 0) {

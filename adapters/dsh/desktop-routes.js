@@ -37,6 +37,12 @@ export function createDesktopRoutes({ deps, json }) {
         if (process.env.SPG_DESKTOP_TRACE) args.push('--trace=' + process.env.SPG_DESKTOP_TRACE);
         const env = { ...process.env };
         delete env.ELECTRON_RUN_AS_NODE;
+        // DSH Web 的鉴权 cookie 在浏览器会话里；独立 Electron 进程没有这份会话。
+        // 把发起 /desktop/launch 的请求 Cookie 交给桌面壳，只在本窗口的同源请求上注入，
+        // 否则 loadURL(`/sharkpig-games/desktop`) 会得到 401（桌面“消失”的根因）。
+        const cookie = req && req.headers && req.headers.cookie ? String(req.headers.cookie) : '';
+        if (cookie) env.SPG_DESKTOP_COOKIE = cookie;
+        else delete env.SPG_DESKTOP_COOKIE;
         const proc = spawn(exe, args, { detached: true, stdio: 'ignore', env, windowsHide: false });
         desktopProc = proc;
         desktopLastError = '';

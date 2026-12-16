@@ -621,6 +621,7 @@ function makeMountHarness(options = {}) {
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 300, width: 320, height: 300 });
   const root = {
     shadowRoot: null,
+    style: {},
     attachShadow(options) { this.mode = options.mode; this.shadowRoot = shadow; return shadow; },
   };
   const docListeners = {};
@@ -792,6 +793,7 @@ function makeMountHarness(options = {}) {
     document,
     window,
     canvas,
+    root,
     renderer,
     sandbox,
     hitCalls,
@@ -1694,5 +1696,46 @@ test('bongo：旅游开始（away）→ 强制退出，不再占着画面', asyn
   await harness.flush();
   assert.equal(harness.sandbox.__spgBongo.active(), false, '旅游状态必须踢出 bongo');
   assert.equal(closes, 1, 'bongo controller 必须被关闭');
+  harness.cleanup();
+});
+
+
+test('bongo 拖动：dragEnd 的位移写回宿主 pose（x 向右加、y 向下加）', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  let captured = null;
+  harness.sandbox.SPG_BONGO = { create: async (opts) => { captured = opts; return { close() {}, hitTest() { return false; } }; } };
+  assert.equal(await harness.sandbox.__spgBongo.enter(), true);
+  assert.ok(captured && typeof captured.onDragEnd === 'function', 'bongo controller 必须拿到拖动回调');
+  captured.onDragStart();
+  const before = harness.posts.length;
+  captured.onDragEnd({ dx: 192, dy: -54, moved: true });
+  await harness.flush();
+  const last = harness.posts[harness.posts.length - 1];
+  assert.equal(harness.posts.length, before + 1);
+  assert.equal(last.type, 'pose');
+  assert.ok(Math.abs(last.x - (0.5 + 192 / 1920)) < 1e-9, 'x 应加 dx / viewport.w：' + last.x);
+  assert.ok(Math.abs(last.y - (0.92 - 54 / 1080)) < 1e-9, 'y 应加 dy / viewport.h：' + last.y);
+  assert.ok(!Object.prototype.hasOwnProperty.call(last, 'scale') || last.scale === undefined, 'pose 写入不带 scale');
+  harness.cleanup();
+});
+
+test('桌面模式设置：tick.desktop=true → 隐藏网页并调 /desktop/launch；false → 恢复网页', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
+  const baseFetch = harness.sandbox.fetch;
+  let desk = true;
+  harness.sandbox.fetch = (url, opts) => {
+    if (String(url).endsWith('/travel/tick')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, dnd: false, desktop: desk, trip: { status: 'idle' } }) });
+    }
+    return baseFetch(url, opts);
+  };
+  await harness.step(7000);
+  await harness.flush();
+  assert.equal(harness.root.style.display, 'none', '桌面模式开启时，网页里的那份必须让位');
+  assert.ok(harness.fetches.some((u) => String(u).endsWith('/desktop/launch')), '刷新后要能自动尝试拉起/复用桌面窗');
+  desk = false;
+  await harness.step(7000);
+  await harness.flush();
+  assert.equal(harness.root.style.display, '', '关闭桌面模式后恢复网页显示');
   harness.cleanup();
 });
