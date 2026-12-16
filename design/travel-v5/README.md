@@ -111,7 +111,7 @@ node design/travel-v5/shots.mjs --only=mailbox,mailbox-short,mailbox-away,mailbo
 
 - `npm test` **903/903**（core 680 + integration 223；含 V7 第二系列 64 目录/16 桶 featured、collage API、album.atlas）。
 - `node --test test/client/*.test.mjs` **264/264**（v7-album 13、v7-gacha 21、v7-journal-shop 13、v7-shell-fixes 4、travel-world 21、world-stage 44、canteen-bento 14、runtime-away/runtime-mount 等）。
-- `build-client --check`：**44 片段 / 37,128 行 / 2,143,097 B / build `888368d31421a7c4` / fileSha `7319139fa3307a1a`**（V7 终态；线上 hash 一致）。
+- `build-client --check`：**44 片段 / 37,129 行 / 2,143,097 B / build `888368d31421a7c4` / fileSha `7319139fa3307a1a`**（V7 终态；线上 hash 一致）。
 - `precommit` / `doc-gate` / atlas-gate 通过；无头 Chrome 便当 harness 188 PASS/0 FAIL；`test/run.ps1` 整套未对真实 3080 跑（避免碰在线存档），已跑上述 + live CDP。
 - 线上 3080：home，album 8/atlas 100/journal 3/wallet 6/clovers 3/stamps 19、catalog 64（SSR16/SR24/R24）、featured `postmark_bird`；v7 图 `/life/art` 200。
 - 遗留：独立手账桌面入口未接（从册内书签进，P1）；新旅装季 SSR 尚未进房间小屋装饰布局（柜/扭蛋/收藏有）；其余 P2 见 `docs/TRAVEL-V7-SPEC.md` §6。
