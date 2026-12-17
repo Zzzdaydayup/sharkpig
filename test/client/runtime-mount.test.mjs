@@ -303,24 +303,25 @@ test('R4.1 foodOverlay：中心 x=anchorX、y=anchorY-h*0.55，长边=w*0.30 且
   assert.equal(M.foodOverlay(bounds, null), null);
 });
 
-test('R6-B foodOverlay(eat)：落点贴脚（anchorY-h*0.10），不再顶在背上', () => {
+test('foodOverlay(eat)：背身吃时食物藏到猪身正后方（anchorY-h*0.24），不再从下缘露杯', () => {
   const bounds = { w: 319, h: 297, anchorX: 152.58, anchorY: 285 };
   const img = { width: 100, height: 50 };
   const side = 319 * 0.30;
   const item = M.foodOverlay(bounds, img, 'snack.noodle', 'eat');
   closeTo(item.x, 152.58 - side / 2, 'x 仍以 anchorX 居中');
-  closeTo(item.y, (285 - 297 * 0.10) - (side * 0.5) / 2, 'y 落到脚边（嘴的位置）');
+  closeTo(item.y, (285 - 297 * 0.24) - (side * 0.5) / 2, 'y 藏到猪身正后方（整张被遮）');
   assert.ok(item.y > M.foodOverlay(bounds, img).y, 'eat 的落点必须比默认落点低');
 });
 
-test('真实图集 bounds：eat 的方形食物不再超出 canvas 底边（用户截图的半截杯底）', () => {
+test('真实图集 bounds：eat 的方形食物整个藏到猪身后，不再露半截杯底', () => {
   const img = { width: 256, height: 256 };
   const item = M.foodOverlay(REAL_BOUNDS, img, 'snack.noodle', 'eat');
   assert.ok(item.x >= 0 && item.y >= 0, '左上不能为负');
   assert.ok(item.x + item.w <= REAL_BOUNDS.w + 1e-9, '右边不能超出 canvas');
   assert.ok(item.y + item.h <= REAL_BOUNDS.h + 1e-9, '底边不能超出 canvas：' + (item.y + item.h) + ' > ' + REAL_BOUNDS.h);
   closeTo(item.x + item.w / 2, REAL_BOUNDS.anchorX, '水平仍以 anchorX 居中');
-  closeTo(item.y + item.h, REAL_BOUNDS.h, '贴底但不裁切（整张食物都在 canvas 内）');
+  assert.ok(item.y + item.h < REAL_BOUNDS.anchorY, 'eat 时食物整个藏在猪身正后方，不得从脚下露出');
+  assert.ok(item.y + item.h <= REAL_BOUNDS.h, '整张食物仍在 canvas 内');
 
   // 复现旧 bug：按原「脚边中心」不夹取时底边确实超过真实 bounds。
   const oldCenter = REAL_BOUNDS.anchorY - REAL_BOUNDS.h * 0.10;

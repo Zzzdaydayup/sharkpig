@@ -3548,3 +3548,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   - `handle` 里 `action === 'walk'` 时持续刷新 `lastPlayKeyAt`，让 3.6s 的走路始终维持 10Hz 轮询；不再被空闲退避切成 4Hz。
 - **测试**：`test/core/atlas.test.mjs` 新增 `setPose opts.transitionMs`（含普通 setPose 清过渡、300ms 上限）；`test/client/runtime-mount.test.mjs` 的 harness 记录 `poseOpts`，新增「walk 超 3s 仍 10Hz + setPose 带 100ms + 结束清过渡」，并断言 walk 结束后普通 setPose 未带过渡。
 - **验证**：`node --test test/client/*.test.mjs` **267/267**；`node --test test/core/atlas.test.mjs` 通过；无头 Chrome harness **188 PASS / 0 FAIL**；`npm test` **904/904**；build `ba36a70b…`（44 片段 / 37,157 行 / 2,145,037 B / fileSha `8675b82d…`）。
+
+### 2026-12-17 夜 · 补记：eat 食物叠层整张藏到猪身后（不再从下缘露杯）
+
+- **复盘**：`27a5536` 的 clamp 解决了「杯底被 canvas 裁掉」，但 `eat` 落点仍沿用食物画在猪上层时的 `anchorY - h*0.10`（脚边）——切到 `layer:'under'` 后，杯子仍会从猪身下缘露出，看起来像从屁股下面钻出来。
+- **实测 eat 60 帧剪影**（真实 bounds 448×357、256 方形食物，`centerY = anchorY - h*frac`）：`.10` 可见约 2663px、`.18` 约 867px、`.20` 约 337px、`.22` 约 2px、`.24` = **0px**。所以把 `eat` 落点收到 `anchorY - h*0.24`：食物在猪身正后方，被完整遮住（背身偷吃），y=184.12..318.52，仍远在 canvas 内；clamp 保留作所有动作/图片的兜底。
+- **测试**：更新 `foodOverlay(eat)` 期望为 `anchorY-h*0.24`、真实 bounds 断言「食物底边必须在 anchorY 以上（不露脚）+ 全在 canvas 内」；`node --test test/client/*.test.mjs` **267/267**、harness **188 PASS / 0 FAIL**。
+- **build** `f77ff67e…`（44 片段 / 37,158 行 / 2,145,196 B / fileSha `dd579dea…`）。`npm test` 无服务端改动，上一拍 904/904。
