@@ -18,6 +18,30 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const SOURCE = readFileSync(new URL('../../lib/client/parts/86-runtime-mount.js', import.meta.url), 'utf8');
+const ATLAS = JSON.parse(readFileSync(new URL('../../assets/pet/atlas/atlas.json', import.meta.url), 'utf8'));
+/** 当前真实图集经 computeBounds 得到的真实 bounds（测试不再只拿 319×297 的旧假值）。 */
+const REAL_BOUNDS = (() => {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const action of Object.values(ATLAS.actions)) {
+    for (const frame of action.frames) {
+      const left = -frame.off[0];
+      const top = -frame.off[1];
+      minX = Math.min(minX, left);
+      minY = Math.min(minY, top);
+      maxX = Math.max(maxX, left + frame.rect[2]);
+      maxY = Math.max(maxY, top + frame.rect[3]);
+    }
+  }
+  return {
+    w: maxX - minX, h: maxY - minY,
+    anchorX: -minX, anchorY: -minY,
+    sourceW: ATLAS.sourceSize[0], sourceH: ATLAS.sourceSize[1],
+    sourceAnchorX: ATLAS.anchor[0], sourceAnchorY: ATLAS.anchor[1],
+  };
+})();
 
 /** 在干净 vm 里加载片段，返回沙箱（globalThis.SPG_RUNTIME_MOUNT 在沙箱上）。 */
 function loadPart(globals) {
@@ -289,6 +313,27 @@ test('R6-B foodOverlay(eat)：落点贴脚（anchorY-h*0.10），不再顶在背
   assert.ok(item.y > M.foodOverlay(bounds, img).y, 'eat 的落点必须比默认落点低');
 });
 
+test('真实图集 bounds：eat 的方形食物不再超出 canvas 底边（用户截图的半截杯底）', () => {
+  const img = { width: 256, height: 256 };
+  const item = M.foodOverlay(REAL_BOUNDS, img, 'snack.noodle', 'eat');
+  assert.ok(item.x >= 0 && item.y >= 0, '左上不能为负');
+  assert.ok(item.x + item.w <= REAL_BOUNDS.w + 1e-9, '右边不能超出 canvas');
+  assert.ok(item.y + item.h <= REAL_BOUNDS.h + 1e-9, '底边不能超出 canvas：' + (item.y + item.h) + ' > ' + REAL_BOUNDS.h);
+  closeTo(item.x + item.w / 2, REAL_BOUNDS.anchorX, '水平仍以 anchorX 居中');
+  closeTo(item.y + item.h, REAL_BOUNDS.h, '贴底但不裁切（整张食物都在 canvas 内）');
+
+  // 复现旧 bug：按原「脚边中心」不夹取时底边确实超过真实 bounds。
+  const oldCenter = REAL_BOUNDS.anchorY - REAL_BOUNDS.h * 0.10;
+  const oldBottom = oldCenter + REAL_BOUNDS.w * 0.30 / 2;
+  assert.ok(oldBottom > REAL_BOUNDS.h, '旧几何底边越界（真实 bounds 下 foods 是 256 方形）');
+
+  // 同一帧里叠的 zzz 也不能趁乱出界。
+  const both = M.overlayItems(REAL_BOUNDS, img, { width: 96, height: 96 }, 'eat');
+  for (const it of both) {
+    assert.ok(it.x >= 0 && it.y >= 0 && it.x + it.w <= REAL_BOUNDS.w + 1e-9 && it.y + it.h <= REAL_BOUNDS.h + 1e-9, 'overlay 项出界');
+  }
+});
+
 test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消失，alpha/尺寸收缩', () => {
   const bounds = {
     w: 319, h: 297, anchorX: 152.58, anchorY: 285,
@@ -303,8 +348,9 @@ test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消�
   assert.ok(appear, '1.55s 食物从上方出现');
   assert.equal(appear.alpha, 1);
   closeTo(appear.x + appear.w / 2, 152.58, '水平仍对齐 anchorX');
+  closeTo(appear.y, 0, '出现时整张贴画布上缘（不再被顶边裁掉）');
   const topY = appear.y + appear.h / 2;
-  assert.ok(topY <= 4, '起点在画布上缘（不能再跑出 bounds 被裁掉）');
+  assert.ok(topY < 60, '起点在画布上缘附近');
 
   const falling = at(2.5);
   assert.ok(falling && falling.y + falling.h / 2 > topY, '下落中');
@@ -321,6 +367,20 @@ test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消�
   assert.ok(shrink.alpha < 1 && shrink.alpha > 0, '同时淡出');
   assert.equal(at(3.5), null, '3.5s 完全收尾');
   assert.equal(M.directFeedFx.endSec, 3.5);
+});
+
+test('真实图集 bounds：directFoodOverlay 全程落在 canvas 内，不被顶/底裁切', () => {
+  const img = { width: 256, height: 256 };
+  for (let t = 1.55; t < 3.5; t += 0.05) {
+    const item = M.directFoodOverlay(REAL_BOUNDS, img, 'snack.noodle', t);
+    if (!item) continue;
+    assert.ok(item.x >= -1e-9 && item.y >= -1e-9, `t=${t} 左上越界：${item.x},${item.y}`);
+    assert.ok(item.x + item.w <= REAL_BOUNDS.w + 1e-9, `t=${t} 右边越界`);
+    assert.ok(item.y + item.h <= REAL_BOUNDS.h + 1e-9, `t=${t} 底边越界`);
+  }
+  const first = M.directFoodOverlay(REAL_BOUNDS, img, 'snack.noodle', 1.56);
+  assert.ok(first, '1.56s 已出现');
+  assert.ok(first.y >= 0, '出现帧整张可见');
 });
 
 test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {

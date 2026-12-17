@@ -3529,3 +3529,11 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **live 3080（01:08 热重载）**：build hash 与仓库一致（f0b8…→终态 7319…）；用户 home；album 8/atlas 100/journal 3/wallet 6/clovers 3/stamps 19、catalog **64**、featured **postmark_bird**；v7 图 `/life/art` 200；全页 CDP：`#spgPanel=travel` → `open/attr=1/runtime display:none/[data-v5-pig]=1`，关闭→runtime block；木牌拖动 (1013,136)→(753,161) moved261、saved localStorage、400ms 不回弹、title 提示；`?spgPanel` 不写宿主 openAt。
 - **遗留（如实）**：独立桌面手账入口未接（从册内书签进，P1；曾试并回退）；新旅装季 24 只/旅装 8 张素材已上线、柜/扭蛋可玩，但房间 `V5W_SSR_IDS/SR/R` 仍按旧 40 排布（新系列不入住屋里装饰，P2）；away 阳光块、低 z 热点被猪身正中挡=摸猪、cloud 母题最淡、旧 CanteenBento/spg-tiffin 等 fallback 未清、新 SSR 无专属旅装异画、gacha SSR 揭示不切旅装图（柜已切）、手账末两页「第3趟/第03趟/第1次」轻微不一致、12 张 charm/trip 浅奶油贴纸边 warning；`design/travel-v5/{preview,v7-paper,v7-album-evidence}` 与 `.raw-v7-*` 本地证据不入库。
 - **提交**：见本轮 commit（V7.0 代码/素材/测试/文档/截图）；随后 push origin/main。
+
+### 2026-12-17 傍晚 · 喂食食物叠层被 canvas 裁掉（半截杯底）
+
+- **用户反馈**：截图里「放桌上」吃东西时，鲨猪下方只露出半截泡面杯，底边是直切口、紫色包装像一块异常条；分不清是裁切还是渲染异常。
+- **复现 / 根因**：不是图片坏了。`assets/pet/atlas` 的真实并集 bounds 是 **448×357**（anchorX=176.58 / anchorY=337），但 `runtime-mount` 的叠层几何单测一直用旧的 319×297 假 bounds，所以一直没测到。`spgMountFoodOverlay('eat')` 的中心 y = anchorY - h*0.10 = 301.3；256 方形食物 side = w*0.30 = 134.4 → bottom = 368.5 > 357，被 canvas 裁掉 11.5px。`layer:'under'` 后猪身遮住上半，只露出被裁的杯底（用户截图正是这个）。同源隐患：directEat 下落起点 center=4 → top=-63，同样被顶边裁掉一截。
+- **修复（`lib/client/parts/86-runtime-mount.js`）**：`spgMountFoodOverlay` 返回前把矩形夹进 `[0,w]×[0,h]`（中心放得下就不动，放不下整体平移；eat 方形食物 y=222.6，bottom=357，整张完整贴底）；`spgMountDirectFoodOverlay` 起始中心改为 `base.h/2`（top=0），整张食物从顶边出现，不再削顶。`zzz` 与其它动作的落点本就在界内，不受影响。
+- **测试**：`test/client/runtime-mount.test.mjs` 不再只信旧假 bounds——直接从真实 atlas 算 `REAL_BOUNDS`，新增「eat 方形食物不越界」「old bottom 368.5>357 复现」「direct 全时间轴不越界」「同帧 zzz 在界内」；旧 319×297 用例继续保留。
+- **验证**：`node --test test/client/*.test.mjs` **266/266**；无头 Chrome harness **188 PASS / 0 FAIL**；`npm test` **903/903**；build `9f3ac775…`（44 片段 / 37,139 行 / 2,143,854 B / fileSha `ae54ed31…`）；doc-gate / precommit 通过。
