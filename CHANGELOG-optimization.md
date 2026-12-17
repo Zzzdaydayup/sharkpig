@@ -3537,3 +3537,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **修复（`lib/client/parts/86-runtime-mount.js`）**：`spgMountFoodOverlay` 返回前把矩形夹进 `[0,w]×[0,h]`（中心放得下就不动，放不下整体平移；eat 方形食物 y=222.6，bottom=357，整张完整贴底）；`spgMountDirectFoodOverlay` 起始中心改为 `base.h/2`（top=0），整张食物从顶边出现，不再削顶。`zzz` 与其它动作的落点本就在界内，不受影响。
 - **测试**：`test/client/runtime-mount.test.mjs` 不再只信旧假 bounds——直接从真实 atlas 算 `REAL_BOUNDS`，新增「eat 方形食物不越界」「old bottom 368.5>357 复现」「direct 全时间轴不越界」「同帧 zzz 在界内」；旧 319×297 用例继续保留。
 - **验证**：`node --test test/client/*.test.mjs` **266/266**；无头 Chrome harness **188 PASS / 0 FAIL**；`npm test` **903/903**；build `9f3ac775…`（44 片段 / 37,139 行 / 2,143,854 B / fileSha `ae54ed31…`）；doc-gate / precommit 通过。
+
+### 2026-12-17 晚 · 「放桌上」走过去一卡一卡（10Hz 位姿快照 + 3s 后退避到 4Hz）
+
+- **用户反馈**：放桌上时，鲨猪走过去的动画帧率很低，一卡一卡的。
+- **根因**：walk 片段本身是 24fps / 48 帧正常素材（`assets/pet/atlas` 的 `walk` 2.0s cycle），宿主 `core/life` 的 `walk/to` 也按 smoothstep 连续算。卡顿出在两处客户端接线：① `/runtime` 是 10Hz 快照，`syncPose` 每 100ms 直接把 CSS `transform` 跳到新位置，浏览器不做插值，快速位移时每秒只看到 10 个台阶；② `spgMountIdle` 在 3s 没有新 playKey 后把轮询降到 4Hz，而放桌上的 host walk 最长 3.6s——后半段变成每 250ms 才挪一步，更卡。
+- **修复**：
+  - `lib/client/parts/84-runtime.js` 的 `setPose(next, opts)` 支持 `opts.transitionMs`：设置 `canvas.style.transition = 'transform <ms>ms linear'`；**普通 setPose 立即清掉**，所以拖拽 / 抛掷 / 游戏态不会被拖慢；上限 300ms。
+  - `86-runtime-mount.js` 的 `syncPose` 在 `intent.action === 'walk'` 的快照上带 `{ transitionMs: 100 }`（`SPG_WALK_SMOOTH_MS`），把 10Hz 目标位姿补成连续位移；walk 结束的快照带 null 清过渡；其它 `setPose` 调用（拖拽/飞行/摆位）不带 opts 自动清。
+  - `handle` 里 `action === 'walk'` 时持续刷新 `lastPlayKeyAt`，让 3.6s 的走路始终维持 10Hz 轮询；不再被空闲退避切成 4Hz。
+- **测试**：`test/core/atlas.test.mjs` 新增 `setPose opts.transitionMs`（含普通 setPose 清过渡、300ms 上限）；`test/client/runtime-mount.test.mjs` 的 harness 记录 `poseOpts`，新增「walk 超 3s 仍 10Hz + setPose 带 100ms + 结束清过渡」，并断言 walk 结束后普通 setPose 未带过渡。
+- **验证**：`node --test test/client/*.test.mjs` **267/267**；`node --test test/core/atlas.test.mjs` 通过；无头 Chrome harness **188 PASS / 0 FAIL**；`npm test` **904/904**；build `ba36a70b…`（44 片段 / 37,157 行 / 2,145,037 B / fileSha `8675b82d…`）。

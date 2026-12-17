@@ -737,6 +737,22 @@ test('setPose：归一化 x/y、scale、flip 只改 transform（公式 px=x*vw-a
   assert.equal(s.canvas.style.transform, 'translate(800px,0px) scale(-1,1)', 'x/y 夹到 0..1，flip=true 等价 -1');
 });
 
+test('setPose transitionMs：走位时打开 transform 过渡；普通 setPose 立即清掉（拖拽/抛出不拖慢）', () => {
+  const s = setup();
+  s.renderer.setPose({ x: 0.5, y: 0.85 }, { transitionMs: 100 });
+  assert.equal(s.canvas.style.transition, 'transform 100ms linear');
+  assert.equal(s.canvas.style.transform, 'translate(400px,510px) scale(1,1)');
+
+  s.renderer.setPose({ x: 0.6, y: 0.8 });
+  assert.equal(s.canvas.style.transition, '', '普通 setPose 必须清空过渡');
+  assert.equal(s.canvas.style.transform, 'translate(480px,480px) scale(1,1)', '清除过渡与写新位置同一拍完成');
+
+  s.renderer.setPose({ x: 0.7 }, { transitionMs: 9999 });
+  assert.equal(s.canvas.style.transition, 'transform 300ms linear', '上限 300ms，防一次过渡拖住拖拽');
+  s.renderer.setPose({ x: 0.7 }, { transitionMs: -20 });
+  assert.equal(s.canvas.style.transition, '', '负值/非法值按 0');
+});
+
 test('DPR / 包围盒：canvas buffer 按 devicePixelRatio=2 放大，CSS 尺寸用逻辑像素', async () => {
   const s = setup();
   // 小 atlas 的并集包围盒是 10×10（off=0，rect=10×10）

@@ -702,6 +702,7 @@ function makeMountHarness(options = {}) {
   const timers = new Map();
   const plays = [];
   const poses = [];
+  const poseOpts = [];
   const posts = [];
   const menuPosts = [];
   const overlays = [];
@@ -786,7 +787,7 @@ function makeMountHarness(options = {}) {
       if (rendererContainer && canvas.parentNode !== rendererContainer) rendererContainer.appendChild(canvas);
     },
     play(intent) { plays.push(intent); },
-    setPose(pose) { poses.push({ ...pose }); },
+    setPose(pose, opts) { poses.push({ ...pose }); poseOpts.push(opts || null); },
     setOverlay(items) { overlays.push(items === null ? null : Array.from(items)); },
     bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 }; },
     hitTest(x, y) { hitCalls.push([x, y]); return hitTarget; },
@@ -884,6 +885,7 @@ function makeMountHarness(options = {}) {
   return {
     plays,
     poses,
+    poseOpts,
     posts,
     menuPosts,
     overlays,
@@ -1619,6 +1621,28 @@ test('R4.4b 轮询退避：3s 无新 play key → 4Hz；key 变化 → 恢复 10
     activePolls >= idlePolls + 3,
     'key 变化后应恢复 10Hz：实际 ' + activePolls + ' 次 vs 空闲 ' + idlePolls + ' 次',
   );
+  harness.cleanup();
+});
+
+test('走位平滑：walk 超过 3s 仍保持 10Hz 轮询；setPose 带 100ms 过渡，结束后清掉', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'walk', at: 5000, mood: 'ok' });
+  const runtimeFetches = () => harness.fetches.filter((url) => url.endsWith('/runtime')).length;
+  harness.setSnapshot(enabledSnapshot({ rev: 2, action: 'walk', at: 5000, mood: 'ok' }));
+  for (let i = 0; i < 35; i += 1) await harness.step(100);   // 越过 3s idle 阈值
+
+  const before = runtimeFetches();
+  for (let i = 0; i < 10; i += 1) await harness.step(100);
+  const after = runtimeFetches();
+  assert.ok(after - before >= 8, 'walk 期间 1s 仍应约 10 次轮询（不降到 4Hz），实际 ' + (after - before));
+  assert.equal(
+    harness.poseOpts.at(-1) && harness.poseOpts.at(-1).transitionMs,
+    100,
+    'walk 期每次 setPose 带 100ms 过渡',
+  );
+
+  harness.setSnapshot(enabledSnapshot({ rev: 3, action: 'idle', at: 6000, mood: 'ok' }));
+  await harness.step(100);
+  assert.equal(harness.poseOpts.at(-1), null, 'walk 结束后下一次 setPose 必须清掉过渡');
   harness.cleanup();
 });
 
