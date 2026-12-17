@@ -3569,3 +3569,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 排查真实存档与 `backups/` 时间线：22:23:40 时 `satiety=14.9988`、`thirst=15.5667`，原始值确实 `<15` 触发 faint；但状态条用 `Math.round`，显示为 **15 / 16**，于是看起来「15 分还昏迷」。随后用户把饱食喂到 **89.36**、水分 **15.92**，旧规则 `faintStay` 要求饱食/水分**都 ≥25** 才退，导致昏迷一直滞留（`mood.sinceAt=22:23:40`），看起来「莫名其妙」。
 - 修复：① `50-panels-core.js` 的状态条数字与 `aria-valuenow/valuetext` 改用 `Math.floor`：14.998 显示 14、15.566 显示 15，与 `core/mood.js` 的整数阈值 `<15`、`<40`、`≥90` 逐一对齐（之前 round 会在 14.5~14.999 显示 15、89.5~89.999 显示 90 等）。② `core/mood.js` 昏迷退出不再要求 25：`faint` 只在任一数值 `<15` 时成立，两项都回到 `≥15` 立即退出（保留其它状态的 30s hold；昏迷进出不等 90s），`MOOD_EXIT` 去掉 faintSat/faintThirst。真实现场 89.36/15.92 → 立即回到「好渴」，不再滞留。
 - 测试：`test/core/mood.test.mjs` 增加实时现场 89.36/15.92（喂食/非喂食均立即 `thirsty`、14.99 仍 `faint`）；harness 新增「状态条 floor 显示：14.998→14、15.566→15」；无头 harness **189 PASS / 0 FAIL**；client **267/267**；`npm test` **905/905**；build `249c5325…`（44 片段 / 37,160 行 / 2,145,540 B / fileSha `7c9d36b9…`）。
+
+### 2026-12-17 深夜（二）· 直接喂改为从屏幕高处落到嘴里 + 点喂食立刻关食堂
+
+- **用户反馈**：食物掉落显示还是不对，「应该要从更高处掉落下来」，且「点了开始喂就应该把食堂关闭」。
+- **根因**：新运行时没有旧 `.dsh-pet-root`，Panels 的 `.spg-fly`（body z41，本来是从高处落到嘴里的实现）调用 `findPetRect()` 返回 null → `startFly` 直接 skip；实际画面只剩 86 的 canvas 内 `directFoodOverlay`——canvas 只有 448×357，被顶边裁切，起点最多只能到画布顶（前一版中心 4 就是头顶，根本无法开到屏幕高处）。同时 `paintFly` 的旧起点上限 240px 也只够到画布上方一点。
+- **修复**：
+  - `86-runtime-mount.js` 新增 `spgMountPetSourceRect(bounds,pose,viewport)`：把当前 pose 还原成旧桌宠 `640×360` 源帧坐标的屏幕 rect（`left=pose.x*vw-scale*sourceAnchorX`、`top=pose.y*vh-scale*sourceAnchorY`、宽/高=`scale*sourceW/H`），并暴露 `window.__spgRuntimePetRect`；这样 `.spg-fly` 的 `left+mouth.u*w / top+mouth.v*h` 会精确落在嘴心（不会误用 448 包围盒导致 x 偏 60+px）。teardown 清掉该 getter。
+  - `50-panels-core.js` 新增 `findFlyRect()` 优先用运行时 getter、旧路径退回 `findPetRect()`；`paintFly` 起点改为**视口顶部约 10%**（`topY=max(12,min(vh*0.10,my-60))`，dist=my-topY），不再用 120–240px 上限；`startFly` 成功时设 `window.__spgDomFly=true`，effect 清理时清掉；`80-canteen.js` 的 `act('/feed')` 不再等待，点下「喂给它」/「喂它醒过来」就 `setWhich(null)` 关食堂（失败则重新打开并显示原因）。
+  - `86` 的 `applyDirectFeedFrame` 在 `__spgDomFly` 为真时跳过 canvas 内 directFoodOverlay，避免新旧两份食物同屏；旧宿主/测试无 flag 时仍保留 canvas 兜底。
+- **实测**：harness 假 pet rect 下 484 高视口起点 y=48.4（视口 10%，旧 242.4），`.spg-fly` 位移中；新运行时合成 rect 的嘴心经单测对齐到 0.1px 内；外壳 `.spg-fly` z41 高于 DSH shell.overlay z20（已从 DSH layout 源码确认）。
+- **测试**：新增 `petSourceRect` 单测；harness 改断言「点下后 `.spg` 立即消失、飞行食物仍存在且起点在屏幕高处（y<25%vh）、消失后可重新打开食堂」；phase2 改为「喂食成功关闭整个食堂 / 失败重新打开并保留详情 / 放桌上投放态」。client **268/268**、harness **189 PASS / 0 FAIL**、`npm test` **905/905**；build `52b2bddb…`（44 片段 / 37,243 行 / 2,149,933 B / fileSha `c44a07df…`）。

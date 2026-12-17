@@ -386,6 +386,22 @@ test('真实图集 bounds：directFoodOverlay 从头顶上方落下（起点比�
   }
 });
 
+test('petSourceRect：把运行时 pose 还原成旧 DOM 飞食要的 640×360 源帧屏幕 rect（嘴心对齐）', () => {
+  const pose = { x: 0.5, y: 0.9, scale: SPG_DISPLAY_SCALE, flip: false };
+  const viewport = { w: 1280, h: 900 };
+  const rect = M.petSourceRect(REAL_BOUNDS, pose, viewport);
+  assert.ok(rect, '有效 pose/bounds 必须返回 rect');
+  closeTo(rect.w, REAL_BOUNDS.sourceW * SPG_DISPLAY_SCALE, '宽 = sourceW*scale');
+  closeTo(rect.h, REAL_BOUNDS.sourceH * SPG_DISPLAY_SCALE, '高 = sourceH*scale');
+  // 旧 paintFly 公式：mx = left + 0.498*w，my = top + 0.52*h；必须落到真实嘴心。
+  const mx = rect.left + 0.498 * rect.w;
+  const my = rect.top + 0.52 * rect.h;
+  closeTo(mx, pose.x * viewport.w + pose.scale * (REAL_BOUNDS.sourceW * 0.498 - REAL_BOUNDS.sourceAnchorX), '嘴心 x 对齐（不是 448 包围盒的 0.498）', 1e-6);
+  closeTo(my, pose.y * viewport.h + pose.scale * (REAL_BOUNDS.sourceH * 0.52 - REAL_BOUNDS.sourceAnchorY), '嘴心 y 对齐', 1e-6);
+  assert.ok(Math.abs(mx - (rect.left + 0.498 * REAL_BOUNDS.w * pose.scale)) > 20, '若误用 canvas 包围盒宽度，x 会偏 >20px');
+  assert.equal(M.petSourceRect(null, pose, viewport), null);
+});
+
 test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {
   assert.equal(M.foodUrl('snack.corn', '/sharkpig-games'), '/sharkpig-games/pic/snack.corn.png');
   assert.equal(M.foodUrl('a b', '/sharkpig-games'), '/sharkpig-games/pic/a%20b.png');

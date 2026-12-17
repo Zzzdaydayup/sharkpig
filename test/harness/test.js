@@ -170,9 +170,16 @@
       click(feedBtn);
       await wait(600);
       check('点击喂食触发 POST /feed', calls('/feed').length === 1, JSON.stringify(calls('/feed')[0] ? calls('/feed')[0].body : null));
-      check('喂食后面板保持打开', !!one('.spg'));
-      check('喂食时主厨也在张嘴接食', !!one('.spg-chef.bite'), one('.spg-chef') ? one('.spg-chef').className : '无主厨');
-      check('喂食显示实际增量', text(one('.spg-toastfixed')).indexOf('+') >= 0, 'toast=' + text(one('.spg-toastfixed')) + ' calls=' + JSON.stringify(window.__calls.slice(-1)));
+      check('点「喂给它」后食堂立刻关闭（不再停留在列表/详情）', !one('.spg'), 'spg=' + !!one('.spg'));
+      var flyEarly = one('.spg-fly');
+      var earlyY = NaN;
+      if (flyEarly) {
+        var em = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(String(flyEarly.style.transform || ''));
+        if (em) earlyY = parseFloat(em[2]);
+      }
+      check('点下就起飞行食物（面板关闭后仍在），起点在屏幕高处（不再是嘴边）',
+        !!flyEarly && Number.isFinite(earlyY) && earlyY < window.innerHeight * 0.25,
+        'y=' + earlyY + ' vh=' + window.innerHeight + ' transform=' + (flyEarly ? flyEarly.style.transform : '无'));
       // 食物叠层：1.55s 出现、3.5s 结束（与 FEED_FX 同值）
       await wait(1400);
       var flyEl = one('.spg-fly');
@@ -186,6 +193,13 @@
       }
       var flyLeft = one('.spg-fly');
       check('食物叠层会自动消失', flyGone, flyLeft ? ('仍在，transform=' + flyLeft.style.transform + ' opacity=' + flyLeft.style.opacity) : '');
+
+      // 食堂已被关掉；重新打开继续后面的用例（openAt 推进是真实宿主的弹面板信号）。
+      window.__state.openAt = Date.now() + 5;
+      window.__state.openPanel = 'canteen';
+      poke();
+      await wait(1500);
+      check('重新打开食堂（后续用例前置）', !!one('.spg'));
     }
 
     // ---------- 图鉴 / 菜单：12 道菜都能翻看，不再"有货才看得到" ----------

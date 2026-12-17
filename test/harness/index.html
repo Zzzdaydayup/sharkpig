@@ -201,7 +201,7 @@
       !!firstGap && firstGap > 0 && firstGap <= 1200 && opened && latency >= 0 && latency <= 250,
       '收起后首次轮询 ' + firstGap + 'ms（改前 ~3000ms）；打开瞬间 latency=' + latency + 'ms 面板=' + opened);
 
-    // ---------- 2) 喂食成功 → 关闭详情回列表 ----------
+    // ---------- 2) 喂食成功 → 点下立刻关闭整个食堂 ----------
     key('Escape');
     await until(function () { return !one('.spg'); }, 600);
     window.__failFeed = false;
@@ -214,13 +214,17 @@
     var fb = feedBtn('喂给它');
     var feedBefore = calls('/feed').length;
     if (fb) click(fb);
-    await until(function () { return !one('.spg-detail'); }, 1000);
-    check('喂食成功 → 立刻关闭详情回到列表',
-      !!fb && calls('/feed').length === feedBefore + 1 && !one('.spg-detail') && all('.spg-actions .spg-btn').length === 1,
-      'feed=' + (calls('/feed').length - feedBefore) + ' 详情=' + !!one('.spg-detail') + ' 按钮栏=' + all('.spg-actions .spg-btn').length + ' 木牌=' + all('.spg-sign').length);
+    await until(function () { return !one('.spg'); }, 1000);
+    check('喂食成功 → 点「喂给它」立刻关闭整个食堂（不再回详情/列表）',
+      !!fb && calls('/feed').length === feedBefore + 1 && !one('.spg') && !one('.spg-detail'),
+      'feed=' + (calls('/feed').length - feedBefore) + ' 面板=' + !!one('.spg') + ' 详情=' + !!one('.spg-detail'));
 
-    // ---------- 3) 喂食失败 → 保持详情并显示原因 ----------
+    // ---------- 3) 喂食失败 → 重新打开食堂、保持详情并显示原因 ----------
     window.__failFeed = true;
+    window.__state = window.__mkState({ openAt: Date.now() + 1100, openPanel: 'canteen', phase: 'idle' });
+    window.__state.inventory['snack.corn'] = 2;
+    poke();
+    await until(function () { return one('.spg') && one('.spg-sign'); }, 2000);
     click(one('.spg-sign'));
     await until(function () { return !!one('.spg-detail'); }, 900);
     var fb2 = feedBtn('喂给它');
