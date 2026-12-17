@@ -11,14 +11,16 @@
  * 宠物状态：昏迷 / 好渴 / 好饿 / 好饱 / 正常。
  *   优先级：faint > thirsty > hungry > full > ok
  *   防抖：进入看 enter 阈值，退出看 exit 阈值；当前状态在 holdMs 内不切换。
- *   例外：昏迷「进入」立即生效（不等待保持期）；只有退出要满足 90s + 饱食/水分都 ≥25。
+ *   例外：昏迷「进入」立即生效（任一数值 <15，不等待保持期）；退出只要求两项都回到
+ *   ≥15（不再要求 ≥25——否则会出现「饱食 89、水分 16 却还显示昏迷」的滞留），
+ *   且昏迷醒来不等 90s 保持期（阈值 15 + 显示 floor 对齐，不会在边界抖动）。
  */
 export const MOOD_CODES = ['faint', 'thirsty', 'hungry', 'full', 'ok'];
 export const MOOD_LABEL = { faint: '昏迷', thirsty: '好渴', hungry: '好饿', full: '好饱', ok: '正常' };
 export const MOOD_FORCED = { faint: true, full: true };
 export const MOOD_HOLD_MS = { faint: 90_000, thirsty: 30_000, hungry: 30_000, full: 30_000 };
 export const MOOD_ENTER = { faintBelow: 15, thirsty: 40, hungry: 40, full: 90 };
-export const MOOD_EXIT = { faintSat: 25, faintThirst: 25, thirsty: 44, hungry: 44, full: 86 };
+export const MOOD_EXIT = { thirsty: 44, hungry: 44, full: 86 };
 
 export const clampStat = (v, dflt) => {
   const n = Number(v);
@@ -45,17 +47,15 @@ export function resolveMood(canteen, prevMood, now, opts) {
 
   // 当前状态用「退出阈值」，其它状态用「进入阈值」——这是回滞的核心
   const faintNow = sat < MOOD_ENTER.faintBelow || thirst < MOOD_ENTER.faintBelow;
-  const faintStay = prevCode === 'faint' && !(sat >= MOOD_EXIT.faintSat && thirst >= MOOD_EXIT.faintThirst);
-  const faint = faintNow || faintStay;
+  const faint = faintNow;
   const thirsty = thirst < (prevCode === 'thirsty' ? MOOD_EXIT.thirsty : MOOD_ENTER.thirsty);
   const hungry = sat < (prevCode === 'hungry' ? MOOD_EXIT.hungry : MOOD_ENTER.hungry);
   const full = sat >= (prevCode === 'full' ? MOOD_EXIT.full : MOOD_ENTER.full);
 
   let code = faint ? 'faint' : thirsty ? 'thirsty' : hungry ? 'hungry' : full ? 'full' : 'ok';
 
-  // 最短保持：昏迷进入不等待；其它任何切换都要等 hold 过去
-  // 例外：昏迷被喂醒（双数值都回到 25 以上）立即生效——退出阈值 25 远高于进入 15，不会抖动；
-  // 否则用户喂完还要干等最多 90 秒才看到它站起来。
+  // 最短保持：昏迷进入不等待；其它任何切换都要等 hold 过去（喂食是用户动作，直接跳过）。
+  // 昏迷醒来也不等 90s：两项都回到 ≥15 就立即退出，避免「数值已经恢复却还躺很久」。
   const wokeFromFaint = prevCode === 'faint' && code !== 'faint';
   if (!userAction && code !== 'faint' && !wokeFromFaint && prevCode !== 'ok' && ts - prevSince < MOOD_HOLD_MS[prevCode]) {
     code = prevCode;

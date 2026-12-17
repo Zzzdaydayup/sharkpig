@@ -35,11 +35,23 @@ test('最短保持：切换要等 hold，昏迷进入不等待', () => {
   assert.equal(resolveMood({ satiety: 5, thirst: 50 }, prev, T0 + 1).code, 'faint');
 });
 
-test('昏迷被喂醒：两个数值都 ≥25 立即退出，不等 90 秒', () => {
+test('昏迷被喂醒：两个数值都回到 15 以上立即退出，不再被 25 的旧阈值扣住', () => {
   const prev = { code: 'faint', sinceAt: T0 };
   assert.equal(resolveMood({ satiety: 30, thirst: 30 }, prev, T0 + 1000).code, 'thirsty');
-  // 只回一个不够
+  // 只回一个不够：另一项仍在 15 以下，还是昏迷
   assert.equal(resolveMood({ satiety: 30, thirst: 10 }, prev, T0 + 1000).code, 'faint');
+});
+
+test('昏迷退出阈值与进入一致：饱食 89 / 水分 16 不再滞留昏迷，应立即回到「好渴」', () => {
+  const prev = { code: 'faint', sinceAt: T0 };
+  // 真实存档现场：喂了一堆吃的，饱食 89、水分 16（>15 但 <25），旧规则会一直 faint。
+  assert.equal(resolveMood({ satiety: 89.36, thirst: 15.92 }, prev, T0 + 3_600_000).code, 'thirsty');
+  assert.equal(resolveMood({ satiety: 89.36, thirst: 15.92 }, prev, T0 + 3_600_000, { userAction: true }).code, 'thirsty');
+  // 刚进 faint 1 秒也立即醒：不再有 25 的滞留阈值，也不用干等 90s。
+  assert.equal(resolveMood({ satiety: 89.36, thirst: 15.92 }, prev, T0 + 1000).code, 'thirsty');
+  assert.equal(resolveMood({ satiety: 89.36, thirst: 15.92 }, prev, T0 + 1000, { userAction: true }).code, 'thirsty');
+  // 另一项仍低于 15 时，即使喂了食也不能算醒。
+  assert.equal(resolveMood({ satiety: 89.36, thirst: 14.99 }, prev, T0 + 1000, { userAction: true }).code, 'faint');
 });
 
 test('用户动作（喂食）立即生效，不排最短保持', () => {

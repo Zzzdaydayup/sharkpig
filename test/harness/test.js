@@ -776,8 +776,11 @@
       poke();
     }
     deselect();
-    moodState('faint', '昏迷', 10, 50);
+    moodState('faint', '昏迷', 14.998805555556538, 15.566709999998254);
     await wait(3000);
+    var statNums = all('.spg-stat-top b').map(text);
+    check('状态条按 floor 显示，和 <15 昏迷线一致（14.998→14、15.566→15）',
+      statNums.join('/') === '14/15', statNums.join('/'));
     var fbadge = one('.spg-mood');
     check('昏迷：食堂显示状态徽章', !!fbadge && text(fbadge).indexOf('昏迷') >= 0, fbadge ? fbadge.className + ' / ' + text(fbadge) : '无');
     check('昏迷徽章配色 class', !!fbadge && fbadge.className.indexOf('spg-mood-faint') >= 0, fbadge ? fbadge.className : '无');

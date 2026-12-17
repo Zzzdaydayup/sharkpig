@@ -349,7 +349,8 @@ test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消�
   assert.ok(appear, '1.55s 食物从上方出现');
   assert.equal(appear.alpha, 1);
   closeTo(appear.x + appear.w / 2, 152.58, '水平仍对齐 anchorX');
-  closeTo(appear.y, 0, '出现时整张贴画布上缘（不再被顶边裁掉）');
+  closeTo(appear.y + appear.h / 2, 4, '出现时中心在头顶上方（旧起点 4，不再压到嘴边）');
+  assert.ok(appear.y < 0, '出现帧上半截在画布上缘之外：从上方落进来，位置比现在高');
   const topY = appear.y + appear.h / 2;
   assert.ok(topY < 60, '起点在画布上缘附近');
 
@@ -370,18 +371,19 @@ test('直接喂 directFoodOverlay：1.55s 出现 → 落到嘴心 → 3.5s 消�
   assert.equal(M.directFeedFx.endSec, 3.5);
 });
 
-test('真实图集 bounds：directFoodOverlay 全程落在 canvas 内，不被顶/底裁切', () => {
+test('真实图集 bounds：directFoodOverlay 从头顶上方落下（起点比贴边高）；进入后全程不越界', () => {
   const img = { width: 256, height: 256 };
-  for (let t = 1.55; t < 3.5; t += 0.05) {
+  const first = M.directFoodOverlay(REAL_BOUNDS, img, 'snack.noodle', 1.56);
+  assert.ok(first, '1.56s 已出现');
+  assert.ok(first.y < 0, '出现时中心回到旧起点 4，食物上半截在画布外（从上方进入）');
+  closeTo(first.y + first.h / 2, 4, '起点中心 = 4');
+  for (let t = 2.5; t < 3.5; t += 0.05) {
     const item = M.directFoodOverlay(REAL_BOUNDS, img, 'snack.noodle', t);
     if (!item) continue;
     assert.ok(item.x >= -1e-9 && item.y >= -1e-9, `t=${t} 左上越界：${item.x},${item.y}`);
     assert.ok(item.x + item.w <= REAL_BOUNDS.w + 1e-9, `t=${t} 右边越界`);
     assert.ok(item.y + item.h <= REAL_BOUNDS.h + 1e-9, `t=${t} 底边越界`);
   }
-  const first = M.directFoodOverlay(REAL_BOUNDS, img, 'snack.noodle', 1.56);
-  assert.ok(first, '1.56s 已出现');
-  assert.ok(first.y >= 0, '出现帧整张可见');
 });
 
 test('R4.1 foodUrl：/pic/<encodeURIComponent(key)>.png；空 key 返回空串', () => {
@@ -1225,20 +1227,21 @@ test('直接喂逐帧：1.55s 前不画食物；1.55s 后出现并落到嘴心�
   assert.equal(harness.overlays.at(-1).length, 0, '1.55s 前仍然不显示食物');
   await advance(100);    // t≈1.616s
   items = harness.overlays.at(-1);
-  const appeared = items.find((it) => it && it.layer === 'under');
-  assert.ok(appeared, '1.55s 后必须出现 under 层的食物');
+  const appeared = items.find((it) => it && it.layer === 'over' && it.image && it.image.width === 64);
+  assert.ok(appeared, '1.55s 后必须出现 over 层的食物（从上方落进嘴里）');
   assert.equal(appeared.image.width, 64, '用的是 /pic 加载的玉米图');
   assert.equal(appeared.alpha, 1);
+  assert.ok(appeared.y < 0, '起点在画布上缘之上（比贴边的 0 更高，下落距离完整）');
 
   await advance(1600);   // t≈3.216s：到嘴心
   items = harness.overlays.at(-1);
-  const mouth = items.find((it) => it && it.layer === 'under');
+  const mouth = items.find((it) => it && it.layer === 'over' && it.image && it.image.width === 64);
   assert.ok(mouth, '落嘴时食物仍在');
   closeTo(mouth.y + mouth.h / 2, 135.2, '中心对齐嘴心（sourceH/sourceAnchorY 换算）', 1.5);
 
   await advance(300);    // t≈3.516s：收尾
   items = harness.overlays.at(-1);
-  assert.equal(items.filter((it) => it && it.layer === 'under').length, 0, '3.5s 后食物必须消失');
+  assert.equal(items.filter((it) => it && it.layer === 'over' && it.image && it.image.width === 64).length, 0, '3.5s 后食物必须消失');
 
   snap = {
     ...snap,

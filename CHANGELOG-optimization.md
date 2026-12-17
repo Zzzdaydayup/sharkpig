@@ -3555,3 +3555,17 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **实测 eat 60 帧剪影**（真实 bounds 448×357、256 方形食物，`centerY = anchorY - h*frac`）：`.10` 可见约 2663px、`.18` 约 867px、`.20` 约 337px、`.22` 约 2px、`.24` = **0px**。所以把 `eat` 落点收到 `anchorY - h*0.24`：食物在猪身正后方，被完整遮住（背身偷吃），y=184.12..318.52，仍远在 canvas 内；clamp 保留作所有动作/图片的兜底。
 - **测试**：更新 `foodOverlay(eat)` 期望为 `anchorY-h*0.24`、真实 bounds 断言「食物底边必须在 anchorY 以上（不露脚）+ 全在 canvas 内」；`node --test test/client/*.test.mjs` **267/267**、harness **188 PASS / 0 FAIL**。
 - **build** `f77ff67e…`（44 片段 / 37,158 行 / 2,145,196 B / fileSha `dd579dea…`）。`npm test` 无服务端改动，上一拍 904/904。
+
+### 2026-12-17 深夜 · 直接喂掉落高度/层次 + 昏迷阈值与状态条显示对齐
+
+**1）直接喂：起点太低、落到背后**
+
+- 根因在 `86-runtime-mount.js` 两个点：① `27a5536` 为了避免顶边裁切，把 `spgMountDirectFoodOverlay` 的起点从中心 `4` 抬到 `base.h/2`（真实 448×357 下只离嘴心约 120 源 px，屏幕上看得见的就是「在嘴边才出现，一下就掉下来」）；② 直接把食物标成了 `layer:'under'`，食物在下落中过早被脸/身体挡住，看起来像「掉到背后」，而不是进嘴。
+- 修复：起点恢复为 `Math.min(cy, 4)`（从头顶上方落进来，出现帧上半截在 canvas 外是正常的「从上方进入」，下落距离恢复为完整 183 源 px）；`applyDirectFeedFrame` 的食物改为 `layer:'over'`，落点仍是嘴心 187.2，3.2–3.4s 缩小淡出、3.5s 消失，现在是从上方落到张开的嘴里消失。普通「放桌上」的 eat 食物仍走 `layer:'under'` 并藏在猪身正后方，两者互不影响。
+- 测试：更新 direct 几何（起点中心 4、上缘为负但下落中段起全程在 canvas 内）、逐帧层改为 over；`test/client/runtime-mount.test.mjs` 通过；复现合成图 `D:\pet\_audit\directfeed-over-contact.png`。
+
+**2）昏迷（faint）误显 / 醒不过来**
+
+- 排查真实存档与 `backups/` 时间线：22:23:40 时 `satiety=14.9988`、`thirst=15.5667`，原始值确实 `<15` 触发 faint；但状态条用 `Math.round`，显示为 **15 / 16**，于是看起来「15 分还昏迷」。随后用户把饱食喂到 **89.36**、水分 **15.92**，旧规则 `faintStay` 要求饱食/水分**都 ≥25** 才退，导致昏迷一直滞留（`mood.sinceAt=22:23:40`），看起来「莫名其妙」。
+- 修复：① `50-panels-core.js` 的状态条数字与 `aria-valuenow/valuetext` 改用 `Math.floor`：14.998 显示 14、15.566 显示 15，与 `core/mood.js` 的整数阈值 `<15`、`<40`、`≥90` 逐一对齐（之前 round 会在 14.5~14.999 显示 15、89.5~89.999 显示 90 等）。② `core/mood.js` 昏迷退出不再要求 25：`faint` 只在任一数值 `<15` 时成立，两项都回到 `≥15` 立即退出（保留其它状态的 30s hold；昏迷进出不等 90s），`MOOD_EXIT` 去掉 faintSat/faintThirst。真实现场 89.36/15.92 → 立即回到「好渴」，不再滞留。
+- 测试：`test/core/mood.test.mjs` 增加实时现场 89.36/15.92（喂食/非喂食均立即 `thirsty`、14.99 仍 `faint`）；harness 新增「状态条 floor 显示：14.998→14、15.566→15」；无头 harness **189 PASS / 0 FAIL**；client **267/267**；`npm test` **905/905**；build `249c5325…`（44 片段 / 37,160 行 / 2,145,540 B / fileSha `7c9d36b9…`）。
