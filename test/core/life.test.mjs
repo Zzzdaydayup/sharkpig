@@ -5,6 +5,7 @@ import {
   ACTIONS,
   DIRECT_EAT_ACTION,
   FEATURE_PRIORITY,
+  FULL_MOOD_ACTION,
   PRIORITY,
   canReplace,
   cloneLife,
@@ -633,6 +634,7 @@ test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
   assert.deepEqual(ACTIONS, [
     'idle', 'walk', 'eat', DIRECT_EAT_ACTION, 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
     'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
+    FULL_MOOD_ACTION,
   ]);
 });
 
@@ -656,7 +658,7 @@ test('feature/set：focus → work，记录 {kind,at,until}；clear 回 idle', (
   assert.deepEqual(idle.features, {});
 });
 
-test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=eat、directMeal=张嘴接食、dnd/mood=sleep、click=react', () => {
+test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=eat、directMeal=张嘴接食、dnd/mood=sleep、moodFull=好饱循环、click=react', () => {
   const cases = [
     ['break', 'sleep', FEATURE_PRIORITY.guard, 0],
     ['pause', 'wait', FEATURE_PRIORITY.guard, 0],
@@ -665,6 +667,7 @@ test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=ea
     ['directMeal', DIRECT_EAT_ACTION, FEATURE_PRIORITY.userTouch, 5000],
     ['dnd', 'sleep', FEATURE_PRIORITY.userTouch, 0],
     ['mood', 'sleep', FEATURE_PRIORITY.forcedMood, 0],
+    ['moodFull', FULL_MOOD_ACTION, FEATURE_PRIORITY.forcedMood, 0],
     ['click', 'react', FEATURE_PRIORITY.userTouch, 2000],
   ];
   for (const [kind, action, priority, ms] of cases) {
@@ -677,6 +680,41 @@ test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=ea
     assert.equal(state.action.until, ms > 0 ? 1000 + ms : 0, kind);
     assert.deepEqual(rec, { kind, at: 1000, until: ms > 0 ? 1000 + ms : 0 }, kind);
   }
+});
+
+test('好饱强制情绪 moodFull：循环好饱片（不是 sleep），at 稳定；DND 仍压过它并在关闭后回到好饱', () => {
+  assert.equal(FULL_MOOD_ACTION, '状态-好饱-循环');
+  let state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'moodFull' }, 1000);
+  assert.equal(state.action.kind, FULL_MOOD_ACTION);
+  assert.notEqual(state.action.kind, 'sleep', '好饱不能复用 sleep（图集 sleep = 状态-昏迷-循环）');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.forcedMood);
+  assert.equal(state.action.source, 'feature');
+  assert.equal(deriveIntent(state).action, FULL_MOOD_ACTION);
+
+  // 同一段好饱循环连续 tick：at 不变，不会被当成重启。
+  for (let i = 1; i <= 5; i += 1) {
+    state = tick(state, 1000 + i * 100);
+    assert.equal(deriveIntent(state).action, FULL_MOOD_ACTION);
+    assert.equal(deriveIntent(state).at, 1000);
+    assert.equal(deriveIntent(state).durationMs, 0);
+  }
+
+  // 勿扰（userTouch 90）压过好饱（forcedMood 50）；清掉勿扰后好饱按自己的 at 回来。
+  state = reduce(state, { type: 'feature/set', kind: 'dnd' }, 2000);
+  assert.equal(state.action.kind, 'sleep', 'DND 既有语义不变');
+  assert.equal(state.action.priority, FEATURE_PRIORITY.userTouch);
+  assert.equal(state.features.moodFull.at, 1000);
+  state = reduce(state, { type: 'feature/clear', kind: 'dnd' }, 3000);
+  assert.equal(state.action.kind, FULL_MOOD_ACTION);
+  assert.equal(state.action.startedAt, 1000);
+
+  // 清掉好饱 → idle；好饱与昏迷可以按 kind 分别清理，不误伤对方。
+  state = reduce(state, { type: 'feature/set', kind: 'mood' }, 3100);
+  assert.equal(state.action.kind, FULL_MOOD_ACTION, '同为 forcedMood：先写的仍占画面');
+  state = reduce(state, { type: 'feature/clear', kind: 'moodFull' }, 3200);
+  assert.equal(state.action.kind, 'sleep', '清掉好饱后昏迷（mood）才浮现');
+  state = reduce(state, { type: 'feature/clear', kind: 'mood' }, 3300);
+  assert.equal(state.action.kind, 'idle');
 });
 
 test('feature at 稳定：同一段功能动作连续 tick 10 次，at 不变、durationMs=until-startedAt', () => {

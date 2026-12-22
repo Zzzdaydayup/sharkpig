@@ -1509,25 +1509,17 @@
         && !one('[data-v5-bento-tie]'),
       'bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
 
-    // 关面板重开（本地 sentLocal 随卸载清掉），只凭服务端 canteen.bento 匹配 tripId 再判「已寄出」。
+    // 关面板重开：服务端 canteen.bento 匹配 tripId = 已寄出；入口木牌应消失（不再展示已寄木桌）。
     if (one('.spg-close')) { click(one('.spg-close')); await wait(350); }
     window.__state.openAt = Date.now() + 1200;
     poke();
     await wait(1600);
     var remoteOpen = one('[data-v5-bento-open]');
-    if (remoteOpen) { click(remoteOpen); await wait(650); }
-    var remoteSend = one('[data-v5-bento-send]');
-    var remoteAdds = all('[data-v5-bento-item="add"]');
-    check('V7 便当 · 8：重开面板后 canteen.bento 匹配 tripId → 仍是已寄出：红章/锁态、12 格全禁用、3 格仍是已装食物、入口只一枚',
-      !!remoteOpen && !!one('[data-v5-bento-sent]') && !!remoteSend && remoteSend.disabled === true
-        && text(one('[data-v5-bento-sent]')).indexOf('已寄出') >= 0
-        && !!one('[data-v5-bento-postmark]')
-        && remoteAdds.length === 12 && remoteAdds.every(function (b) { return b.disabled === true; })
-        && all('[data-v5-bento-slot]').map(function (sl) { return sl.getAttribute('data-key') || ''; }).join(',') === 'snack.corn,snack.corn,drink.tea'
-        && !one('[data-v5-bento-tie]') && !one('[data-v5-bento-item="remove"]')
+    check('V7 便当 · 8：重开面板后 canteen.bento 匹配 tripId → 「寄便当」入口消失，不再展示已寄木桌、不重复请求',
+      !remoteOpen && !one('[data-v5-bento-box]') && !one('[data-v5-bento-send]')
+        && !one('[data-v5-bento-sent]') && !one('[data-v5-bento-tie]')
         && calls('/bento').length === bentoBeforeSend + 1 && calls('/feed').length === feedBeforeSend,
-      'open=' + !!remoteOpen + ' sent=' + !!one('[data-v5-bento-sent]') + ' sendDisabled=' + (remoteSend ? remoteSend.disabled : '-')
-        + ' adds=' + remoteAdds.map(function (b) { return b.disabled; }).join('/')
+      'open=' + !!remoteOpen + ' box=' + !!one('[data-v5-bento-box]') + ' sent=' + !!one('[data-v5-bento-sent]')
         + ' bento=' + (calls('/bento').length - bentoBeforeSend) + ' feed=' + (calls('/feed').length - feedBeforeSend));
 
     // 回来后的空饭盒回执（在家）：食堂边角一枚回执夹（不盖菜单/主按钮/奶蛙）；点开是实体空饭盒回执。
@@ -1570,12 +1562,12 @@
       'receipt=' + !!receiptEl + ' txt=' + rText + ' rect=' + JSON.stringify(rRect && [Math.round(rRect.left), Math.round(rRect.top), Math.round(rRect.width), Math.round(rRect.height)])
         + ' overlap=' + overlapNames.join(',') + ' away=' + !!one('[data-v5-bento-away]') + ' open=' + !!one('[data-v5-bento-open]'));
 
-    // 点开实体回执：空盒 3 格 + 吃光痕迹 + 城市 + 食物名 + 吃光啦；可关、可再看、Esc 可关。
+    // 点开实体回执：空盒 3 格 + 吃光痕迹 + 城市 + 食物名 + 吃光啦；关掉 = 收好，同一份不再提示。
     var bentoCallsBeforeReceipt = calls('/bento').length;
     if (receiptEl) { click(receiptEl); await wait(650); }
     var rv = one('[data-v5-bento-receipt-view]');
     var rvText = text(rv);
-    check('V7 便当 · 10：点开「空饭盒回执」= 实体空盒（3 格吃光痕迹）+ 城市 + 食物名 + 吃光啦，可反复看',
+    check('V7 便当 · 10：点开「空饭盒回执」= 实体空盒（3 格吃光痕迹）+ 城市 + 食物名 + 吃光啦',
       !!rv && !!one('[data-v5-bento-receipt-empty]') && all('.spg-bv7-ecell').length === 3
         && rvText.indexOf('空饭盒回执') >= 0 && rvText.indexOf('霍巴特') >= 0 && rvText.indexOf('水果玉米') >= 0
         && rvText.indexOf('东方树叶') >= 0 && rvText.indexOf('吃光啦') >= 0 && rvText.indexOf('一粒不剩') >= 0
@@ -1583,16 +1575,10 @@
       'view=' + !!rv + ' ecells=' + all('.spg-bv7-ecell').length + ' txt=' + rvText.slice(0, 80));
     if (one('[data-v5-bento-receipt-close]')) { click(one('[data-v5-bento-receipt-close]')); await wait(350); }
     var rvClosed = !one('[data-v5-bento-receipt-view]');
-    if (one('[data-v5-bento-receipt]')) { click(one('[data-v5-bento-receipt]')); await wait(450); }
-    var rvReopen = !!one('[data-v5-bento-receipt-view]');
-    try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) {}
-    await wait(300);
-    var rvEsc = !one('[data-v5-bento-receipt-view]');
-    // 注：Esc 同时会触发食堂面板既有的「Esc 收面板」监听（50-panels-core），所以 Esc 后整块面板可能一起收起；
-    // 回执本体的关闭/再看以 X 为主证据，Esc 只验证「回执层确实关掉」。
-    check('V7 便当 · 11：回执 X 可关、可再看（回执夹还在）；Esc 也能关掉回执层（既有 Esc 收面板行为不冲突）',
-      rvClosed && rvReopen && rvEsc && !one('[data-v5-bento-receipt-view]') && !one('[data-v5-bento-box]'),
-      'x=' + rvClosed + ' reopen=' + rvReopen + ' esc=' + rvEsc);
+    var receiptEntryGone = !one('[data-v5-bento-receipt]');
+    check('V7 便当 · 11：回执 X 关闭 = 收好；同一份回执入口同时消失，不再一直提示（不弹便当盒）',
+      rvClosed && receiptEntryGone && !one('[data-v5-bento-receipt-view]') && !one('[data-v5-bento-box]'),
+      'x=' + rvClosed + ' entryGone=' + receiptEntryGone + ' view=' + !!one('[data-v5-bento-receipt-view]'));
 
     finish();
   }

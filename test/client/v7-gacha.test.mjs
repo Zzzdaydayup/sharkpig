@@ -12,7 +12,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { SL_CHARMS } from '../../core/second-life-capsules.js';
+import { SL_CHARMS, featuredCharmId } from '../../core/second-life-capsules.js';
+import { CHARM_LORE, charmLoreOf, weeklyCharmIssue } from '../../core/second-life-charm-lore.js';
 
 const PART_DIR = new URL('../../lib/client/parts/', import.meta.url);
 const readPart = (name) => readFileSync(new URL(name, PART_DIR), 'utf8');
@@ -25,6 +26,8 @@ const SRC_89H = readPart('89h-cabinet-v7.js');
 const SRC_37B = readPart('37b-gacha-v7.js');
 const SRC_37C = readPart('37c-cabinet-v7.js');
 const API_BASE = '/sharkpig-games';
+// 第 3 个 7 天桶 → featuredCharmId(GC_NOW) === 'sun_lamp'（与夹具默认 UP 对齐）；第 4 期小报。
+const GC_NOW = 3 * 7 * 24 * 60 * 60 * 1000 + 1000;
 
 const BANNED = ['出发', '目的地', '选城', '排路线', '路线', '失败', '倒计时', '归期', '领取', '属性', '点数',
   '100城', '100/100', '100 / 100', '进度', '奖励', '等级', '签到', '排行', '每日任务', '剩余', '充值', '购买', '付费', '限时', '体力', '广告',
@@ -241,7 +244,14 @@ const NEW_SERIES_ROWS = [
   ['bus_token', '乘车小币', 'R', '投进去会当啷一声'], ['bandaid', '小创可贴', 'R', '把一小道口子哄好'],
 ];
 function makeCatalog() {
-  return CHARM_ROWS.concat(REST_ROWS, NEW_SERIES_ROWS).map((r) => ({ id: r[0], name: r[1], rarity: r[2], quip: r[3], image: API_BASE + '/life/art/charm-' + r[0] + '.png' }));
+  return CHARM_ROWS.concat(REST_ROWS, NEW_SERIES_ROWS).map((r) => {
+    const l = CHARM_LORE[r[0]] || { story: '', note: '' };
+    return {
+      id: r[0], name: r[1], rarity: r[2], quip: r[3],
+      image: API_BASE + '/life/art/charm-' + r[0] + '.png',
+      lore: l.story, note: l.note,
+    };
+  });
 }
 function makeCaps(over = {}) {
   const owned = Object.assign({ cloud: 1, tea_time: 1, shell_radio: 0 }, over.owned || {});
@@ -250,6 +260,7 @@ function makeCaps(over = {}) {
   return Object.assign({
     stamps, pulls: 0, srPity: 0, ssrPity: 0, guaranteed: false, beginnerSSR: 10,
     featuredId: 'sun_lamp', featured: catalog.find((c) => c.id === 'sun_lamp'),
+    weekly: weeklyCharmIssue(GC_NOW),
     owned, ownedCount: Object.keys(owned).length, catalog,
     rules: { rates: { SSR: 3, SR: 17, R: 80 }, costs: { single: 1, ten: 10 }, srPity: 10, ssrPity: 60, beginnerSSR: 10,
       dupStamps: { R: 0, SR: 0, SSR: 0 }, tripStamps: 0, welcomeStamps: 10, cloverStamps: 0, cloverMax: 3 },
@@ -307,7 +318,9 @@ function makeHarness(opts = {}) {
   const fake = createFakeReact();
   const timers = [];
   const winListeners = {};
-  const ls = Object.assign({}, opts.storage || {});
+  // 传入 storage 时直接用同一份对象：便于验证「关掉重开 / 重新挂载后已读仍持久」。
+  const ls = opts.storage || {};
+  const lsBroken = !!opts.lsBroken;
   const audio = createFakeAudio();
   const media = { matches: !!opts.reduced, listeners: [] };
   let vnow = 0;
@@ -328,9 +341,9 @@ function makeHarness(opts = {}) {
       devicePixelRatio: 1,
     },
     localStorage: {
-      getItem: (k) => (ls[k] == null ? null : ls[k]),
-      setItem: (k, v) => { ls[k] = String(v); },
-      removeItem: (k) => { delete ls[k]; },
+      getItem: (k) => { if (lsBroken) throw new Error('storage denied'); return (ls[k] == null ? null : ls[k]); },
+      setItem: (k, v) => { if (lsBroken) throw new Error('storage denied'); ls[k] = String(v); },
+      removeItem: (k) => { if (lsBroken) throw new Error('storage denied'); delete ls[k]; },
     },
   };
   sandbox.globalThis = sandbox;
@@ -698,6 +711,8 @@ test('SSR 升阶：第 2 份在 3.05s 再炸一次（ascend），闪现/粒子�
   assert.ok(hh.text().includes('羁绊 +1 · 熟悉'));
   assert.equal(hh.byClass('tw-gc-seal-on').length, 2, '升阶：亮到第 2 枚「熟悉」');
   assert.equal(hh.byClass('tw-gc-seal-cur').length, 1, '当前阶高亮');
+  assert.equal(hh.byAttr('data-v7-new-stamp').length, 0, '不是初遇，不盖 NEW 印章');
+  assert.equal(hh.byAttr('data-v7-postmark').length, 1, '升阶也落一枚邮戳');
   hh.advance(450);
   rv = hh.oneAttr('data-v5-reveal', 'SSR');
   assert.equal(rv.props['data-v5-reveal-stage'], 'ascend', '3.05s 再炸一次');
@@ -1372,4 +1387,411 @@ test('CSS 覆盖：89d 使用的全部 tw-gc-* 类在 37b 中有规则；关键�
   const raw = css.slice(css.indexOf('`') + 1, css.lastIndexOf('`'));
   assert.ok(!raw.includes('`'), '37b 模板无裸反引号');
   assert.ok(css.includes('prefers-reduced-motion') && css.includes('.tw-gc-is-reduced .tw-gc-fx{display:none}'), 'reduced-motion 关闭粒子层');
+});
+
+// ═════════════════════════════ 9. 邮局上新 / 本周小报（V7 内容层 + 新特效） ═════════════════════════════
+
+test('邮局上新·源码守卫：内容模块 64 条小传；纸签/小报/邮戳金环金箔/NEW 印章/Canvas 纸屑/reduced 规则都在；只读不碰概率与请求', () => {
+  // 读内容模块：64 只都有小传，16 只 SSR 有便笺，按 id 稳定映射
+  assert.equal(Object.keys(CHARM_LORE).length, 64);
+  for (const c of SL_CHARMS) {
+    assert.ok(CHARM_LORE[c.id] && CHARM_LORE[c.id].story, '内容模块缺 ' + c.id);
+    assert.equal(charmLoreOf(c.id).story, CHARM_LORE[c.id].story);
+    assert.equal(charmLoreOf(c.id).note.length > 0, c.rarity === 'SSR', c.id + ' 便笺只给 SSR');
+  }
+  // 新 data 锚点
+  for (const a of ['data-v7-action', 'weekly-open', 'weekly-close', 'weekly-fold', 'data-v7-weekly', 'data-v7-weekly-card',
+    'data-v7-weekly-item', 'data-v7-weekly-feature', 'data-v7-weekly-up', 'data-v7-weekly-issue', 'data-v7-weekly-open',
+    'data-v7-weekly-new', 'data-v7-lore', 'data-v7-postman-note', 'data-v7-up-lore', 'data-v7-new-stamp', 'data-v7-postmark']) {
+    assert.ok(SRC_89D.includes(a), '89d 缺新锚点 ' + a);
+  }
+  assert.ok(SRC_89D.includes('sharkpig-games:gacha-weekly-seen-v1'), '已读标记 localStorage 键');
+  // 只读：请求入口仍只有一处 /life/capsule；不本地掷骰/外链
+  assert.equal((SRC_89D.match(/actFn\('\/life\/capsule'/g) || []).length, 1, '仍只走一处 act(/life/capsule)');
+  assert.ok(!/Math\.random|crypto\.|getRandomValues/.test(SRC_89D), '新内容不本地掷骰');
+  assert.ok(!/https?:\/\//.test(SRC_89D), '不引外部网络资源');
+  // 新特效类与 helper
+  for (const cls of ['tw-gc-posttag', 'tw-gc-paperwrap', 'tw-gc-paper', 'tw-gc-ssr-goldring', 'tw-gc-ssr-foil',
+    'tw-gc-ssr-postmark', 'tw-gc-ssr-newstamp', 'tw-gc-ssr-note', 'tw-gc-final-lore', 'tw-gc-rv-lore']) {
+    assert.ok(SRC_89D.includes(cls), '89d 缺类 ' + cls);
+    assert.ok(SRC_37B.includes('.' + cls), '37b 缺样式 ' + cls);
+  }
+  assert.ok(SRC_89D.includes('twGcWeeklyOf') && SRC_89D.includes('twGcLoreOf') && SRC_89D.includes('twGcNoteOf'), '内容视图 helper');
+  assert.ok(SRC_89D.includes('fxRef.current.paper') && SRC_89D.includes('paper(cols, count)'), 'Canvas 纸屑层（只做加法）');
+  assert.ok(SRC_89D.includes('const TW_GC_SSR_PARTICLES = 46'), '原 46 金粒常量不动');
+  for (const k of ['@keyframes tw-gc-paper-in', '@keyframes tw-gc-stamp-slam', '@keyframes tw-gc-goldring-out', '@keyframes tw-gc-foil-fall']) {
+    assert.ok(SRC_37B.includes(k), '37b 缺关键帧 ' + k);
+  }
+  assert.ok(SRC_37B.includes('.tw-gc-is-reduced .tw-gc-ssr-foil') && SRC_37B.includes('.tw-gc-is-reduced .tw-gc-ssr-goldring'), 'reduced 隐藏金箔/金环');
+  assert.ok(SRC_37B.includes('@media (prefers-reduced-motion:reduce)') && SRC_37B.includes('.tw-gc-paper,.tw-gc-posttag{animation:none!important'), 'reduced 静态降级');
+  assert.ok(SRC_37B.includes('.tw-gc-posttag-new::after{content:'), 'NEW 角标只在未读类上出现（非永久常显）');
+  assert.ok(!SRC_37B.includes('.tw-gc-posttag::after{content:'), '不再有常显 NEW 伪元素');
+});
+
+test('邮局上新：idle UP 海报下有纸签 + 小传摘录；小报开合（× / 背景 / Esc / 折好）；3 位新到 + 本期 UP 小传/便笺；零请求零扣票', async () => {
+  const server = makeServer(worldHome({ stamps: 30 }), []);
+  const hh = makeHarness({ server });
+  hh.paint();
+  await openMachine(hh);
+  const week = weeklyCharmIssue(GC_NOW);
+  assert.equal(week.featured.id, 'sun_lamp', '夹具 now 对齐默认 UP');
+  assert.equal(featuredCharmId(GC_NOW), 'sun_lamp');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v7-weekly-open'], '0');
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '小报默认不挂载');
+
+  const entry = hh.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-open'], '1');
+  assert.equal(entry.props['data-v7-weekly-issue'], String(week.issueNo));
+  assert.equal(entry.props['data-v7-weekly-new'], '1', '首次打开：有 NEW');
+  assert.ok(clsOf(entry).includes('tw-gc-posttag-new'), 'NEW 角标只在未读时挂');
+  assert.equal(textOf(hh.byClass('tw-gc-posttag-stamp')[0]), '新', '未读时纸签小戳为「新」');
+  assert.equal(entry.props['aria-haspopup'], 'dialog');
+  assert.equal(entry.props['aria-expanded'], 'false');
+  assert.ok(textOf(entry).includes('邮局上新') && textOf(entry).includes('本周小报') && textOf(entry).includes('第 ' + week.issueNo + ' 期'));
+  // 首页（idle）：UP 海报展示新增小传，不是只重复 quip
+  const upLore = hh.oneAttr('data-v7-up-lore', 'sun_lamp');
+  assert.equal(textOf(upLore), charmLoreOf('sun_lamp').story);
+  assert.ok(hh.text().includes(charmLoreOf('sun_lamp').story), 'idle 就有新增 lore');
+  assertClean(hh, '邮局上新 idle');
+  assert.equal(hh.state.calls.length, 0);
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-stamps'], '30');
+
+  // 打开小报
+  await hh.click(entry);
+  let g = hh.oneAttr('data-v5-overlay', 'capsule');
+  assert.equal(g.props['data-v7-weekly-open'], '1');
+  assert.equal(g.props['data-v5-ticket-open'], '0');
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1, '小报浮层挂载');
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['aria-expanded'], 'true');
+  const paper = hh.oneAttr('data-v7-weekly-card', '1');
+  assert.equal(paper.props['data-v7-weekly-feature'], week.featured.id);
+  assert.ok(hh.byAttr('data-v7-weekly-issue', String(week.issueNo)).length >= 2, '期号在纸签/报头/根节点可见');
+  const items = hh.byAttr('data-v7-weekly-item');
+  assert.equal(items.length, 3, '本周新到 3 位');
+  assert.deepEqual(items.map((n) => n.props['data-v7-weekly-item']), week.arrivals.map((a) => a.id));
+  assert.deepEqual(items.map((n) => n.props['data-v7-weekly-item-rarity']), ['SSR', 'SR', 'R']);
+  let text = hh.text();
+  for (const a of week.arrivals) assert.ok(text.includes(a.name) && text.includes(a.lore), '新到内容在：' + a.id);
+  assert.ok(text.includes(charmLoreOf('sun_lamp').story), '本期 UP 小传在');
+  assert.ok(text.includes(charmLoreOf('sun_lamp').note), '本期 UP 邮差便笺在');
+  for (const ph of ['邮局上新', '本周小报', '本周新到', '本期 UP', '邮差便笺', week.headline, week.deck, week.ps, week.sign, '把报纸折好']) {
+    assert.ok(text.includes(ph), '小报应出现：' + ph);
+  }
+  assert.ok(!text.includes('undefined') && !text.includes('[object Object]'));
+  const loreInPaper = hh.byAttr('data-v7-lore').map((n) => textOf(n));
+  assert.ok(loreInPaper.includes(week.featured.lore), '报内 UP 小传带 data-v7-lore');
+  for (const a of week.arrivals) assert.ok(loreInPaper.includes(a.lore), '报内新到小传带 data-v7-lore：' + a.id);
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-close').props['aria-label'], '合上小报');
+  assertClean(hh, '小报打开');
+  assert.equal(hh.state.calls.length, 0, '开小报不发请求');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-stamps'], '30', '开小报不动邮票');
+
+  // × 关闭
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-close'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '× 关闭');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v7-weekly-open'], '0');
+  assert.equal(hh.byAttr('data-v7-weekly-item').length, 0);
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0', '看完关闭 → NEW 收起');
+  assert.ok(!clsOf(hh.oneAttr('data-v7-action', 'weekly-open')).includes('tw-gc-posttag-new'));
+  assert.equal(textOf(hh.byClass('tw-gc-posttag-stamp')[0]), '邮', '看完后小戳收成「邮」，不留常显新提醒');
+  assert.equal(hh.ls()['sharkpig-games:gacha-weekly-seen-v1'], 'sun_lamp:4', '已读按期记到 localStorage');
+  // 再开 → 点报纸内容不误关 → 点背景关闭
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-open'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1);
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0', '重开未换期：NEW 不再出现');
+  const wrapNode = hh.oneAttr('data-v7-weekly', '1');
+  wrapNode.props.onClick({ target: hh.oneAttr('data-v7-weekly-card', '1'), currentTarget: wrapNode });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1, '点小报内容不吞、也不误关');
+  await hh.click(hh.oneAttr('data-v7-weekly', '1'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '背景点击关闭');
+  // 再开 → 点舞台外沿的暗背景（根节点）也只关小报，不误关整台扭蛋机
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-open'));
+  const rootNode = hh.oneAttr('data-v5-overlay', 'capsule');
+  rootNode.props.onClick({ target: rootNode, currentTarget: rootNode });
+  hh.paint();
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '舞台外背景也关小报');
+  assert.equal(hh.byAttr('data-v5-overlay', 'capsule').length, 1, '不误关扭蛋机');
+  // 再开 → Esc 关闭（只关小报，不关扭蛋机）
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-open'));
+  await hh.fireKey('Escape');
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, 'Esc 关闭小报');
+  assert.equal(hh.byAttr('data-v5-overlay', 'capsule').length, 1, 'Esc 只关小报');
+  // 再开 → 折好按钮关闭；再开 → 投币自动收起
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-open'));
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-fold'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '折好按钮关闭');
+  // 「刷新」：关掉整个扭蛋机再重开（组件卸载重挂），已读仍从 localStorage 读回来，NEW 不再出现
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay').length, 0);
+  await hh.click(hh.hot('machine'));
+  const entry2 = hh.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry2.props['data-v7-weekly-new'], '0', '刷新/重开后已读仍在');
+  assert.ok(!clsOf(entry2).includes('tw-gc-posttag-new'));
+  await hh.click(entry2);
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0, '投币时自动收起小报');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-inserted'], '1');
+  assert.equal(hh.state.calls.length, 0, '全程仍未发请求');
+  assertClean(hh, '小报关后');
+});
+
+test('SSR 揭示·邮局新动效：金环 3 圈/16 金箔/信纸小传/邮戳落纸/NEW 印章；结算再显 lore；旧 4.6s 时间线不变', async () => {
+  const server = makeServer(worldHome({ stamps: 11 }), [ITEM('sun_lamp', 'SSR', true, { featured: true })]);
+  const hh = makeHarness({ server });
+  hh.paint();
+  await openMachine(hh);
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  hh.advance(1100);
+  await hh.click(hh.oneAttr('data-v5-capsule', '0'));
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'seam');
+  assert.equal(hh.byAttr('data-v7-lore').length, 0, 'seam 还没揭晓身份/小传');
+  assert.equal(hh.byAttr('data-v7-new-stamp').length, 0, 'seam 还没盖 NEW 印章');
+  assert.equal(hh.byClass('tw-gc-ssr-goldring').length, 1, '金环层在');
+  assert.equal(hh.byClass('tw-gc-ssr-goldring')[0].children.length, 3, '金环 3 圈');
+  assert.equal(hh.byClass('tw-gc-ssr-foil').length, 1, '金箔/纸屑层在');
+  assert.equal(hh.byClass('tw-gc-ssr-foil')[0].children.length, 16, '16 枚 CSS 金箔纸屑');
+  hh.advance(550); // burst
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'burst');
+  hh.advance(500); // world
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'world');
+  assert.equal(hh.byAttr('data-v7-lore').length, 0, 'world 仍没揭晓身份');
+  hh.advance(1550); // identity（2.6s）
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'identity');
+  const lore = hh.oneAttr('data-v7-lore', 'sun_lamp');
+  assert.equal(textOf(lore), charmLoreOf('sun_lamp').story, '揭示层显示内容模块里的新增小传（不是 quip）');
+  assert.notEqual(textOf(lore), charmLoreOf('sun_lamp').quip);
+  assert.equal(hh.byClass('tw-gc-ssr-note').length, 1, '信纸便笺在');
+  assert.equal(hh.oneAttr('data-v7-postmark', '1').props['data-v7-postmark'], '1', '邮戳落纸');
+  assert.equal(hh.byClass('tw-gc-ssr-postmark').length, 1);
+  assert.equal(hh.oneAttr('data-v7-new-stamp', '1').props['data-v7-new-stamp'], '1', 'NEW 印章');
+  assert.equal(hh.byClass('tw-gc-ssr-newstamp').length, 1);
+  assert.equal(textOf(hh.oneAttr('data-v7-postman-note', 'sun_lamp')), charmLoreOf('sun_lamp').note, '邮差便笺在');
+  assert.ok(hh.text().includes(charmLoreOf('sun_lamp').note));
+  assertClean(hh, 'SSR 身份 + 邮局新动效');
+  // 旧时间线：3.4s settle、4.6s 结算
+  hh.advance(800);
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'settle');
+  hh.advance(1300);
+  assert.equal(hh.byAttr('data-v5-reveal').length, 0, '4.6s 照旧收好');
+  const sum = hh.oneAttr('data-v5-summary', '1');
+  assert.equal(sum.props['data-v5-charm-result'], 'sun_lamp');
+  const sumLore = hh.byAttr('data-v7-lore', 'sun_lamp');
+  assert.equal(sumLore.length, 1, '结算再显新增 lore');
+  assert.ok(textOf(sumLore[0]).includes(charmLoreOf('sun_lamp').story));
+  assert.ok(hh.text().includes(charmLoreOf('sun_lamp').note));
+  assert.equal(hh.byClass('tw-gc-final-lore').length, 1);
+  assert.equal(hh.state.calls.length, 1, '新特效/小传不额外请求');
+  assertClean(hh, 'SSR 结算 lore');
+});
+
+test('十连结算：最亮一颗的小传以「邮差便笺」小字显示（不挤卡片、不额外请求）；其余流程照旧', async () => {
+  const ten = [
+    ITEM('stamp', 'R', true), ITEM('cloud', 'SSR', true), ITEM('moon_cat', 'SSR', true), ITEM('paper_boat', 'R', true),
+    ITEM('snowball', 'SR', true), ITEM('music_box', 'SR', false), ITEM('ticket', 'R', true), ITEM('button', 'R', true),
+    ITEM('shell', 'R', true), ITEM('compass', 'SR', true),
+  ];
+  const server = makeServer(worldHome({ stamps: 30 }), ten);
+  const hh = makeHarness({ server });
+  hh.paint();
+  await openMachine(hh);
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-10'));
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  hh.advance(2600);
+  await hh.click(hh.oneAttr('data-v5-action', 'skip-reveal'));
+  assert.equal(hh.byAttr('data-v5-capsule').length, 10, '十连结算 10 张');
+  const note = hh.oneAttr('data-v7-lore', 'cloud');
+  assert.equal(textOf(note), '邮差便笺 · ' + charmLoreOf('cloud').story);
+  assert.equal(hh.byClass('tw-gc-sumfoot-note').length, 1, '最亮一颗的小传用 sumfoot 小字');
+  assert.ok(hh.text().includes(charmLoreOf('cloud').story));
+  assert.equal(hh.byAttr('data-v5-best', '1').length, 1);
+  assert.equal(hh.state.calls.length, 1);
+  assertClean(hh, '十连结算小传');
+});
+
+test('R/SR 揭示与结算也读得到新增小传（纸张便笺）；不挂 SSR 的邮戳/新印章；流程时长照旧', async () => {
+  const server = makeServer(worldHome({ stamps: 11 }), [ITEM('snowball', 'SR', true)]);
+  const hh = makeHarness({ server });
+  hh.paint();
+  await openMachine(hh);
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  hh.advance(1100);
+  await hh.click(hh.oneAttr('data-v5-capsule', '0'));
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SR').props['data-v5-reveal-charm'], 'snowball');
+  const lore = hh.oneAttr('data-v7-lore', 'snowball');
+  assert.equal(textOf(lore), charmLoreOf('snowball').story, 'SR 揭示显示小传');
+  assert.equal(hh.byClass('tw-gc-rv-lore').length, 1);
+  assert.equal(hh.byAttr('data-v7-new-stamp').length, 0, 'SR 不挂 SSR 的 NEW 印章');
+  assert.equal(hh.byAttr('data-v7-postmark').length, 0, 'SR 不挂邮戳');
+  assertClean(hh, 'SR 小传揭示');
+  hh.advance(1900);
+  assert.equal(hh.byAttr('data-v5-reveal').length, 0);
+  const sumLore = hh.oneAttr('data-v7-lore', 'snowball');
+  assert.equal(textOf(sumLore), charmLoreOf('snowball').story, 'SR 结算也显小传');
+  assert.equal(hh.state.calls.length, 1);
+  assertClean(hh, 'SR 小传结算');
+});
+
+test('无数据降级：无 lore/note/weekly 时纸签照常、小报回退 quip 与静态刊头、SSR 揭示不崩仍走完流程（零请求）', async () => {
+  const init = worldHome({ stamps: 30 });
+  init.capsules.catalog = init.capsules.catalog.map((c) => {
+    const x = Object.assign({}, c);
+    delete x.lore; delete x.note;
+    return x;
+  });
+  init.capsules.featured = init.capsules.catalog.find((c) => c.id === init.capsules.featuredId) || null;
+  delete init.capsules.weekly;
+  const server = makeServer(init, [ITEM('sun_lamp', 'SSR', true, { featured: true })]);
+  const hh = makeHarness({ server });
+  hh.paint();
+  await openMachine(hh);
+  // 没有 lore 时不在海报下渲染空摘录
+  assert.equal(hh.byAttr('data-v7-up-lore').length, 0, '缺 lore 不渲染空摘录');
+  const entry = hh.oneAttr('data-v7-action', 'weekly-open');
+  assert.ok(textOf(entry).includes('邮局上新'), '纸签仍可用');
+  await hh.click(entry);
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1, '缺 weekly 也能打开小报');
+  assert.equal(hh.byAttr('data-v7-weekly-item').length, 3, '缺 weekly 仍按目录补 3 位新到');
+  assert.deepEqual(hh.byAttr('data-v7-weekly-item-rarity').map((n) => n.props['data-v7-weekly-item-rarity']), ['SSR', 'SR', 'R']);
+  let text = hh.text();
+  for (const ph of ['邮局上新', '本周小报', '本周新到', '本期 UP', '邮差便笺']) assert.ok(text.includes(ph), '降级小报仍出现：' + ph);
+  const catById = new Map(init.capsules.catalog.map((c) => [c.id, c]));
+  for (const n of hh.byAttr('data-v7-weekly-item')) {
+    const id = n.props['data-v7-weekly-item'];
+    assert.ok(catById.get(id) && text.includes(catById.get(id).quip), '降级用 quip 顶替故事：' + id);
+  }
+  assert.ok(!text.includes('undefined') && !text.includes('[object Object]') && !text.includes('null'), '不露坏值占位');
+  assertClean(hh, '无数据小报');
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-close'));
+  // 无 lore 的 SSR：信纸回退 quip，邮戳/新印章仍出现，流程不崩
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  hh.advance(1100);
+  await hh.click(hh.oneAttr('data-v5-capsule', '0'));
+  hh.advance(2600);
+  assert.equal(hh.oneAttr('data-v5-reveal', 'SSR').props['data-v5-reveal-stage'], 'identity');
+  const fallback = hh.oneAttr('data-v7-lore', 'sun_lamp');
+  assert.ok(textOf(fallback).includes('夜里把屋子烘得暖暖的'), '缺 lore 时信纸回退 quip');
+  assert.equal(hh.byAttr('data-v7-new-stamp').length, 1, '无 lore 也有 NEW 印章');
+  assert.equal(hh.byAttr('data-v7-postmark').length, 1, '无 lore 也有邮戳');
+  assertClean(hh, '无数据 SSR 身份');
+  hh.advance(2000);
+  assert.equal(hh.byAttr('data-v5-reveal').length, 0, '仍按 4.6s 收好');
+  assert.equal(hh.oneAttr('data-v5-summary', '1').props['data-v5-charm-result'], 'sun_lamp');
+  assert.equal(hh.byAttr('data-v7-lore').length, 0, '无数据结算不硬塞空 lore');
+  assert.equal(hh.state.calls.length, 1, '无数据降级全程只有一次抽卡请求');
+  assertClean(hh, '无数据 SSR 结算');
+});
+
+test('reduced-motion：小报仍可开合（静态无动画）；金箔/金环被隐藏；SSR 直接结算不挂揭示/新印章；结算仍显 lore', async () => {
+  const server = makeServer(worldHome({ stamps: 11 }), [ITEM('sun_lamp', 'SSR', true, { featured: true })]);
+  const hh = makeHarness({ server, reduced: true });
+  hh.paint();
+  await openMachine(hh);
+  const g = hh.oneAttr('data-v5-overlay', 'capsule');
+  assert.equal(g.props['data-v7-reduced'], '1');
+  assert.ok(clsOf(g).includes('tw-gc-is-reduced'), 'reduced 根类在');
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '1', 'reduced 下未读 NEW 仍在');
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-open'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1, 'reduced 下小报照样能开');
+  assert.equal(hh.byClass('tw-gc-paper-still').length, 1, '小报走静态 class');
+  assert.ok(hh.byAttr('data-v7-lore').length >= 4, 'reduced 下小报内容照常');
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-close'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0);
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0', 'reduced 下看完同样记已读');
+  assert.equal(hh.ls()['sharkpig-games:gacha-weekly-seen-v1'], 'sun_lamp:4');
+  // reduced：抽完直接结算，不挂揭示层/邮戳/金环/新印章，但结算显示小传
+  await hh.click(hh.oneAttr('data-v5-action', 'coin-1'));
+  await hh.click(hh.oneAttr('data-v5-action', 'crank'));
+  await hh.flush?.();
+  assert.equal(hh.oneAttr('data-v5-overlay', 'capsule').props['data-v5-phase'], 'done');
+  assert.equal(hh.byAttr('data-v5-reveal').length, 0, 'reduced 跳过整场揭示');
+  assert.equal(hh.byAttr('data-v7-new-stamp').length, 0, 'reduced 不挂 NEW 印章');
+  assert.equal(hh.byAttr('data-v7-postmark').length, 0, 'reduced 不挂邮戳');
+  assert.equal(hh.byClass('tw-gc-ssr-goldring').length, 0);
+  assert.equal(hh.byClass('tw-gc-ssr-foil').length, 0);
+  assert.equal(hh.pendingTimers(), 0, 'reduced 不排演出定时器');
+  const lore = hh.byAttr('data-v7-lore', 'sun_lamp');
+  assert.equal(lore.length, 1, 'reduced 结算仍显 lore');
+  assert.ok(textOf(lore[0]).includes(charmLoreOf('sun_lamp').story));
+  assert.ok(hh.text().includes(charmLoreOf('sun_lamp').note));
+  assert.equal(hh.state.calls.length, 1);
+  assertClean(hh, 'reduced 邮局上新');
+});
+
+test('邮局上新·已读与换期：看完 NEW 消失并写入 localStorage；刷新重挂仍隐藏；下一期（issueNo/UP 变化）NEW 重新出现，再看完又消失', async () => {
+  const storage = {};
+  const h1 = makeHarness({ storage });
+  h1.paint();
+  await openMachine(h1);
+  let entry = h1.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-new'], '1', '首次打开：未读 NEW');
+  assert.ok(clsOf(entry).includes('tw-gc-posttag-new'));
+  await h1.click(entry);
+  await h1.click(h1.oneAttr('data-v7-action', 'weekly-close'));
+  assert.equal(storage['sharkpig-games:gacha-weekly-seen-v1'], 'sun_lamp:4', '已读记「UP:期号」');
+  entry = h1.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-new'], '0');
+  assert.ok(!clsOf(entry).includes('tw-gc-posttag-new'));
+  // 刷新：关掉扭蛋机再开 = 组件卸载重挂；同一份 localStorage 里读到已读 → NEW 不回来
+  await h1.click(h1.oneAttr('data-v5-action', 'close'));
+  assert.equal(h1.byAttr('data-v5-overlay').length, 0);
+  await h1.click(h1.hot('machine'));
+  entry = h1.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-new'], '0', '刷新后已读仍生效');
+  assert.ok(!clsOf(entry).includes('tw-gc-posttag-new'));
+
+  // 下一期：issueNo 4 → 5、UP sun_lamp → dew；同一份 storage（相当于下周再打开）
+  const nextWeek = weeklyCharmIssue(GC_NOW + 7 * 24 * 60 * 60 * 1000);
+  assert.notEqual(nextWeek.issueNo, 4, '换期会换 issueNo');
+  assert.notEqual(nextWeek.featured.id, 'sun_lamp', '换期会换 UP');
+  const init2 = worldHome({ stamps: 20 });
+  init2.capsules.weekly = nextWeek;
+  init2.capsules.featuredId = nextWeek.featured.id;
+  init2.capsules.featured = init2.capsules.catalog.find((c) => c.id === nextWeek.featured.id) || init2.capsules.featured;
+  const h2 = makeHarness({ sl: init2, storage });
+  h2.paint();
+  await openMachine(h2);
+  entry = h2.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-issue'], String(nextWeek.issueNo));
+  assert.equal(entry.props['data-v7-weekly-new'], '1', '下一期重新亮 NEW');
+  assert.ok(clsOf(entry).includes('tw-gc-posttag-new'));
+  await h2.click(entry);
+  const text = h2.text();
+  assert.ok(text.includes(nextWeek.headline) && text.includes(nextWeek.featured.name), '打开的是下一期内容');
+  assert.ok(text.includes(charmLoreOf(nextWeek.featured.id).story));
+  await h2.click(h2.oneAttr('data-v7-action', 'weekly-close'));
+  assert.equal(storage['sharkpig-games:gacha-weekly-seen-v1'], nextWeek.featured.id + ':' + nextWeek.issueNo, '看完记下一期');
+  assert.equal(h2.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0');
+  await h2.click(h2.oneAttr('data-v5-action', 'close'));
+  await h2.click(h2.hot('machine'));
+  assert.equal(h2.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0', '下一期看完刷新也不再 NEW');
+  assert.equal(h2.state.calls.length, 0, '看小报/换期全程不发请求、不动票');
+  assertClean(h2, '换期小报');
+});
+
+test('邮局上新·存储不可用安全降级：读写抛错不崩；本次会话看完仍收 NEW；静音等旧偏好照常；重挂后因无存储回到未读', async () => {
+  const hh = makeHarness({ lsBroken: true });
+  hh.paint();
+  await openMachine(hh);
+  const entry = hh.oneAttr('data-v7-action', 'weekly-open');
+  assert.equal(entry.props['data-v7-weekly-new'], '1', '读不到已读 → 当未读');
+  await hh.click(entry);
+  assert.equal(hh.byAttr('data-v7-weekly').length, 1, '存储报错不影响开小报');
+  assert.equal(hh.byAttr('data-v7-weekly-item').length, 3);
+  await hh.click(hh.oneAttr('data-v7-action', 'weekly-close'));
+  assert.equal(hh.byAttr('data-v7-weekly').length, 0);
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '0', '本次会话内仍能收起 NEW');
+  // 原有静音偏好写 localStorage 也带 try/catch，存储坏时不崩
+  await hh.click(hh.oneAttr('data-v7-action', 'sound'));
+  assert.equal(hh.oneAttr('data-v7-action', 'sound').props['data-v7-sound'], 'off');
+  await hh.click(hh.oneAttr('data-v7-action', 'sound'));
+  assert.equal(hh.oneAttr('data-v7-action', 'sound').props['data-v7-sound'], 'on');
+  // 关闭重开：存储写不进去，NEW 回到未读（可接受的安全降级，不崩、不显示坏值）
+  await hh.click(hh.oneAttr('data-v5-action', 'close'));
+  await hh.click(hh.hot('machine'));
+  assert.equal(hh.oneAttr('data-v7-action', 'weekly-open').props['data-v7-weekly-new'], '1');
+  assertClean(hh, '存储不可用');
 });

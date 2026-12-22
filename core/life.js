@@ -14,10 +14,19 @@ import { BEHAVIORS } from './behaviors.js';
  */
 export const DIRECT_EAT_ACTION = '进食-张嘴接食';
 
+/**
+ * 好饱（forced mood=full）的循环片：图集键即动作名。
+ * faint（昏迷）仍用 sleep——图集里 sleep 的 label 就是「状态-昏迷-循环」，
+ * 两套躺姿素材不能混用，否则「好饱」会被播成「晕倒」。
+ */
+export const FULL_MOOD_ACTION = '状态-好饱-循环';
+
 export const ACTIONS = [
   'idle', 'walk', 'eat', DIRECT_EAT_ACTION, 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
   // R6-A 长尾动作：自主动作（ambient）与吃后回味。动作名即图集键，新增动作必须同时进图集。
   'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
+  // 强制情绪「好饱」的循环片（图集键）。新运行时只播循环片，不编排图集里的进入/退出段。
+  FULL_MOOD_ACTION,
 ];
 export const PRIORITY = { forced: 100, user: 80, work: 60, ambient: 40, idle: 0 };
 
@@ -56,6 +65,14 @@ const SCALE_MAX = 2;
 /**
  * 功能层固定映射：调用方只报「哪件事」，动作名不越过 core 边界。
  * 休息用 sleep，暂停用 wait（等用户回来）；其余按任务书固定。
+ *
+ * 注意图集里 `sleep` 的 label 是「状态-昏迷-循环」（不是中性的睡觉片）：
+ *   · 强制情绪 faint 沿用它没问题；
+ *   · 好饱（full）是另一套素材，必须走 moodFull → 状态-好饱-循环，不能复用 sleep，
+ *     否则高饱食度（含 86–89 的回滞区）会被播成「晕倒」；
+ *   · break / dnd 也用 sleep：图集没有中性的打盹/休息片，这是 P4a 起的既有取舍，
+ *     本次不动它们的语义（换动作会连带改变既有行为与测试）。
+ * 新运行时只播循环片，不编排图集里的 进入/退出 段（faint/full 一致）。
  */
 const FEATURE_SPECS = Object.freeze({
   focus: Object.freeze({ kind: 'focus', action: 'work', priority: FEATURE_PRIORITY.guard, ms: 0 }),
@@ -67,6 +84,7 @@ const FEATURE_SPECS = Object.freeze({
   dnd: Object.freeze({ kind: 'dnd', action: 'sleep', priority: FEATURE_PRIORITY.userTouch, ms: 0, preemptSame: true }),
   click: Object.freeze({ kind: 'click', action: 'react', priority: FEATURE_PRIORITY.userTouch, ms: REACT_MS, preemptSame: true }),
   mood: Object.freeze({ kind: 'mood', action: 'sleep', priority: FEATURE_PRIORITY.forcedMood, ms: 0 }),
+  moodFull: Object.freeze({ kind: 'moodFull', action: FULL_MOOD_ACTION, priority: FEATURE_PRIORITY.forcedMood, ms: 0 }),
 });
 export const FEATURE_KINDS = Object.freeze(Object.keys(FEATURE_SPECS));
 

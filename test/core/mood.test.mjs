@@ -21,6 +21,13 @@ test('回滞：已在 full 时用退出阈值（86），不是进入阈值（90�
   const prev = { code: 'full', sinceAt: T0 };
   // 87 已低于进入阈值，但仍高于退出阈值 → 保持 full
   assert.equal(resolveMood({ satiety: 87, thirst: 50 }, prev, T0 + 1000).code, 'full');
+  // 用户现场：饱食/水分都 80 多（86–89），只要上一拍是 full 就仍在回滞区，forced 仍为 true。
+  // 新运行时必须把这档 full 映射到「状态-好饱-循环」，不能再落回 sleep（图集 sleep = 状态-昏迷-循环）。
+  for (const satiety of [86, 88, 89]) {
+    const held = resolveMood({ satiety, thirst: 96 }, prev, T0 + 1000);
+    assert.equal(held.code, 'full', 'sat=' + satiety);
+    assert.equal(held.forced, true, 'sat=' + satiety);
+  }
   // 85 低于退出阈值，且已过最短保持 → 退出
   assert.equal(resolveMood({ satiety: 85, thirst: 50 }, prev, T0 + MOOD_HOLD_MS.full + 1).code, 'ok');
 });

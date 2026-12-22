@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_ATLAS_DIR, createRuntime } from '../../lib/runtime.js';
 import { loadCharacter, resetCharacterCache } from '../../lib/character.js';
-import { DIRECT_EAT_ACTION } from '../../core/life.js';
+import { DIRECT_EAT_ACTION, FULL_MOOD_ACTION } from '../../core/life.js';
 // createRouteHandler 在最后一个用例里动态 import：它会把 lib/save.js 的 STATE_FILE 固定到
 // 当时的 DSH_HOME。宿主接线用例必须先建立临时 DSH_HOME，再加载路由/插件，否则会读到真实存档。
 
@@ -896,6 +896,105 @@ test('syncFeatures：关闭再打开按当前事实重建，不保留旧相位',
   rt.dispose();
 });
 
+test('syncFeatures：forced full → 好饱循环（不是昏迷 sleep），faint 仍 sleep；切换/清掉/勿扰/100ms 拍同步', () => {
+  const clock = makeClock(310_000);
+  let facts = { phase: 'idle', dnd: false, moodCode: 'ok', moodForced: false };
+  const rt = createRuntime({ now: clock.now, initialEnabled: true, facts: () => facts });
+  rt.setEnabled(true);
+  assert.equal(rt.snapshot().intent.action, 'idle');
+  assert.deepEqual(rt.snapshot().features, []);
+
+  // 用户现场：饱食/水分都 80 多（86–89 仍在 full 回滞区）或刚喂到 ≥90 → moodForced + full。
+  // 旧实现一律落成 feature('mood') → action 'sleep'，而图集 sleep 的 label 是「状态-昏迷-循环」，
+  // 于是「好饱」被播成了「晕倒」。
+  assert.equal(FULL_MOOD_ACTION, '状态-好饱-循环');
+  facts = { phase: 'idle', dnd: false, moodCode: 'full', moodForced: true };
+  let snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, FULL_MOOD_ACTION, 'full 必须播图集里的好饱循环');
+  assert.notEqual(snap.intent.action, 'sleep', 'full 不能复用 sleep/昏迷片');
+  assert.deepEqual(snap.features, [{ kind: 'moodFull', at: 310_000, until: 0 }]);
+  assert.equal(snap.intent.at, 310_000);
+  assert.equal(snap.intent.durationMs, 0);
+  assert.equal(snap.intent.intensity, 1);
+
+  // 每秒/每拍重复同步不重启：at 不变。
+  clock.advance(1000);
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, FULL_MOOD_ACTION);
+  assert.equal(snap.intent.at, 310_000, '签名不变不能重启好饱循环');
+  assert.deepEqual(snap.features, [{ kind: 'moodFull', at: 310_000, until: 0 }]);
+
+  // full → faint：旧的 moodFull 必须清掉（不能两个 feature 并存），faint 仍走 sleep。
+  clock.advance(1000);
+  facts = { phase: 'idle', dnd: false, moodCode: 'faint', moodForced: true };
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, 'sleep', 'faint 仍沿用 sleep（图集 sleep = 状态-昏迷-循环）');
+  assert.deepEqual(snap.features, [{ kind: 'mood', at: 312_000, until: 0 }]);
+
+  // faint → full：反向切换同样立刻换片，旧 mood 清掉。
+  clock.advance(1000);
+  facts = { phase: 'idle', dnd: false, moodCode: 'full', moodForced: true };
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, FULL_MOOD_ACTION);
+  assert.deepEqual(snap.features, [{ kind: 'moodFull', at: 313_000, until: 0 }]);
+
+  // DND 仍是 userTouch(90) 压过 forcedMood(50)；关掉勿扰后好饱循环按自己的 at 回来。
+  clock.advance(1000);
+  facts = { phase: 'idle', dnd: true, moodCode: 'full', moodForced: true };
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, 'sleep', 'DND 既有语义不变：仍由 dnd 接管 sleep');
+  assert.deepEqual(
+    snap.features.map((f) => f.kind).sort(),
+    ['dnd', 'moodFull'],
+    'DND 与好饱循环各记一层，互不清掉',
+  );
+  clock.advance(1000);
+  facts = { phase: 'idle', dnd: false, moodCode: 'full', moodForced: true };
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, FULL_MOOD_ACTION, '关 DND 后好饱循环回来');
+  assert.deepEqual(snap.features, [{ kind: 'moodFull', at: 313_000, until: 0 }]);
+  assert.equal(snap.intent.at, 313_000, '好饱 at 没被 DND 改写');
+
+  // mood 清掉 → idle，且两套 mood feature 都不能残留。
+  clock.advance(1000);
+  facts = { phase: 'idle', dnd: false, moodCode: 'ok', moodForced: false };
+  snap = rt.syncFeatures();
+  assert.equal(snap.intent.action, 'idle');
+  assert.deepEqual(snap.features, []);
+
+  // 直接 feature('moodFull') 也合法（FEATURE_KINDS 已登记）；旧 feature('mood') 仍是 sleep。
+  let manual = rt.feature('moodFull');
+  assert.equal(manual.intent.action, FULL_MOOD_ACTION);
+  manual = rt.featureClear('moodFull');
+  assert.equal(manual.intent.action, 'idle');
+  manual = rt.feature('mood');
+  assert.equal(manual.intent.action, 'sleep', '旧 feature(mood) 契约不回归');
+  rt.featureClear('mood');
+
+  // 宿主事实在两次 1s 调度之间才变（/feed、/feast/reward 里 reconcileMood 改 mood，
+  // 或衰减跨过阈值）：100ms tick 自己会同步，不用等下一次 1s 调度 / 显式 syncFeatures。
+  clock.advance(100);   // 317_100
+  facts = { phase: 'idle', dnd: false, moodCode: 'full', moodForced: true };
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().intent.action, FULL_MOOD_ACTION, '下一拍 100ms tick 就同步 full');
+  clock.advance(100);   // 317_200
+  facts = { phase: 'idle', dnd: false, moodCode: 'faint', moodForced: true };
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().intent.action, 'sleep', 'tick 内 full → faint 切换');
+  clock.advance(100);   // 317_300
+  facts = { phase: 'idle', dnd: false, moodCode: 'ok', moodForced: false };
+  rt.tick(clock.now());
+  assert.equal(rt.snapshot().intent.action, 'idle', 'tick 内 mood 清掉后回 idle');
+  assert.deepEqual(rt.snapshot().features, []);
+
+  // R4.2 zzz 约定不回归：吃 + 强制情绪（好饱 moodFull）仍叠 zzz（旧实现里 full 也是 mood）。
+  rt.feature('moodFull');
+  const eating = rt.input({ type: 'feed', key: 'snack.corn' });
+  assert.equal(eating.intent.action, 'eat', '进食(userTouch 80)压过 forced mood(50)');
+  assert.deepEqual(eating.effects.map((e) => e.kind), ['zzz'], '吃 + 好饱仍叠 zzz');
+  rt.dispose();
+});
+
 test('runtime.feature：优先级（work > mood、userTouch 同层后发生的赢）、限时到期、非法 kind 拒绝', () => {
   const clock = makeClock(200_000);
   const rt = createRuntime({ now: clock.now });
@@ -1097,7 +1196,8 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal((await intent()).action, 'idle', 'finish 后 abandon 收尾');
 
     // /mood/resync：昏迷 → sleep；/mood/stop → idle；
-    // 之后 mood code 从 faint 变 full，stop 的压制只针对旧 code，新 code 要重新出现。
+    // 之后 mood code 从 faint 变 full：full 应播好饱循环（不是昏迷 sleep），
+    // stop 的压制只针对旧 code，新 code 要重新出现。
     await post('/grant', { key: 'snack.corn', n: 1, satiety: 5, thirst: 5 });
     await post('/mood/resync');
     assert.equal((await intent()).action, 'sleep', '/mood/resync → 昏迷 sleep');
@@ -1105,7 +1205,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal((await intent()).action, 'idle', '/mood/stop → idle');
     await post('/grant', { key: 'snack.corn', n: 1, satiety: 96, thirst: 60 });
     await post('/mood/resync');
-    assert.equal((await intent()).action, 'sleep', 'mood code 变化后重新 sleep');
+    assert.equal((await intent()).action, FULL_MOOD_ACTION, 'mood code 变化后重新出现好饱循环（不是晕倒 sleep）');
     await post('/mood/stop');
     assert.equal((await intent()).action, 'idle', '/mood/stop → idle（full）');
 

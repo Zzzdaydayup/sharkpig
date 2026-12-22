@@ -218,6 +218,7 @@ function makeBento(st, actImpl, opts = {}) {
     const pr = { st: stNow, act, setToast: (t) => { toasts.push(String(t)); }, timing };
     if (opts.awayProp !== undefined) pr.away = opts.awayProp;
     else pr.away = !!(stNow.secondLife && stNow.secondLife.status === 'away');
+    if (opts.overlayOpen !== undefined) pr.overlayOpen = opts.overlayOpen;
     return pr;
   };
   const paint = () => { tree = fake.render(fake.React.createElement(sandbox.__Bento, propsOf())); return tree; };
@@ -316,6 +317,11 @@ test('源码守卫：V7 只走 /bento、不碰 /feed、不读城名；80 挂 Ben
   const bad = cls.filter((c) => !c.startsWith('spg-bv7') && !/^is-/.test(c) && !allow.has(c));
   assert.deepEqual(bad, [], '39 CSS 前缀越界：' + bad.join(', '));
   assert.ok(raw.includes('.spg-bv7-receipt{') && raw.includes('.spg-bv7-ebox{') && raw.includes('.spg-bv7-town{'), '回执/空盒/夜景剪影样式在');
+  const emptyRules = (raw.match(/\.spg-bv7-empty\{[^}]*\}/g) || []).join(' ');
+  assert.ok(emptyRules.length > 0, '空篮便条样式在');
+  assert.ok(!/position\s*:\s*absolute/.test(emptyRules), '空篮便条不能绝对定位盖住食材格/可交互 UI');
+  assert.ok(/pointer-events\s*:\s*none/.test(emptyRules), '空篮便条不接收指针事件');
+  assert.ok(/\.spg-bv7-receipt\{[^}]*z-index:\s*11\b/.test(raw), '回执夹 z-index 必须低于转盘(18)/详情(24)/操作栏(22)');
 
   // 80：V7 由 BentoV7 接管，CanteenBento 旧件保留作兜底；away 入口与传参不动
   assert.ok(SRC_80.includes("typeof BentoV7 === 'function' ? BentoV7 : CanteenBento"), '80 挂 BentoV7 并以旧 CanteenBento 兜底');
@@ -356,8 +362,9 @@ test('入口：在家无回执什么都不渲染；away 只有「寄便当」木
   assert.equal(nullish.byAttr('data-v5-bento-box').length, 0);
 });
 
-test('回执夹：食堂边角一枚「空饭盒回执」小物（含城名/吃光啦/空盒/红章），点开实体回执，可关可再看，不弹 veil 不请求', async () => {
+test('回执夹：食堂边角一枚「空饭盒回执」小物；点开实体回执，关掉后同一份不再提示（新回执会重现），不弹 veil 不请求', async () => {
   const doc = makeDoc();
+  const winStore = makeWindow();
   const rec = bentoState({
     away: false,
     canteen: {
@@ -369,7 +376,7 @@ test('回执夹：食堂边角一枚「空饭盒回执」小物（含城名/吃�
       },
     },
   });
-  const hr = makeBento(rec, null, { document: doc });
+  const hr = makeBento(rec, null, { document: doc, window: winStore.win });
   hr.paint();
   const entry = hr.oneAttr('data-v5-bento-receipt', '1');
   assert.equal(entry.type, 'button', '回执夹是按钮（可点开）');
@@ -383,6 +390,10 @@ test('回执夹：食堂边角一枚「空饭盒回执」小物（含城名/吃�
   assert.equal(hr.byAttr('data-v5-bento-box').length, 0);
   assert.equal(hr.byClass('spg-bv7-veil').length, 0, '在家不弹便当 veil / 不挡按钮');
   assert.equal(hr.calls.length, 0, '回执不发请求');
+  // 转盘/详情/图鉴等打开时回执夹让位（不能抢点击）。
+  const hrOverlay = makeBento(rec, null, { overlayOpen: true });
+  hrOverlay.paint();
+  assert.equal(hrOverlay.byAttr('data-v5-bento-receipt', '1').length, 0, 'overlayOpen 时回执夹隐藏，不抢转盘/详情/图鉴的点击');
 
   // 点开实体回执：空盒 + 吃光痕迹 + 城市 + 食物名 + 吃光啦 + 日期；不是表格
   await hr.click(hr.oneAttr('data-v5-bento-receipt', '1'));
@@ -394,17 +405,27 @@ test('回执夹：食堂边角一枚「空饭盒回执」小物（含城名/吃�
   assert.equal(hr.byClass('table').length + hr.byAttr('role', 'table').length, 0, '不是表格');
   assert.equal(hr.byAttr('data-v5-bento-send').length, 0);
 
-  // X 关 → 可再看 → Esc 关
+  // X 关 = 收好回执：回执夹与实体卡都消失；同一份回执 remount 也不再提示
   await hr.click(hr.oneAttr('data-v5-bento-receipt-close', '1'));
   assert.equal(hr.byAttr('data-v5-bento-receipt-view').length, 0, 'X 可关闭');
-  assert.equal(hr.byAttr('data-v5-bento-receipt', '1').length, 1, '回执夹仍在（可反复看）');
-  await hr.click(hr.oneAttr('data-v5-bento-receipt', '1'));
-  assert.equal(hr.byAttr('data-v5-bento-receipt-view', '1').length, 1, '可再次翻开');
+  assert.equal(hr.byAttr('data-v5-bento-receipt', '1').length, 0, '收好后入口不再一直提示');
+  const hrAgain = makeBento(rec, null, { window: winStore.win });
+  hrAgain.paint();
+  assert.equal(hrAgain.byAttr('data-v5-bento-receipt', '1').length, 0, '同一份回执已读（本机指纹），重载也不再提示');
+  // 新回执（returnedAt 变了）→ 重新出现；Esc 关闭也等价于收好
+  const rec2 = JSON.parse(JSON.stringify(rec));
+  rec2.canteen.bentoReceipt.returnedAt = 3;
+  const hr2 = makeBento(rec2, null, { document: doc, window: winStore.win });
+  hr2.paint();
+  assert.equal(hr2.byAttr('data-v5-bento-receipt', '1').length, 1, '新回执会重新提示');
+  await hr2.click(hr2.oneAttr('data-v5-bento-receipt', '1'));
+  assert.equal(hr2.byAttr('data-v5-bento-receipt-view', '1').length, 1, '新回执可翻开');
   const esc = doc.handlers.keydown || [];
   assert.ok(esc.length >= 1, 'Esc 监听已挂');
   esc.slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {} }));
-  hr.paint();
-  assert.equal(hr.byAttr('data-v5-bento-receipt-view').length, 0, 'Esc 可关闭回执');
+  hr2.paint();
+  assert.equal(hr2.byAttr('data-v5-bento-receipt-view').length, 0, 'Esc 可关闭回执');
+  assert.equal(hr2.byAttr('data-v5-bento-receipt', '1').length, 0, 'Esc 收好回执后入口也消失');
   assert.equal(hr.calls.length, 0, '查看回执全程 0 请求');
 
   // foodNames 空 → keys 映射；cityName 缺 → 远方；字段稀烂也不崩
@@ -636,28 +657,39 @@ test('寄出：/bento 恰一次 {keys}、绝不 /feed；合盖→拉紧丝带→
   assert.equal(hh.calls.length, 1, '一趟一份：再点也不请求');
   assert.ok(hh.text().includes('这一趟已经寄过一份了'));
 
-  // 关盒重开：本地 sentLocal 仍锁住；入口只出现一次
+  // 关盒：这一趟已寄出，入口木牌应消失（不再留一个只能看「已寄出」的按钮）
   await hh.click(hh.oneAttr('data-v5-bento-close', '1'));
-  assert.equal(hh.byAttr('data-v5-bento-open').length, 1, '合上后入口回来（唯一）');
-  await hh.click(hh.oneAttr('data-v5-bento-open', '1'));
-  assert.equal(hh.byAttr('data-v5-bento-sent', '1').length, 1, '重开仍是已寄出');
-  assert.equal(hh.byAttr('data-v5-bento-item', 'remove').length, 0);
+  assert.equal(hh.byAttr('data-v5-bento-open').length, 0, '寄出后「寄便当」入口消失');
+  assert.equal(hh.byAttr('data-v5-bento-box').length, 0, '木桌已合上');
   assert.equal(hh.calls.length, 1);
 
-  // remote 快照（canteen.bento 匹配 tripId）：重新挂载直接锁住，0 请求
+  // remote 快照（canteen.bento 匹配 tripId）：重新挂载时入口同样消失，不会诱导重复寄，0 请求
   const remote = bentoState({ canteen: { bento: { tripId: '1000', keys: ['snack.corn', 'drink.tea'], sentAt: 1 } } });
   const hr = makeBento(remote, async () => ({ ok: true }));
   hr.paint();
-  await openBox(hr);
-  assert.equal(hr.byAttr('data-v5-bento-sent', '1').length, 1, '远端已寄快照直接锁');
-  assert.deepEqual(slotKeys(hr), ['snack.corn', 'drink.tea', ''], '远端 keys 回显到三格');
-  assert.equal(hr.byClass('spg-bv7-send')[0].props.disabled, true);
-  hr.invoke(hr.byClass('spg-bv7-send')[0]);
-  await wait(5);
-  hr.paint();
-  assert.ok(hr.text().includes('这一趟已经寄过一份了'));
+  assert.equal(hr.byAttr('data-v5-bento-open').length, 0, '远端已寄：入口木牌不出现');
+  assert.equal(hr.byAttr('data-v5-bento-box').length, 0);
   assert.equal(hr.calls.length, 0, '远端已寄不再请求');
-  assert.equal(hr.byAttr('data-v5-bento-item', 'add').every((n) => n.props.disabled === true), true);
+});
+
+test('已寄出后不二次扣库存：sent 回显的 keys 不算手里还拿着，剩余 1 份不误报空篮', async () => {
+  let hh;
+  hh = makeBento(bentoState({ inv: { 'snack.corn': 2 } }), async () => {
+    // 服务端 /bento 已扣掉 1 份：响应快照 inventory={snack.corn:1}，canteen.bento 带 sent keys
+    hh.setState(bentoState({
+      inv: { 'snack.corn': 1 },
+      canteen: { bento: { tripId: '1000', keys: ['snack.corn'], sentAt: 1 } },
+    }));
+    return { ok: true };
+  }, { timing: { close: 2, fly: 4, tieAuto: 500 } });
+  hh.paint();
+  await openBox(hh);
+  await hh.click(addBtn(hh, 'snack.corn'));
+  await sendToSent(hh);
+  assert.equal(hh.byAttr('data-v5-bento-sent', '1').length, 1, '已寄出');
+  assert.equal(hh.byAttr('data-v5-bento-empty').length, 0, '库存还剩 1 份，不能再误报「篮子空着」');
+  const corn = hh.byAttr('data-v5-bento-item', 'add').filter((n) => n.props['data-key'] === 'snack.corn')[0];
+  assert.equal(corn && corn.props['data-left'], '1', 'sent 回显不该从已扣库存里再扣一次');
 });
 
 /* ═════════════════════════════ 7. 失败回滚 / 在途防重 ═════════════════════════════ */

@@ -3587,3 +3587,27 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **处理**：`80-canteen.js` 删除 `emptyNode` 及其渲染；不再因为 `owned.length === 0` 隐藏厨师、菜单入口（`.spg-allbtn`）和发饭票说明（`.spg-meal-sign`）——空库存时仍是一间正常可用的食堂：奶蛙在柜台、能翻图鉴、能看下一张饭票、底部照常是饭点转盘。保留「菜单内部」的空态（`spg-menu-empty`：菜单还是空的 + 去做一轮番茄钟 ›，可「合上」），这不是用户截图里的整屏弹窗。
 - **清理**：删掉 `30-css.js` / `32-canteen-v4.js` 里只服务该弹窗的 `.spg-empty`、`.spg-empty-emoji/-t/-d/-menu` 规则；保留 `.spg-empty-btn`（菜单空态按钮共用）。
 - **测试**：harness 空库存用例改为断言「无 `.spg-empty` / 文案里无“食堂空空的” / 菜单、饭票、厨师照常存在 / 菜单空态仍可打开、合上后菜单入口还在、空菜单按钮可切番茄钟」；client **268/268**、harness **189 PASS / 0 FAIL**、`npm test` **905/905**；build `d09f7f33…`（44 片段 / 37,189 行 / 2,146,631 B / fileSha `378ab9c0…`）。
+
+### 2026-12-22 下午 · 便当回执/入口清理 + 同批 UI 审计 + 邮局上新 + 好饱误播晕倒
+
+**1）便当：旧回执、寄出入口、空篮提示（用户点名）**
+
+- **旧回执不再常驻**：回执夹（空饭盒回执）新增本机已读指纹 `sharkpig-games:bento-receipt-seen-v1 = tripId|returnedAt`；点开回执后 × / 背景 / Esc 都算「收好」（`closeReceipt`），同一份回执入口立即消失、重载也不再提示；新回执（新 tripId 或 returnedAt）重新出现；away 新行程中旧回执隐藏。只记本机已读，不清 `canteen.bentoReceipt`（日记仍需要便当事实）。回执夹 `z-index:24 → 11`（低于转盘18/详情24/操作栏22/菜单30），并在 `overlayOpen`（选中详情/菜单/转盘）时隐藏，不再抢点击或盖住矮屏木牌。
+- **寄出后入口消失**：`banner = away && !showBox && !sent`；寄出成功后「寄便当」木牌不再回来（`sent` 由本地/远端 `canteen.bento` 判），重开面板也不再出现只能看「已寄出」的木桌；失败/未寄仍可点。
+- **空篮误报修复**：`leftOf` 只扣尚未寄出的 `slots`，不再把服务端已扣过的库存按 `sentKeys` 二次扣成 0（否则库存还剩同 key 1 份时也会误报「篮子空着」）；`sent` 时 `spg-bv7-send` 保持锁态回显。
+- **空篮提示不挡操作**：`.spg-bv7-empty` 由 `position:absolute; bottom:14px; z-index:4` 改为文档流内 `position:relative; margin…; pointer-events:none`，不再盖住最下一排食材格；保留 12 格空态展示。
+- **同类审计顺手修**：`.tw7-shop-say` 加 `pointer-events:none`（小铺 2.8s 短反馈不再吞下排商品点击）；V7 静音统一 `tw-sfx`（`38-paper-v7` 的 `tw7SoundOn/Set` 迁移旧 `tw7-sound`，并同步清旧 `tw-gacha-mute`；gacha 初始化优先 `tw-sfx`，旧键仅兜底）。其余审计发现（`unseenReturns` 超过视图 20 条、途中明信片 NEW、手账 520ms 防抖在关闭时不 flush、切委托页签丢便当格、break/dnd 仍用 `sleep` 缺中性休息素材）记录为后续项，本轮未改。
+
+**2）饱食/水分 80+ 却播晕倒（真根因）**
+
+- **根因**：`core/mood.js` 的 full 进入 90/退出 86 回滞——饱食 86–89 仍 `moodForced:true`；`syncFeatures` 却把所有 forced mood 都落成 `feature('mood') → action 'sleep'`。图集 `actions.sleep.label` 就是「状态-昏迷-循环」；图集另有 `状态-好饱-循环` 从未被运行时使用。所以「好饱」一直播成晕倒。`sat=89, thirst=96, prev=full` 复现旧 `intent.action='sleep'`。
+- **修复**：`core/life.js` 新增 `FULL_MOOD_ACTION='状态-好饱-循环'` 并进 ACTIONS；新增 feature `moodFull`（priority forcedMood）映射该动作；`lib/runtime.js` `SYNCED_FEATURES` 加 `moodFull`，`syncFeatures` 按 `moodCode==='full'` 选 `moodFull`，faint/未知仍走 `mood`（sleep）。`runtime.tick()` 每 100ms 先 `syncFeatures()`，使 `/feed`、`/feast/reward` 改 mood 后 ≤100ms 生效（原最多滞后 1s）。客户端 86 拖飞唤醒同时认 `sleep` 与 `状态-好饱-循环`。
+- **未改**：break/dnd 仍用 `sleep`（图集无中性打盹素材，属既有取舍）；新运行时只播循环片，不播进入/退出段。
+
+**3）邮局上新 / 本周小报 + 特效升级（AI 内容）**
+
+- 新 `core/second-life-charm-lore.js`：64 只小生灵/小物/贴纸各 1–2 句 AI 小传（SSR 59–68 字 / SR 38–57 / R 22–33）+ 16 条 SSR 邮差便笺 + 8 组刊头/导语/尾花；每 7 天桶轮换 `weeklyCharmIssue(now)`：本期 UP + 3 位新到（非当期 SSR + SR + R）。纯数据/纯函数，不改抽卡概率/保底/价格/余额。
+- `core/second-life-view.js` 只读投影 `catalog[].lore/note`、`capsules.weekly`；`89-travel-world` 透传；`89d-gacha-v7.js` 新增 idle「邮局上新」纸签与《本周小报》纸感浮层（UP 小传 + 3 新到 + 便笺/尾花），×/背景/Esc/折好/投币收起都可关；SSR/SR/R 揭示与结算显示 lore/note；已读指纹 `gacha-weekly-seen-v1=featuredId:issueNo`，未读才有 NEW 小戳、看完即收为「邮」，下一期重新 NEW。
+- 特效：SSR 邮戳落纸、NEW 印章、三圈金环、16 枚 CSS 金箔 + Canvas 18 枚纸屑、信纸便笺、`paper`/`stamp` 合成音效；短屏/窄屏/reduced-motion 降级；data 锚点 `data-v7-weekly-*`、`data-v7-postmark`、`data-v7-new-stamp`、`data-v7-lore`、`data-v7-postman-note`。
+
+**验证**：client **278/278**、harness **189 PASS / 0 FAIL**、`npm test` **912/912**、precommit 通过；build `5a02bdb1…`（44 片段 / 37,835 行 / 2,192,241 B / fileSha `391fc65a…`）。

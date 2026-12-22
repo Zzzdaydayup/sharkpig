@@ -374,6 +374,9 @@ function makeHarness(kind, opts = {}) {
 // ═════════════════════════ 1. 源码守卫 ═════════════════════════
 test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→post）+ 旧 alert 文案清退 + tw7 前缀', () => {
   assert.ok(SRC_38.length > 20000, '38-paper-v7.js 应有完整纸品 CSS/工具');
+  assert.ok(/\.tw7-shop-say\{[^}]*pointer-events\s*:\s*none/.test(SRC_38), '小铺短反馈 2.8s 内必须点击穿透，不能挡住下排商品价签/按钮');
+  assert.ok(SRC_38.includes("localStorage.getItem('tw-sfx')") && SRC_38.includes("localStorage.setItem('tw-sfx'"),
+    '手账/小铺/邮筒与 album/gacha 统一使用 tw-sfx 静音偏好（旧 tw7-sound 仅迁移兜底）');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');
   // 89 接线（gacha-ui-lead 负责 89）：postbox 原地开 mailbox，gate 仍去邮局
   const gateIdx = SRC_89.indexOf("if (hot === 'gate')");

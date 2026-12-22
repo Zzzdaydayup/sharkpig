@@ -19,7 +19,7 @@
  *   awayInfo, latestReturn, returns, unseenReturns, keepsakes, shelf, friends, visited,
  *   habits, promises, meta
  *   + Travel V3.1（§4.5）/ V3.2（§2）：gacha（旅行邮局：邮票/保底/邮册/132 张卡面/规则）
- *   + Travel V5（§3.4）：capsules（扭蛋：40 只小生灵的邮票/保底/卡面/规则/启程）、clovers（0..3 株）
+ *   + Travel V5 / V7（§3.4）：capsules（扭蛋：64 只小生灵的邮票/保底/卡面/规则/启程/本周小报）、clovers（0..3 株）
  *
  * gacha 投影（§4.5；只读、可公开）：
  *   { stamps, pulls, srPity, ssrPity, guaranteed, featuredId, ownedCount, owned,
@@ -43,13 +43,17 @@
  *
  * V5 新投影（TRAVEL-V5 §3.4）：
  *   - `capsules`：`{ stamps, pulls, srPity, ssrPity, guaranteed, beginnerSSR, featuredId, ownedCount, owned,
- *     featured, catalog(40), rules }`
+ *     featured, catalog(64), rules, weekly }`
  *       · `stamps` 只是 `gacha.stamps` 的镜像（两者恒等；唯一权威仍是 gacha.stamps）；
- *       · `catalog` 固定 40 张：SSR 8 小生灵 → SR 16 小物 → R 16 小贴纸；卡面严格 `{ id, name, rarity, quip, image }`
- *         （`id` 为纯 charm id，无前缀；`quip` = 怪癖短句；`image` = /life/art/charm-<id>.png）；
- *       · `featuredId` = 本期 UP 的 charm id（8 只 SSR 按 7 天桶轮换）；`featured` = 对应卡面；
+ *       · `catalog` 固定 64 张：SSR 16 小生灵 → SR 24 小物 → R 24 小贴纸；卡面为
+ *         `{ id, name, rarity, quip, image, lore, note }`（`id` 为纯 charm id，无前缀；`quip` = 怪癖短句；
+ *         `image` = /life/art/charm-<id>.png；`lore` = 一段小传；`note` = 邮差便笺，仅 SSR 非空）；
+ *       · `featuredId` = 本期 UP 的 charm id（16 只 SSR 按 7 天桶轮换）；`featured` = 对应卡面；
  *       · `pulls` 是扭蛋累计抽数（不是旧 gacha.pulls）；`beginnerSSR`=10 同时在顶层与 `rules.beginnerSSR`；
  *       · `rules`：rates/costs/srPity/ssrPity/beginnerSSR/dupStamps/tripStamps/welcomeStamps/cloverStamps/cloverMax；
+ *       · `weekly` = 「邮局上新 / 本周小报」只读内容：`{ issueNo, headline, deck, ps, sign, featured, arrivals }`；
+ *         `featured` 是本期 UP 的完整卡面（含 lore/note），`arrivals` 是 3 位本周新到（非当期 SSR + SR + R），
+ *         随 7 天桶在纯函数 weeklyCharmIssue(now) 里轮换（文案静态，无网络/无随机/无时钟读取）；
  *       · 不投影 `welcome`（持久化标记，仅状态层）；不投影任何种子/下一张。
  *   - `clovers`：0..3 的整数（三叶草株数）；不投影每日/冷却/倒计时。
  *   - 旧 `gacha` 投影（132 张旧卡）原样保留；`capsules` 与 `gacha` 共享同一罐邮票（stamps 恒等）。
@@ -83,6 +87,7 @@ import { SL_CARDS, GACHA_RULES, featuredCardId } from './second-life-gacha.js';
 import {
   SL_CHARMS, CAPSULE_RULES, featuredCharmId, BOND_NAMES, bondsOf,
 } from './second-life-capsules.js';
+import { charmLoreOf, weeklyCharmIssue } from './second-life-charm-lore.js';
 import { SHOP_ITEMS } from './second-life-v6.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -391,15 +396,20 @@ export function secondLifeView(state, now = 0) {
 
   // ── Travel V5 扭蛋 / 三叶草投影（§3.4）──────────────────────────────────────
   // 只读、可公开：邮票（镜像 gacha.stamps）、扭蛋累计抽数、两条硬保底、大保底、本期 UP、
-  // 已拥有、40 张 charm 卡面与规则；不投影 welcome 标记、种子或下一张。
+  // 已拥有、64 张 charm 卡面与规则、本周小报（只读）；不投影 welcome 标记、种子或下一张。
   const charmFeaturedId = featuredCharmId(nowMs);
-  const charmView = (c) => ({
-    id: c.id,
-    name: c.name,
-    rarity: c.rarity,
-    quip: c.quip,
-    image: c.image,
-  });
+  const charmView = (c) => {
+    const lore = charmLoreOf(c.id);
+    return {
+      id: c.id,
+      name: c.name,
+      rarity: c.rarity,
+      quip: c.quip,
+      image: c.image,
+      lore: lore.story,
+      note: lore.note,
+    };
+  };
   const charmCatalog = SL_CHARMS.map(charmView);
   const charmFeaturedSrc = SL_CHARMS.find((c) => c.id === charmFeaturedId) || SL_CHARMS[0];
   const charmsOwned = {};
@@ -427,6 +437,8 @@ export function secondLifeView(state, now = 0) {
     bondLevelNames: { 1: BOND_NAMES[1], 2: BOND_NAMES[2], 3: BOND_NAMES[3] },
     featured: charmView(charmFeaturedSrc),
     catalog: charmCatalog,
+    // 邮局上新 / 本周小报：纯内容投影（不参与抽卡、不发奖；缺数据时客户端自行安全降级）。
+    weekly: weeklyCharmIssue(nowMs),
     rules: {
       rates: { SSR: CAPSULE_RULES.rates.SSR, SR: CAPSULE_RULES.rates.SR, R: CAPSULE_RULES.rates.R },
       costs: { single: CAPSULE_RULES.costs.single, ten: CAPSULE_RULES.costs.ten },

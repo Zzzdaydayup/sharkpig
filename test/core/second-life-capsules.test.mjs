@@ -75,9 +75,11 @@ const EXPECT_IDS = [...SSR_CHARM_IDS, ...SR_CHARM_IDS, ...R_CHARM_IDS];
 
 const CAPSULE_KEYS = [
   'beginnerSSR', 'bonds', 'bondLevelNames', 'bondNames', 'catalog', 'featured', 'featuredId',
-  'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+  'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps', 'weekly',
 ];
 const CHARM_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
+// 视图里每张 charm 额外带只读内容字段 lore（小传）与 note（邮差便笺）；核心 SL_CHARMS 仍是原 5 项。
+const VIEW_CHARM_KEYS = ['id', 'image', 'lore', 'name', 'note', 'quip', 'rarity'];
 const PULL_KEYS = ['count', 'featuredId', 'gained', 'guaranteed', 'results', 'spent', 'srPity', 'ssrPity', 'stampsAfter'];
 // V6：results 增 copies/bond（drawn 之后份数/羁绊阶）；dupStamps 恒 0。
 const RESULT_KEYS = ['bond', 'charmId', 'copies', 'dupStamps', 'featured', 'isNew', 'rarity'];
@@ -1440,7 +1442,7 @@ test('视图 capsules/clovers：字段严格、64 catalog、featured 轮换、ow
   assert.equal(Object.hasOwn(v.capsules, 'welcome'), false, 'welcome 只存状态，不投影');
   assert.equal(v.capsules.catalog.length, 64);
   for (const c of v.capsules.catalog) {
-    assert.deepEqual(Object.keys(c).sort(), [...CHARM_KEYS].sort());
+    assert.deepEqual(Object.keys(c).sort(), [...VIEW_CHARM_KEYS].sort());
     assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png');
     assert.ok(c.name && c.quip);
     assert.ok(Array.from(c.quip).length <= 32);

@@ -162,9 +162,9 @@ const TOP_KEYS = [
 ];
 const CAPSULE_KEYS = [
   'beginnerSSR', 'bonds', 'bondLevelNames', 'bondNames', 'catalog', 'featured', 'featuredId',
-  'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+  'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps', 'weekly',
 ];
-const CAPSULE_CARD_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
+const CAPSULE_CARD_KEYS = ['id', 'image', 'lore', 'name', 'note', 'quip', 'rarity'];
 /** V5 写死的扭蛋公开规则（独立于实现，防止规则被悄悄改掉还能变绿）。 */
 const CAPSULE_RULES_EXPECT = {
   rates: { SSR: 3, SR: 17, R: 80 },

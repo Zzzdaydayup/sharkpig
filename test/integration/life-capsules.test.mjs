@@ -68,7 +68,8 @@ const waitFor = async (check, label, tries = 40) => {
   throw new Error('等待超时：' + label);
 };
 
-const CHARM_KEYS = ['id', 'image', 'name', 'quip', 'rarity'];
+// V7 邮局上新：视图卡面在原来 5 项之外带只读内容 lore（小传）/ note（邮差便笺，仅 SSR 非空）。
+const CHARM_KEYS = ['id', 'image', 'lore', 'name', 'note', 'quip', 'rarity'];
 const PULL_KEYS = ['count', 'featuredId', 'gained', 'guaranteed', 'results', 'spent', 'srPity', 'ssrPity', 'stampsAfter'];
 const RESULT_KEYS = ['bond', 'charmId', 'copies', 'dupStamps', 'featured', 'isNew', 'rarity'];
 const RULES = {
@@ -101,7 +102,7 @@ function assertCapsuleView(sl, { stamps, pulls, clovers } = {}) {
   assert.ok(g && cap, 'secondLife 必须有 gacha 与 capsules');
   assert.deepEqual(Object.keys(cap).sort(), [
     'beginnerSSR', 'bonds', 'bondLevelNames', 'bondNames', 'catalog', 'featured', 'featuredId',
-    'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps',
+    'guaranteed', 'owned', 'ownedCount', 'pulls', 'rules', 'srPity', 'ssrPity', 'stamps', 'weekly',
   ].sort(), 'capsules 投影字段必须严格符合 V6 契约');
   assert.equal(Object.hasOwn(cap, 'welcome'), false, 'welcome 只存状态，不投影');
   assert.equal(cap.stamps, g.stamps, 'capsules.stamps 必须镜像 gacha.stamps（共享邮票）');
@@ -118,11 +119,24 @@ function assertCapsuleView(sl, { stamps, pulls, clovers } = {}) {
   assert.equal(cap.catalog.filter((c) => c.rarity === 'SR').length, 24);
   assert.equal(cap.catalog.filter((c) => c.rarity === 'R').length, 24);
   for (const c of cap.catalog) {
-    assert.deepEqual(Object.keys(c).sort(), [...CHARM_KEYS].sort(), 'charm 卡面 5 字段: ' + c.id);
+    assert.deepEqual(Object.keys(c).sort(), [...CHARM_KEYS].sort(), 'charm 卡面 7 字段（含 lore/note）: ' + c.id);
     assert.ok(c.name && c.quip);
     assert.ok(Array.from(c.quip).length <= 32);
     assert.equal(c.image, '/sharkpig-games/life/art/charm-' + c.id + '.png');
+    assert.ok(typeof c.lore === 'string' && c.lore.length > 0, 'charm 小传 lore 在: ' + c.id);
+    assert.equal(typeof c.note, 'string');
+    assert.equal(c.note.length > 0, c.rarity === 'SSR', '邮差便笺只给 SSR: ' + c.id);
   }
+  // 邮局上新 / 本周小报：只读内容投影（不改抽卡规则/余额；当前 UP 与周报一致）。
+  assert.ok(cap.weekly && typeof cap.weekly === 'object', 'capsules.weekly 在');
+  assert.deepEqual(Object.keys(cap.weekly).sort(), ['arrivals', 'deck', 'featured', 'headline', 'issueNo', 'ps', 'sign']);
+  assert.equal(cap.weekly.featured.id, cap.featuredId, '周报 UP = 本期 UP');
+  assert.equal(cap.weekly.featured.lore, cap.featured.lore);
+  assert.equal(cap.weekly.featured.note, cap.featured.note);
+  assert.equal(cap.weekly.arrivals.length, 3, '本周新到 3 位');
+  assert.deepEqual(cap.weekly.arrivals.map((x) => x.rarity), ['SSR', 'SR', 'R']);
+  assert.equal(new Set([cap.weekly.featured.id, ...cap.weekly.arrivals.map((x) => x.id)]).size, 4, 'UP 与新到互不重复');
+  for (const x of cap.weekly.arrivals) assert.ok(x.lore && x.name && x.image, '新到卡面内容齐: ' + x.id);
   for (const id of CHARM_V7_IDS) assert.ok(cap.catalog.some((c) => c.id === id), 'V7 新系列在 catalog: ' + id);
   assert.ok(cap.catalog.some((c) => c.id === cap.featuredId), 'featuredId 在 catalog 中');
   assert.equal(cap.featured.id, cap.featuredId);
