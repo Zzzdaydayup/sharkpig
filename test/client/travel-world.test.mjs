@@ -1820,6 +1820,7 @@ test('统一日记本（在家）：日常日记与旅行手账按时间排在�
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '统一日记本默认最新一页：日常日记');
   assert.equal(hh.byClass('spg-diary-page').length, 1);
   assert.ok(hh.text().includes('鲨猪的日记本') && hh.text().includes('昨天在家写的。'));
+  assert.ok(hh.text().includes('前一页就是它出门写的页。'), '前一页确实是手账时才这么说');
   // V8 焕新：同一本皮革活页簿的封面/活页环/丝带/纸纹/光晕/翻页光扫/蜡封；日常与手账同一套。
   assert.equal(hh.byClass('tw-diary-page').length, 1, '内页');
   assert.equal(hh.byClass('tw-diary-rings').length, 1, '黄铜活页环');
@@ -1863,6 +1864,7 @@ test('统一日记本（在家）：日常日记与旅行手账按时间排在�
   await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '手账页往前翻回日常日记');
   assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
+  assert.equal(hh.byAttr('data-v5-diary-backtip', '1').length, 0, '前面没有手账时不再乱说「翻回去是手账」');
   assert.notEqual(hh.one('tw-diary-flip').props['data-v5-diary-flip'], flip1, '换一天会重播翻页光扫');
   await hh.click(hh.oneAttr('data-v5-diary-next', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '日常页往后翻回手账页');
@@ -1970,11 +1972,16 @@ test('日常日记新互动：心情章盖进本周集章册、重开仍在；�
   assert.ok(hh.text().includes('别戳了，痒。'));
   await hh.click(hh.oneAttr('data-v5-diary-bongo-btn', '1'));
   assert.ok(hh.text().includes('再看我？再看就咬你。'));
+  await hh.click(hh.oneAttr('data-v5-diary-coupon', '1'));
+  assert.equal(hh.oneAttr('data-v5-diary-coupon', '1').props['data-v5-diary-coupon-used'], '1', '兑换券可点，点了就留下已兑章');
+  assert.ok(hh.text().includes('已兑 · 欠你一个抱抱'));
+  assert.ok((hh.localStorage['sharkpig-games:diary-coupon-v1'] || '').includes('"2026-09-13":1'), '已兑状态按天写入 localStorage');
   // 关掉重开：本地集章还在
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   await hh.click(hh.hot('diary'));
   assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, '重开仍是今天的心情章');
   assert.equal(hh.byClass('spg-diary-weekday-on').length, 1, '重开集章册仍亮');
+  assert.equal(hh.oneAttr('data-v5-diary-coupon', '1').props['data-v5-diary-coupon-used'], '1', '重开兑换券仍是已兑');
   // 翻到单句页：一句也算数 + 大题字 + 角色/小票填满
   await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.ok(hh.text().includes('09/12') && hh.text().includes('我数着你来了 38 次。'));
@@ -1982,6 +1989,7 @@ test('日常日记新互动：心情章盖进本周集章册、重开仍在；�
   assert.ok(hh.text().includes('一句也算数'));
   assert.equal(hh.byClass('spg-diary-bongo').length, 1);
   assert.equal(hh.byAttr('data-v5-diary-award', '1').length, 1);
+  assert.equal(hh.oneAttr('data-v5-diary-coupon', '1').props['data-v5-diary-coupon-used'], '0', '别的日子兑换券各自独立');
   assertClean(hh, '日常日记心情章');
 });
 

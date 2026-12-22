@@ -161,7 +161,7 @@ function makeEntries() {
     {
       id: 'j:T2:lisbon', tripId: 'T2', at: T2, cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车',
       lines: ['雾太大，渔船还没回；我在海边站着，连自己的脚都快看不清。', '他掰了半根大玉米给我；我捧着，先闻了闻，才想起自己还没吃东西。'],
-      note: '头一趟到利马，海边的雾比我想的厚；渔船没等到，大玉米先吃上了。渔夫说我站得离水太近，我往后退了半步，',
+      note: '头一趟到利马，海边的雾比我想的厚；渔船没等到，大玉米先吃上了。渔夫说我站得离水太近，我往后退了半步，又站回原地。',
       clue: '第一次收录的明信片会变成邮票，攒着能扭到小生灵。',
       ticket: { code: 'TKT-000001', route: '里斯本 · 第 2 次' },
       cardIds: ['c:lisbon', 'f:grandma', 'p:lisbon', 'o:ticket'], copies: ['c:lisbon'],
@@ -384,8 +384,9 @@ test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→po
     && SRC_38.includes('.tw7-journal .tw7-page{box-shadow:'), 'V8 统一手账：暖光浮尘/共同红蜡封/叠页阴影');
   assert.ok(SRC_38.includes('.tw7-jembed .tw7-piece{position:absolute}') && SRC_38.includes('.tw7-jembed *{box-sizing:border-box}'),
     '内嵌舞台里便签/照片等仍绝对定位（不被 .tw7-note/.tw7-photo 的 relative 改成文档流）');
-  assert.ok(SRC_38.includes('.tw7-note textarea{height:auto;min-height:64px;max-height:96px;overflow-y:auto')
-    && SRC_38.includes('.tw7-note{width:250px'), '长便签四行可读、不被固定高度裁掉');
+  assert.ok(SRC_38.includes('.tw7-note textarea{field-sizing:content;height:84px;min-height:84px;max-height:none;overflow-y:hidden')
+    || (SRC_38.includes('.tw7-note textarea{field-sizing:content') && SRC_38.includes('min-height:84px')), '长便签随内容长高、不被固定高度裁掉');
+  assert.ok(SRC_38.includes('.tw7-note{width:300px') && SRC_89E.includes('rows: tw7JournalCrowded(items) ? 3 : 4'), '便签加宽并按拥挤页自适应行数');
   assert.ok(SRC_89E.includes('日记本 · 旅行手账') && SRC_89E.includes('tw7-diary-seal'), '手账页头统一为「日记本 · 旅行手账」+ 红蜡封');
   assert.ok(SRC_38.includes('tw7-veil-journal:before{animation:none!important;opacity:.5}'), '手账新增光尘有 reduced-motion 降级');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');
@@ -506,7 +507,7 @@ test('手账 V7：一页拼贴（票根/短句/线索/回信/便签/4 卡/复本
   let ta = h.oneAttr('data-v5-journal-note', '1');
   assert.equal(ta.props.value, '路上小心，慢慢走。');
   assert.equal(ta.props.maxLength, 60);
-  assert.equal(ta.props.rows, 4, '60 字便签排成四行，不裁字');
+  assert.ok(ta.props.rows >= 3 && ta.props.rows <= 5, '便签按拥挤度给最少 3~4 行，再加 field-sizing 随内容长高');
   ta.props.onFocus();
   h.paint();
   assert.equal(h.byAttr('data-v7-note-count').length, 1, '聚焦后显示字数');
@@ -564,6 +565,16 @@ test('手账 V7：便签保存（≤60 / 空清除 / 失败保留草稿）、字
   assert.equal(h.state.entries[0].userNote, undefined, '空文本清除');
   assert.ok(h.text().includes('那张便签撕掉了'));
   assertClean(h, '便签保存后');
+  // 真实 60 字、含一次换行的便签：原样保存，不裁不改（显示高度由 field-sizing:content 自动长高）
+  const sixty = '今天风好大，我把围巾又绕了一圈。\n下次出门记得带上那个会响的小铃铛，不然我老远听不见你说话的声音，可千万别忘了带上它呀。';
+  assert.equal(Array.from(sixty).length, 60);
+  await h.change(h.oneAttr('data-v5-journal-note', '1'), sixty);
+  await h.click(h.oneAttr('data-v5-journal-save', '1'));
+  const sixtyCall = h.calls.filter((c) => c.path === '/life/journal-note').slice(-1)[0];
+  assert.equal(sixtyCall.body.text, sixty, '60 字含换行原样发到 /life/journal-note');
+  assert.equal(h.state.entries[0].userNote, sixty, '重开读回同一段 60 字换行便签');
+  assert.ok(h.text().includes('贴牢了'));
+  assertClean(h, '60字换行便签');
 });
 
 test('手账 V7：键盘方向键挪纸片 → 600ms 内防抖存 collage；失败回滚；重开后读回；键盘 Delete 复位 / 重摆', async () => {

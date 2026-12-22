@@ -599,7 +599,7 @@ test('V6 归来：album 新卡才加邮票、同卡复本不加；journal 每趟
   assert.equal(e1.tripId, ret1.id);
   assert.equal(e1.cityId, city1);
   assert.ok(e1.lines.length >= 1 && e1.lines.length <= 2, 'lines ≤2');
-  assert.ok(Array.from(e1.note).length <= 60);
+  assert.ok(Array.from(e1.note).length <= 80, '手账主引文 80 字内不截断（最长城市 note 68）');
   assert.ok(e1.ticket && e1.ticket.code && e1.ticket.route);
   assert.ok(e1.clue && e1.clue.length > 0);
   assert.deepEqual([...e1.cardIds].sort(), life1.album.cards.map((c) => c.id).sort(), '首次全部为新卡 → cardIds=album 卡');

@@ -473,7 +473,7 @@ export function buildJournalEntry({ trip, city, ret, prevEntry, foundCards, copi
   const at = posInt(r.at) || posInt(trip && trip.startedAt) || 0;
   const tripId = str(r.tripId, 100) || str(r.id, 100) || str(trip && trip.id, 100) || String(posInt(trip && trip.startedAt) || at || 0);
   const lines = Array.isArray(r.lines) ? r.lines.map((x) => str(x, 120)).filter(Boolean).slice(0, 2) : [];
-  const note = str(r.note, 50) || lines[0] || '';
+  const note = str(r.note, 80) || lines[0] || '';
   const seed = String((trip && trip.seed) || tripId || at);
   const code = 'TKT-' + hash32(seed + ':' + c.id).toString(36).toUpperCase().slice(0, 6);
   const found = Array.isArray(foundCards) ? foundCards : [];
