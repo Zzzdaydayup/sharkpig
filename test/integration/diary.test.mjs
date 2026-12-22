@@ -357,3 +357,12 @@ test('diary-llm prompt：列出 homeLife/travel/bento 新 facts；含低频、�
   assert.equal(validateDiaryDraft(mk('我好可怜啊。'), facts, []).reason, 'banned-word:好可怜');
   assert.deepEqual(validateDiaryDraft(mk('我趴在窗边看了一会儿云。'), facts, []), { ok: true }, '通顺的普通句子可过');
 });
+
+test('diary-llm 写多少：平常日也写 2~3 句（约 60~110 字），只有 one 风格允许一句', () => {
+  const system = buildDiarySystemPrompt();
+  assert.match(system, /平平常常也写 2~3 句/);
+  assert.match(system, /约 60~110 字/);
+  assert.match(system, /只有 style=one/);
+  assert.ok(!system.includes('平平常常 1~2 句'), '旧的「平常日 1~2 句」口径已移除');
+  assert.ok(!system.includes('几乎没来 0~1 句'), '旧的一来就空页口径已移除');
+});

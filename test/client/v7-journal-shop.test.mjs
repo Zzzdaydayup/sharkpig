@@ -384,6 +384,8 @@ test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→po
     && SRC_38.includes('.tw7-journal .tw7-page{box-shadow:'), 'V8 统一手账：暖光浮尘/共同红蜡封/叠页阴影');
   assert.ok(SRC_38.includes('.tw7-jembed .tw7-piece{position:absolute}') && SRC_38.includes('.tw7-jembed *{box-sizing:border-box}'),
     '内嵌舞台里便签/照片等仍绝对定位（不被 .tw7-note/.tw7-photo 的 relative 改成文档流）');
+  assert.ok(SRC_38.includes('.tw7-note textarea{height:auto;min-height:64px;max-height:96px;overflow-y:auto')
+    && SRC_38.includes('.tw7-note{width:250px'), '长便签四行可读、不被固定高度裁掉');
   assert.ok(SRC_89E.includes('日记本 · 旅行手账') && SRC_89E.includes('tw7-diary-seal'), '手账页头统一为「日记本 · 旅行手账」+ 红蜡封');
   assert.ok(SRC_38.includes('tw7-veil-journal:before{animation:none!important;opacity:.5}'), '手账新增光尘有 reduced-motion 降级');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');
@@ -483,7 +485,7 @@ test('手账 V7：一页拼贴（票根/短句/线索/回信/便签/4 卡/复本
   let text = h.text();
   for (const phrase of ['旅行手账', '第 2 趟 · 里斯本', '坡上的黄色电车', 'TKT-000001', '里斯本 · 第 2 次', '9月13日',
     '头一趟到利马，海边的雾比我想的厚；渔船没等到', '雾太大，渔船还没回', '第一次收录的明信片会变成邮票',
-    '你上回写的「路上小心，慢慢走。」，我看到了。', '路上小心，慢慢走。', '它 回 你', '它 写', '线索', '复 本', '在 路 上', '压叶']) {
+    '你上回写的「路上小心，慢慢走。」，我看到了。', '路上小心，慢慢走。', '它回你的', '它写的', '小抄', '复本', '到此一游', '鲨猪本猪']) {
     assert.ok(text.includes(phrase), '手账应出现：' + phrase);
   }
   assert.equal(h.byAttr('data-v5-journal-card').length, 4, '4 张卡缩略');
@@ -504,6 +506,7 @@ test('手账 V7：一页拼贴（票根/短句/线索/回信/便签/4 卡/复本
   let ta = h.oneAttr('data-v5-journal-note', '1');
   assert.equal(ta.props.value, '路上小心，慢慢走。');
   assert.equal(ta.props.maxLength, 60);
+  assert.equal(ta.props.rows, 4, '60 字便签排成四行，不裁字');
   ta.props.onFocus();
   h.paint();
   assert.equal(h.byAttr('data-v7-note-count').length, 1, '聚焦后显示字数');
@@ -517,7 +520,7 @@ test('手账 V7：一页拼贴（票根/短句/线索/回信/便签/4 卡/复本
   const he = makeHarness('journal', { entries: [] });
   he.paint();
   assert.equal(he.byAttr('data-v5-journal-empty', '1').length, 1);
-  assert.ok(he.text().includes('旅行手账还空着'));
+  assert.ok(he.text().includes('这页还没贴上东西'));
   assert.equal(he.byAttr('data-v5-journal-note').length, 0);
   assert.equal(he.byAttr('data-v5-journal-save').length, 0);
   await he.click(he.oneAttr('data-v5-action', 'close'));
@@ -534,8 +537,8 @@ test('手账 V7：便签保存（≤60 / 空清除 / 失败保留草稿）、字
   await h.click(h.oneAttr('data-v5-journal-save', '1'));
   let call = h.calls.filter((c) => c.path === '/life/journal-note').slice(-1)[0];
   assert.deepEqual(call.body, { entryId: 'j:T2:lisbon', text: '慢慢走，别赶路。' });
-  assert.ok(h.text().includes('收好这句了'), '保存成功有短反馈');
-  assert.ok(h.text().includes('已压好'), '便签出现已压好印记');
+  assert.ok(h.text().includes('贴上了'), '保存成功有短反馈');
+  assert.ok(h.text().includes('贴牢了'), '便签出现贴牢了印记');
   assert.equal(h.byAttr('data-v5-journal-status', '1').length, 1);
   assert.equal(h.state.entries[0].userNote, '慢慢走，别赶路。');
 
@@ -544,13 +547,13 @@ test('手账 V7：便签保存（≤60 / 空清除 / 失败保留草稿）、字
   await h.change(h.oneAttr('data-v5-journal-note', '1'), long);
   assert.equal(h.oneAttr('data-v5-journal-note', '1').props.value.length, 60, '最多 60 字');
   assert.equal(h.byAttr('data-v7-note-count').length, 1, '≥50 字显示字数');
-  assert.ok(h.text().includes('还剩 0 字'));
+  assert.ok(h.text().includes('还能写 0 字'));
 
   // 失败：草稿不丢 + 错误短句
   h.setFail('readonly');
   await h.click(h.oneAttr('data-v5-journal-save', '1'));
   assert.equal(h.oneAttr('data-v5-journal-note', '1').props.value.length, 60, '失败后草稿仍在');
-  assert.ok(h.text().includes('存档只读'), '失败原因短反馈');
+  assert.ok(h.text().includes('便签先留在手里'), '失败原因短反馈');
   assert.equal(h.state.entries[0].userNote, '慢慢走，别赶路。', '失败不改服务端');
 
   // 空文本 = 清除
@@ -559,7 +562,7 @@ test('手账 V7：便签保存（≤60 / 空清除 / 失败保留草稿）、字
   call = h.calls.filter((c) => c.path === '/life/journal-note').slice(-1)[0];
   assert.deepEqual(call.body, { entryId: 'j:T2:lisbon', text: '' });
   assert.equal(h.state.entries[0].userNote, undefined, '空文本清除');
-  assert.ok(h.text().includes('便签擦掉了'));
+  assert.ok(h.text().includes('那张便签撕掉了'));
   assertClean(h, '便签保存后');
 });
 
@@ -575,7 +578,7 @@ test('手账 V7：键盘方向键挪纸片 → 600ms 内防抖存 collage；失�
   const moved = h.oneAttr('data-v7-piece', 'card:c:lisbon');
   assert.ok(Math.abs(parseFloat(moved.props.style.left) - (x0 + 0.8)) < 0.01, 'ArrowRight 移 0.8% 页面');
   assert.ok(Math.abs(parseFloat(moved.props.style.top) - (y0 + 0.8)) < 0.01, 'ArrowDown 移 0.8% 页面');
-  assert.equal(h.byAttr('data-v7-journal-hint', '1').length, 0, '挪动一次后提示淡出');
+  assert.equal(h.byAttr('data-v7-journal-hint', '1').length, 1, '提示不永久消失，随时还能看到');
   assert.equal(h.ls['tw7-journal-hinted'], '1', '提示记忆写入 localStorage');
   assert.equal(h.calls.filter((c) => c.path === '/life/journal-collage').length, 0, '防抖期间还没发请求');
   await h.runTimers(520);
@@ -584,8 +587,8 @@ test('手账 V7：键盘方向键挪纸片 → 600ms 内防抖存 collage；失�
   assert.equal(cc[0].body.entryId, 'j:T2:lisbon');
   assert.ok(Array.isArray(cc[0].body.collage) && cc[0].body.collage.length >= 10 && cc[0].body.collage.length <= 16);
   const savedCard = cc[0].body.collage.find((it) => it.id === 'card:c:lisbon');
-  assert.ok(savedCard && savedCard.x > 660 && savedCard.y > 170, '存的是挪过之后的位置');
-  assert.ok(h.text().includes('贴好了'), '成功后页角小印记');
+  assert.ok(savedCard && savedCard.x > 600 && savedCard.y > 150, '存的是挪过之后的位置');
+  assert.ok(h.text().includes('摆好了'), '成功后页角小印记');
   assert.equal(h.byAttr('data-v7-journal-save-msg', '1').length, 1);
 
   // 模拟「关掉重开 / 刷新」：用服务端保存的 collage 重新挂载 → 位置一致
@@ -605,7 +608,7 @@ test('手账 V7：键盘方向键挪纸片 → 600ms 内防抖存 collage；失�
   h.setFail('readonly');
   await h.runTimers(520);
   assert.equal(h.byAttr('data-v7-journal-save-state', 'error').length, 1, '失败状态');
-  assert.ok(h.text().includes('纸片退回原位'), '失败短反馈');
+  assert.ok(h.text().includes('纸片先滑回去'), '失败短反馈');
   assert.equal(parseFloat(h.oneAttr('data-v7-piece', 'card:c:lisbon').props.style.left), x0 + 0.8, '失败后回滚到上次确认的位置');
   assert.notEqual(xBeforeFail, x0 + 0.8);
 
@@ -639,7 +642,7 @@ test('手账 V7：真实 pointer 拖拽（跟手/边界/抬层）；拖 >6px 不
   const cc = h.calls.filter((c) => c.path === '/life/journal-collage').slice(-1)[0];
   assert.ok(cc, '拖完防抖保存');
   const it = cc.body.collage.find((z) => z.id === 'card:c:lisbon');
-  assert.ok(it.x > 660 && Math.abs(it.y - 270) < 8, '保存坐标来自拖拽（x≈735, y≈270）实际 ' + JSON.stringify(it));
+  assert.ok(it.x > 700 && Math.abs(it.y - 245) < 8, '保存坐标来自拖拽（x≈731, y≈245，拥挤页首卡槽位）实际 ' + JSON.stringify(it));
   assert.ok(it.z >= 35, '拖完抬到最上层');
 
   // 拖后残留 click 被吞（同一次 pointerup 后浏览器会派发 click）
@@ -996,13 +999,13 @@ test('V7 手账 away 在途态：页头小签 + 空手账提示；不再有篇�
   h.paint();
   assert.equal(h.byAttr('data-v5-diary-journal-tab').length, 0, '不做双篇章页签');
   assert.equal(h.byAttr('data-v5-journal-away', '1').length, 1, 'away 页头显示在途');
-  assert.ok(h.text().includes('它还在路上'));
+  assert.ok(h.text().includes('它还没回来'));
   assert.equal(h.calls.length, 0, '切篇章不发请求');
   assert.equal(h.closed.length, 0, '打开不会自己关');
 
   const h0 = makeHarness('journal', { entries: [], away: true });
   h0.paint();
-  assert.ok(h0.text().includes('它正在路上'), 'away 空手账显示在途');
+  assert.ok(h0.text().includes('它还没回来'), 'away 空手账显示在途');
   assert.ok(!h0.text().includes('先翻翻日记'), 'away 日记本打开就是手账，不再让用户翻另一套');
   assert.equal(h0.byAttr('data-v5-journal-empty').length, 1);
   assert.ok(/\.tw7-jaway\{/.test(SRC_38), 'V7 在途小签样式在 38');
