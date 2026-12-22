@@ -443,7 +443,8 @@ test('V7 自动拼贴：确定性 / ≤16 件 / 5 类齐全 / 旧 entry 无 coll
   assert.equal(auto.filter((x) => x.kind === 'card').length, 4, '4 张卡');
   assert.equal(auto.filter((x) => x.kind === 'copy').length, 2, '两段短句（它写 + 路上）');
   assert.ok(auto.some((x) => x.kind === 'sticker' && x.ref === 'copy:c:lisbon'), '复本叠印贴纸');
-  assert.ok(auto.some((x) => x.kind === 'sticker' && x.ref === 'postmark') && auto.some((x) => x.kind === 'sticker' && x.ref === 'leaf'), '邮戳/压叶贴纸');
+  assert.ok(auto.some((x) => x.kind === 'sticker' && x.ref === 'postmark'), '邮戳贴纸仍在');
+  assert.ok(!auto.some((x) => x.ref === 'leaf'), '旧压叶/鲨猪贴纸不再进自动拼贴');
   for (const it of auto) {
     assert.ok(it.id && it.x >= 0 && it.x <= 1000 && it.y >= 0 && it.y <= 1000, '坐标合法 ' + it.id);
     assert.ok(Math.abs(it.rot) <= 45 && it.z >= 0 && it.z <= 999, 'rot/z 合法');
@@ -460,6 +461,7 @@ test('V7 自动拼贴：确定性 / ≤16 件 / 5 类齐全 / 旧 entry 无 coll
     { id: 'note', kind: 'note', ref: 'user', x: 700, y: 800, rot: 0, z: 88 },
     { id: 'ticket', kind: 'ticket', ref: 'ticket', x: 1, y: 1, rot: 0, z: 1 },
     { id: 'bogus', kind: 'nope', ref: '', x: 5, y: 5, rot: 0, z: 1 },
+    { id: 'leaf', kind: 'sticker', ref: 'leaf', x: 50, y: 900, rot: 0, z: 5 },
   ];
   const merged = h.sandbox.__v7.tw7JournalItems(Object.assign({}, entries[0], { collage: stored }), PCS, false);
   assert.equal(merged.filter((x) => x.id === 'ticket').length, 1, '重复 id 去重');
@@ -468,6 +470,7 @@ test('V7 自动拼贴：确定性 / ≤16 件 / 5 类齐全 / 旧 entry 无 coll
   assert.ok(merged.length <= 16);
   assert.ok(merged.some((x) => x.kind === 'card'), '缺的卡由自动拼贴补齐，内容不丢');
   assert.ok(!merged.some((x) => x.id === 'bogus'), '未知 kind 丢弃');
+  assert.ok(!merged.some((x) => x.id === 'leaf' || x.ref === 'leaf'), '旧存档里的鲨猪贴纸读取时被过滤');
   // 极简页：只有 1 张卡、无 reply/clue，仍可拼贴
   const minimal = { id: 'j:mini', at: T1, cityName: '巴黎', ticket: { code: 'X', route: '巴黎' }, cardIds: ['c:kyoto'], copies: [] };
   const ma = h.sandbox.__v7.tw7JournalAuto(minimal, PCS, true);
@@ -486,9 +489,10 @@ test('手账 V7：一页拼贴（票根/短句/线索/回信/便签/4 卡/复本
   let text = h.text();
   for (const phrase of ['旅行手账', '第 2 趟 · 里斯本', '坡上的黄色电车', 'TKT-000001', '里斯本 · 第 2 次', '9月13日',
     '头一趟到利马，海边的雾比我想的厚；渔船没等到', '雾太大，渔船还没回', '第一次收录的明信片会变成邮票',
-    '你上回写的「路上小心，慢慢走。」，我看到了。', '路上小心，慢慢走。', '它回你的', '它写的', '小抄', '复本', '到此一游', '鲨猪本猪']) {
+    '你上回写的「路上小心，慢慢走。」，我看到了。', '路上小心，慢慢走。', '它回你的', '它写的', '小抄', '复本', '到此一游']) {
     assert.ok(text.includes(phrase), '手账应出现：' + phrase);
   }
+  assert.ok(!text.includes('鲨猪本猪') && h.byAttr('data-v5-journal-bongo').length === 0, '手账左下角鲨猪贴纸已删');
   assert.equal(h.byAttr('data-v5-journal-card').length, 4, '4 张卡缩略');
   assert.deepEqual(h.byAttr('data-v5-journal-card').map((n) => n.props['data-v5-journal-card']).slice().sort(), ['c:lisbon', 'f:grandma', 'o:ticket', 'p:lisbon'], '4 张卡都在（DOM 顺序按 z 叠放）');
   assert.equal(h.oneAttr('data-v5-journal-card-copy', '1').props['data-v5-journal-card-copy'], '1', '复本锚点');

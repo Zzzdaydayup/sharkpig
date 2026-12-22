@@ -1727,9 +1727,10 @@ test('日常日记：room 高亮日记本 → 在家打开日记本（复用 Dia
   assert.equal(hh.byClass('tw-book').length, 0, '日记本不是明信片册');
   assert.equal(hh.byClass('tw-bk-card').length, 0);
   let text = hh.text();
-  for (const phrase of ['鲨猪的日记本', '那天它说', '09/13', '今天在窗边看了一下午的云。', '傍晚把三叶草收好了。', '一句也算数', '鲨猪本猪']) {
+  for (const phrase of ['鲨猪的日记本', '那天它说', '09/13', '今天在窗边看了一下午的云。', '傍晚把三叶草收好了。', '一句也算数']) {
     assert.ok(text.includes(phrase), '日记本应出现：' + phrase + ' 实际：' + text.slice(0, 260));
   }
+  assert.ok(!text.includes('鲨猪本猪') && hh.byAttr('data-v5-diary-bongo', '1').length === 0, '左下角鲨猪功能已删');
   assert.ok(!text.includes('它带回来的手账'), '在家打开的是日常日记，不是手账页');
   assert.equal(hh.byAttr('data-v5-diary-journal-tab').length, 0, '不做篇章页签');
   assert.equal(hh.diaryFetches.length, 0, '默认昨天已有条目，不请求 /diary/compose');
@@ -1946,57 +1947,60 @@ test('统一日记本：手账页的卡片打开明信片，合上回原手账�
   assert.equal(hh.byAttr('data-v5-overlay').length, 1);
 });
 
-test('日常日记：心情章盖进本周集章册、重开仍在；鲨猪可戳但不再提示换一句；无兑换券/翻页提示', async () => {
+test('日常日记：心情由鲨猪自己按风格/内容标好，不可点选；左下角鲨猪与兑换券/翻页提示都不再渲染', async () => {
   const diary = {
     today: '2026-09-14', firstDay: '2026-09-10',
     entries: [
-      { day: '2026-09-13', style: 'log', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 },
+      { day: '2026-09-13', style: 'sleepy', source: 'template', text: '我熬到 19:38。不写了，再写我就要趴在纸上睡着了。', at: T2 },
       { day: '2026-09-12', style: 'one', source: 'template', text: '我数着你来了 38 次。', at: T2 },
+      { day: '2026-09-11', style: 'log', source: 'template', text: '中午在食堂吃了烤玉米，啃得满脸都是。', at: T2 },
+      { day: '2026-09-10', style: 'log', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 },
     ],
   };
   const hh = makeHarness({ phase: 'idle', secondLife: worldHome({ journal: { entries: [] } }), diary }, null);
   hh.paint();
   await hh.click(hh.hot('diary'));
-  assert.equal(hh.byAttr('data-v5-diary-mood').length, 5, '五枚心情章');
+  assert.equal(hh.byAttr('data-v5-diary-mood').length, 0, '不再有让人点选的心情按钮');
+  assert.equal(hh.byClass('spg-diary-moodbar').length, 0, '不再有心情选择条');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sleepy').length, 1, 'sleepy 风格 → 鲨猪自己标「困困」');
+  assert.ok(hh.text().includes('鲨猪自己标的心情') && hh.text().includes('困困'), '心情章是展示出来的，不是选项');
   assert.equal(hh.byClass('spg-diary-weekday').length, 7, '本周七天集章位');
+  const onDays = hh.byClass('spg-diary-weekday-on').map((el) => el.props['data-v5-diary-week-day']).sort();
+  assert.deepEqual(onDays, ['2026-09-10', '2026-09-11', '2026-09-12', '2026-09-13'], '周章只按有日记的日期点亮：四天');
+  assert.ok(hh.text().includes('🍙') && hh.text().includes('😴'), '周章用鲨猪自己写出来的心情：馋了/困困');
+  assert.equal(hh.localStorage['sharkpig-games:diary-mood-v1'], undefined, '不再往 localStorage 写用户选的心情');
+  assert.equal(hh.byAttr('data-v5-diary-bongo', '1').length, 0, '左下角鲨猪功能已删');
+  assert.equal(hh.byClass('spg-diary-bongo-btn').length, 0);
+  assert.ok(!hh.text().includes('鲨猪本猪') && !hh.text().includes('别戳了，痒。') && !hh.text().includes('戳我换一句'));
   assert.equal(hh.byAttr('data-v5-diary-coupon', '1').length, 0, '不再有没实际用途的兑换券');
-  assert.ok(!hh.text().includes('兑换券') && !hh.text().includes('凭券找鲨猪换'), '兑换券与说明文案已删');
+  assert.ok(!hh.text().includes('兑换券') && !hh.text().includes('凭券找鲨猪换'));
   assert.equal(hh.byAttr('data-v5-diary-backtip', '1').length, 0, '不再有往左翻提示');
-  assert.ok(!hh.text().includes('戳我换一句') && !hh.text().includes('戳一下试试'), '不再有戳一戳提示');
-  assert.equal(hh.text().split('鲨猪本猪').length - 1, 1, '只留下鲨猪本猪铭牌');
-  assert.equal(hh.byClass('spg-diary-bongo-btn').length, 1, '能戳的鲨猪本猪');
-  await hh.click(hh.oneAttr('data-v5-diary-mood', 'snack'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 1);
-  assert.equal(hh.byClass('spg-diary-weekday-on').length, 1, '周集章册亮一枚');
-  assert.ok((hh.localStorage['sharkpig-games:diary-mood-v1'] || '').includes('"2026-09-13":"snack"'), '心情章写入 localStorage');
-  await hh.click(hh.oneAttr('data-v5-diary-mood', 'snack'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp').length, 0, '再点可取消');
-  await hh.click(hh.oneAttr('data-v5-diary-mood', 'calm'));
-  await hh.click(hh.oneAttr('data-v5-diary-bongo-btn', '1'));
-  assert.ok(hh.text().includes('别戳了，痒。'));
-  await hh.click(hh.oneAttr('data-v5-diary-bongo-btn', '1'));
-  assert.ok(hh.text().includes('再看我？再看就咬你。'));
-  // 关掉重开：本地集章还在
+  // 重开仍是同一枚（由日记自己算，不依赖本地选择）
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   await hh.click(hh.hot('diary'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, '重开仍是今天的心情章');
-  assert.equal(hh.byClass('spg-diary-weekday-on').length, 1, '重开集章册仍亮');
-  // 翻到单句页：一句也算数 + 大题字 + 角色/小票填满
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sleepy').length, 1, '重开仍由同一篇日记算出「困困」');
+  assert.equal(hh.byClass('spg-diary-weekday-on').length, 4, '重开周章仍只亮有日记的四天');
+  // 翻到单句页：一句也算数 + 大题字；one 风格 + 无吃/困词 → 发呆
   await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.ok(hh.text().includes('09/12') && hh.text().includes('我数着你来了 38 次。'));
   assert.equal(hh.byClass('spg-diary-short').length, 1, '单句页启用大题字');
   assert.ok(hh.text().includes('一句也算数'));
-  assert.equal(hh.byClass('spg-diary-bongo').length, 1);
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, 'one 风格 → 发呆');
   assert.equal(hh.byAttr('data-v5-diary-award', '1').length, 1);
-  assert.equal(hh.byAttr('data-v5-diary-coupon', '1').length, 0, '单句页也没有兑换券');
-  assert.equal(hh.byAttr('data-v5-diary-backtip', '1').length, 0, '单句页也没有翻页提示');
-  assertClean(hh, '日常日记心情章');
+  assert.equal(hh.byClass('spg-diary-bongo').length, 0, '单句页也没有鲨猪按钮');
+  // 再往前：log 里写到烤玉米 → 馋了；写到看云 → 发呆
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 1, '写到食堂烤玉米 → 馋了');
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, '写到窗边看云 → 发呆');
+  assertClean(hh, '日常日记自动心情');
 });
 
-test('CSS 守卫：写完开饭给鲨猪气泡预留 48px，不让 z-index 盖住台词', () => {
-  assert.match(SRC_35, /\.tw-diary-sheet \.spg-diary-sign\{[^}]*margin-bottom:48px/, 'sign 与 bongo 之间预留气泡高度');
-  assert.ok(SRC_82.includes('spg-diary-bongo-say'), '气泡节点仍在（点击后的彩蛋）');
-  assert.ok(!SRC_82.includes('戳我换一句') && !SRC_82.includes('戳一下试试'), '不再有戳一戳提示字');
+test('结构守卫：心情没有选择/落盘入口，鲨猪与旧手账贴纸不再渲染', () => {
+  assert.ok(SRC_82.includes('diaryMoodOfEntry') && SRC_82.includes('鲨猪自己标的心情'), '心情由日记自身推导并展示');
+  assert.ok(!SRC_82.includes('diaryMoodWrite') && !SRC_82.includes('sharkpig-games:diary-mood-v1') && !SRC_82.includes('setBongoPoke'), '没有用户选心情/戳猪的入口');
+  assert.ok(!SRC_89E.includes("add('sticker', 'leaf'") && !SRC_89E.includes('data-v5-journal-bongo'), '手账左下角鲨猪贴纸已从自动拼贴与渲染中删除');
+  assert.ok(SRC_89E.includes("tw7Str(it.ref) === 'leaf'"), '旧存档里的 leaf 贴纸读取时被过滤');
 });
 
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════
