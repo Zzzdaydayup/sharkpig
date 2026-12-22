@@ -3627,3 +3627,16 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **样式**：V5 外壳 `35-travel-diary-css.js` 的 `.tw-dj-*` + V7 纸品 `38-paper-v7.js` 的 `.tw7-dj-*`（遵守各自前缀守卫）；短屏收紧页签；旧 `data-v5-overlay="diary|journal"`、`data-v5-diary-book`、`data-v5-journal-book`、手账拼贴/便签锚点全部保留。旧 docs 中「日记与手账分家/手账无独立入口」的描述已过时，留给文档负责人同步。
 
 **测试**：`test/client/travel-world.test.mjs` 23 条（新增双篇章往返、away 日记/懒补写/手账在途态 2 条）；`test/client/v7-journal-shop.test.mjs` 14 条（新增 V7 篇章切换/away 在途 1 条）；全量 client **281/281**、harness **189 PASS / 0 FAIL**、`npm test` **912/912**、precommit 通过。build `587b88b5…`（37,960 行 / 2,200,608 B / fileSha `904e0561…`）。
+
+### 2026-12-22 深夜 · 更正上一条：日记/手账不做两篇章，也不加按钮——同一本床边日记本按在家/away 变形态
+
+**用户更正**：不是同一本书做两个页签/两个篇章，也不要新增按钮；对用户就是一本日记——在家打开是日常日记，出门旅行打开就是手账样式的日记；入口只用旅行世界房间里现成的高亮日记本。
+
+**改动（更正值，仍纯客户端）**：
+
+- **撤掉**上一条新增的：旅行世界左上角「📔 日记手账」常驻按钮、`data-v5-diary-journal-entry`、日记/手账页签与 `data-v5-diary-journal-*` 属性、`switchDiaryJournal/onOpenDiary/onOpenJournal` 篇章切换、对应 `.tw-dj-*`/`.tw7-dj-*` 样式；标题恢复「鲨猪的日记本」，不新增第二个入口。
+- **同一个高亮日记本热点，按 away 自动变形态**：`89-travel-world.js` 的 `hot === 'diary'` 改为 `setOverlay({ type: away ? 'journal' : 'diary' })`。在家 → 现有 `TwDiaryBook` + `DiaryPage` 日常日记；away → 现有旅行手账（`TwJournalBookV7`，兜底 `TwJournalBook`）——纸页、票根、卡面、便签、回信，即「手账一样的日记」。书桌仍开明信片册；明信片册原有「旅行手账」书签保留作旧旅程手账入口。
+- **away 手账保留在途表达**：页头小签「它还在路上」（`data-v5-journal-away=1`）、空手账「它正在路上 / 这一趟的票根和短签还在路上，等它回来，这一页就会贴满。」；不再出现「先翻翻日记」等指向另一套入口的文案。在家日常日记保留原来的 `data-v5-diary-*`、默认昨天、翻页懒生成、Esc/遮罩关闭。
+- 测试改为锁定正确语义：没有额外按钮/页签；在家点高亮日记本 → 日常日记；away 点同一个高亮日记本 → 手账（有旧手账条目时显示手账；没有时显示在途空页）；`onOpenJournal` 旧书签契约不动。
+
+**验证**：client **281/281**、harness **189 PASS / 0 FAIL**；`npm test` 后端未改（上一轮 912/912）；build `7cd81205…`（37,852 行 / 2,193,430 B / fileSha `5c6c89ca…`）。
