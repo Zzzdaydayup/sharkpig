@@ -278,6 +278,7 @@ function makeHarness(kind, opts = {}) {
       props = {
         journal: { entries: state.entries }, pcs: opts.pcs || PCS, act, initialPage: opts.initialPage || 0,
         away: opts.away === true,
+        embedded: opts.embedded === true,
         ordinal: opts.ordinal, nav: opts.nav,
         onClose: () => { closed.push(1); },
         onOpenCard: (pc, page) => { opened.push({ id: pc.id, page }); },
@@ -381,6 +382,8 @@ test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→po
     '手账/小铺/邮筒与 album/gacha 统一使用 tw-sfx 静音偏好（旧 tw7-sound 仅迁移兜底）');
   assert.ok(SRC_38.includes('.tw7-veil-journal:before') && SRC_38.includes('@keyframes tw7-diary-bokeh') && SRC_38.includes('.tw7-diary-seal{')
     && SRC_38.includes('.tw7-journal .tw7-page{box-shadow:'), 'V8 统一手账：暖光浮尘/共同红蜡封/叠页阴影');
+  assert.ok(SRC_38.includes('.tw7-jembed .tw7-piece{position:absolute}') && SRC_38.includes('.tw7-jembed *{box-sizing:border-box}'),
+    '内嵌舞台里便签/照片等仍绝对定位（不被 .tw7-note/.tw7-photo 的 relative 改成文档流）');
   assert.ok(SRC_89E.includes('日记本 · 旅行手账') && SRC_89E.includes('tw7-diary-seal'), '手账页头统一为「日记本 · 旅行手账」+ 红蜡封');
   assert.ok(SRC_38.includes('tw7-veil-journal:before{animation:none!important;opacity:.5}'), '手账新增光尘有 reduced-motion 降级');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');
@@ -1027,4 +1030,36 @@ test('V7 手账页接入统一日记本：ordinal 趟次、外部 nav 翻页（�
   await h.key(h.oneAttr('data-v7-journal', '1'), 'ArrowLeft');
   assert.deepEqual(calls, ['prev', 'next', 'prev'], '键盘 ← 也走统一时间线');
   assert.equal(h.calls.length, 0, '翻页不发请求');
+});
+
+test('V7 手账内嵌统一日记本：只交出舞台（无自有 veil/页眉/页脚），工具行/卡片/便签/键盘翻页照常', async () => {
+  const calls = [];
+  const nav = {
+    canPrev: true, canNext: true,
+    onPrev: () => { calls.push('prev'); },
+    onNext: () => { calls.push('next'); },
+  };
+  const h = makeHarness('journal', { embedded: true, ordinal: 3, nav });
+  h.paint();
+  assert.equal(h.byAttr('data-v7-journal-embedded', '1').length, 1, '内嵌舞台模式');
+  assert.equal(h.byClass('tw7-veil').length, 0, '不套自带 veil');
+  assert.equal(h.byClass('tw7-book').length, 0, '不套自带书壳');
+  assert.equal(h.byClass('tw7-page').length, 0);
+  assert.equal(h.byClass('tw7-jhead').length, 0, '页眉交给统一书壳');
+  assert.equal(h.byClass('tw7-jfoot').length, 0, '页脚交给统一书壳');
+  assert.equal(h.byAttr('data-v5-journal-card').length, 4, '拼贴卡面保留');
+  assert.equal(h.byAttr('data-v5-action', 'journal-reset').length, 1, '重摆工具保留在内页');
+  assert.equal(h.byAttr('data-v7-journal-hint').length, 1, '拖拽提示保留在内页');
+  assert.ok(h.text().includes('TKT-000001'));
+  await h.key(h.oneAttr('data-v7-journal', '1'), 'ArrowLeft');
+  assert.deepEqual(calls, ['prev'], '内嵌舞台键盘 ← 仍走统一翻页');
+  await h.key(h.oneAttr('data-v7-journal', '1'), 'ArrowRight');
+  assert.deepEqual(calls, ['prev', 'next']);
+  await h.click(h.byAttr('data-v5-journal-card')[0]);
+  assert.equal(h.opened.length, 1, '卡片点开仍回明信片');
+  const ta = h.oneAttr('data-v5-journal-note', '1');
+  await h.change(ta, '内嵌便签');
+  await h.click(h.oneAttr('data-v5-journal-save', '1'));
+  const noteCall = h.calls.find((c) => c.path === '/life/journal-note');
+  assert.ok(noteCall && noteCall.body.text === '内嵌便签', '内嵌舞台的便签保存仍生效');
 });

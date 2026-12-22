@@ -1824,24 +1824,43 @@ test('统一日记本（在家）：日常日记与旅行手账按时间排在�
   assert.equal(hh.byClass('tw-diary-flip').length, 1, '翻页光扫层');
   assert.equal(hh.byClass('tw-diary-dust').length, 1, '浮尘粒子层');
   assert.ok(hh.text().includes('日记本 · 日常篇') && hh.text().includes('慢日子 · 一页一天'), '日常篇同一套页头/页脚');
+  assert.equal(hh.byAttr('data-v5-overlay').length, 1, '只有一本日记');
+  assert.equal(hh.byClass('tw-diary-head').length, 1, '统一页眉');
+  assert.equal(hh.byClass('tw-diary-foot').length, 1, '统一页脚');
+  assert.equal(hh.byAttr('data-v5-diary-prev').length, 1, '统一上一页按钮');
+  assert.equal(hh.byAttr('data-v5-diary-next').length, 1, '统一下一页按钮');
+  assert.equal(hh.byClass('tw-diary-sound').length, 1, '统一声音键');
+  assert.equal(hh.byClass('tw-diary-x').length, 1, '统一关闭键');
+  await hh.click(hh.oneAttr('data-v5-diary-sound-btn', 'on'));
+  assert.equal(hh.localStorage['tw-sfx'], 'off', '统一声音键写 tw-sfx');
+  assert.equal(hh.byClass('tw-diary-sound').length, 1, '关声后声音键仍在原位');
+  await hh.click(hh.oneAttr('data-v5-diary-sound-btn', 'off'));
+  assert.equal(hh.localStorage['tw-sfx'], 'on', '再点恢复');
   const flip1 = hh.one('tw-diary-flip').props['data-v5-diary-flip'];
   assert.ok(flip1, '翻页光扫按日期重挂');
 
   // 往前翻 → 直接跨进旅行手账页（同一本、不换入口、无页签）
-  const arrows = () => hh.byClass('spg-diary-arrow');
-  await hh.click(arrows().find((n) => clsOf(n).includes('prev')));
+    await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '箭头直接翻到手账页');
   assert.equal(hh.byClass('spg-diary-page').length, 0);
   assert.ok(hh.text().includes('第 1 趟 · 里斯本') && hh.text().includes('TKT-000001'), '手账内容在日记时间线里');
+  assert.equal(hh.byClass('tw-diary-book').length, 1, '书壳没有换：仍是同一本');
+  assert.equal(hh.byClass('tw-diary-head').length, 1, '页眉同一位置');
+  assert.equal(hh.byClass('tw-diary-foot').length, 1, '页脚同一位置');
+  assert.equal(hh.byAttr('data-v5-diary-prev').length, 1, '上一页按钮同一位置');
+  assert.equal(hh.byAttr('data-v5-diary-next').length, 1, '下一页按钮同一位置');
+  assert.equal(hh.byClass('tw-diary-sound').length, 1, '声音键同一位置');
+  assert.equal(hh.byClass('tw-diary-x').length, 1, '关闭键同一位置');
+  assert.equal(hh.byClass('tw-journal-embed').length, 1, '只换内页内容，不换整本外壳');
 
   // 从手账页继续往前 → 更早的日常日记；再往后 → 手账 → 最新日常页
-  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '手账页往前翻回日常日记');
   assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
   assert.notEqual(hh.one('tw-diary-flip').props['data-v5-diary-flip'], flip1, '换一天会重播翻页光扫');
-  await hh.click(arrows().find((n) => clsOf(n).includes('next')));
+  await hh.click(hh.oneAttr('data-v5-diary-next', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '日常页往后翻回手账页');
-  await hh.click(hh.byAttr('data-v5-action', 'journal-next').find((n) => !n.props.disabled));
+  await hh.click(hh.oneAttr('data-v5-diary-next', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1');
   assert.ok(hh.text().includes('09/13') && hh.text().includes('昨天在家写的。'));
   assert.equal(hh.state.calls.length, 0, '翻统一日记本不发 act');
@@ -1873,10 +1892,10 @@ test('统一日记本（away）：出门在外也能翻到在家的日常日记�
   assert.ok(hh.text().includes('昨天在家写的。'), 'away 不把在家写的日记藏掉');
   assert.ok(!hh.text().includes('它正在路上'), 'away 不再只给手账/在途页');
 
-  await hh.click(hh.byClass('spg-diary-arrow').find((n) => clsOf(n).includes('prev')));
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '同一本里往前的旅行手账页');
   assert.ok(hh.text().includes('TKT-000001') && hh.text().includes('第 1 趟 · 里斯本'));
-  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1');
   assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
   assert.equal(hh.stageProps().away, true, '仍是 away，但能看全部日记');
@@ -1903,15 +1922,18 @@ test('统一日记本：手账页的卡片打开明信片，合上回原手账�
   const hh = makeHarness({ phase: 'idle', secondLife: st, diary }, null);
   hh.paint();
   await hh.click(hh.hot('diary'));
-  await hh.click(hh.byClass('spg-diary-arrow').find((n) => clsOf(n).includes('prev')));
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.byAttr('data-v5-overlay', 'journal').length, 1, '先翻到手账页');
+  assert.equal(hh.byClass('tw-diary-foot').length, 1, '手账页也在同一个书壳里');
+  assert.equal(hh.byClass('tw-journal-embed').length, 1, '只换内页');
   await hh.click(hh.oneAttr('data-v5-journal-card', 'c:lisbon'));
   assert.equal(hh.byAttr('data-v5-overlay', 'postcard').length, 1, '手账卡片照样能打开明信片');
   assert.ok(hh.text().includes('从旅行手账拿起来看的'));
   await hh.click(hh.byAttr('data-v5-action', 'close').find((n) => n.props['data-v5-action'] === 'close'));
   assert.equal(hh.byAttr('data-v5-overlay', 'journal').length, 1, '合上明信片回原手账页');
   assert.ok(hh.text().includes('TKT-000001') && hh.text().includes('第 1 趟 · 里斯本'), '时间线位置没丢');
-  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  assert.equal(hh.byClass('tw-diary-foot').length, 1, '回原手账页后仍是同一页脚');
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
   assert.equal(hh.byAttr('data-v5-overlay', 'diary').length, 1, '还能继续往前翻回日常日记');
   assert.equal(hh.byAttr('data-v5-overlay').length, 1);
 });
