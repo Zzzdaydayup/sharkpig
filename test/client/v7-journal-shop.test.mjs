@@ -277,6 +277,7 @@ function makeHarness(kind, opts = {}) {
     if (kind === 'journal') {
       props = {
         journal: { entries: state.entries }, pcs: opts.pcs || PCS, act, initialPage: opts.initialPage || 0,
+        away: opts.away === true, onOpenDiary: opts.onOpenDiary,
         onClose: () => { closed.push(1); },
         onOpenCard: (pc, page) => { opened.push({ id: pc.id, page }); },
       };
@@ -980,4 +981,27 @@ test('V7 集成契约：89 的 mailbox / journal / shop 接线不复制邮局；
   // 小铺/邮筒不修改 journal 的 userNote/collage 交叉字段
   assert.ok(!SRC_89F.includes('/life/journal-note') && !SRC_89F.includes('/life/journal-collage'), '小铺不写手账');
   assert.ok(!SRC_89G.includes('/life/shop') && !SRC_89G.includes('/life/journal-collage'), '邮筒不写小铺/collage');
+});
+
+test('日记手账篇章（V7）：旅行手账页签可切回日记；away 页头显示在途，空手账给回日记的出路', async () => {
+  let back = 0;
+  const h = makeHarness('journal', { onOpenDiary: () => { back += 1; }, away: true });
+  h.paint();
+  assert.equal(h.byAttr('data-v5-diary-journal').length, 1, '旅行手账是日记手账的篇章');
+  assert.equal(h.oneAttr('data-v5-diary-journal-mode', 'journal').props['data-v5-diary-journal-mode'], 'journal');
+  assert.equal(h.byAttr('data-v5-diary-journal-tab').length, 2, 'V7 手账篇也有双篇章页签');
+  assert.equal(h.oneAttr('data-v5-diary-journal-tab', 'journal').props['aria-selected'], 'true');
+  assert.equal(h.byAttr('data-v5-journal-away', '1').length, 1, 'away 页头显示在途');
+  assert.ok(h.text().includes('它还在路上'));
+  await h.click(h.oneAttr('data-v5-diary-journal-tab', 'diary'));
+  assert.equal(back, 1, '点日记页签回日记篇');
+  assert.equal(h.calls.length, 0, '切篇章不发请求');
+  assert.equal(h.closed.length, 0, '切篇章不关整本');
+
+  const h0 = makeHarness('journal', { entries: [], away: true, onOpenDiary: () => {} });
+  h0.paint();
+  assert.ok(h0.text().includes('它正在路上') && h0.text().includes('先翻翻日记'), 'away 空手账给出路');
+  assert.equal(h0.byAttr('data-v5-journal-empty').length, 1);
+  assert.ok(/\.tw7-dj-tab\{/.test(SRC_38) && /\.tw7-dj-tabs\{/.test(SRC_38), 'V7 篇章页签样式在 38');
+  assert.ok(SRC_89E.includes('data-v5-diary-journal-tab') && SRC_89E.includes('data-v5-journal-away'), 'V7 手账篇章锚点/在途状态齐');
 });

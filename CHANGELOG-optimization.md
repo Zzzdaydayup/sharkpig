@@ -3611,3 +3611,19 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - 特效：SSR 邮戳落纸、NEW 印章、三圈金环、16 枚 CSS 金箔 + Canvas 18 枚纸屑、信纸便笺、`paper`/`stamp` 合成音效；短屏/窄屏/reduced-motion 降级；data 锚点 `data-v7-weekly-*`、`data-v7-postmark`、`data-v7-new-stamp`、`data-v7-lore`、`data-v7-postman-note`。
 
 **验证**：client **278/278**、harness **189 PASS / 0 FAIL**、`npm test` **912/912**、precommit 通过；build `5a02bdb1…`（44 片段 / 37,835 行 / 2,192,241 B / fileSha `391fc65a…`）。
+
+### 2026-12-22 傍晚 · 日记与旅行手账合并为「鲨猪的日记手账」
+
+**用户反馈**：日记和手账是两套割裂功能；鲨猪出去玩（away）时找不到/用不了日记。
+
+**根因**：日常日记（`82-diary.js` + `89a` 的 `TwDiaryBook`，只从房间床边热点进）与旅行手账（`89e` 的 `TwJournalBookV7`，只在明信片册页签里）各是一本独立书；旅行世界没有常驻入口，away 时更不知道该去哪里翻日记。手账每趟只在归来后生成，away 时没有在途表达。
+
+**改动（纯客户端，不改后端/抽卡/节奏规则）**：
+
+- **一本《鲨猪的日记手账》，两个篇章**：日记篇（沿用 `82 DiaryPage`）+ 旅行手账篇（V7 `TwJournalBookV7` 与 V5 兜底 `TwJournalBook` 都支持）。两篇都有 `data-v5-diary-journal-tab="diary|journal"` 页签，根节点带 `data-v5-diary-journal="1"` / `-mode` / `-away`；标题统一为「鲨猪的日记手账」。
+- **旅行世界常驻入口**：所有场景（room/garden/post，含 away）左上角常驻 `data-v5-diary-journal-entry="1"`「📔 日记手账」，默认开日记篇；床边日记本、明信片册「旅行手账」书签继续保留为直达入口。away 时入口带小圆点，首屏不再藏进房间角落。
+- **篇章切换**：日记 ⇄ 旅行手账不离开旅行面板、不发网络请求；从明信片册进手账再切日记时保留 `fromBook/bookPage`，关闭回原册页。V7 手账切回日记前先 `flushPending()`，避免 520ms 防抖中的拼贴摆位因切篇章丢存。
+- **away 状态表达**：日记篇副标题显示「它正在路上 · 日记照写 · 回来再贴一页手账」；旅行手账页头显示「它还在路上」，空手账显示「它正在路上 / 先翻翻日记，日记照写」（不再只有「等它回来」）。away 下日记仍可正常翻页并现场 `/diary/compose` 补写（已测）。
+- **样式**：V5 外壳 `35-travel-diary-css.js` 的 `.tw-dj-*` + V7 纸品 `38-paper-v7.js` 的 `.tw7-dj-*`（遵守各自前缀守卫）；短屏收紧页签；旧 `data-v5-overlay="diary|journal"`、`data-v5-diary-book`、`data-v5-journal-book`、手账拼贴/便签锚点全部保留。旧 docs 中「日记与手账分家/手账无独立入口」的描述已过时，留给文档负责人同步。
+
+**测试**：`test/client/travel-world.test.mjs` 23 条（新增双篇章往返、away 日记/懒补写/手账在途态 2 条）；`test/client/v7-journal-shop.test.mjs` 14 条（新增 V7 篇章切换/away 在途 1 条）；全量 client **281/281**、harness **189 PASS / 0 FAIL**、`npm test` **912/912**、precommit 通过。build `587b88b5…`（37,960 行 / 2,200,608 B / fileSha `904e0561…`）。
