@@ -27,6 +27,10 @@ export const ACTIONS = [
   'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
   // 强制情绪「好饱」的循环片（图集键）。新运行时只播循环片，不编排图集里的进入/退出段。
   FULL_MOOD_ACTION,
+  // 2026-12-23 桌面漫步：图集已有的移动素材（动作名即图集键，label 分别是
+  // 移动-小跑 / 移动-摇摆走 / 移动-滑行 / 移动-蹦跳前进 / 转向-原地转一圈）。
+  // 由 BEHAVIORS 的 roam 行 + ROAM_SPEED 驱动；deriveIntent 只认 ACTIONS，漏了会吞成 idle。
+  '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈',
 ];
 export const PRIORITY = { forced: 100, user: 80, work: 60, ambient: 40, idle: 0 };
 
@@ -54,9 +58,33 @@ const CELEBRATE_MS = 3000;
 const AFTER_MS = 2800;
 const USER_WINDOW_MS = 8000;
 const STRETCH_MS = 3000;
-const WALK_SPEED = 0.12;
+export const WALK_SPEED = 0.12;
 const X_MIN = 0.08;
 const X_MAX = 0.92;
+
+/**
+ * 2026-12-23 桌面漫步：移动类 action 的速度系数。对齐客户端 88-world-stage 的
+ * V5W_MOVE_SPEED（walk=1、摇摆走 0.92、滑行 1.24、蹦跳前进 1.4、小跑 1.9）。
+ * 时长 = 距离 / (WALK_SPEED × 系数)，tick 的每秒位移用同一系数，所以同一段距离
+ * 小跑用时最短、摇摆走最长。「转向-原地转一圈」不在表里：不位移，按 STRETCH_MS 演完。
+ */
+export const ROAM_SPEED = Object.freeze({
+  walk: 1,
+  '移动-摇摆走': 0.92,
+  '移动-滑行': 1.24,
+  '移动-蹦跳前进': 1.4,
+  '移动-小跑': 1.9,
+});
+
+/** 一次 roam 至少走出去的屏宽比例（0.18 = 18%）：不许抽到几乎原地不动的目标点。 */
+export const ROAM_MIN_DISTANCE = 0.18;
+/** roamReadyAt 到点后还要安静这么久才起步：点击/工作刚结束时不立刻走开。 */
+const ROAM_MIN_IDLE_MS = 15 * 1000;
+/** createLife 之后第一次 roam 的就绪时刻。 */
+const ROAM_FIRST_MS = 30 * 1000;
+/** 一次 roam 后，下一次 roam 在 [GAP_MIN, GAP_MIN + GAP_SPAN] 里用 rng 抽一个就绪时刻。 */
+const ROAM_GAP_MIN_MS = 60 * 1000;
+const ROAM_GAP_SPAN_MS = 30 * 1000;
 const WORK_ACTIVE = new Set(['thinking', 'working', 'result', 'waiting']);
 const WORK_TERMINAL = new Set(['success', 'error']);
 const SCALE_MIN = 0.5;
@@ -349,6 +377,9 @@ export function createLife({ now = 0, seed = 1, screen = null } = {}) {
     features: {},
     userUntil: 0,
     ambientReadyAt: 0,
+    // 2026-12-23：下一次「桌面漫步」的就绪时刻。到点后 ambient/request 只在
+    // BEHAVIORS 的 roam 行里抽（见 ambient/request 注释）；roam 开始时用 rng 重排。
+    roamReadyAt: t + ROAM_FIRST_MS,
     // R6-A：上一次自主动作。只用于「不连续演同一段」，不参与优先级/功能层判定。
     lastAmbient: '',
     rng: seedValue(seed),
@@ -410,6 +441,7 @@ export function cloneLife(state) {
     })(),
     userUntil: finite(src.userUntil, 0),
     ambientReadyAt: finite(src.ambientReadyAt, 0),
+    roamReadyAt: finite(src.roamReadyAt, 0),
     lastAmbient: typeof src.lastAmbient === 'string' ? src.lastAmbient : '',
     rng: seedValue(src.rng),
   };
@@ -477,9 +509,21 @@ export function reduce(state, event, now) {
       if (t < next.ambientReadyAt) break;
 
       const idleFor = Math.max(0, t - next.action.startedAt);
-      let eligible = BEHAVIORS.filter((item) => (
-        item && item.weight > 0 && idleFor >= finite(item.minIdleMs, 0)
-      ));
+
+      // 2026-12-23 桌面漫步：wander 不再挂在「连续 idle 满 10 分钟」这个永远等不到
+      // 的门槛上——短动作每演一次都会重置 idle.startedAt。现在：
+      //   · roamReadyAt 到点（且已安静 ROAM_MIN_IDLE_MS）→ 这一拍只在 roam 行里按
+      //     weight 抽；小动作抢不走这一拍，wander 不会再被饿死；
+      //   · 没到点 → 照旧按 idleFor >= minIdleMs 抽小动作 / stretch。
+      //   · P1-1：roam 后的首拍 idleFor 只有 45s，lookup/hop 的 minIdleMs 必须 ≤45s
+      //     才进得了这个池（见 behaviors.js）；否则它们永远轮不到。
+      //   · 抽中 roam 后立刻用 rng 排出下一次 roamReadyAt（60–90s）。
+      const roamDue = t >= finite(next.roamReadyAt, 0) && idleFor >= ROAM_MIN_IDLE_MS;
+      let eligible = BEHAVIORS.filter((item) => {
+        if (!item || !(item.weight > 0)) return false;
+        if (item.roam === true) return roamDue;
+        return !roamDue && idleFor >= finite(item.minIdleMs, 0);
+      });
       if (eligible.length === 0) break;
 
       // R6-A：不连续演同一段。只有一种可选时仍然允许（总比不动好）。
@@ -503,14 +547,37 @@ export function reduce(state, event, now) {
 
       let ms = STRETCH_MS;
       let target = null;
-      if (chosen.action === 'walk') {
-        const position = drawRandom(next.rng);
-        next.rng = position.rng;
-        target = X_MIN + position.value * (X_MAX - X_MIN);
-        const startX = clampX(next.screen.x);
-        const distance = Math.abs(target - startX);
+      const speedFactor = ROAM_SPEED[chosen.action];
+      if (speedFactor !== undefined) {
+        // 目标点必须走出实际距离：按左右两侧剩余空间抽方向，再在
+        // [ROAM_MIN_DISTANCE, 该方向可用空间] 里抽距离——不会抽到原地小步。
+        // flip=true 表示镜像（朝左），所以 target < startX 时必须朝左。
+        const startX = clampUnit(next.screen.x);
+        const leftRoom = startX - X_MIN;
+        const rightRoom = X_MAX - startX;
+        const leftOk = leftRoom >= ROAM_MIN_DISTANCE;
+        const rightOk = rightRoom >= ROAM_MIN_DISTANCE;
+        const turn = drawRandom(next.rng);
+        next.rng = turn.rng;
+        const goLeft = leftOk && rightOk
+          ? turn.value * (leftRoom + rightRoom) < leftRoom
+          : leftOk || !rightOk;
+        const room = goLeft ? leftRoom : rightRoom;
+        const reach = drawRandom(next.rng);
+        next.rng = reach.rng;
+        const distance = ROAM_MIN_DISTANCE
+          + reach.value * Math.max(0, room - ROAM_MIN_DISTANCE);
+        target = clampX(goLeft ? startX - distance : startX + distance);
         next.screen.flip = target < startX;
-        ms = Math.max(1, Math.round((distance / WALK_SPEED) * 1000));
+        // 时长按速度系数反比折算：同一段距离小跑最短、摇摆走最长。
+        ms = Math.max(1, Math.round(
+          (Math.abs(target - startX) / (WALK_SPEED * speedFactor)) * 1000,
+        ));
+      }
+      if (chosen.roam === true) {
+        const gap = drawRandom(next.rng);
+        next.rng = gap.rng;
+        next.roamReadyAt = t + ROAM_GAP_MIN_MS + Math.round(gap.value * ROAM_GAP_SPAN_MS);
       }
       putAction(next, chosen.action, t, t + ms, PRIORITY.ambient, 'ambient', target);
       next.lastAmbient = chosen.action;
@@ -629,7 +696,11 @@ export function tick(state, now) {
   if (!action || action.kind === 'idle') return next;
 
   const until = finite(action.until, 0);
-  if (action.kind === 'walk') {
+  // 2026-12-23 桌面漫步：walk + 4 段新移动片都走这套位移。速度 = WALK_SPEED ×
+  // ROAM_SPEED[kind]（与 ambient/request 的时长折算同一个系数）；「转向-原地转一圈」
+  // 不在表里，走下面通用的限时动作收尾。
+  const moveSpeed = ROAM_SPEED[action.kind];
+  if (moveSpeed !== undefined) {
     // R67：host 走路（from/to + ms）按 smoothstep 插值，路径可以是二维的。
     if (until > 0 && Number.isFinite(action.fromX) && Number.isFinite(action.fromY)
       && Number.isFinite(action.targetX) && Number.isFinite(action.targetY)) {
@@ -648,15 +719,15 @@ export function tick(state, now) {
 
     const dt = Math.max(0, t - finite(prev.t, t));
     const target = action.targetX;
+    const step = WALK_SPEED * moveSpeed * (dt / 1000);
     if (target !== null) {
       const dx = target - prev.screen.x;
-      const step = WALK_SPEED * (dt / 1000);
       if (Math.abs(dx) <= step || (until > 0 && t >= until)) {
         next.screen.x = clampX(target);
         if (action.source === 'ambient') {
           next.ambientReadyAt = Math.max(
             next.ambientReadyAt,
-            t + actionCooldown('walk'),
+            t + actionCooldown(action.kind),
           );
         }
         settle(next, t);
@@ -668,11 +739,11 @@ export function tick(state, now) {
 
     if (dt > 0) {
       const direction = prev.screen.flip ? -1 : 1;
-      next.screen.x = clampX(prev.screen.x + direction * WALK_SPEED * (dt / 1000));
+      next.screen.x = clampX(prev.screen.x + direction * WALK_SPEED * moveSpeed * (dt / 1000));
     }
     if (until > 0 && t >= until) {
       if (action.source === 'ambient') {
-        next.ambientReadyAt = Math.max(next.ambientReadyAt, t + actionCooldown('walk'));
+        next.ambientReadyAt = Math.max(next.ambientReadyAt, t + actionCooldown(action.kind));
       }
       settle(next, t);
     }
@@ -729,6 +800,7 @@ export function lifeDigest(state) {
     ]),
     q(s.userUntil),
     q(s.ambientReadyAt),
+    q(s.roamReadyAt),
     typeof s.lastAmbient === 'string' ? s.lastAmbient : '',
     seedValue(s.rng),
   ]);

@@ -8,6 +8,13 @@
 (function () {
   'use strict';
   const API = '/sharkpig-games';
+  // 位移动作：与 86-runtime-mount.js 的 SPG_MOVE_ACTIONS（core/life.js ROAM_SPEED 的键）同一套。
+  // 10Hz 快照之间用 100ms CSS transform 过渡补帧；「转向-原地转一圈」不位移，不在表里。
+  const MOVE_ACTIONS = ['walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进'];
+  const MOVE_TRANSITION_MS = 100;
+  function isMoveAction(action) {
+    return typeof action === 'string' && MOVE_ACTIONS.indexOf(action) >= 0;
+  }
   const stage = document.getElementById('stage');
   if (!stage) return;
   const nativeBridge = window.spgDesktop && window.spgDesktop.native ? window.spgDesktop : null;
@@ -541,7 +548,9 @@
       const pose = { x: Number(snap.pose.x), y: Number(snap.pose.y), scale: Number(snap.pose.scale), flip: snap.pose.flip === true };
       if (pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 && pose.scale > 0) {
         lastPose = pose;
-        try { renderer.setPose(pose); } catch { /* ignore */ }
+        // 位移动作给过渡；非移动（含刚离开移动动作）传 null 让 setPose 清掉旧 transition。
+        const moving = !!(snap.intent && isMoveAction(snap.intent.action));
+        try { renderer.setPose(pose, moving ? { transitionMs: MOVE_TRANSITION_MS } : null); } catch { /* ignore */ }
         if (drag) { drag.x = pose.x; drag.y = pose.y; drag.flip = pose.flip; }
       }
     }

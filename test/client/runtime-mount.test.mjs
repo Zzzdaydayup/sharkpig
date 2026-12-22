@@ -69,6 +69,9 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
     'isDefaultPose', 'placement', 'poseFromDelta', 'menuItems', 'viewport', 'normalizePose',
     'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'directFoodOverlay', 'speech', 'speechPlacement',
     'reactClip',
+    'actionMenuNames', 'actionMenuVisible', 'actionMenuLabel',
+    'isMoveAction',
+    'actionPreviewMs',
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
@@ -77,6 +80,19 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   assert.equal(M.reactClips.join(','), 'react,tilt,pat,hop,lookup,scratch,shy');
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
+});
+
+test('位移动作判定：walk + 4 段移动 clip 为真；转向/其他动作为假（两处特判统一）', () => {
+  assert.deepEqual([...M.moveActions], ['walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进']);
+  for (const action of ['walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进']) {
+    assert.equal(M.isMoveAction(action), true, action + ' 应判为位移动作');
+  }
+  for (const action of ['转向-原地转一圈', 'idle', 'react', 'aftertaste', 'sleep', '', null, undefined, 1]) {
+    assert.equal(M.isMoveAction(action), false, String(action) + ' 不应判为位移动作');
+  }
+  // 统一判定：syncPose 的过渡和 handle 的 10Hz 续期都不再单独写 === 'walk'。
+  assert.ok(!SOURCE.includes("snap.intent.action === 'walk'"), '不能残留只认 walk 的特判');
+  assert.ok(SOURCE.includes('spgMountIsMoveAction(snap.intent.action)'), '两处都要走统一判定');
 });
 
 test('buildId：读取 bundle 注入的 SPG_BUILD；没有注入（纯片段/旧产物）返回空串', () => {
@@ -528,6 +544,57 @@ test('menuItems：固定十项；旅行/打鲨猪/对话/设置/碎碎念/勿扰
   assert.deepEqual([...M.menuItems(true)], ['🍅 番茄钟', '🐷 猪猪食堂', '🍀 旅行', '🥊 打鲨猪', '💬 对话', '⚙ 设置', '🔕 勿扰：开', '🌀 碎碎念', '🎬 动作', '⌨️ 敲键盘模式']);
 });
 
+test('R70 动作菜单隐藏规则：状态/进食整组 + 两段回味隐藏；工作状态/点击回应/其他吃什么不受影响', () => {
+  // 机制键即使 label 将来被改也隐藏。
+  for (const name of ['sleep', 'eat', 'aftertaste']) {
+    assert.equal(M.actionMenuVisible(name, ''), false, name + ' 必须隐藏');
+  }
+  // 按 label 前缀分组：状态 / 进食 整组（含状态-好饱-*、状态-昏迷-*、进食-*）。
+  for (const label of ['状态-好饱-进入', '状态-好饱-循环', '状态-好饱-退出', '状态-昏迷-进入', '状态-昏迷-循环', '状态-昏迷-退出', '进食-快吃', '进食-张嘴接食', '进食-狼吞虎咽']) {
+    assert.equal(M.actionMenuVisible('unlisted-key', label), false, '按 label 也应隐藏：' + label);
+  }
+  // 「吃什么」组只隐藏两段回味，另外两段保留。
+  for (const label of ['吃什么-舔嘴回味', '吃什么-舔嘴回味-短']) {
+    assert.equal(M.actionMenuVisible('unlisted-key', label), false, '回味必须隐藏：' + label);
+  }
+  for (const label of ['吃什么-啃玉米', '吃什么-捧肚打嗝']) {
+    assert.equal(M.actionMenuVisible('unlisted-key', label), true, '不能误伤：' + label);
+  }
+  // 其他组不被隐藏：工作状态 / 点击回应 / 小动作 / 玩耍 / 碎碎念 / 番茄钟 …
+  for (const [name, label] of [
+    ['work', '工作状态-忙碌'], ['wait', '工作状态-等待'], ['react', '点击回应-挥手'], ['shy', '点击回应-害羞'],
+    ['stretch', '小动作-伸懒腰'], ['celebrate', '玩耍-鼓掌'], ['hop', '玩耍-原地蹦两下'],
+    ['idle', '待机'], ['walk', '移动-赶路'], ['悬空', '悬空'], ['番茄钟-站岗', '番茄钟-站岗'],
+  ]) assert.equal(M.actionMenuVisible(name, label), true, '不能误藏 ' + name + '/' + label);
+  // fight-* 战斗帧 / 空名永远不进菜单。
+  assert.equal(M.actionMenuVisible('fight-walk', 'fight-walk'), false);
+  assert.equal(M.actionMenuVisible('', '待机'), false);
+  assert.equal(M.actionMenuVisible(null), false);
+
+  // 真实 atlas：逐项独立判规则，可见项必须与规则完全一致（不写死总动作数，图集还在长）。
+  const visible = [...M.actionMenuNames(ATLAS.actions)];
+  const hidden = Object.keys(ATLAS.actions).filter((name) => {
+    const label = (ATLAS.actions[name] && ATLAS.actions[name].label) || name;
+    return name.startsWith('fight-') || label.startsWith('状态-') || label.startsWith('进食-')
+      || label === '吃什么-舔嘴回味' || label === '吃什么-舔嘴回味-短'
+      || name === 'sleep' || name === 'eat' || name === 'aftertaste';
+  });
+  assert.equal(new Set(visible).size, visible.length, '可见项不能重复');
+  for (const name of hidden) assert.ok(!visible.includes(name), '隐藏项混进了菜单：' + name);
+  for (const name of ['sleep', 'eat', 'aftertaste', '状态-好饱-循环', '状态-好饱-进入', '状态-好饱-退出', '状态-昏迷-进入', '状态-昏迷-退出', '进食-张嘴接食', '进食-狼吞虎咽', '吃什么-舔嘴回味']) {
+    assert.ok(hidden.includes(name), '当前图集应命中隐藏规则：' + name);
+    assert.ok(!visible.includes(name), '不应出现在可见项：' + name);
+  }
+  for (const name of ['work', 'wait', 'react', 'shy', 'idle', 'walk', 'lookup', '吃什么-啃玉米', '吃什么-捧肚打嗝', '工作状态-思考', '点击回应-比心']) {
+    assert.ok(visible.includes(name), '非受限动作不应被误藏：' + name);
+  }
+  assert.equal(visible.length + hidden.length, Object.keys(ATLAS.actions).length, '每个 action 不是可见就是隐藏');
+  // 入参异常退化为空菜单（openActionMenu 会直接 return），不抛。
+  assert.deepEqual([...M.actionMenuNames(null)], []);
+  assert.deepEqual([...M.actionMenuNames({})], []);
+  assert.deepEqual([...M.actionMenuNames({ only: { label: '状态-新' }, ok: { label: '小动作-新' } })], ['ok']);
+});
+
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
   assert.deepEqual({ ...M.normalizePose({ x: 0.2, y: 0.3, scale: 1.2, flip: true }) }, {
     x: 0.2, y: 0.3, scale: 1.2, flip: true,
@@ -643,6 +710,7 @@ function makeElement(tag) {
     getAttribute(name) {
       return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
     },
+    removeAttribute(name) { delete this.attrs[name]; },
     appendChild(child) {
       if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
       child.parentNode = this;
@@ -733,7 +801,7 @@ function makeMountHarness(options = {}) {
   let snapshot = { ok: true, enabled: false, reason: 'disabled' };
   let dnd = false;
   const failPic = options.failPic === true;
-  const atlas = { version: 1, pages: [], actions: {} };
+  const atlas = { version: 1, pages: [], actions: options.atlasActions || {} };
 
   const head = makeElement('head');
   const shadow = makeElement('shadow-root');
@@ -806,6 +874,7 @@ function makeMountHarness(options = {}) {
       if (rendererContainer && canvas.parentNode !== rendererContainer) rendererContainer.appendChild(canvas);
     },
     play(intent) { plays.push(intent); },
+    hasAction(name) { return typeof name === 'string' && name.length > 0; },
     setPose(pose, opts) { poses.push({ ...pose }); poseOpts.push(opts || null); },
     setOverlay(items) { overlays.push(items === null ? null : Array.from(items)); },
     bounds() { return { w: 319, h: 297, anchorX: 152.58, anchorY: 285, sourceW: 640, sourceH: 360, sourceAnchorX: 318.58, sourceAnchorY: 337 }; },
@@ -1404,6 +1473,107 @@ test('P2a 右键菜单：十项 / 从 /state 读 dnd / 点击 POST /menu/action 
   harness.cleanup();
 });
 
+test('R70 动作菜单 DOM：点「动作」只列过滤后的可见动作（真实 atlas），隐藏组不出现', async () => {
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { atlasActions: ATLAS.actions });
+  harness.inputHandler({ type: 'contextmenu', x: 600, y: 400 });
+  await harness.flush();
+  const menuEl = harness.shadow.querySelector('[data-spg-menu]');
+  assert.ok(menuEl, '右键菜单应打开');
+  const actionsItem = menuEl.children.find((c) => c.getAttribute && c.getAttribute('data-spg-menu-item') === 'actions');
+  assert.ok(actionsItem, '右键菜单里应有「🎬 动作」项');
+  assert.equal(actionsItem.textContent, '🎬 动作');
+  menuEl.getBoundingClientRect = () => ({ left: 100, top: 100, right: 290, bottom: 270 });
+  menuEl.dispatch('click', { target: actionsItem, preventDefault() {}, stopPropagation() {} });
+  await harness.flush();
+
+  const actionMenu = harness.shadow.querySelector('[data-spg-menu-actions]');
+  assert.ok(actionMenu, '点「动作」应打开动作菜单');
+  const all = [];
+  const collect = (node) => { for (const c of node.children || []) { all.push(c); collect(c); } };
+  collect(actionMenu);
+  const btns = all.filter((c) => c.attrs && c.attrs['data-spg-action'] !== undefined);
+  const visible = [...M.actionMenuNames(ATLAS.actions)];
+  // 菜单按 label 前缀分组排序（待机/小动作/工作状态/…），所以与 atlas key 顺序无关：比集合。
+  assert.deepEqual(
+    btns.map((b) => b.getAttribute('data-spg-action')).sort(),
+    visible.slice().sort(),
+    '菜单按钮应正好是过滤后的可见项（不多不少）',
+  );
+  for (const b of btns) {
+    const name = b.getAttribute('data-spg-action');
+    const label = b.getAttribute('data-spg-label');
+    assert.equal(M.actionMenuVisible(name, label), true, '菜单里不能有隐藏动作：' + name);
+    assert.ok(!['sleep', 'eat', 'aftertaste'].includes(name), '状态/进食/回味不在菜单：' + name);
+  }
+  assert.ok(btns.some((b) => b.getAttribute('data-spg-action') === 'work'), '工作状态等正常动作还在');
+  assert.ok(btns.some((b) => b.getAttribute('data-spg-action') === 'react'), '点击回应还在');
+  assert.ok(btns.some((b) => b.getAttribute('data-spg-action') === '吃什么-啃玉米'), '「吃什么」组其他动作还在');
+  const title = all.find((c) => c.className === 'spg-menu-title');
+  assert.ok(title, '动作菜单要有标题');
+  assert.equal(title.textContent, '动作 · ' + visible.length + ' 段', '标题段数 = 过滤后可见数');
+  const groups = all.filter((c) => c.className === 'spg-menu-group').map((c) => c.textContent);
+  assert.ok(!groups.includes('状态') && !groups.includes('进食'), '隐藏组的组头也不能出现');
+  assert.ok(groups.includes('工作状态') && groups.includes('点击回应') && groups.includes('吃什么'), '其他分组不能误藏');
+  harness.cleanup();
+});
+
+test('R70 动作预览时长：按 atlas frames/fps（≥4s），老七拳 4.375s 不再在 4s 被截断', async () => {
+  // 纯函数：短片段保底 4000ms；长片段按 frames/fps + 100ms 余量。
+  assert.equal(M.actionPreviewMs({ frames: new Array(48), fps: 24 }), 4000, '短片段仍保底 4000ms');
+  assert.equal(M.actionPreviewMs(null), 4000, '缺 entry 退回 4000ms');
+  assert.equal(M.actionPreviewMs({}), 4000, '缺 frames 退回 4000ms');
+  const laoqi = ATLAS.actions['老七拳'];
+  assert.ok(laoqi, '当前图集应有老七拳');
+  const duration = Math.ceil(laoqi.frames.length / laoqi.fps * 1000);
+  const hold = M.actionPreviewMs(laoqi);
+  assert.equal(hold, Math.max(4000, duration + 100), '预览时长 = max(4000, 片段长 + 100ms)');
+  assert.ok(hold >= duration + 100 && hold > 4000, '老七拳 4.375s 必须超过 4s 保底');
+  for (const [name, entry] of Object.entries(ATLAS.actions)) {
+    if (!entry || !Array.isArray(entry.frames) || !entry.frames.length) continue;
+    assert.ok(M.actionPreviewMs(entry) >= 4000, name + ' 预览时长应 ≥ 4000ms');
+  }
+
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { atlasActions: ATLAS.actions });
+  harness.inputHandler({ type: 'contextmenu', x: 600, y: 400 });
+  await harness.flush();
+  const menuEl = harness.shadow.querySelector('[data-spg-menu]');
+  assert.ok(menuEl, '右键菜单应打开');
+  const actionsItem = menuEl.children.find((c) => c.getAttribute && c.getAttribute('data-spg-menu-item') === 'actions');
+  assert.ok(actionsItem, '右键菜单里应有「🎬 动作」项');
+  menuEl.getBoundingClientRect = () => ({ left: 100, top: 100, right: 290, bottom: 270 });
+  menuEl.dispatch('click', { target: actionsItem, preventDefault() {}, stopPropagation() {} });
+  await harness.flush();
+  const actionMenu = harness.shadow.querySelector('[data-spg-menu-actions]');
+  assert.ok(actionMenu, '点「动作」应打开动作菜单');
+  const all = [];
+  const collect = (node) => { for (const c of node.children || []) { all.push(c); collect(c); } };
+  collect(actionMenu);
+  const laoqiBtn = all.find((c) => c.attrs && c.attrs['data-spg-action'] === '老七拳');
+  assert.ok(laoqiBtn, '动作菜单里应有老七拳');
+  const playsBefore = harness.plays.length;
+  actionMenu.dispatch('click', { target: laoqiBtn, preventDefault() {}, stopPropagation() {} });
+  await harness.flush();
+
+  assert.equal(harness.plays.length, playsBefore + 1, '点老七拳只本地预览一次');
+  assert.equal(harness.plays.at(-1).action, '老七拳');
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '预览中 stage 带 data-spg-preview 标记');
+  assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '选动作后菜单关闭');
+
+  // 原实现 4s 到点就回 intent 并把最后 ~0.375s 截掉；现在到 4000ms 仍在预览。
+  for (let i = 0; i < 40; i += 1) await harness.step(100);
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '4000ms 时仍在预览：老七拳不能被 4s 截断');
+  assert.equal(harness.plays.length, playsBefore + 1, '4000ms 时还没有重播宿主 intent');
+  await harness.step(300);   // 4300ms：仍短于 4375ms 片段时长
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '4300ms 仍在预览（片段 4375ms）');
+
+  // 超过 holdMs 后自动回到当前 intent（idle），并清掉预览标记。
+  await harness.step(300);   // 4600ms > hold(4475ms)
+  assert.equal(harness.shadow.querySelector('[data-spg-preview]'), null, '预览结束后清掉 data-spg-preview');
+  assert.equal(harness.plays.length, playsBefore + 2, '预览结束后回播当前 intent');
+  assert.equal(harness.plays.at(-1).action, 'idle', '结束回到当前 intent');
+  harness.cleanup();
+});
+
 test('P2b 打鲨猪菜单：不 POST 宿主、同一 renderer 进入游戏；游戏态忽略宿主快照；退出恢复', async () => {
   let layerOptions = null;
   let destroyed = 0;
@@ -1644,25 +1814,43 @@ test('R4.4b 轮询退避：3s 无新 play key → 4Hz；key 变化 → 恢复 10
   harness.cleanup();
 });
 
-test('走位平滑：walk 超过 3s 仍保持 10Hz 轮询；setPose 带 100ms 过渡，结束后清掉', async () => {
-  const harness = await startEnabled({ rev: 1, action: 'walk', at: 5000, mood: 'ok' });
-  const runtimeFetches = () => harness.fetches.filter((url) => url.endsWith('/runtime')).length;
-  harness.setSnapshot(enabledSnapshot({ rev: 2, action: 'walk', at: 5000, mood: 'ok' }));
-  for (let i = 0; i < 35; i += 1) await harness.step(100);   // 越过 3s idle 阈值
+test('走位平滑：5 个移动 clip 超过 3s 仍保持 10Hz 轮询；setPose 带 100ms 过渡，结束后清掉', async () => {
+  const moveClips = ['walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进'];
+  assert.deepEqual([...M.moveActions], moveClips, '统一位移动作表 = walk + 4 段移动 clip');
+  for (const action of moveClips) {
+    const harness = await startEnabled({ rev: 1, action, at: 5000, mood: 'ok' });
+    const runtimeFetches = () => harness.fetches.filter((url) => url.endsWith('/runtime')).length;
+    harness.setSnapshot(enabledSnapshot({ rev: 2, action, at: 5000, mood: 'ok' }));
+    for (let i = 0; i < 35; i += 1) await harness.step(100);   // 越过 3s idle 阈值
 
+    const before = runtimeFetches();
+    for (let i = 0; i < 10; i += 1) await harness.step(100);
+    const after = runtimeFetches();
+    assert.ok(after - before >= 8, action + ' 期间 1s 仍应约 10 次轮询（不降到 4Hz），实际 ' + (after - before));
+    assert.equal(
+      harness.poseOpts.at(-1) && harness.poseOpts.at(-1).transitionMs,
+      100,
+      action + ' 期每次 setPose 带 100ms 过渡',
+    );
+
+    harness.setSnapshot(enabledSnapshot({ rev: 3, action: 'idle', at: 6000, mood: 'ok' }));
+    await harness.step(100);
+    assert.equal(harness.poseOpts.at(-1), null, action + ' 结束后下一次 setPose 必须清掉过渡');
+    harness.cleanup();
+  }
+});
+
+test('转向-原地转一圈不位移：setPose 不带过渡，3s 后照常退避 4Hz', async () => {
+  const harness = await startEnabled({ rev: 1, action: '转向-原地转一圈', at: 5000, mood: 'ok' });
+  const runtimeFetches = () => harness.fetches.filter((url) => url.endsWith('/runtime')).length;
+  await harness.step(100);
+  assert.equal(harness.poseOpts.at(-1), null, '转向动作的 setPose 不能带过渡');
+  for (let i = 0; i < 35; i += 1) await harness.step(100);   // 越过 3s idle 阈值
   const before = runtimeFetches();
   for (let i = 0; i < 10; i += 1) await harness.step(100);
   const after = runtimeFetches();
-  assert.ok(after - before >= 8, 'walk 期间 1s 仍应约 10 次轮询（不降到 4Hz），实际 ' + (after - before));
-  assert.equal(
-    harness.poseOpts.at(-1) && harness.poseOpts.at(-1).transitionMs,
-    100,
-    'walk 期每次 setPose 带 100ms 过渡',
-  );
-
-  harness.setSnapshot(enabledSnapshot({ rev: 3, action: 'idle', at: 6000, mood: 'ok' }));
-  await harness.step(100);
-  assert.equal(harness.poseOpts.at(-1), null, 'walk 结束后下一次 setPose 必须清掉过渡');
+  assert.ok(after - before <= 5, '转向不续 10Hz：3s 后应退避 4Hz，实际 ' + (after - before));
+  assert.equal(harness.poseOpts.at(-1), null, '转向期间 setPose 仍不带过渡');
   harness.cleanup();
 });
 

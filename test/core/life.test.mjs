@@ -7,6 +7,9 @@ import {
   FEATURE_PRIORITY,
   FULL_MOOD_ACTION,
   PRIORITY,
+  ROAM_MIN_DISTANCE,
+  ROAM_SPEED,
+  WALK_SPEED,
   canReplace,
   cloneLife,
   createLife,
@@ -17,14 +20,21 @@ import {
 import { deriveIntent } from '../../core/intent.js';
 
 const MIN = 60 * 1000;
+const ROAM_MOVE_CLIPS = ['walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进'];
+const ROAM_ACTIONS = [...ROAM_MOVE_CLIPS, '转向-原地转一圈'];
 
 function ambientAt(now, seed = 1) {
   return reduce(createLife({ now: 0, seed }), { type: 'ambient/request' }, now);
 }
 
-function findAmbient(now, wanted, from = 1, limit = 1000, accept = () => true) {
+/** 把漫步就绪钟推到很晚：只观察非 roam 的空闲抽签（stretch / 小动作）。 */
+function quietAmbientAt(now, seed = 1) {
+  return reduce({ ...createLife({ now: 0, seed }), roamReadyAt: 99 * MIN }, { type: 'ambient/request' }, now);
+}
+
+function findAmbient(now, wanted, from = 1, limit = 1000, accept = () => true, at = ambientAt) {
   for (let seed = from; seed <= limit; seed += 1) {
-    const state = ambientAt(now, seed);
+    const state = at(now, seed);
     if (state.action.kind === wanted && accept(state)) return { seed, state };
   }
   throw new Error(`no ambient seed for ${wanted}`);
@@ -58,6 +68,7 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
     features: {},
     userUntil: 0,
     ambientReadyAt: 0,
+    roamReadyAt: 30 * 1000,
     lastAmbient: '',
     rng: 1,
   });
@@ -68,6 +79,7 @@ test('createLife 给出冻结形状、默认值与可直接序列化的 PRNG', (
   assert.equal(later.action.until, 0);
   assert.equal(later.action.targetX, null);
   assert.equal(later.ambientReadyAt, 0);
+  assert.equal(later.roamReadyAt, 5000 + 30 * 1000, 'roamReadyAt = 创建时刻 + 首次漫步等待 30s');
   assert.equal(later.rng, 0);
   assert.equal(Number.isInteger(later.rng), true);
 });
@@ -364,16 +376,22 @@ test('限时动作到期回 idle；work/wait 不设硬到期，只能由 termina
 });
 
 test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却结束时出手', () => {
-  // 最短行为门槛 30s：10s 时空闲不够，一次也不该出手。
+  // 10s：最短小动作门槛 25s 未到，roam 也还没到点（roamReadyAt=30s）→ 不该出手。
   const early = reduce(createLife({ now: 0 }), { type: 'ambient/request' }, 10 * 1000);
   assert.equal(early.action.kind, 'idle');
   assert.equal(early.rev, 1, '不满足条件也推进 rev，但不改动作');
 
-  // 61s：scratch(25s)/shake(35s)/pat(45s)/lookup(55s) 已可选；wander/stretch 仍不够。
+  // 25s：scratch(25s) 刚好满足 minIdle，roamReadyAt(30s) 还没到 → 只能抽小动作。
+  const small = reduce(createLife({ now: 0, seed: 1 }), { type: 'ambient/request' }, 25 * 1000);
+  assert.equal(small.action.kind, 'scratch', '25s 时只有 scratch 满足 minIdle');
+  assert.equal(small.action.source, 'ambient');
+  assert.equal(small.action.until - 25 * 1000, 3000, '小动作仍是 3s 通用时长');
+
+  // 61s：roamReadyAt(30s) 已到，idleFor(61s) ≥ 15s → ambient 只在 roam 族里按 weight 抽。
   const first = reduce(createLife({ now: 0, seed: 1 }), { type: 'ambient/request' }, 61 * 1000);
   assert.notEqual(first.action.kind, 'idle', '61s 应能自主找事');
   assert.equal(first.action.source, 'ambient');
-  assert.ok(['scratch', 'shake', 'pat', 'lookup'].includes(first.action.kind), '61s 只能选短间隔小动作');
+  assert.ok(ROAM_ACTIONS.includes(first.action.kind), '61s 已进入 roam 就绪钟的回合');
 
   const busy = reduce(createLife({ now: 0 }), {
     type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
@@ -384,9 +402,20 @@ test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却�
   const clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 10 * MIN);
   const afterClick = reduce(clicked, { type: 'ambient/request' }, 10 * MIN + 10);
   assert.equal(afterClick.action.kind, 'react');
+
+  // 用户窗口（userUntil）内即使 roamReadyAt 早就到点，也不能 roam。
+  let gated = reduce(createLife({ now: 0, seed: 1 }), { type: 'user/click' }, 40 * 1000);
+  gated = tick(gated, 42 * 1000);   // react 2s 结束 → idle（userUntil=48s）
+  assert.equal(gated.action.kind, 'idle');
+  assert.equal(reduce(gated, { type: 'ambient/request' }, 47 * 1000).action.kind, 'idle', 'userUntil 内不 ambient');
+  // 48s 用户窗口放开时 idleFor 才 6s（< ROAM_MIN_IDLE 15s）→ 仍然 idle；
+  // 57s idleFor=15s → roam 就绪钟放行，马上 roam。
+  assert.equal(reduce(gated, { type: 'ambient/request' }, 48 * 1000).action.kind, 'idle');
+  const roamAfterUser = reduce(gated, { type: 'ambient/request' }, 57 * 1000);
+  assert.ok(ROAM_ACTIONS.includes(roamAfterUser.action.kind), '安静 15s 后 roam 就绪');
 });
 
-test('wander：目标在 0.08..0.92，0.12/s 移动，到达回 idle，flip 表示方向', () => {
+test('wander：目标在 0.08..0.92 且有实际距离，0.12/s 走完，flip 表示方向', () => {
   const found = findAmbient(10 * MIN, 'walk', 1, 1000, (s) => s.action.until - 10 * MIN > 2000);
   let state = found.state;
   assert.equal(state.action.source, 'ambient');
@@ -396,13 +425,19 @@ test('wander：目标在 0.08..0.92，0.12/s 移动，到达回 idle，flip 表�
   const targetX = state.action.targetX;
   assert.ok(Number.isFinite(targetX));
   assert.ok(targetX >= 0.08 && targetX <= 0.92);
+  const distance = Math.abs(targetX - startX);
+  assert.ok(distance >= ROAM_MIN_DISTANCE - 1e-9, `目标必须走出实际距离（>= ${ROAM_MIN_DISTANCE}），实际 ${distance}`);
   assert.ok(until - 10 * MIN > 2000, '选一个距离足够长的种子，方便观察中途位移');
   const direction = state.screen.flip ? -1 : 1;
-  assert.equal(state.screen.flip, direction < 0);
+  assert.equal(state.screen.flip, targetX < startX, 'flip=true 朝左走，false 朝右走');
+  assert.ok(
+    Math.abs((until - 10 * MIN) - (distance / (WALK_SPEED * ROAM_SPEED.walk)) * 1000) <= 1,
+    '时长 = 距离 / (WALK_SPEED × walk 系数)',
+  );
 
   state = tick(state, 10 * MIN + 500);
   assert.equal(state.action.kind, 'walk');
-  assert.ok(Math.abs(state.screen.x - (startX + direction * 0.12 * 0.5)) < 1e-9);
+  assert.ok(Math.abs(state.screen.x - (startX + direction * WALK_SPEED * 0.5)) < 1e-9);
 
   state = tick(state, until);
   assert.equal(state.action.kind, 'idle');
@@ -411,7 +446,9 @@ test('wander：目标在 0.08..0.92，0.12/s 移动，到达回 idle，flip 表�
   assert.ok(Math.abs(state.screen.x - targetX) < 1e-6, '最终 x 必须落到 targetX');
   assert.ok(state.screen.x >= 0.08 && state.screen.x <= 0.92);
   assert.equal(state.screen.flip, direction < 0, '到达后保留朝向');
-  assert.ok(state.ambientReadyAt >= until + 15 * MIN, 'ambientReadyAt 带 wander 的 15 分钟冷却');
+  assert.equal(state.ambientReadyAt, until + 45 * 1000, 'walk 演完记 45s ambient 冷却');
+  assert.ok(state.roamReadyAt >= 10 * MIN + 60 * 1000 && state.roamReadyAt <= 10 * MIN + 90 * 1000,
+    '下一次 roam 在 60–90s 后就绪');
 });
 
 test('click 打断 walk 时也要记 ambient 冷却', () => {
@@ -419,7 +456,7 @@ test('click 打断 walk 时也要记 ambient 冷却', () => {
   const clicked = reduce(walk, { type: 'user/click' }, 10 * MIN + 1000);
   assert.equal(clicked.action.kind, 'react');
   assert.ok(
-    clicked.ambientReadyAt >= 10 * MIN + 1000 + 15 * MIN,
+    clicked.ambientReadyAt >= 10 * MIN + 1000 + 45 * 1000,
     'walk 被 click 顶掉也要从打断时刻开始冷却',
   );
 
@@ -429,23 +466,25 @@ test('click 打断 walk 时也要记 ambient 冷却', () => {
   assert.equal(blocked.action.kind, 'idle', '冷却没结束不能再走');
 });
 
-test('wander 冷却结束前不会再被选中，结束后可以再走', () => {
+test('walk 冷却结束前不会再出手，结束后回到小动作抽签', () => {
   const found = findAmbient(10 * MIN, 'walk');
-  let state = tick(found.state, found.state.action.until);
+  const state = tick(found.state, found.state.action.until);
   const idleAt = state.action.startedAt;
   const cooldownEnd = state.ambientReadyAt;
   assert.equal(state.action.until, 0);
-  assert.ok(cooldownEnd >= idleAt + 15 * MIN);
+  assert.equal(cooldownEnd, idleAt + 45 * 1000, 'walk 冷却 45s 从演完那一刻起算');
 
   const blocked = reduce(state, { type: 'ambient/request' }, cooldownEnd - 1);
   assert.equal(blocked.action.kind, 'idle');
 
   const again = reduce(state, { type: 'ambient/request' }, cooldownEnd);
-  assert.notEqual(again.action.kind, 'idle', '10 分钟 idle 已满足，冷却也结束');
+  assert.notEqual(again.action.kind, 'idle', '冷却结束，空闲抽签重新打开');
+  assert.notEqual(again.action.kind, 'walk', '刚演完的 walk 不能马上连播');
 });
 
 test('stretch 冷却写在 ambientReadyAt，冷却后只有满足 minIdle 的行为可选', () => {
-  const found = findAmbient(30 * MIN, 'stretch');
+  // 把 roam 就绪钟推到 99 分钟：这里只观察非 roam 的空闲抽签。
+  const found = findAmbient(30 * MIN, 'stretch', 1, 1000, () => true, quietAmbientAt);
   let state = tick(found.state, found.state.action.until);
   assert.equal(state.action.kind, 'idle');
   const coolUntil = state.ambientReadyAt;
@@ -461,7 +500,7 @@ test('stretch 冷却写在 ambientReadyAt，冷却后只有满足 minIdle 的行
 });
 
 test('ambient 到期晚 tick：冷却从实际 tick 时刻起算，不提前结束', () => {
-  const found = findAmbient(30 * MIN, 'stretch');
+  const found = findAmbient(30 * MIN, 'stretch', 1, 1000, () => true, quietAmbientAt);
   const until = found.state.action.until;
   const late = until + 10 * MIN;
   const state = tick(found.state, late);
@@ -474,27 +513,28 @@ test('ambient 到期晚 tick：冷却从实际 tick 时刻起算，不提前结�
   assert.notEqual(allowed.action.kind, 'idle');
 });
 
-test('ambient 按 weight 选：样本里 stretch 明显多于 wander，且两者都出现', () => {
-  let stretch = 0;
-  let walk = 0;
+test('roam 按 weight 抽：400 个种子里五段移动片 + 原地转圈都出现，walk/小跑最多', () => {
+  const count = {};
   for (let seed = 1; seed <= 400; seed += 1) {
-    const state = ambientAt(30 * MIN, seed);
-    if (state.action.kind === 'stretch') stretch += 1;
-    if (state.action.kind === 'walk') walk += 1;
+    const state = ambientAt(10 * MIN, seed);
+    assert.ok(ROAM_ACTIONS.includes(state.action.kind), '10 分钟时 roam 已就绪，只在 roam 族里抽');
+    count[state.action.kind] = (count[state.action.kind] || 0) + 1;
   }
-  assert.ok(stretch > 0 && walk > 0);
-  assert.ok(stretch > walk, `stretch=${stretch} wander=${walk}`);
+  for (const clip of ROAM_ACTIONS) assert.ok(count[clip] > 0, '没抽到：' + clip);
+  assert.ok(count.walk > count['移动-摇摆走'] && count.walk > count['移动-滑行'], 'weight 3 > 2');
+  assert.ok(count['移动-小跑'] > count['移动-蹦跳前进'], 'weight 3 > 2');
 });
 
 test('ambient 不连续演同一段：上一段还在可选池里时也必须换一段', () => {
-  // 61s 时 scratch/shake/pat/lookup 都满足 minIdle；把 lastAmbient 设成 scratch，
-  // 抽签必须把它排除（否则用户会看到同一段小动作连播）。
-  const seeded = { ...createLife({ now: 0, seed: 1 }), lastAmbient: 'scratch' };
+  // 61s 时 roam 已就绪，抽签池是 6 个 roam 动作；把 lastAmbient 设成 walk，
+  // 抽签必须把 walk 排除（否则会连播同一段）。
+  const seeded = { ...createLife({ now: 0, seed: 1 }), lastAmbient: 'walk' };
   const next = reduce(seeded, { type: 'ambient/request' }, 61 * 1000);
-  assert.notEqual(next.action.kind, 'scratch');
+  assert.ok(ROAM_ACTIONS.includes(next.action.kind));
+  assert.notEqual(next.action.kind, 'walk', '上一段 walk 还在池里也必须换一段');
   assert.equal(next.lastAmbient, next.action.kind, '选中后要记住这一段');
 
-  // 真实序列：一段演完 + 冷却结束 → 下一次不可能还是同一段。
+  // 真实序列：61s 的 roam 演完 + 45s ambient 冷却 → 下一段不是 idle，也不能同名。
   let state = reduce(createLife({ now: 0, seed: 3 }), { type: 'ambient/request' }, 61 * 1000);
   const first = state.action.kind;
   state = tick(state, state.action.until);
@@ -546,7 +586,7 @@ test('action/end 走 settle：无 work 回 idle，有 work 回 work；ambient �
   const walk = findAmbient(10 * MIN, 'walk').state;
   const ended = reduce(walk, { type: 'action/end' }, 10 * MIN + 1000);
   assert.equal(ended.action.kind, 'idle');
-  assert.ok(ended.ambientReadyAt >= 10 * MIN + 1000 + 15 * MIN);
+  assert.ok(ended.ambientReadyAt >= 10 * MIN + 1000 + 45 * 1000);
   assert.equal(ended.action.until, 0);
 });
 
@@ -577,6 +617,7 @@ test('cloneLife 深拷贝；改副本不会影响原件，digest 保持不变', 
   copy.work.state = 'error';
   copy.work.task = 'changed';
   copy.ambientReadyAt = 123;
+  copy.roamReadyAt = 456;
   copy.rng = 0;
   copy.rev = 999;
   assert.equal(state.action.kind, 'work');
@@ -585,6 +626,7 @@ test('cloneLife 深拷贝；改副本不会影响原件，digest 保持不变', 
   assert.equal(state.screen.x, 0.5);
   assert.equal(state.work.state, 'working');
   assert.equal(state.ambientReadyAt, 0);
+  assert.equal(state.roamReadyAt, 30 * 1000, '改副本的 roamReadyAt 不影响原件');
   assert.equal(state.rng, 7);
   assert.equal(state.rev, 2);
   assert.notEqual(lifeDigest(state), lifeDigest(copy));
@@ -598,6 +640,7 @@ test('lifeDigest 对同状态稳定，对 rev/t/动作/rng 敏感', () => {
   assert.notEqual(lifeDigest(a), lifeDigest({ ...a, t: 6 }));
   assert.notEqual(lifeDigest(a), lifeDigest({ ...a, rng: 4 }));
   assert.notEqual(lifeDigest(a), lifeDigest({ ...a, ambientReadyAt: 1 }));
+  assert.notEqual(lifeDigest(a), lifeDigest({ ...a, roamReadyAt: 1 }));
   assert.notEqual(lifeDigest(a), lifeDigest({
     ...a,
     action: { ...a.action, targetX: 0.7 },
@@ -635,6 +678,7 @@ test('reduce/tick 每次推进 rev 与 t；idle 拍不改变动作', () => {
     'idle', 'walk', 'eat', DIRECT_EAT_ACTION, 'stretch', 'sleep', 'react', 'work', 'wait', 'celebrate',
     'scratch', 'pat', 'shake', 'lookup', 'hop', 'aftertaste',
     FULL_MOOD_ACTION,
+    '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈',
   ]);
 });
 

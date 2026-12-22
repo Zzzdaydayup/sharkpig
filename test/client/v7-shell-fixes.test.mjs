@@ -88,3 +88,18 @@ test('V7 桌面浮窗出门木牌可拖动：pointer 拖动 + 本机记忆 + 双
   assert.ok(DESKTOP.includes('window.localStorage.setItem(DSIGN_KEY'), '桌面木牌位置记忆');
   assert.ok(DESKTOP.includes('ev.stopPropagation()'), '拖木牌不能带动整个桌面窗/宠物');
 });
+
+test('桌面浮窗位移动作同步：与 86 同一套 5 个 move clips，apply 的 setPose 带 100ms 过渡/非移动清空', () => {
+  const m = /const MOVE_ACTIONS = (\[[^\]]*\]);/.exec(DESKTOP);
+  assert.ok(m, 'desktop 要有 MOVE_ACTIONS 表');
+  const list = JSON.parse(m[1].replace(/'/g, '"'));
+  assert.deepEqual(list, [...M.moveActions], 'desktop 与 86 的位移动作表必须一致（walk + 4 段移动 clip）');
+  assert.ok(!list.includes('转向-原地转一圈'), '转向不位移，不能进过渡表');
+  assert.ok(DESKTOP.includes('const MOVE_TRANSITION_MS = 100;'), '过渡时长 100ms（与 86 的 SPG_WALK_SMOOTH_MS 一致）');
+  assert.ok(DESKTOP.includes('function isMoveAction(action)'), '桌面窗要抽统一的 isMoveAction 判定');
+  assert.ok(DESKTOP.includes('const moving = !!(snap.intent && isMoveAction(snap.intent.action));'), 'apply 按 snap.intent.action 判位移动作');
+  assert.ok(DESKTOP.includes('renderer.setPose(pose, moving ? { transitionMs: MOVE_TRANSITION_MS } : null);'), '移动带过渡，非移动（含离开移动动作）传 null 清掉');
+  assert.ok(!DESKTOP.includes("=== 'walk'"), '桌面窗不能残留只认 walk 的特判');
+  // 拖拽/抛出的 setPose 仍不传 opts（setPose 会立刻清过渡，不拖慢跟手）。
+  assert.ok(DESKTOP.includes('try { renderer.setPose(lastPose); } catch { /* ignore */ }'));
+});

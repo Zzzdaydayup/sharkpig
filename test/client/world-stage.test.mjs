@@ -38,8 +38,12 @@ test('源码守卫：88 用真实 /runtime/atlas 动作图集，不是静态贴�
   const at = SRC_88.indexOf('const V5W_ATLAS_ACTIONS = [');
   assert.ok(at >= 0, '应有 V5W_ATLAS_ACTIONS 加载表');
   const atlasList = SRC_88.slice(at, SRC_88.indexOf('];', at));
-  for (const act of ['idle', 'walk', 'react', 'hop', 'shy', 'lookup', 'sleep', 'eat', 'celebrate', 'work', 'wait', 'aftertaste']) {
+  for (const act of ['idle', 'walk', 'react', 'hop', 'shy', 'lookup', 'celebrate', 'work', 'wait']) {
     assert.ok(atlasList.includes("'" + act + "'"), '动作表应包含 ' + act);
+  }
+  // 系统专属动作（状态/进食整组 + 两段回味）不进加载表：随机池里已经不用它们。
+  for (const act of ['sleep', 'eat', 'aftertaste']) {
+    assert.ok(!atlasList.includes("'" + act + "'"), '加载表不应再有系统专属动作 ' + act);
   }
   // V7：atlas 已有的 4 个移动片段 + 原地转圈都必须进加载表（引擎才会预加载并播放）
   for (const clip of ['移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈']) {
@@ -218,7 +222,7 @@ test('vm 冒烟：SPG_WORLD_STAGE 导出完整（供测试/预览/坐标表）',
   assert.ok(W && typeof W === 'object', '应挂 globalThis.SPG_WORLD_STAGE');
   for (const key of ['ANCHORS', 'HOTSPOTS', 'PROPS', 'ART', 'SSR_IDS', 'SR_IDS', 'R_IDS', 'chooseNext', 'frameIndex',
     'drawPigFrame', 'normalizePostcards', 'normalizeCharms', 'charmLayout', 'daypartForHour', 'expectedHotspotIds',
-    'ATLAS_ACTIONS', 'MOVE_CLIPS', 'MOVE_SPEED', 'MOVE_RATE', 'WALKABLE', 'WALK_AVOID', 'WALK_HUBS',
+    'ATLAS_ACTIONS', 'HIDDEN_ACTS', 'isHiddenAct', 'randomActs', 'MOVE_CLIPS', 'MOVE_SPEED', 'MOVE_RATE', 'WALKABLE', 'WALK_AVOID', 'WALK_HUBS',
     'ROAM_WEIGHT', 'ROAM_CHAIN_WEIGHT', 'ROAM_MIN_DIST', 'ROAM_ACTS', 'ROAM_DWELL_MIN', 'ROAM_DWELL_MAX',
     'BURST_CHANCE', 'BURST_COOLDOWN', 'BURST_KINDS', 'BURST_CLIPS', 'BURST_MIN_DIST',
     'roamPoint', 'callPoint', 'roamDwellMs', 'moveClip', 'moveMs', 'burstKind', 'planRoute', 'routeLen', 'routePos']) {
@@ -240,7 +244,7 @@ test('锚点：room ≥5（+墙/包裹 2 个状态位）、garden ≥4、post 1�
   for (const a of all) {
     assert.ok(a.x >= 0 && a.x <= 100 && a.y >= 0 && a.y <= 100, a.id + ' 坐标越界');
     assert.ok(Array.isArray(a.acts) && a.acts.length > 0, a.id + ' 要有活动');
-    for (const act of a.acts) assert.ok(W.POKE_ACTS.concat(['idle', 'lookup', 'work', 'sleep', 'wait', 'eat', 'hop', 'react', 'shy', 'celebrate', 'aftertaste']).includes(act), a.id + ' 的 activity 不在图集动作表: ' + act);
+    for (const act of a.acts) assert.ok(W.ATLAS_ACTIONS.includes(act), a.id + ' 的 activity 不在图集动作表: ' + act);
   }
   // 新图 fg：左下椅背 x0–17%/y81–100%、右下大叶 x89–100%/y82–100% —— 猪的脚底不能落在这些区域
   for (const a of W.ANCHORS.room) {
@@ -252,8 +256,11 @@ test('锚点：room ≥5（+墙/包裹 2 个状态位）、garden ≥4、post 1�
   const roomActs = new Set(W.ANCHORS.room.flatMap((a) => a.acts));
   assert.ok(roomActs.size >= 5, 'room 应有 ≥5 种活动，现有 ' + [...roomActs].join(','));
   const allActs = new Set([...W.ANCHORS.room, ...W.ANCHORS.garden, ...W.ANCHORS.post].flatMap((a) => a.acts));
-  for (const act of ['lookup', 'work', 'sleep', 'eat', 'celebrate', 'wait', 'aftertaste', 'hop']) {
+  for (const act of ['lookup', 'work', 'celebrate', 'wait', 'hop']) {
     assert.ok(allActs.has(act), '站位活动表应覆盖图集动作 ' + act);
+  }
+  for (const act of ['sleep', 'eat', 'aftertaste']) {
+    assert.ok(!allActs.has(act), '站位活动表不应再有系统专属动作 ' + act);
   }
   // 站位 x 不能压住门/桌等热点主体区域之外的古怪位置（在画面中段的可行走带里）
   for (const a of W.ANCHORS.room) assert.ok(a.x >= 20 && a.x <= 80, a.id + ' 应避开左右两角前景');
@@ -466,6 +473,46 @@ test('V7 选路 chooseNext：首站/包裹/明信片优先；按权重在锚点�
   assert.equal(W.startAnchor('garden').id, 'gate');
   assert.equal(W.startAnchor('post').id, 'counter');
   assert.ok(W.anchorAt('room', 'window').x === 37);
+});
+
+test('V5 随机池同步：状态/进食整组 + 两段回味不进 ATLAS_ACTIONS / ROAM_ACTS / 锚点 acts，空池有兜底', () => {
+  const forbidden = new Set([
+    'sleep', 'eat', 'aftertaste',
+    '状态-好饱-循环', '状态-好饱-进入', '状态-好饱-退出',
+    '状态-昏迷-进入', '状态-昏迷-退出',
+    '进食-张嘴接食', '进食-狼吞虎咽', '吃什么-舔嘴回味',
+  ]);
+  // 隐藏规则本身（与 86 的动作菜单共用同一套动作集合）。
+  for (const act of forbidden) assert.ok(W.isHiddenAct(act), '应判为系统专属动作：' + act);
+  for (const act of ['idle', 'walk', 'lookup', 'work', 'wait', 'hop', 'react', 'shy', 'celebrate', '吃什么-啃玉米', '吃什么-捧肚打嗝']) {
+    assert.ok(!W.isHiddenAct(act), '不能误伤非受限动作：' + act);
+  }
+  // 加载表 / 漫游池 / 所有锚点 acts 都不得混入系统专属动作。
+  for (const act of W.ATLAS_ACTIONS) assert.ok(!forbidden.has(act), 'ATLAS_ACTIONS 不能含系统专属动作：' + act);
+  assert.ok(W.ROAM_ACTS.length > 0, 'ROAM_ACTS 不能为空（pickFrom 会取到 undefined）');
+  for (const act of W.ROAM_ACTS) assert.ok(!forbidden.has(act), 'ROAM_ACTS 不能含系统专属动作：' + act);
+  const anchors = [...W.ANCHORS.room, ...W.ANCHORS.garden, ...W.ANCHORS.post, W.ROOM_SPECIAL.wall, W.ROOM_SPECIAL.parcel];
+  for (const a of anchors) {
+    assert.ok(Array.isArray(a.acts) && a.acts.length > 0, a.id + ' 的 acts 不能为空（random 会越界）');
+    for (const act of a.acts) {
+      assert.ok(!forbidden.has(act), a.id + ' 的 acts 混入系统专属动作：' + act);
+      assert.ok(W.ATLAS_ACTIONS.includes(act), a.id + ' 的 act 不在加载表：' + act);
+    }
+  }
+  // 空池 / 全受限池 → 退到允许的 lookup，永远返回非空数组。
+  assert.deepEqual(J(W.randomActs([])), ['lookup']);
+  assert.deepEqual(J(W.randomActs(null)), ['lookup']);
+  assert.deepEqual(J(W.randomActs(['sleep', 'eat', 'aftertaste'])), ['lookup']);
+  assert.deepEqual(J(W.randomActs(['lookup', 'sleep', '状态-好饱-循环'])), ['lookup']);
+  // 多 seed 抽样 chooseNext：roam 与锚点分支返回的 act 都不能是系统专属动作。
+  for (const sc of W.SCENES) {
+    for (let i = 0; i < 90; i += 1) {
+      const r = () => ((i * 37 + 11) % 90) / 90;
+      const pick = W.chooseNext({ scene: sc, current: W.ANCHORS[sc][0].id, rand: r });
+      assert.ok(pick && typeof pick.act === 'string' && pick.act, sc + ' chooseNext 返回了空 act');
+      assert.ok(!forbidden.has(pick.act), sc + ' chooseNext 返回了系统专属动作：' + pick.act);
+    }
+  }
 });
 
 test('V7 节奏：锚点停 6–14s、漫游停 1–5s；移动片段按速度折算（小跑明显更快）、按距离选片段、偶发 burst', () => {
