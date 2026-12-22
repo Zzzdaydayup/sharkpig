@@ -1993,6 +1993,12 @@ test('日常日记：心情章盖进本周集章册、重开仍在；鲨猪可�
   assertClean(hh, '日常日记心情章');
 });
 
+test('CSS 守卫：写完开饭给鲨猪气泡预留 48px，不让 z-index 盖住台词', () => {
+  assert.match(SRC_35, /\.tw-diary-sheet \.spg-diary-sign\{[^}]*margin-bottom:48px/, 'sign 与 bongo 之间预留气泡高度');
+  assert.ok(SRC_82.includes('spg-diary-bongo-say'), '气泡节点仍在（点击后的彩蛋）');
+  assert.ok(!SRC_82.includes('戳我换一句') && !SRC_82.includes('戳一下试试'), '不再有戳一戳提示字');
+});
+
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════
 
 test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34(+V7 37b/37c) 的 PANEL_CSS 里有规则；关键动画存在', () => {
