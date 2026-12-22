@@ -1814,6 +1814,18 @@ test('统一日记本（在家）：日常日记与旅行手账按时间排在�
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '统一日记本默认最新一页：日常日记');
   assert.equal(hh.byClass('spg-diary-page').length, 1);
   assert.ok(hh.text().includes('鲨猪的日记本') && hh.text().includes('昨天在家写的。'));
+  // V8 焕新：同一本皮革活页簿的封面/活页环/丝带/纸纹/光晕/翻页光扫/蜡封；日常与手账同一套。
+  assert.equal(hh.byClass('tw-diary-page').length, 1, '内页');
+  assert.equal(hh.byClass('tw-diary-rings').length, 1, '黄铜活页环');
+  assert.equal(hh.byClass('tw-diary-rings')[0].children.filter((n) => n && n.__host).length, 5, '5 枚活页环');
+  assert.equal(hh.byClass('tw-diary-ribbon').length, 1, '红色书签丝带');
+  assert.equal(hh.byClass('tw-diary-grain').length, 1, '纸纹颗粒层');
+  assert.equal(hh.byClass('tw-diary-glow').length, 1, '暖灯呼吸光晕层');
+  assert.equal(hh.byClass('tw-diary-flip').length, 1, '翻页光扫层');
+  assert.equal(hh.byClass('tw-diary-dust').length, 1, '浮尘粒子层');
+  assert.ok(hh.text().includes('日记本 · 日常篇') && hh.text().includes('慢日子 · 一页一天'), '日常篇同一套页头/页脚');
+  const flip1 = hh.one('tw-diary-flip').props['data-v5-diary-flip'];
+  assert.ok(flip1, '翻页光扫按日期重挂');
 
   // 往前翻 → 直接跨进旅行手账页（同一本、不换入口、无页签）
   const arrows = () => hh.byClass('spg-diary-arrow');
@@ -1826,6 +1838,7 @@ test('统一日记本（在家）：日常日记与旅行手账按时间排在�
   await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
   assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '手账页往前翻回日常日记');
   assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
+  assert.notEqual(hh.one('tw-diary-flip').props['data-v5-diary-flip'], flip1, '换一天会重播翻页光扫');
   await hh.click(arrows().find((n) => clsOf(n).includes('next')));
   assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '日常页往后翻回手账页');
   await hh.click(hh.byAttr('data-v5-action', 'journal-next').find((n) => !n.props.disabled));
@@ -1919,6 +1932,10 @@ test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34(+V7 37b/37c) 的
   assert.ok(css.includes('.tw-pc-modal{') && css.includes('.tw-book{') && css.includes('.tw-cab{') && css.includes('.tw-gacha{'), '四类浮层都有视口限高');
   assert.ok(css.includes('.tw-bk-card{') && css.includes('.tw-gacha-world{') && css.includes('.tw-tender-coin{'), 'V5.1 册页/真机器/真票币样式存在');
   assert.ok(css.includes('.tw-diary-book{') && css.includes('.tw-diary-sheet .spg-diary-page{') && css.includes('.spg-tiffin-veil{') && css.includes('.spg-tiffin-slot{'), 'V5.2 日记本/便当样式存在');
+  assert.ok(css.includes('.tw-diary-page{') && css.includes('.tw-diary-rings{') && css.includes('.tw-diary-ribbon{') && css.includes('.tw-diary-flip{') && css.includes('.tw-diary-dust{'), 'V8 日记本：皮革内页/黄铜活页环/丝带/翻页光扫/浮尘样式存在');
+  assert.ok(css.includes('@keyframes tw-diary-book-in') && css.includes('@keyframes tw-diary-ink') && css.includes('@keyframes tw-diary-leaf') && css.includes('@keyframes tw-diary-stamp') && css.includes('@keyframes tw-diary-mote') && css.includes('@keyframes tw-diary-ribbon'), 'V8 日记本动效：落本/墨迹显现/翻页光扫/红章落印/浮尘/丝带');
+  assert.ok(css.includes('.tw-diary-sheet .spg-diary-paper:before') && css.includes('.tw-diary-kicker:before') && css.includes('.tw-diary-seal:before'), '纸胶带/小羽毛/蜡封内圈细节存在');
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)') && css.includes('.tw-diary-dust{display:none}') && css.includes('.tw-diary-flip{display:none}'), 'V8 日记本特效有 reduced-motion 降级');
   assert.ok(css.includes('.tw-book-tabs{') && css.includes('.tw-bk-rar{') && css.includes('.tw-bk-nightveil{') && css.includes('.tw-pc-title{') && css.includes('.tw-journal{') && css.includes('.tw-shop{') && css.includes('.tw-wallet{') && css.includes('.tw-gacha-bond{') && css.includes('.tw-cab-view-bond{'), 'V6 册/手账/小铺/钱包/羁绊样式存在');
   // 35 的 class 前缀守卫：只许 tw-（V5 外壳）与 spg-tiffin-/spg-diary-（复用食堂纸面/便当），不能污染别家
   const raw35 = SRC_35.slice(SRC_35.indexOf('`') + 1, SRC_35.lastIndexOf('`'));

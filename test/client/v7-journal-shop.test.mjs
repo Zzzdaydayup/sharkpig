@@ -379,6 +379,10 @@ test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→po
   assert.ok(/\.tw7-shop-say\{[^}]*pointer-events\s*:\s*none/.test(SRC_38), '小铺短反馈 2.8s 内必须点击穿透，不能挡住下排商品价签/按钮');
   assert.ok(SRC_38.includes("localStorage.getItem('tw-sfx')") && SRC_38.includes("localStorage.setItem('tw-sfx'"),
     '手账/小铺/邮筒与 album/gacha 统一使用 tw-sfx 静音偏好（旧 tw7-sound 仅迁移兜底）');
+  assert.ok(SRC_38.includes('.tw7-veil-journal:before') && SRC_38.includes('@keyframes tw7-diary-bokeh') && SRC_38.includes('.tw7-diary-seal{')
+    && SRC_38.includes('.tw7-journal .tw7-page{box-shadow:'), 'V8 统一手账：暖光浮尘/共同红蜡封/叠页阴影');
+  assert.ok(SRC_89E.includes('日记本 · 旅行手账') && SRC_89E.includes('tw7-diary-seal'), '手账页头统一为「日记本 · 旅行手账」+ 红蜡封');
+  assert.ok(SRC_38.includes('tw7-veil-journal:before{animation:none!important;opacity:.5}'), '手账新增光尘有 reduced-motion 降级');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');
   // 89 接线（gacha-ui-lead 负责 89）：postbox 原地开 mailbox，gate 仍去邮局
   const gateIdx = SRC_89.indexOf("if (hot === 'gate')");
@@ -1012,6 +1016,8 @@ test('V7 手账页接入统一日记本：ordinal 趟次、外部 nav 翻页（�
   const h = makeHarness('journal', { ordinal: 3, nav });
   h.paint();
   assert.ok(h.text().includes('第 3 趟 · 里斯本'), '统一时间线传入原始趟次序号');
+  assert.ok(h.text().includes('日记本 · 旅行手账'), '手账页头与日常日记同一套「日记本」品牌');
+  assert.equal(h.byClass('tw7-diary-seal').length, 1, '手账页头有与日常篇同款红蜡封');
   assert.equal(h.byAttr('data-v5-journal-page-indicator').length, 0, '统一书里不显示单页 1 / 1 页号');
   assert.ok(h.text().includes('日记 · 旅行手账'), '统一书里的手账页标');
   await h.click(h.oneAttr('data-v5-action', 'journal-prev'));
