@@ -616,6 +616,9 @@ test('手账 V7：键盘方向键挪纸片 → 600ms 内防抖存 collage；失�
   await h.key(h.oneAttr('data-v7-piece', 'card:c:lisbon'), 'Delete');
   assert.ok(Math.abs(parseFloat(h.oneAttr('data-v7-piece', 'card:c:lisbon').props.style.left) - x0) < 0.01, 'Delete 回到自动位置');
   await h.click(h.oneAttr('data-v7-journal-reset', 'all'));
+  assert.ok(h.text().includes('再点一下，全部摊回原样'), '摊回原样先要确认，不一键抹掉');
+  assert.equal(h.oneAttr('data-v7-journal-reset', 'all').props['data-v7-journal-reset'], 'all', '仍可再点确认');
+  await h.click(h.oneAttr('data-v7-journal-reset', 'all'));
   assert.equal(h.byAttr('data-v7-journal-save-msg', '1').length, 0);
 
   // 键盘 Enter 开卡（不靠鼠标）
