@@ -468,7 +468,7 @@
     }
     window.__failFeed = false;
 
-    // ---------- 空库存 ----------
+    // ---------- 空库存：不再弹「食堂空空的」遮挡卡；菜单/饭票/厨师照常可用 ----------
     window.__state = window.__mkState({ openAt: Date.now() + 120, openPanel: 'canteen' });
     poke();
     window.__state.inventory = {};
@@ -478,9 +478,12 @@
     poke();
     await wait(2800);
     check('空库存时面板仍渲染', !!one('.spg'));
-    check('空库存显示提示文案', !!one('.spg-empty-d'), text(one('.spg-empty-d')));
-    check('空库存显示引导卡', !!one('.spg-empty'), text(one('.spg-empty-t')));
-    var emptyMenuBtn = one('.spg-empty-menu');
+    check('空库存不再显示「食堂空空的」引导弹窗', !one('.spg-empty') && text(one('.spg')).indexOf('食堂空空的') < 0,
+      'empty=' + !!one('.spg-empty'));
+    check('空库存仍可打开菜单/看饭票/有厨师（不再被弹窗盖住）',
+      !!one('.spg-allbtn') && !!one('.spg-meal-sign') && !!one('.spg-chef'),
+      'menu=' + !!one('.spg-allbtn') + ' meal=' + !!one('.spg-meal-sign') + ' chef=' + !!one('.spg-chef'));
+    var emptyMenuBtn = one('.spg-allbtn');
     if (emptyMenuBtn) { click(emptyMenuBtn); await wait(450); }
     check('空店菜单：未解锁的全部隐藏，显示空菜单引导（不再摆 12 张「未见过」）',
       !!one('.spg-allwrap') && all('.spg-slot').length === 0 && all('.spg-slot.unseen').length === 0
@@ -488,14 +491,17 @@
         && !!one('.spg-menu-empty .spg-empty-btn') && !!one('.spg-all-x'),
       'wrap=' + !!one('.spg-allwrap') + ' slots=' + all('.spg-slot').length + ' empty=' + !!one('.spg-menu-empty'));
     if (one('.spg-all-x')) { click(one('.spg-all-x')); await wait(350); }
-    check('合上菜单回到空店', !one('.spg-allwrap') && !!one('.spg-empty') && !!one('.spg-empty-btn'),
-      'wrap=' + !!one('.spg-allwrap') + ' empty=' + !!one('.spg-empty'));
-    if (one('.spg-empty-btn')) {
-      click(one('.spg-empty-btn'));
+    check('合上菜单回到正常食堂（无遮挡弹窗，菜单入口还在）',
+      !one('.spg-allwrap') && !one('.spg-empty') && !!one('.spg-allbtn'),
+      'wrap=' + !!one('.spg-allwrap') + ' empty=' + !!one('.spg-empty') + ' menu=' + !!one('.spg-allbtn'));
+    // 空菜单里的引导按钮仍能切番茄钟；它是「菜单」内部的空态，不再是食堂级弹窗。
+    if (one('.spg-allbtn')) { click(one('.spg-allbtn')); await wait(450); }
+    if (one('.spg-menu-empty .spg-empty-btn')) {
+      click(one('.spg-menu-empty .spg-empty-btn'));
       await wait(500);
-      check('空状态按钮能切到番茄钟', !!one('.spg-stepper') || !!one('.spg-big') || text(one('.spg-title')).indexOf('番茄钟') >= 0, text(one('.spg-title')));
+      check('空菜单引导按钮能切到番茄钟', !!one('.spg-stepper') || !!one('.spg-big') || text(one('.spg-title')).indexOf('番茄钟') >= 0, text(one('.spg-title')));
     } else {
-      fail('空状态有引导按钮');
+      fail('空菜单有引导按钮');
     }
     window.__state = window.__mkState({ openAt: Date.now() + 130, openPanel: 'canteen' });
     poke();

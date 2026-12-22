@@ -3580,3 +3580,10 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
   - `86` 的 `applyDirectFeedFrame` 在 `__spgDomFly` 为真时跳过 canvas 内 directFoodOverlay，避免新旧两份食物同屏；旧宿主/测试无 flag 时仍保留 canvas 兜底。
 - **实测**：harness 假 pet rect 下 484 高视口起点 y=48.4（视口 10%，旧 242.4），`.spg-fly` 位移中；新运行时合成 rect 的嘴心经单测对齐到 0.1px 内；外壳 `.spg-fly` z41 高于 DSH shell.overlay z20（已从 DSH layout 源码确认）。
 - **测试**：新增 `petSourceRect` 单测；harness 改断言「点下后 `.spg` 立即消失、飞行食物仍存在且起点在屏幕高处（y<25%vh）、消失后可重新打开食堂」；phase2 改为「喂食成功关闭整个食堂 / 失败重新打开并保留详情 / 放桌上投放态」。client **268/268**、harness **189 PASS / 0 FAIL**、`npm test` **905/905**；build `52b2bddb…`（44 片段 / 37,243 行 / 2,149,933 B / fileSha `c44a07df…`）。
+
+### 2026-12-22 下午 · 删掉「食堂空空的」整屏硬弹窗
+
+- **用户反馈**：空库存时弹窗「食堂空空的 / 去赚第一份 → / 先翻翻菜单」太强硬、关不掉、没有意义，要求删掉。
+- **处理**：`80-canteen.js` 删除 `emptyNode` 及其渲染；不再因为 `owned.length === 0` 隐藏厨师、菜单入口（`.spg-allbtn`）和发饭票说明（`.spg-meal-sign`）——空库存时仍是一间正常可用的食堂：奶蛙在柜台、能翻图鉴、能看下一张饭票、底部照常是饭点转盘。保留「菜单内部」的空态（`spg-menu-empty`：菜单还是空的 + 去做一轮番茄钟 ›，可「合上」），这不是用户截图里的整屏弹窗。
+- **清理**：删掉 `30-css.js` / `32-canteen-v4.js` 里只服务该弹窗的 `.spg-empty`、`.spg-empty-emoji/-t/-d/-menu` 规则；保留 `.spg-empty-btn`（菜单空态按钮共用）。
+- **测试**：harness 空库存用例改为断言「无 `.spg-empty` / 文案里无“食堂空空的” / 菜单、饭票、厨师照常存在 / 菜单空态仍可打开、合上后菜单入口还在、空菜单按钮可切番茄钟」；client **268/268**、harness **189 PASS / 0 FAIL**、`npm test` **905/905**；build `d09f7f33…`（44 片段 / 37,189 行 / 2,146,631 B / fileSha `378ab9c0…`）。
