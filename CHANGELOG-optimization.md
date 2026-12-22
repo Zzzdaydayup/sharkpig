@@ -3700,3 +3700,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **翻页/重置**：d926588 增加「摊回原样」两步确认；`resetAll` 先清 msgTimerRef。
 
 **独立验收**：`acceptance-reviewer` 4 轮：第 1 轮 5 blocker（字号/对比度/错误 backtip/引文截断/60 字证据），第 2–4 轮逐项复核并最终给「**验收通过**」（冻结核验 `4b502c3`，build `acbfde7397f6a8cac5c7e2e2ee254f611e5075812f22ae98466a2b24d90c701f`；证据 `_audit\v9r4` 10 图 + `geometry-probe.txt` + rect JSON）。盲评 `blind-visual-reviewer` 同轮给「验收通过」（4/5 审美与可读性，指出的小签/兑换券假按钮等已顺手改真）。终验：client 285/285、diary integration 5/5、core 9/9、harness 189 PASS/0 FAIL、全量 **913/913**、precommit 通过；真实 Chrome 量得四态 noteBottomMargin 8/8/15/15、saveBottomMargin 18/18/24/29、noteScroll sh==ch；856 压测 `小抄` 整卡滚至首屏下方（copyLinesBottom 422 → clueTop 452）。
+
+### 2026-12-22 深夜 · V9 收尾：按用户反馈删掉「戳我换一句」「往左翻」提示和无实际用途的兑换券
+
+**用户反馈**：「戳换一句、往左翻这些提示没用，删掉。兑换券啥意思？」
+
+- **删提示**：`鲨猪本猪 · 戳我换一句` → 只留铭牌 `鲨猪本猪`；去掉 `title="戳一下试试"` 与 aria 里的「再戳一下换一句」。鲨猪仍可点，点了冒一句（纯彩蛋、无提示字）。
+- **删翻页提示**：`往左翻，前面还有它出门写的页。` / `前一页就是它出门写的页。` 两种文案、backtip 节点、`prevIsJournal/earlierJournal` 传参全部移除；测试改为断言两页都不存在 `data-v5-diary-backtip`。
+- **删兑换券**：它原本只是玩梗小票——写着抱抱×1/饭后遛弯×1/装死×1，点一下只在本机盖「已兑」，换不到任何东西。既然没实际用途又要靠解释，整块删除：按钮、已兑态、localStorage、文案与测试断言（`data-v5-diary-coupon` 不再渲染）。用户问「啥意思」时已直接说明：没有实际作用，已删。
+- **气泡遮挡回修**：删掉券后，鲨猪的点击气泡被「写完开饭」贴纸压在后面。不给 z-index 反转，改为 `spg-diary-sign` 预留 48px 气泡高度（贴纸上移）；真实 Chrome rect：820 已点态 sign.bottom 554 → bubble.top 566（gap 12）→ bubble.bottom 601 → 猪卡 top 606（gap 5）；856 已点态 326 → 341（gap 15）→ 372 → 376（gap 4），bubble×sign / bubble×猪卡 / sign×猪卡 全不相交。新增 CSS 守卫测试（client **286/286**）。
+- **验收**：`acceptance-reviewer` delta 两轮复核（先发现气泡遮挡 → 修后回「通过」）；冻结核验 `aa052e5`，build `88ac7fffd62da6bdfd702df808059b34c7a92a6e8df8b8a3b81d8628768514ef`；证据 `_audit\v9r5`（删减后）与 `_audit\v9r6`（气泡修复：`diary-played-820.png`、`diary-played-856x495.png`、`bubble-probe.txt`、rect JSON）。harness 189/0、全量 npm 913/913、precommit 通过。
+- **未动**：写完开饭/一句也算数贴纸、心情章、周章、称号、小签、手账页与拖拽提示。
