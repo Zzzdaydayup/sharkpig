@@ -3711,3 +3711,15 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **气泡遮挡回修**：删掉券后，鲨猪的点击气泡被「写完开饭」贴纸压在后面。不给 z-index 反转，改为 `spg-diary-sign` 预留 48px 气泡高度（贴纸上移）；真实 Chrome rect：820 已点态 sign.bottom 554 → bubble.top 566（gap 12）→ bubble.bottom 601 → 猪卡 top 606（gap 5）；856 已点态 326 → 341（gap 15）→ 372 → 376（gap 4），bubble×sign / bubble×猪卡 / sign×猪卡 全不相交。新增 CSS 守卫测试（client **286/286**）。
 - **验收**：`acceptance-reviewer` delta 两轮复核（先发现气泡遮挡 → 修后回「通过」）；冻结核验 `aa052e5`，build `88ac7fffd62da6bdfd702df808059b34c7a92a6e8df8b8a3b81d8628768514ef`；证据 `_audit\v9r5`（删减后）与 `_audit\v9r6`（气泡修复：`diary-played-820.png`、`diary-played-856x495.png`、`bubble-probe.txt`、rect JSON）。harness 189/0、全量 npm 913/913、precommit 通过。
 - **未动**：写完开饭/一句也算数贴纸、心情章、周章、称号、小签、手账页与拖拽提示。
+
+### 2026-12-23 凌晨 · V9 再修：心情改由鲨猪自己标（生成端落盘）；删掉左下角鲨猪按钮/贴纸
+
+**用户反馈**：
+1. 「心情应该要鲨猪自己设定好的，不是我们来选择的，这是鲨猪的日记」
+2. 「左下角这个功能也没用，而且手账里这个按钮点了还没反应，删了吧」
+
+- **删掉左下角鲨猪**：日记的 `鲨猪本猪` 按钮/气泡/铭牌、`bongoPoke`/`DIARY_BONGO_LINES` 全删；手账的 `鲨猪本猪` 贴纸从自动拼贴与渲染删除，旧 `collage` 里 `kind:'sticker', ref:'leaf'` 读取时过滤（不会变成点了没反应的死按钮）。「写完开饭」贴纸回到左下，无预留气泡空档。
+- **心情不再由用户点选**：删除 5 个心情按钮、`moods` state、`pickMood`、`diaryMoodRead/Write`、`DIARY_MOOD_KEY`；界面只展示「鲨猪自己标的心情」单枚章 + 周心情章；周章只按有日记的日期点亮。旧 localStorage 数据不再读取/写入。
+- **生成端直接给 mood（五选一）**：`core/diary.js` 新增 `DIARY_MOOD_IDS / TEMPLATE_MOODS / STYLE_MOOD_DEFAULT`——46 个正式模板逐枚指定（如 `self_faint/one_feed/one_bento/one_night/soft_talk/soft_away→snack`、`log_open/self_wait→sunny`、`grumpy_*→grumpy`、`sleepy_*→sleepy`、`dream_*→calm`）；AI 稿按所选 style 兜底，并接受合法显式 `mood`。`mood` 随条目落盘（`sanitizeDiary`）、随 `/state` 和 `/diary/compose` 返回；空页不标。旧条目无 `mood` 时前端**只按 style 兜底**，彻底删掉字面关键词（不再把「面板/外面/天气」误标成馋了/气鼓鼓）。
+- **验收**：`acceptance-reviewer` delta 四轮；先指出关键词误判（真实模板 `log_open/self_wait/天气`），再指出正例误杀（`self_faint/one_feed/one_bento/one_night/soft_talk/soft_away`），最终按「生成端产出 mood」方案改完并给「通过」（冻结核验 `77de9f2`，build `601707839c003c624c922bab85af080e9b656407d7ed74b8fe1222c72fa08916`；证据 `_audit\v9r8` 重拍日记图）。client **287/287**、core diary 62/62、diary integration 5/5、host 71/71、全量 npm **916/916**、harness 189/0、precommit 通过；`TEMPLATE_MOODS` 46/46 覆盖有测试。
+- 说明：AI 稿当前按 style 兜底 mood；模型显式 mood 通道已接受但 prompt 尚未要求（非阻塞，后续可加）。
