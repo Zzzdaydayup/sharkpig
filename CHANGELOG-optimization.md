@@ -3723,3 +3723,13 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **生成端直接给 mood（五选一）**：`core/diary.js` 新增 `DIARY_MOOD_IDS / TEMPLATE_MOODS / STYLE_MOOD_DEFAULT`——46 个正式模板逐枚指定（如 `self_faint/one_feed/one_bento/one_night/soft_talk/soft_away→snack`、`log_open/self_wait→sunny`、`grumpy_*→grumpy`、`sleepy_*→sleepy`、`dream_*→calm`）；AI 稿按所选 style 兜底，并接受合法显式 `mood`。`mood` 随条目落盘（`sanitizeDiary`）、随 `/state` 和 `/diary/compose` 返回；空页不标。旧条目无 `mood` 时前端**只按 style 兜底**，彻底删掉字面关键词（不再把「面板/外面/天气」误标成馋了/气鼓鼓）。
 - **验收**：`acceptance-reviewer` delta 四轮；先指出关键词误判（真实模板 `log_open/self_wait/天气`），再指出正例误杀（`self_faint/one_feed/one_bento/one_night/soft_talk/soft_away`），最终按「生成端产出 mood」方案改完并给「通过」（冻结核验 `77de9f2`，build `601707839c003c624c922bab85af080e9b656407d7ed74b8fe1222c72fa08916`；证据 `_audit\v9r8` 重拍日记图）。client **287/287**、core diary 62/62、diary integration 5/5、host 71/71、全量 npm **916/916**、harness 189/0、precommit 通过；`TEMPLATE_MOODS` 46/46 覆盖有测试。
 - 说明：AI 稿当前按 style 兜底 mood；模型显式 mood 通道已接受但 prompt 尚未要求（非阻塞，后续可加）。
+
+### 2026-12-23 凌晨 · 敲键盘模式鲨猪色差校准（与平时鲨猪同一套配色）
+
+**用户反馈**：敲键盘模式与平时的鲨猪存在明显色差，请优化完善。
+
+- **色差原因**：`assets/bongo/states` 的旧底图是蓝紫重阴影 + 高饱和粉（头套均值约 `120,116,136` / 蓝紫 H≈-111°、S≈0.13；旧粉均值 `239,193,197`），而平时图集鲨猪是浅薰衣草灰头套（`137,134,143` / H≈-100°、S≈0.065）+ 淡粉（`223,191,194`）。
+- **改法（只调色，不动线条/构图/透明通道）**：对五张底图 `base-idle / base-press-left|center|right|space` 与左臂层 `arm.webp` 做同一套软权重 HSV 调色：蓝灰头套色相 +13.5° 向薰衣草灰、饱和 ×0.4、阴影轻抬亮（不压高光，避免斑驳）；粉色区饱和收尾压缩（S≈0.15）、随饱和略降亮度；软权重避免硬边。鼠标/键盘/桌面保持中性，`eyes-*` 与 `mouse-*` 光效不动。
+- **结果（真实样本均值）**：头套 before `(120,116,136)` → after `(137,134,143)`，与平时 `(137,134,143)` 完全一致（H -98.4° vs -99.7°，S .065 vs .065，V .561 vs .561）；粉色 before `(239,193,197)` → after `(228,195,197)`，平时 `(223,191,194)`（H -3.9° vs -6.3°，S .151 vs .146，V .894 vs .873）。六张图 alpha 通道与改色前逐像素一致（alphaMaxDiff=0），尺寸不变（612×354）。
+- **运行时核对**：用真实 `bongo.js` WebGL 挂到本地页面，与平时图集同框截 `runtime-preview.png`（idle）与 `runtime-press.png`（按 A：左臂+鼠标+落爪，合成后颜色一致）；证据存 `_audit\bongo-color\`：`bongo-color-before-after.png`、`compare-graded3.png`、`runtime-preview.png`、`runtime-press.png`、`orig/`（改色前备份）。commit `bf0d4fa`。
+- 并行说明：另一会话同时在改漫步/新动作/菜单（`86-runtime-mount.js`、`88-world-stage.js`、`core/behaviors.js`、`core/life.js` 等）；本次只提交 bongo 六个素材，不动那批文件。
