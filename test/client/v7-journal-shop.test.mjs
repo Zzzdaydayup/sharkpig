@@ -386,7 +386,7 @@ test('V7 源码守卫：三件组件 + 89 接线（postbox→mailbox / gate→po
     '内嵌舞台里便签/照片等仍绝对定位（不被 .tw7-note/.tw7-photo 的 relative 改成文档流）');
   assert.ok(SRC_38.includes('.tw7-note textarea{field-sizing:content;height:84px;min-height:84px;max-height:none;overflow-y:hidden')
     || (SRC_38.includes('.tw7-note textarea{field-sizing:content') && SRC_38.includes('min-height:84px')), '长便签随内容长高、不被固定高度裁掉');
-  assert.ok(SRC_38.includes('.tw7-note{width:300px') && SRC_89E.includes('rows: tw7JournalCrowded(items) ? 3 : 4'), '便签加宽并按拥挤页自适应行数');
+  assert.ok(SRC_38.includes('.tw7-note{width:300px') && SRC_89E.includes('rows: (compact || tw7JournalCrowded(items)) ? 3 : 4'), '便签加宽并按拥挤页/短屏自适应行数');
   assert.ok(SRC_89E.includes('日记本 · 旅行手账') && SRC_89E.includes('tw7-diary-seal'), '手账页头统一为「日记本 · 旅行手账」+ 红蜡封');
   assert.ok(SRC_38.includes('tw7-veil-journal:before{animation:none!important;opacity:.5}'), '手账新增光尘有 reduced-motion 降级');
   assert.ok(SRC_89E.includes('function TwJournalBookV7') && SRC_89F.includes('function TwShopBookV7') && SRC_89G.includes('function TwMailboxV7'), '三件 V7 组件都在');

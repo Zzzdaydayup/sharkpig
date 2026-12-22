@@ -478,7 +478,8 @@ export function buildJournalEntry({ trip, city, ret, prevEntry, foundCards, copi
   const code = 'TKT-' + hash32(seed + ':' + c.id).toString(36).toUpperCase().slice(0, 6);
   const found = Array.isArray(foundCards) ? foundCards : [];
   const copyIds = Array.isArray(copies) ? copies : [];
-  const prevNote = str(prevEntry && prevEntry.userNote, 60);
+  // 便签常以句号收尾；拼进「…」时先剥掉末尾标点，避免「。」，」连读。
+  const prevNote = str(prevEntry && prevEntry.userNote, 60).replace(/[。！？…，,.!?]+$/u, '');
   const reply = prevNote ? str('你上回写的「' + prevNote + '」，我看到了。', 120) : '';
   const e = {
     id: 'j:' + (tripId || '0'),

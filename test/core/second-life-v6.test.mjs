@@ -633,6 +633,13 @@ test('V6 归来：album 新卡才加邮票、同卡复本不加；journal 每趟
   assert.equal(e2.id, 'j:' + life2.returns[0].id, '新页 prepend 在最前');
   assert.equal(e2.userNote, undefined, '新页不复制上一条 userNote');
   assert.equal(e2.reply, '你上回写的「下次带相机呀」，我看到了。', 'prevEntry.userNote → reply');
+  const punctEntry = buildJournalEntry({
+    trip: { id: 't-punc', cityId: 'test', startedAt: 1 },
+    city: { id: 'test', name: '测试城' },
+    ret: { at: 1 },
+    prevEntry: { userNote: '今晚别熬太晚，记得关窗。' },
+  });
+  assert.equal(punctEntry.reply, '你上回写的「今晚别熬太晚，记得关窗」，我看到了。', '便签末尾句号不拼成「。」，」');
   assert.equal(life2.journal.entries[1].id, e1.id, '旧页仍在');
   assert.equal(life2.journal.entries[1].userNote, '下次带相机呀', '旧页 userNote 保留');
   // 复本：同城/同行/纪念物都同 id → 全是复本，无新卡，无邮票
