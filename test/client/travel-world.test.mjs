@@ -2003,6 +2003,29 @@ test('结构守卫：心情没有选择/落盘入口，鲨猪与旧手账贴纸�
   assert.ok(SRC_89E.includes("tw7Str(it.ref) === 'leaf'"), '旧存档里的 leaf 贴纸读取时被过滤');
 });
 
+test('自动心情反例：真实模板里的 面板/外面/天气 不会被误标成馋了、困困或气鼓鼓', async () => {
+  const diary = {
+    today: '2026-09-14', firstDay: '2026-09-11',
+    entries: [
+      { day: '2026-09-13', style: 'log', source: 'template', text: '我数着你来了 3 次。我趴着没动，其实一直在偷看你翻面板。', at: T2 },
+      { day: '2026-09-12', style: 'self', source: 'template', text: '我趴在门口听了会儿墙角。外面没动静，我就跟自己的尾巴玩了一会儿，输了。', at: T2 },
+      { day: '2026-09-11', style: 'log', source: 'template', text: '今天天气不错，风也刚刚好。', at: T2 },
+    ],
+  };
+  const hh = makeHarness({ phase: 'idle', secondLife: worldHome({ journal: { entries: [] } }), diary }, null);
+  hh.paint();
+  await hh.click(hh.hot('diary'));
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 0, '面板 ≠ 馋了');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sunny').length, 1, '趴着没动/翻面板 → 元气兜底');
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 0, '外面 ≠ 馋了');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sleepy').length, 0, '趴在门口 ≠ 困困');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sunny').length, 1, 'self_wait → 元气兜底');
+  await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'grumpy').length, 0, '天气 ≠ 气鼓鼓');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sunny').length, 1, '天气不错 → 元气兜底');
+});
+
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════
 
 test('CSS 覆盖：所有渲染过的 tw- class 都在 30+31+34(+V7 37b/37c) 的 PANEL_CSS 里有规则；关键动画存在', () => {
