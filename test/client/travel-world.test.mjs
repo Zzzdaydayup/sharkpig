@@ -493,9 +493,11 @@ test('源码守卫：新文件/挂载/无旧页签与旧面板；只走 act；�
   assert.ok(SRC_89.includes('createPortal') && SRC_89.includes(".spg.spg-travelpanel"), '浮层 portal 到旅行面板 .spg（点击浮层不被 DSH panelOutside 当外面关掉面板）');
   assert.ok(!SRC_89.includes('portalFn(overlayNode, document.body)'), '浮层不得 portal 到 document.body（会触发 panelOutside 关闭整个旅行面板）');
   assert.ok(SRC_89.includes('portalHost') && SRC_89.includes('overlayMount = portalFn(overlayNode, portalHost)'), 'portal 目标先找 .spg，找不到回退内联');
-  // 日记本在床边（高亮日记本）是唯一入口：在家=日常日记，away=旅行手账样式的日记。
-  assert.ok(SRC_89.includes("hot === 'diary'") && SRC_89.includes("away ? 'journal' : 'diary'") && SRC_89.includes('TwDiaryBook'), '89 接 diary hotspot → 日记本 overlay（按 away 切换形态）');
-  assert.ok(SRC_89.includes("setOverlay({ type: away ? 'journal' : 'diary' })"), '89：床边日记本按 away 自动切换 日常日记 ↔ 手账样式日记');
+  // 日记本在床边（高亮日记本）是唯一入口：同一本按时间混排日常日记 + 旅行手账，away 不过滤。
+  assert.ok(SRC_89.includes("hot === 'diary'") && SRC_89.includes("type: 'diaryBook'") && SRC_89.includes('TwDiaryBookTimeline') && SRC_89.includes('twDiaryBookItems'), '89：床边日记本 → 统一书（日常日记 + 旅行手账时间线）');
+  assert.ok(SRC_89.includes('onIndex') && SRC_89.includes('fromDiaryBook') && SRC_89.includes('diaryIndex'), '统一翻页跨 日常↔手账，手账卡片回原页');
+  assert.ok(SRC_82.includes('fixedDay') && SRC_82.includes('p.nav') && SRC_82.includes('nav.onPrev'), 'DiaryPage 支持受控单日 + 外部翻页');
+  assert.ok(SRC_89E.includes('p.nav') && SRC_89E.includes('p.ordinal') && SRC_89B.includes('p.nav') && SRC_89B.includes('p.ordinal'), 'V7/兜底手账接入统一翻页与趟次序号');
   assert.ok(!SRC_89.includes('data-v5-diary-journal-entry') && !SRC_89.includes('tw-dj-entry'), '不再新增「日记手账」按钮/入口');
   assert.ok(!SRC_89A.includes('data-v5-diary-journal-tab') && !SRC_89B.includes('data-v5-diary-journal-tab') && !SRC_89E.includes('data-v5-diary-journal-tab'), '不做双篇章页签');
   assert.ok(SRC_89A.includes('function TwDiaryBook') && SRC_89A.includes('DiaryPage') && SRC_89A.includes('鲨猪的日记本'), '89a 复用 82 DiaryPage 并加 V5 纸本外壳');
@@ -1789,70 +1791,116 @@ test('日常日记：room 高亮日记本 → 在家打开日记本（复用 Dia
   assertClean(hh, '日记本关闭');
 });
 
-test('同一个日记本：在家打开是日常日记；away 打开就是手账样式的旅行日记（无额外按钮/页签）', async () => {
+test('统一日记本（在家）：日常日记与旅行手账按时间排在同一本，箭头直接跨页；无额外按钮/页签', async () => {
   const diary = {
     today: '2026-09-14', firstDay: '2026-09-10',
-    entries: [{ day: '2026-09-13', style: 'log', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 }],
+    entries: [
+      { day: '2026-09-13', style: 'log', source: 'template', text: '昨天在家写的。', at: T2 },
+      { day: '2026-09-12', style: 'soft', source: 'template', text: '出门前写的一页。', at: T2 },
+      { day: '2026-09-11', style: 'one', source: 'template', text: '更早的一页。', at: T2 },
+    ],
   };
   const entry = {
     id: 'j:T1:lisbon', tripId: 'r1', at: T1, cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车',
     lines: ['坡很陡，我走得很慢。'], note: '篮子里的苹果我路上吃了。', clue: '带小相机出门',
     ticket: { code: 'TKT-000001', route: '里斯本 · 第 1 次' }, cardIds: [], copies: [],
   };
-  const homeSt = worldHome({ journal: { entries: [entry] } });
-  const hh = makeHarness({ phase: 'idle', secondLife: homeSt, diary }, null);
+  const st = worldHome({ journal: { entries: [entry] } });
+  const hh = makeHarness({ phase: 'idle', secondLife: st, diary }, null);
   hh.paint();
-  assert.equal(hh.byAttr('data-v5-diary-journal-entry').length, 0, '没有多出来的日记手账按钮');
+  assert.equal(hh.byAttr('data-v5-diary-journal-entry').length, 0, '没有额外日记手账按钮');
   assert.equal(hh.byAttr('data-v5-diary-journal-tab').length, 0, '没有篇章页签');
-  assert.equal(hh.stageProps().away, false);
   await hh.click(hh.hot('diary'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '在家：床边日记本 → 日常日记');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '统一日记本默认最新一页：日常日记');
   assert.equal(hh.byClass('spg-diary-page').length, 1);
-  assert.equal(hh.byClass('tw-journal').length, 0);
-  assert.ok(hh.text().includes('鲨猪的日记本') && hh.text().includes('今天在窗边看了一下午的云。'));
-  assert.equal(hh.state.calls.length, 0);
+  assert.ok(hh.text().includes('鲨猪的日记本') && hh.text().includes('昨天在家写的。'));
+
+  // 往前翻 → 直接跨进旅行手账页（同一本、不换入口、无页签）
+  const arrows = () => hh.byClass('spg-diary-arrow');
+  await hh.click(arrows().find((n) => clsOf(n).includes('prev')));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '箭头直接翻到手账页');
+  assert.equal(hh.byClass('spg-diary-page').length, 0);
+  assert.ok(hh.text().includes('第 1 趟 · 里斯本') && hh.text().includes('TKT-000001'), '手账内容在日记时间线里');
+
+  // 从手账页继续往前 → 更早的日常日记；再往后 → 手账 → 最新日常页
+  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', '手账页往前翻回日常日记');
+  assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
+  await hh.click(arrows().find((n) => clsOf(n).includes('next')));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '日常页往后翻回手账页');
+  await hh.click(hh.byAttr('data-v5-action', 'journal-next').find((n) => !n.props.disabled));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1');
+  assert.ok(hh.text().includes('09/13') && hh.text().includes('昨天在家写的。'));
+  assert.equal(hh.state.calls.length, 0, '翻统一日记本不发 act');
+  assertClean(hh, '统一日记本在家');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   assert.equal(hh.byAttr('data-v5-overlay').length, 0);
-
-  // 同一本、同一个热点：away 时内容变成旅行手账
-  const awaySt = worldAway({ journal: { entries: [entry] } });
-  const ha = makeHarness({ phase: 'idle', secondLife: awaySt, diary }, null);
-  ha.paint();
-  assert.equal(ha.stageProps().away, true);
-  assert.equal(ha.byAttr('data-v5-diary-journal-entry').length, 0, 'away 也不多入口按钮');
-  await ha.click(ha.hot('diary'));
-  const jv = ha.oneAttr('data-v5-overlay', 'journal');
-  assert.equal(jv.props['data-v5-journal-book'], '1', 'away：同一个床边日记本 → 手账样式的旅行日记');
-  assert.equal(ha.byAttr('data-v5-overlay', 'diary').length, 0, 'away 不再给日常文字日记那套');
-  assert.equal(ha.byClass('spg-diary-page').length, 0);
-  assert.equal(ha.byClass('tw-journal').length, 1, '手账页');
-  assert.ok(ha.text().includes('第 1 趟 · 里斯本') && ha.text().includes('TKT-000001'));
-  assert.equal(ha.oneAttr('data-v5-journal-away', '1').props['data-v5-journal-away'], '1', '页头标明它还在路上');
-  assertClean(ha, 'away 日记本=手账');
-  await ha.click(ha.oneAttr('data-v5-action', 'close'));
-  assert.equal(ha.byAttr('data-v5-overlay').length, 0, '合上手账回场景');
-  assert.equal(ha.stageProps().away, true);
-  assert.equal(ha.byAttr('data-v5-diary-journal-entry').length, 0);
 });
 
-test('away 且还没有手账页：同一个日记本打开是“它正在路上”的手账空页（不是日常日记）', async () => {
+test('统一日记本（away）：出门在外也能翻到在家的日常日记，旅行手账也在同一本时间线里', async () => {
   const diary = {
     today: '2026-09-14', firstDay: '2026-09-10',
-    entries: [{ day: '2026-09-13', style: 'one', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 }],
+    entries: [
+      { day: '2026-09-13', style: 'log', source: 'template', text: '昨天在家写的。', at: T2 },
+      { day: '2026-09-12', style: 'soft', source: 'template', text: '出门前写的一页。', at: T2 },
+    ],
   };
-  const hh = makeHarness({ phase: 'idle', secondLife: worldAway({ diary }), diary }, null);
+  const entry = {
+    id: 'j:T1:lisbon', tripId: 'r1', at: T1, cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车',
+    lines: ['坡很陡，我走得很慢。'], note: '篮子里的苹果我路上吃了。', clue: '带小相机出门',
+    ticket: { code: 'TKT-000001', route: '里斯本 · 第 1 次' }, cardIds: [], copies: [],
+  };
+  const st = worldAway({ journal: { entries: [entry] } });
+  const hh = makeHarness({ phase: 'idle', secondLife: st, diary }, null);
   hh.paint();
+  assert.equal(hh.stageProps().away, true);
   assert.equal(hh.byAttr('data-v5-diary-journal-entry').length, 0);
   await hh.click(hh.hot('diary'));
-  assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1');
-  assert.equal(hh.byAttr('data-v5-journal-empty').length, 1);
-  assert.ok(hh.text().includes('它正在路上'));
-  assert.ok(hh.text().includes('这一趟的票根和短签还在路上'));
-  assert.equal(hh.byClass('spg-diary-page').length, 0, 'away 的日记本不是日常日记页');
-  assert.equal(hh.byAttr('data-v5-diary-journal-tab').length, 0);
-  assertClean(hh, 'away 空手账');
+  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1', 'away 默认仍是最新的日常日记');
+  assert.ok(hh.text().includes('昨天在家写的。'), 'away 不把在家写的日记藏掉');
+  assert.ok(!hh.text().includes('它正在路上'), 'away 不再只给手账/在途页');
+
+  await hh.click(hh.byClass('spg-diary-arrow').find((n) => clsOf(n).includes('prev')));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'journal').props['data-v5-journal-book'], '1', '同一本里往前的旅行手账页');
+  assert.ok(hh.text().includes('TKT-000001') && hh.text().includes('第 1 趟 · 里斯本'));
+  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  assert.equal(hh.oneAttr('data-v5-overlay', 'diary').props['data-v5-diary-book'], '1');
+  assert.ok(hh.text().includes('09/12') && hh.text().includes('出门前写的一页。'));
+  assert.equal(hh.stageProps().away, true, '仍是 away，但能看全部日记');
+  assert.equal(hh.state.calls.length, 0);
+  assertClean(hh, '统一日记本 away');
   await hh.click(hh.oneAttr('data-v5-action', 'close'));
   assert.equal(hh.byAttr('data-v5-overlay').length, 0);
+});
+
+test('统一日记本：手账页的卡片打开明信片，合上回原手账页（不丢时间线位置）', async () => {
+  const diary = {
+    today: '2026-09-14', firstDay: '2026-09-10',
+    entries: [{ day: '2026-09-13', style: 'log', source: 'template', text: '昨天在家写的。', at: T2 }],
+  };
+  const entry = {
+    id: 'j:T1:lisbon', tripId: 'r1', at: T1, cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车',
+    lines: ['坡很陡，我走得很慢。'], note: '篮子里的苹果我路上吃了。', clue: '带小相机出门',
+    ticket: { code: 'TKT-000001', route: '里斯本 · 第 1 次' }, cardIds: ['c:lisbon'], copies: [],
+  };
+  const st = worldHome({
+    album: makeAlbum([makeAlbumCard({ id: 'c:lisbon', cityId: 'lisbon', cityName: '里斯本', title: '坡上的黄色电车' })]),
+    journal: { entries: [entry] },
+  });
+  const hh = makeHarness({ phase: 'idle', secondLife: st, diary }, null);
+  hh.paint();
+  await hh.click(hh.hot('diary'));
+  await hh.click(hh.byClass('spg-diary-arrow').find((n) => clsOf(n).includes('prev')));
+  assert.equal(hh.byAttr('data-v5-overlay', 'journal').length, 1, '先翻到手账页');
+  await hh.click(hh.oneAttr('data-v5-journal-card', 'c:lisbon'));
+  assert.equal(hh.byAttr('data-v5-overlay', 'postcard').length, 1, '手账卡片照样能打开明信片');
+  assert.ok(hh.text().includes('从旅行手账拿起来看的'));
+  await hh.click(hh.byAttr('data-v5-action', 'close').find((n) => n.props['data-v5-action'] === 'close'));
+  assert.equal(hh.byAttr('data-v5-overlay', 'journal').length, 1, '合上明信片回原手账页');
+  assert.ok(hh.text().includes('TKT-000001') && hh.text().includes('第 1 趟 · 里斯本'), '时间线位置没丢');
+  await hh.click(hh.byAttr('data-v5-action', 'journal-prev').find((n) => !n.props.disabled));
+  assert.equal(hh.byAttr('data-v5-overlay', 'diary').length, 1, '还能继续往前翻回日常日记');
+  assert.equal(hh.byAttr('data-v5-overlay').length, 1);
 });
 
 // ═════════════════════════════ 11. 全量 class 覆盖 ═════════════════════════════

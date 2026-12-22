@@ -278,6 +278,7 @@ function makeHarness(kind, opts = {}) {
       props = {
         journal: { entries: state.entries }, pcs: opts.pcs || PCS, act, initialPage: opts.initialPage || 0,
         away: opts.away === true,
+        ordinal: opts.ordinal, nav: opts.nav,
         onClose: () => { closed.push(1); },
         onOpenCard: (pc, page) => { opened.push({ id: pc.id, page }); },
       };
@@ -999,4 +1000,25 @@ test('V7 手账 away 在途态：页头小签 + 空手账提示；不再有篇�
   assert.equal(h0.byAttr('data-v5-journal-empty').length, 1);
   assert.ok(/\.tw7-jaway\{/.test(SRC_38), 'V7 在途小签样式在 38');
   assert.ok(!SRC_89E.includes('data-v5-diary-journal-tab') && SRC_89E.includes('data-v5-journal-away'), 'V7 手账：不设篇章页签，保留在途状态');
+});
+
+test('V7 手账页接入统一日记本：ordinal 趟次、外部 nav 翻页（按钮/键盘）、隐藏 1/1 页号', async () => {
+  const calls = [];
+  const nav = {
+    canPrev: true, canNext: true,
+    onPrev: () => { calls.push('prev'); },
+    onNext: () => { calls.push('next'); },
+  };
+  const h = makeHarness('journal', { ordinal: 3, nav });
+  h.paint();
+  assert.ok(h.text().includes('第 3 趟 · 里斯本'), '统一时间线传入原始趟次序号');
+  assert.equal(h.byAttr('data-v5-journal-page-indicator').length, 0, '统一书里不显示单页 1 / 1 页号');
+  assert.ok(h.text().includes('日记 · 旅行手账'), '统一书里的手账页标');
+  await h.click(h.oneAttr('data-v5-action', 'journal-prev'));
+  assert.deepEqual(calls, ['prev'], '手账上一页走统一时间线');
+  await h.click(h.oneAttr('data-v5-action', 'journal-next'));
+  assert.deepEqual(calls, ['prev', 'next'], '手账下一页走统一时间线');
+  await h.key(h.oneAttr('data-v7-journal', '1'), 'ArrowLeft');
+  assert.deepEqual(calls, ['prev', 'next', 'prev'], '键盘 ← 也走统一时间线');
+  assert.equal(h.calls.length, 0, '翻页不发请求');
 });
