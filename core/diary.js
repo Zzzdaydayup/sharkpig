@@ -796,6 +796,27 @@ export const TEMPLATE_IDS_BY_STYLE = Object.freeze({
   none: [],
 });
 
+/**
+ * 日记心情（鲨猪自己标的，不是用户点选的）：随条目落盘 / 随 /state 返回。
+ * 模板按模板 id 给心情（正式模板全量覆盖）；AI 稿按它选的 style 兜底；
+ * 旧条目没有 mood 时，前端也只按 style 映射，不猜字面（避免「面板/外面/天气」误伤）。
+ */
+export const DIARY_MOOD_IDS = Object.freeze(['sunny', 'snack', 'sleepy', 'grumpy', 'calm']);
+export const STYLE_MOOD_DEFAULT = Object.freeze({
+  log: 'sunny', lyric: 'calm', one: 'calm', soft: 'sleepy',
+  self: 'sunny', grumpy: 'grumpy', sleepy: 'sleepy', dream: 'calm', none: '',
+});
+export const TEMPLATE_MOODS = Object.freeze({
+  log_rounds: 'snack', log_abandon: 'snack', log_night: 'sleepy', log_feed: 'snack', log_open: 'sunny', log_travel: 'sunny',
+  lyric_rounds: 'snack', lyric_abandon: 'calm', lyric_night: 'snack', lyric_streak: 'sunny', lyric_absent: 'calm',
+  one_rounds: 'calm', one_abandon: 'grumpy', one_night: 'snack', one_open: 'snack', one_feed: 'snack', one_postcard: 'calm', one_bento: 'snack',
+  soft_rounds: 'sleepy', soft_abandon: 'calm', soft_night: 'snack', soft_talk: 'snack', soft_away: 'snack', soft_home: 'calm',
+  self_faint: 'snack', self_hungry: 'snack', self_bowl: 'calm', self_wait: 'sunny', self_light: 'calm', self_home: 'calm',
+  grumpy_rounds: 'grumpy', grumpy_abandon: 'grumpy', grumpy_night: 'grumpy', grumpy_feed: 'grumpy', grumpy_poke: 'grumpy', grumpy_bento: 'grumpy',
+  sleepy_rounds: 'sleepy', sleepy_abandon: 'sleepy', sleepy_night: 'sleepy', sleepy_quest: 'sleepy', sleepy_open: 'sleepy',
+  dream_faint: 'calm', dream_sky: 'calm', dream_bowl: 'calm', dream_fish: 'calm', dream_door: 'calm',
+});
+
 /** 判断「这一天到底有没有值得写的事」；显式的 hasAnyEvent 优先，缺省时从事实本身推。 */
 function factsHaveSignal(f) {
   if (typeof f.hasAnyEvent === 'boolean') return f.hasAnyEvent;
@@ -929,6 +950,7 @@ export function composeTemplateDay(facts, { style, rand } = {}) {
     blocks,
     text: renderBlocks(blocks, f),
     at: 0,
+    mood: TEMPLATE_MOODS[chosen.id] || STYLE_MOOD_DEFAULT[styleId],
   }, f, chosen.id);
 }
 
@@ -1328,6 +1350,8 @@ export function composeDraftDay(facts, draft, { at = 0 } = {}) {
   if (d.write === false || d.style === 'none') {
     return { day, style: 'none', source: 'ai', blocks: [], text: '', at };
   }
+  const styleId = STYLES.includes(d.style) ? d.style : 'none';
+  const mood = DIARY_MOOD_IDS.includes(d.mood) ? d.mood : (STYLE_MOOD_DEFAULT[styleId] || 'sunny');
   const blocks = [];
   for (const b of Array.isArray(d.blocks) ? d.blocks : []) {
     if (!b || typeof b !== 'object') continue;
@@ -1345,10 +1369,11 @@ export function composeDraftDay(facts, draft, { at = 0 } = {}) {
   }
   return withHungerEntry({
     day,
-    style: STYLES.includes(d.style) ? d.style : 'none',
+    style: styleId,
     source: 'ai',
     blocks,
     text: renderBlocks(blocks, f),
     at,
+    mood,
   }, f);
 }

@@ -1951,10 +1951,10 @@ test('日常日记：心情由鲨猪自己按风格/内容标好，不可点选�
   const diary = {
     today: '2026-09-14', firstDay: '2026-09-10',
     entries: [
-      { day: '2026-09-13', style: 'sleepy', source: 'template', text: '我熬到 19:38。不写了，再写我就要趴在纸上睡着了。', at: T2 },
-      { day: '2026-09-12', style: 'one', source: 'template', text: '我数着你来了 38 次。', at: T2 },
-      { day: '2026-09-11', style: 'log', source: 'template', text: '中午在食堂吃了烤玉米，啃得满脸都是。', at: T2 },
-      { day: '2026-09-10', style: 'log', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 },
+      { day: '2026-09-13', style: 'sleepy', mood: 'sleepy', source: 'template', text: '我熬到 19:38。不写了，再写我就要趴在纸上睡着了。', at: T2 },
+      { day: '2026-09-12', style: 'one', mood: 'calm', source: 'template', text: '我数着你来了 38 次。', at: T2 },
+      { day: '2026-09-11', style: 'log', mood: 'snack', source: 'template', text: '中午在食堂吃了烤玉米，啃得满脸都是。', at: T2 },
+      { day: '2026-09-10', style: 'log', mood: 'calm', source: 'template', text: '今天在窗边看了一下午的云。', at: T2 },
     ],
   };
   const hh = makeHarness({ phase: 'idle', secondLife: worldHome({ journal: { entries: [] } }), diary }, null);
@@ -1962,7 +1962,7 @@ test('日常日记：心情由鲨猪自己按风格/内容标好，不可点选�
   await hh.click(hh.hot('diary'));
   assert.equal(hh.byAttr('data-v5-diary-mood').length, 0, '不再有让人点选的心情按钮');
   assert.equal(hh.byClass('spg-diary-moodbar').length, 0, '不再有心情选择条');
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sleepy').length, 1, 'sleepy 风格 → 鲨猪自己标「困困」');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'sleepy').length, 1, 'entry.mood=sleepy → 鲨猪自己标「困困」');
   assert.ok(hh.text().includes('鲨猪自己标的心情') && hh.text().includes('困困'), '心情章是展示出来的，不是选项');
   assert.equal(hh.byClass('spg-diary-weekday').length, 7, '本周七天集章位');
   const onDays = hh.byClass('spg-diary-weekday-on').map((el) => el.props['data-v5-diary-week-day']).sort();
@@ -1985,14 +1985,14 @@ test('日常日记：心情由鲨猪自己按风格/内容标好，不可点选�
   assert.ok(hh.text().includes('09/12') && hh.text().includes('我数着你来了 38 次。'));
   assert.equal(hh.byClass('spg-diary-short').length, 1, '单句页启用大题字');
   assert.ok(hh.text().includes('一句也算数'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, 'one 风格 → 发呆');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, 'entry.mood=calm → 发呆');
   assert.equal(hh.byAttr('data-v5-diary-award', '1').length, 1);
   assert.equal(hh.byClass('spg-diary-bongo').length, 0, '单句页也没有鲨猪按钮');
   // 再往前：log 里写到烤玉米 → 馋了；写到看云 → 发呆
   await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 1, '写到食堂烤玉米 → 馋了');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'snack').length, 1, 'entry.mood=snack（style=log）→ 馋了');
   await hh.click(hh.oneAttr('data-v5-diary-prev', '1'));
-  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, '写到窗边看云 → 发呆');
+  assert.equal(hh.byAttr('data-v5-diary-mood-stamp', 'calm').length, 1, 'entry.mood=calm → 发呆');
   assertClean(hh, '日常日记自动心情');
 });
 

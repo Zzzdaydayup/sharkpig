@@ -1437,8 +1437,9 @@ test('日记主编：正常出稿 → 条目落盘、/state.diary.entries 出现
   assert.match(entry.text, /3 轮/, '模板段没把事实填进去：' + entry.text);
   assert.match(entry.text, /上午你来过/, 'ai 段丢了：' + entry.text);
   assert.ok(entry.at > 0, '落盘条目要带生成时刻');
-  // 契约冻结：对外只有这五个字段（blocks 只留在存档里排障）
-  assert.equal(Object.keys(entry).sort().join(','), 'at,day,source,style,text');
+  // 契约：对外 = 原五个字段 + 生成端标好的 mood（blocks 只留在存档里排障）
+  assert.equal(Object.keys(entry).sort().join(','), 'at,day,mood,source,style,text');
+  assert.equal(entry.mood, 'sunny', 'AI 稿按它自己选的 style 兜底 mood（log → sunny）');
 
   const s = await get('/sharkpig-games/state');
   assert.equal(s.diary.today, localDay());
@@ -1446,6 +1447,7 @@ test('日记主编：正常出稿 → 条目落盘、/state.diary.entries 出现
   assert.ok(got, '/state.diary.entries 里没有这一天');
   assert.equal(got.text, entry.text);
   assert.equal(got.style, 'log');
+  assert.equal(got.mood, 'sunny', '/state 也带 mood');
 
   // 存档里连 blocks 一起留（排障用），且真的写过盘
   const stored = JSON.parse(readFileSync(SAVE_PATH, 'utf8')).diary.find((e) => e.day === day);

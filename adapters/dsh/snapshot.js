@@ -16,7 +16,7 @@ import { FULL_GUARD, DECAY_MIN_PER_POINT } from '../../core/canteen.js';
 import { settleDay, eventDay } from '../../core/events.js';
 import { deriveProgress } from '../../core/quests.js';
 import { GROW_QUEST, QUEST_POOL } from '../../core/quests-catalog.js';
-import { STYLES, isDiaryDay } from '../../core/diary.js';
+import { STYLES, DIARY_MOOD_IDS, isDiaryDay } from '../../core/diary.js';
 import { DIARY_KEEP } from '../../lib/save.js';
 import { character } from '../../lib/character.js';
 import { MEME_NAMES } from '../../core/memes.js';
@@ -217,6 +217,7 @@ export function createSnapshot(deps) {
             source: e.source === 'ai' ? 'ai' : 'template',
             text: typeof e.text === 'string' ? e.text : '',
             at: Number(e.at) || 0,
+            ...(DIARY_MOOD_IDS.includes(e.mood) ? { mood: e.mood } : {}),
           }));
         return { entries, today, firstDay: diaryFirstDay(deps.state.days, today) };
       })(),

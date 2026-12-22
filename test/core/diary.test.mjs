@@ -18,6 +18,9 @@ import {
   entryHasHunger,
   recentHungerBlocked,
   HUNGER_WINDOW,
+  DIARY_MOOD_IDS,
+  TEMPLATE_MOODS,
+  STYLE_MOOD_DEFAULT,
 } from '../../core/diary.js';
 
 /**
@@ -1400,3 +1403,45 @@ test('V5.2 吐槽不控诉 & validateDiaryDraft 不误杀新 facts：控诉词 b
   assert.equal(validateDiaryDraft(mk('我去了 3 个地方。', 'soft'), travelFacts, []).reason, 'number-not-in-facts:3');
 });
 
+test('日记心情：生成端给五选一 mood；正式模板全量覆盖、值合法', () => {
+  const ids = Object.values(TEMPLATE_IDS_BY_STYLE).flat();
+  assert.deepEqual(Object.keys(TEMPLATE_MOODS).sort(), ids.slice().sort(), 'TEMPLATE_MOODS 必须覆盖全部正式模板');
+  for (const id of ids) assert.ok(DIARY_MOOD_IDS.includes(TEMPLATE_MOODS[id]), id + ' 的 mood 不合法：' + TEMPLATE_MOODS[id]);
+  for (const style of STYLES) {
+    if (style === 'none') assert.equal(STYLE_MOOD_DEFAULT[style], '');
+    else assert.ok(DIARY_MOOD_IDS.includes(STYLE_MOOD_DEFAULT[style]), style + ' 的兜底 mood 不合法');
+  }
+});
+
+test('日记心情：模板条目带 mood 落盘（self_faint→snack / log_feed→snack / soft_talk→snack），空页不带', () => {
+  const faint = composeTemplateDay(factsOf({ faintTimes: 1 }), { style: 'self', rand: mulberry32(1) });
+  assert.equal(faint.blocks[0].id, 'self_faint');
+  assert.equal(faint.mood, 'snack', '饿晕 → 馋了');
+  const feed = composeTemplateDay(factsOf({ feeds: 2 }), { style: 'log', rand: mulberry32(1) });
+  assert.equal(feed.blocks[0].id, 'log_feed');
+  assert.equal(feed.mood, 'snack', '我吃了 2 口 → 馋了');
+  const talk = composeTemplateDay(factsOf({ talks: 1, talkChars: 5 }), { style: 'soft', rand: mulberry32(1) });
+  assert.equal(talk.blocks[0].id, 'soft_talk');
+  assert.equal(talk.mood, 'snack', '饭好了没 → 馋了');
+  const open = composeTemplateDay(factsOf({ opens: 1 }), { style: 'log', rand: mulberry32(1) });
+  assert.equal(open.blocks[0].id, 'log_open');
+  assert.equal(open.mood, 'sunny', '翻面板的 log_open → 元气（不是馋了）');
+  const empty = composeTemplateDay(collectFacts({}, DAY), { style: 'log', rand: mulberry32(1) });
+  assert.equal('mood' in empty, false, '空页不应该硬标心情');
+});
+
+test('日记心情：AI 稿以 style 兜底（log→sunny / one→calm / grumpy→grumpy），也接受模型显式给的合法 mood', () => {
+  const facts = factsOf({ rounds: 2, focusSec: 3000, focusMin: 50 });
+  const log = composeDraftDay(facts, { style: 'log', blocks: [{ t: 'ai', text: '今天风有点大。' }] }, { at: 7 });
+  assert.equal(log.mood, 'sunny');
+  const one = composeDraftDay(facts, { style: 'one', blocks: [{ t: 'ai', text: '今天风有点大。' }] }, { at: 7 });
+  assert.equal(one.mood, 'calm');
+  const grumpy = composeDraftDay(facts, { style: 'grumpy', blocks: [{ t: 'ai', text: '今天风有点大。' }] }, { at: 7 });
+  assert.equal(grumpy.mood, 'grumpy');
+  const picked = composeDraftDay(facts, { style: 'log', mood: 'snack', blocks: [{ t: 'ai', text: '今天风有点大。' }] }, { at: 7 });
+  assert.equal(picked.mood, 'snack', '模型显式给的五选一优先');
+  const bad = composeDraftDay(facts, { style: 'log', mood: 'hungry', blocks: [{ t: 'ai', text: '今天风有点大。' }] }, { at: 7 });
+  assert.equal(bad.mood, 'sunny', '非法 mood 回落到 style');
+  const none = composeDraftDay(facts, { write: false, style: 'none', blocks: [] }, { at: 7 });
+  assert.equal('mood' in none, false);
+});

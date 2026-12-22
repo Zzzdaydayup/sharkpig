@@ -127,8 +127,9 @@ test('低饥饿日生成饥饿篇（entry.hunger:true、正文有饿/晕）；�
   const res = await compose(target);
   assert.equal(res.body.ok, true, '低饥饿日应写出一篇');
   const entry = res.body.entry;
-  // 对外 entry 仍只投影 5 个字段（去重/饿标记不改变旧视图契约）
-  assert.deepEqual(Object.keys(entry).sort(), ['at', 'day', 'source', 'style', 'text'].sort(), 'entry 对外字段不变（无 hunger）');
+  // 对外 entry = 原五个字段 + 生成端自己标的 mood（去重/饿标记/hunger 不改变旧视图契约）
+  assert.deepEqual(Object.keys(entry).sort(), ['at', 'day', 'mood', 'source', 'style', 'text'].sort(), 'entry 对外字段：五字段 + mood');
+  assert.equal(entry.mood, 'snack', '低饥饿 self_faint/self_hungry → 生成端标 mood=snack（馋了）');
   assert.equal(entry.source, 'template', '无模型 → 模板降级');
   assert.equal(entry.day, target);
   assert.equal(hungerRe.test(entry.text), true, '饥饿篇正文应出现饿/晕: ' + entry.text);
@@ -149,7 +150,8 @@ test('低饥饿日生成饥饿篇（entry.hunger:true、正文有饿/晕）；�
   assert.deepEqual(viewOld.map((e) => e.text), oldBefore.map((e) => e.text), '/state 旧 5 篇文本原样');
   const viewNew = s.diary.entries.find((e) => e.day === target);
   assert.equal(viewNew.text, entry.text);
-  assert.deepEqual(Object.keys(viewNew).sort(), ['at', 'day', 'source', 'style', 'text'].sort(), '/state 日记视图仍是 5 字段');
+  assert.deepEqual(Object.keys(viewNew).sort(), ['at', 'day', 'mood', 'source', 'style', 'text'].sort(), '/state 日记视图 = 五字段 + 生成端 mood');
+  assert.equal(viewNew.mood, 'snack', '/state 里也带着生成端标好的心情');
 
   // 重载：sanitizeDiary 保留布尔 hunger（V5.2）；旧条目无该字段仍走关键词识别。
   await reload();

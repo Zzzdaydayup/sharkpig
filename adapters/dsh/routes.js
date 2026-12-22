@@ -30,7 +30,7 @@ import { allowedMoves, shouldClose, checkLine, normalizeLine } from '../../core/
 import { askPig } from './pig-llm.js';
 import {
   collectFacts, composeTemplateDay, composeDraftDay, validateDiaryDraft,
-  chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles, STYLES,
+  chooseFallbackStyle, isDiaryDay, templateIdsForFacts, neighborStyles, STYLES, DIARY_MOOD_IDS,
 } from '../../core/diary.js';
 import { available as diaryModelAvailable, writeDiary } from './diary-llm.js';
 import { applyReward } from '../../core/stock.js';
@@ -303,6 +303,7 @@ export function createRouteHandler(deps) {
     source: e.source,
     text: typeof e.text === 'string' ? e.text : '',
     at: Number(e.at) || 0,
+    ...(DIARY_MOOD_IDS.includes(e.mood) ? { mood: e.mood } : {}),
   });
   /**
    * 主编稿 → 落盘条目：style 必须取**通过闸门的那一稿**，不在这里重新挑。
