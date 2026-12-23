@@ -108,7 +108,7 @@ merged.events = Array.isArray(parsed.events) ? parsed.events : [];
 | `focus.start` / `pause` / `resume` | `adapters/dsh/routes.js` | 已有分支里顺手写 |
 | `focus.complete` / `focus.abandon` | `lib/index.js` 的 `finishFocus()` | **在任何 `await` 之前**（SPEC-A5） |
 | `feed` / `wheel` / `exchange` | 对应路由的成功分支 | 结算前写 |
-| `pet.click` | 客户端点击拦截器 | 已有 |
+| `pet.click` | 客户端点击拦截器（旧 `/click` 回退）/ 运行时 `/runtime/input {type:'click'}` | 已有；拖飞唤醒 `wake:true` 不算 |
 | `pet.poke` / `pet.drag` | 客户端（M2 的戳猪/拖拽） | 暂缺则事件不产生，委托自然不抽到 |
 | `dnd.toggle` | `handleLabel()` | |
 | `box.open` | 宝箱选中 | 与宝箱同期上线 |

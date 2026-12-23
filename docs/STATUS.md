@@ -278,3 +278,4 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - atlas：57 actions / 49 pages / 2475 帧 / 27.26 MiB；旧 55 actions + p0–p45 不变，union 不变，孤儿 atlas-49.webp 已清。
 - 门禁：atlas-gate 409 PASS、core 710、client 294、integration 225、load-plugin PASS；build-client build `694f5888…` / fileSha `3e59f506…`；线上 reload 后由登录态核验 state/runtime/atlas 一致。
 - 详情：`design/new-actions-20261223/REWORK-REPORT.md`；独立复验：`_diag/rework_20261223/verifier/REVIEW-REWORK.md`。
+- 傍晚：修复「点我一下，打个招呼」委托点击不完成——新运行时 `/runtime/input` 的 click 补写 `pet.click` 事件 + travel touch；拖飞唤醒 `wake:true` 不算点击；回归 integration 225 / core 710 / client 295。

@@ -1343,8 +1343,10 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
 
     // ── R6-B：委托领取 → 可见回应（celebrate）。不是只有番茄钟完成才庆祝。 ──
     await post('/reset');
-    // 不能依赖当天随机抽到的三张（2026-12-10 当天恰好没有 q_touch，测试挂了）：
-    // 固定写一份含 q_touch 的当日委托再 reload，测的才是"点满 → 领取 → celebrate"。
+    // 2026-12-23 用户反馈「点我一下，点了没算完成」：新运行时的点击走 POST /runtime/input {type:'click'}，
+    // 不再走旧 /click。这里固定写 q_touch + q_greet 两张委托并 reload：
+    //   · 一次 /runtime/input click 必须让 q_greet 立刻完成、q_touch.prog=1（不能漏、也不能重复记）
+    //   · 余下 4 次走旧 /click，q_touch 也要能补满 → 领取 → celebrate。
     {
       const savePath = join(dataHome, 'dsh-pet', 'sharkpig-games.json');
       const saved = JSON.parse(readFileSync(savePath, 'utf8'));
@@ -1353,16 +1355,38 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
         + String(d.getDate()).padStart(2, '0');
       saved.quests = {
         day: today,
-        list: [{
-          id: 'q_touch', dim: 'body', text: '点我五下', reward: 'common', need: 5, prog: 0,
-          doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'pet.click', need: 5 },
-        }],
+        list: [
+          {
+            id: 'q_touch', dim: 'body', text: '点我五下', reward: 'common', need: 5, prog: 0,
+            doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'pet.click', need: 5 },
+          },
+          {
+            id: 'q_greet', dim: 'rhythm', text: '点我一下，打个招呼', reward: 'common', need: 1, prog: 0,
+            doneAt: 0, claimedAt: 0, meta: {}, goal: { kind: 'counter', on: 'pet.click', need: 1 },
+          },
+        ],
         allDoneAt: 0, streakAll: 0, carriedAt: 0, history: [], lastSeen: {},
       };
       writeFileSync(savePath, JSON.stringify(saved, null, 2), 'utf8');
       await post('/reload');
     }
-    for (let i = 0; i < 5; i += 1) await post('/click');
+    const qAfterRuntimeClick = (await (await fetch(host.url + '/sharkpig-games/state')).json()).quests.list || [];
+    assert.equal(qAfterRuntimeClick.find((q) => q.id === 'q_greet').prog, 0, '点击前 q_greet 应为 0');
+    // 拖飞唤醒的合成 click（wake:true）不吃点击委托事件。
+    const wakeClick = await post('/runtime/input', { type: 'click', wake: true });
+    assert.equal(wakeClick.ok, true, 'wake click 应仍能唤醒 runtime');
+    const qAfterWake = (await (await fetch(host.url + '/sharkpig-games/state')).json()).quests.list || [];
+    assert.equal(qAfterWake.find((q) => q.id === 'q_greet').prog, 0, '拖飞唤醒不应算「点我一下」');
+    const runtimeClick = await post('/runtime/input', { type: 'click' });
+    assert.equal(runtimeClick.ok, true, '/runtime/input click 应返回快照');
+    const qAfterOneClick = (await (await fetch(host.url + '/sharkpig-games/state')).json()).quests.list || [];
+    const greetNow = qAfterOneClick.find((q) => q.id === 'q_greet');
+    assert.equal(greetNow.prog, 1, '一次 /runtime/input click 必须记 pet.click（q_greet.prog=1）');
+    assert.equal(greetNow.done, true, '一次 /runtime/input click 必须让 q_greet 完成');
+    assert.equal(qAfterOneClick.find((q) => q.id === 'q_touch').prog, 1, '一次新运行时点击只能记一次（不能重复计数）');
+    const greetClaim = await post('/quests/claim', { id: 'q_greet' });
+    assert.equal(greetClaim.ok, true, 'q_greet 点一下后应可领取（实际：' + greetClaim.reason + '）');
+    for (let i = 0; i < 4; i += 1) await post('/click');
     const claim = await post('/quests/claim', { id: 'q_touch' });
     assert.equal(claim.ok, true, 'q_touch 应可领取（实际：' + claim.reason + '）');
     assert.equal((await intent()).action, 'celebrate', '领委托 → celebrate');
@@ -1482,6 +1506,11 @@ test('routes：pose 不要求 build、忽略 scale、落盘 settings.pose；用�
   assert.equal(res.statusCode, 400, 'flip 只收 boolean / ±1');
   assert.equal(calls.length, 2, '非法 pose 不进 runtime');
   assert.equal(persists, 2, '非法 pose 不写盘');
+  // runtime 关态下的 /runtime/input click 保持改前的 no-op 语义：只转 runtime.input，不写委托事件、不落盘。
+  res = await post('/sharkpig-games/runtime/input', { type: 'click' });
+  assert.equal(res.statusCode, 200, '关态 click 仍返回 disabled 快照');
+  assert.deepEqual(calls.at(-1), { type: 'click' }, '关态 click 仍转给 runtime.input（原 no-op 路径）');
+  assert.equal(persists, 2, '关态 click 不落盘');
 
   // 用同一份 settings 重建 runtime：settled=true、x/y 保持、scale 仍 = display.scale
   const savedSettings = JSON.parse(JSON.stringify(state.pomodoro.settings));

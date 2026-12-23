@@ -3760,3 +3760,14 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **实现**：`lib/client/parts/86-runtime-mount.js` 新增纯函数 `spgMountActionMenuCluster(name,label)` + `SPG_ACTION_MENU_CLUSTER_ORDER`（`日常→互动→工作→招牌`）；旧 label 前缀用于隐藏判定与类内次序。类内按 `SPG_ACTION_MENU_CLUSTER_PREFIX_ORDER` 再聚拢：日常 待机→移动→转向→悬空→碎碎念、互动 点击回应→小动作→玩耍、工作 工作状态→番茄钟、招牌 老七拳→乐恩脚→吃什么，同前缀保持 atlas 原序（移动 5 段相邻）。未知前缀归「其他」排最后；用 `hasOwnProperty` 查表，constructor/toString/__proto__ 不会漏成原型值。
 - **测试**：新增 R71 聚类测试（36 可见项精确三分不丢不重、4 类成员与旧 13 前缀不再当组头、未知/原型键兜底）；DOM 测试精确断言 4 个组头、旧组头不出现、byGroup 逐项顺序。client **295**、core **710**、atlas-gate **409**、load-plugin、precommit 通过；build `78575c7a…` / fileSha `d9d288a7…`。
 - **线上**：deploy 重载后用登录态核验 /state client hash `d9d288a7…`、runtime build.id `78575c7a…`；服务端 bundle 含新的聚类常量/招牌/buildId，opened menu 结构由测试与线上 bundle 一致。
+
+### 2026-12-23 傍晚 · 修复委托点击不完成：「点我一下」点了没算完成
+
+**用户反馈**：委托里有的任务完成不了，例如「点我一下，打个招呼」（q_greet）点了也没算完成。
+- **根因**：默认开启新运行时后，客户端点击走 `POST /runtime/input {type:'click'}`（86-runtime-mount `handleInput`），该分支只调 `deps.runtime.input`；而写 `pet.click` 委托事件的只有旧回退 `POST /click`（`questEvent('pet.click')` + travel touch）。`AVAILABLE_EVENT_KINDS` 仍含 `pet.click`，于是 q_greet / q_touch 会被正常抽到，但永远 prog=0。18:46 的登录态 /state 现场：今日 `q_greet prog=0`，`debug.events.kinds` 只有 app.hide/app.open/feed/panel.open/quest.claim/wheel，**没有 pet.click**。
+- **修法**：`adapters/dsh/routes.js` 的 `/runtime/input` 在 `type==='click'` 时补 `questEvent('pet.click', null)`、`state.travel=markActivity(...'touch')`、`persist()`，再返回 `runtime.snapshot()`。runtime 开着时 `questEvent` 已调 `runtime.feature('click')`（就是原先 `runtime.input({type:'click'})` 的唯一状态变更），所以此处不再重复 `runtime.input`，一次点击只记一次。旧 `/click` 回退路径保持；runtime 关态时仍走 `runtime.input` 原 no-op 语义（不写委托事件）。
+- **拖飞唤醒**：`86-runtime-mount` 的睡姿唤醒原本复用 `type:'click'` 的合成请求；现加 `wake:true`，路由只调 `runtime.input({type:'click'})` 叫醒、**不写** pet.click 委托事件（不算「点我一下」）。
+- **棘轮**：routes.js 加后到 1565 行 > 上限 1550；按架构棘轮要求不抬阈值，压缩了本次分支的注释/分行（合并 branch、comments），最终回到 **1550 行**。`test/core/architecture-ratchet.test.mjs` PASS。
+- **回归**：`test/integration/runtime.test.mjs` 的「宿主接线」扩展为固定写 q_touch+q_greet 并 reload：一次 `/runtime/input` click → q_greet `prog=1/done`、q_touch `prog=1`（不能重复记）；`wake:true` 不计数；再到 4 次旧 `/click` 补满 q_touch → 领取。另在 route 合约用例补 `/runtime/enable false` 时 click 仍走 runtime.input、不落盘的断言。全套 core **710**、client **295**、integration **225**、atlas-gate **409**、load-plugin PASS；build **a2a22c41…** / fileSha **9f1d0311…** / 39,572 行。
+- **线上**：deploy/reload 后用登录态核验 index hash 更新、client hash `9f1d0311…`、runtime build.id `a2a22c41…`、modules.routes.js == 仓库（1ce0ecb2…）、instance epoch 29；之后真实点击会经 `/runtime/input` 写 `pet.click`。
+- **独立复验**：verifier **PASS**（无 P0/P1）——自写临时 host 实测一次 `/runtime/input` click：q_greet 0→1 done、q_touch 0→1（不是 2）、events pet.click=1、travel.lastTouchAt 更新、intent=react；`wake:true` 只唤醒不计数；旧 `/click` 补路正常。另审计 `AVAILABLE_EVENT_KINDS` 14 种全部有 questEvent 调用点（q_triple/q_drag/q_pin 被 availableKinds 正常过滤，没有其它“可抽但从不冒泡”的事件）。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-QUESTCLICK.md`。

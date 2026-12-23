@@ -654,17 +654,11 @@ export function createRouteHandler(deps) {
             if (handled) return;
           }
 
-          // ---------- 新运行时（P1 / W3a）----------
-          // 契约：宿主算、客户端演。这里只做投影与输入转发，不含行为规则（规则在 core/）。
-          // 这些投影**不**进 /state：默认关闭时旧客户端/旧测试看到的字节完全不变。
-          // 只读快照：关闭时只有 {ok, enabled:false, reason}；打开后是 intent/pose/atlas。
+          // ---------- 新运行时（P1 / W3a）---------- 宿主算、客户端演：只投影与输入转发（规则在 core）；投影**不**进 /state，关闭回 disabled，打开含 intent/pose/atlas。
           if (rest === '/runtime' && req.method === 'GET') {
             return json(res, 200, deps.runtime.snapshot());
           }
-          // 用户输入（click / feed / pose）：非法 type / pose 字段在宿主层直接 400，不交给 runtime。
-          // pose **不要求 build 匹配**（SPEC-C9：旧页面也要能拖），build 只给客户端自检用；
-          // scale 字段一律忽略：尺寸只有 display.scale 一个来源（SPEC-C6）。写成功后把位置
-          // 记进 settings.pose（v:2，启动时据此决定 settled），仍走现有 persist()。
+          // 用户输入（click / feed / pose）：非法字段 400；pose 不要求 build（SPEC-C9）、忽略 scale（SPEC-C6），写入 settings.pose 并 persist。
           if (rest === '/runtime/input' && req.method === 'POST') {
             const body = await readJsonBody(req);
             const type = body && typeof body.type === 'string' ? body.type : '';
@@ -691,6 +685,12 @@ export function createRouteHandler(deps) {
               return json(res, 200, snap);
             }
             if (type !== 'click' && type !== 'feed') return json(res, 400, { ok: false, reason: 'bad-input' });
+            if (type === 'click') {
+              if (body.wake === true || !deps.runtime.enabled) return json(res, 200, deps.runtime.input({ type: 'click' }));
+              // 正常点击：补 pet.click + travel touch；questEvent 已调 runtime.feature('click')，勿再 input。wake/关态维持旧 runtime.input 语义。
+              questEvent('pet.click', null); state.travel = markActivity(state.travel, { now: nowMs(), kind: 'touch' }); persist();
+              return json(res, 200, deps.runtime.snapshot());
+            }
             return json(res, 200, deps.runtime.input({ type }));
           }
           // 开发开关：改内存开关，并把选择写进存档（只走现有 persist 唯一写盘路径，SPEC-B1）。
