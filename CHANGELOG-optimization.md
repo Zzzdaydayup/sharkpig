@@ -3752,3 +3752,11 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **atlas**：**49 pages / 57 actions / 2475 帧 / 27.26 MiB**；旧 55 actions、p0–p45 与 HEAD 逐字节相等，union 未扩大；换页 50→49 后清理孤儿 `atlas-49.webp`（builder 已补 cleanup）。旧 105/95 帧、旧 p46..49 已替换；旧 anim 备份在 `D:/pet/_diag/rework_20261223/old-anim/`。
 - **测试**：atlas-gate **409 PASS**、core **710**、client **294**、integration **225**、load-plugin PASS、build-client --check PASS（build `694f5888…` / fileSha `3e59f506…` / 39,533 行）。更新 `test/core/new-actions-atlas.test.mjs`（65/121 帧、49 页 p46..48）与 `test/client/runtime-mount.test.mjs`（老七拳 2.709s，hold=4000ms；3900ms 仍在、4000ms 回 intent）。仅改 `86-runtime-mount` 注释并重建 client，未动业务逻辑。
 - **线上**：deploy 因未认证 /state 401 误报（已知）；用本地 launch token 登录态核验：state 200 buildIndex `6cc271c8…`、buildClient `3e59f506…`，runtime build.id `694f5888…`、instance epoch 25 新实例，atlas 49/57、老七拳 65、乐恩脚 121、served atlas bytes == 磁盘 399,035 B、atlas-46..48 200、atlas-49 404。独立 verifier 复验见 `_diag/rework_20261223/verifier/REVIEW-REWORK.md`。
+
+### 2026-12-23 下午 · 右键「动作」菜单再聚类：13 前缀组折叠为 4 个语义大类
+
+**用户反馈**：动作菜单的分组太多，再聚类一下，不要分那么多类。
+- **界面结果**：`openActionMenu` 不再按 label 前缀出 13 个组头，改为 4 个语义大类：**日常 11**（待机/悬空/移动/转向/碎碎念）、**互动 14**（点击回应/小动作/玩耍）、**工作 7**（工作状态/番茄钟）、**招牌 4**（老七拳/乐恩脚/吃什么）；可见动作仍是 36 段，隐藏规则和点击预览行为不变，title 仍是「动作 · 36 段」。
+- **实现**：`lib/client/parts/86-runtime-mount.js` 新增纯函数 `spgMountActionMenuCluster(name,label)` + `SPG_ACTION_MENU_CLUSTER_ORDER`（`日常→互动→工作→招牌`）；旧 label 前缀用于隐藏判定与类内次序。类内按 `SPG_ACTION_MENU_CLUSTER_PREFIX_ORDER` 再聚拢：日常 待机→移动→转向→悬空→碎碎念、互动 点击回应→小动作→玩耍、工作 工作状态→番茄钟、招牌 老七拳→乐恩脚→吃什么，同前缀保持 atlas 原序（移动 5 段相邻）。未知前缀归「其他」排最后；用 `hasOwnProperty` 查表，constructor/toString/__proto__ 不会漏成原型值。
+- **测试**：新增 R71 聚类测试（36 可见项精确三分不丢不重、4 类成员与旧 13 前缀不再当组头、未知/原型键兜底）；DOM 测试精确断言 4 个组头、旧组头不出现、byGroup 逐项顺序。client **295**、core **710**、atlas-gate **409**、load-plugin、precommit 通过；build `78575c7a…` / fileSha `d9d288a7…`。
+- **线上**：deploy 重载后用登录态核验 /state client hash `d9d288a7…`、runtime build.id `78575c7a…`；服务端 bundle 含新的聚类常量/招牌/buildId，opened menu 结构由测试与线上 bundle 一致。

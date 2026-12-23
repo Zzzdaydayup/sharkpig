@@ -70,6 +70,7 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
     'foodUrl', 'foodOverlay', 'zzzOverlay', 'zzzSprite', 'overlayItems', 'directFoodOverlay', 'speech', 'speechPlacement',
     'reactClip',
     'actionMenuNames', 'actionMenuVisible', 'actionMenuLabel',
+    'actionMenuCluster',
     'isMoveAction',
     'actionPreviewMs',
   ]) {
@@ -593,6 +594,44 @@ test('R70 动作菜单隐藏规则：状态/进食整组 + 两段回味隐藏；
   assert.deepEqual([...M.actionMenuNames(null)], []);
   assert.deepEqual([...M.actionMenuNames({})], []);
   assert.deepEqual([...M.actionMenuNames({ only: { label: '状态-新' }, ok: { label: '小动作-新' } })], ['ok']);
+});
+
+test('R71 动作菜单再聚类：13 个前缀组折叠成 4 个语义大类，可见项不增不减', () => {
+  assert.deepEqual([...M.actionMenuClusterOrder], ['日常', '互动', '工作', '招牌']);
+  const visible = [...M.actionMenuNames(ATLAS.actions)];
+  const by = { '日常': [], '互动': [], '工作': [], '招牌': [] };
+  for (const name of visible) {
+    const label = M.actionMenuLabel(name, ATLAS.actions[name]);
+    const cluster = M.actionMenuCluster(name, label);
+    assert.ok(by[cluster], name + ' 应落到 4 个语义大类之一：' + cluster);
+    by[cluster].push(name);
+  }
+  assert.deepEqual(by['日常'].slice().sort(), [
+    'idle', 'walk', '悬空', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈',
+    '碎碎念-叉腰叹气', '碎碎念-托腮发呆', '碎碎念-摊手耸肩',
+  ].sort());
+  assert.deepEqual(by['互动'].slice().sort(), [
+    'react', 'shy', 'tilt', '点击回应-开心跃动', '点击回应-比心',
+    'stretch', 'scratch', 'pat', 'shake', 'lookup', '小动作-拍脸提神',
+    'celebrate', 'hop', '玩耍-左右横跳',
+  ].sort());
+  assert.deepEqual(by['工作'].slice().sort(), [
+    'work', 'wait', '工作状态-思考', '工作状态-挺胸得意', '工作状态-摇头叹气', '工作状态-点头确认', '番茄钟-站岗',
+  ].sort());
+  assert.deepEqual(by['招牌'].slice().sort(), ['老七拳', '乐恩脚', '吃什么-啃玉米', '吃什么-捧肚打嗝'].sort());
+  assert.equal(by['日常'].length + by['互动'].length + by['工作'].length + by['招牌'].length, visible.length, '聚类不丢不重');
+  // 旧 13 个前缀组头不再作为菜单大类；新未知动作只进一个「其他」兜底类。
+  for (const old of ['待机', '移动', '点击回应', '工作状态', '小动作', '玩耍', '吃什么', '悬空', '番茄钟', '碎碎念', '转向', '老七拳', '乐恩脚']) {
+    assert.ok(!M.actionMenuClusterOrder.includes(old), old + ' 不应再作为大类');
+  }
+  assert.equal(M.actionMenuCluster('新动作', '新动作-测试'), '其他');
+  assert.equal(M.actionMenuCluster('待机', '待机'), '日常');
+  assert.equal(M.actionMenuCluster('老七拳', '老七拳'), '招牌');
+  assert.equal(M.actionMenuCluster('', ''), '其他');
+  // 普通对象原型键不能当聚类返回（constructor/toString/__proto__ 都要落到其他）。
+  for (const proto of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.equal(M.actionMenuCluster(proto, proto), '其他', proto + ' 不能漏成原型值');
+  }
 });
 
 test('normalizePose：只接受有限数字，flip 归一成 boolean；坏值返回 null', () => {
@@ -1493,7 +1532,7 @@ test('R70 动作菜单 DOM：点「动作」只列过滤后的可见动作（真
   collect(actionMenu);
   const btns = all.filter((c) => c.attrs && c.attrs['data-spg-action'] !== undefined);
   const visible = [...M.actionMenuNames(ATLAS.actions)];
-  // 菜单按 label 前缀分组排序（待机/小动作/工作状态/…），所以与 atlas key 顺序无关：比集合。
+  // 菜单按 4 个语义大类聚类（日常/互动/工作/招牌），所以与 atlas key 顺序无关：比集合。
   assert.deepEqual(
     btns.map((b) => b.getAttribute('data-spg-action')).sort(),
     visible.slice().sort(),
@@ -1512,8 +1551,31 @@ test('R70 动作菜单 DOM：点「动作」只列过滤后的可见动作（真
   assert.ok(title, '动作菜单要有标题');
   assert.equal(title.textContent, '动作 · ' + visible.length + ' 段', '标题段数 = 过滤后可见数');
   const groups = all.filter((c) => c.className === 'spg-menu-group').map((c) => c.textContent);
+  assert.deepEqual(groups, ['日常', '互动', '工作', '招牌'], '动作菜单应只有 4 个语义大类');
   assert.ok(!groups.includes('状态') && !groups.includes('进食'), '隐藏组的组头也不能出现');
-  assert.ok(groups.includes('工作状态') && groups.includes('点击回应') && groups.includes('吃什么'), '其他分组不能误藏');
+  for (const old of ['待机', '移动', '点击回应', '工作状态', '小动作', '玩耍', '吃什么', '悬空', '番茄钟', '碎碎念', '转向', '老七拳', '乐恩脚']) {
+    assert.ok(!groups.includes(old), '旧前缀组头不该再出现：' + old);
+  }
+  // 类内按旧前缀再次聚拢（同前缀保留 atlas 原序）；避免「移动」5 段被悬空/碎碎念隔开。
+  const byGroup = {};
+  let curGroup = '';
+  for (const c of all) {
+    if (c.className === 'spg-menu-group') { curGroup = c.textContent; byGroup[curGroup] = []; continue; }
+    if (curGroup && c.attrs && c.attrs['data-spg-action'] !== undefined) byGroup[curGroup].push(c.getAttribute('data-spg-action'));
+  }
+  assert.deepEqual(byGroup['日常'], [
+    'idle', 'walk', '移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈', '悬空',
+    '碎碎念-叉腰叹气', '碎碎念-托腮发呆', '碎碎念-摊手耸肩',
+  ]);
+  assert.deepEqual(byGroup['互动'], [
+    'react', 'shy', 'tilt', '点击回应-开心跃动', '点击回应-比心',
+    'stretch', 'scratch', 'pat', 'shake', 'lookup', '小动作-拍脸提神',
+    'celebrate', 'hop', '玩耍-左右横跳',
+  ]);
+  assert.deepEqual(byGroup['工作'], [
+    'work', 'wait', '工作状态-思考', '工作状态-挺胸得意', '工作状态-摇头叹气', '工作状态-点头确认', '番茄钟-站岗',
+  ]);
+  assert.deepEqual(byGroup['招牌'], ['老七拳', '乐恩脚', '吃什么-啃玉米', '吃什么-捧肚打嗝']);
   harness.cleanup();
 });
 
