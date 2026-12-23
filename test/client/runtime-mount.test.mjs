@@ -1517,17 +1517,20 @@ test('R70 动作菜单 DOM：点「动作」只列过滤后的可见动作（真
   harness.cleanup();
 });
 
-test('R70 动作预览时长：按 atlas frames/fps（≥4s），老七拳 4.375s 不再在 4s 被截断', async () => {
+test('R70 动作预览时长：按 atlas frames/fps（≥4s）；老七拳 2.71s 完整播放并 hold 到 4s 保底', async () => {
   // 纯函数：短片段保底 4000ms；长片段按 frames/fps + 100ms 余量。
   assert.equal(M.actionPreviewMs({ frames: new Array(48), fps: 24 }), 4000, '短片段仍保底 4000ms');
+  assert.equal(M.actionPreviewMs({ frames: new Array(120), fps: 24 }), 5100, '长片段按 frames/fps + 100ms');
   assert.equal(M.actionPreviewMs(null), 4000, '缺 entry 退回 4000ms');
   assert.equal(M.actionPreviewMs({}), 4000, '缺 frames 退回 4000ms');
   const laoqi = ATLAS.actions['老七拳'];
   assert.ok(laoqi, '当前图集应有老七拳');
+  assert.equal(laoqi.frames.length, 65, '老七拳按原 GIF 重映射后是 65 帧');
   const duration = Math.ceil(laoqi.frames.length / laoqi.fps * 1000);
+  assert.equal(duration, 2709, '65 帧 / 24fps = 2.709s（原 GIF 2710ms）');
   const hold = M.actionPreviewMs(laoqi);
-  assert.equal(hold, Math.max(4000, duration + 100), '预览时长 = max(4000, 片段长 + 100ms)');
-  assert.ok(hold >= duration + 100 && hold > 4000, '老七拳 4.375s 必须超过 4s 保底');
+  assert.equal(hold, 4000, '2.709s 不足 4s，hold 仍是 4s 保底');
+  assert.ok(hold > duration, '4s 保底必须覆盖 2.709s 正片');
   for (const [name, entry] of Object.entries(ATLAS.actions)) {
     if (!entry || !Array.isArray(entry.frames) || !entry.frames.length) continue;
     assert.ok(M.actionPreviewMs(entry) >= 4000, name + ' 预览时长应 ≥ 4000ms');
@@ -1559,15 +1562,17 @@ test('R70 动作预览时长：按 atlas frames/fps（≥4s），老七拳 4.375
   assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '预览中 stage 带 data-spg-preview 标记');
   assert.equal(harness.shadow.querySelector('[data-spg-menu]'), null, '选动作后菜单关闭');
 
-  // 原实现 4s 到点就回 intent 并把最后 ~0.375s 截掉；现在到 4000ms 仍在预览。
-  for (let i = 0; i < 40; i += 1) await harness.step(100);
-  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '4000ms 时仍在预览：老七拳不能被 4s 截断');
-  assert.equal(harness.plays.length, playsBefore + 1, '4000ms 时还没有重播宿主 intent');
-  await harness.step(300);   // 4300ms：仍短于 4375ms 片段时长
-  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '4300ms 仍在预览（片段 4375ms）');
+  // 2.709s 的正片在 4s 保底内完整播放：余下的预览尾巴由 cycle 循环填充。
+  for (let i = 0; i < 27; i += 1) await harness.step(100);   // 2700ms：刚过正片时长
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '2700ms 时仍在预览');
+  await harness.step(500);   // 3200ms
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '3200ms 仍在预览');
+  await harness.step(700);   // 3900ms
+  assert.ok(harness.shadow.querySelector('[data-spg-preview]'), '3900ms 仍在预览（4s 保底未到）');
+  assert.equal(harness.plays.length, playsBefore + 1, '4000ms 之前还没有重播宿主 intent');
 
-  // 超过 holdMs 后自动回到当前 intent（idle），并清掉预览标记。
-  await harness.step(300);   // 4600ms > hold(4475ms)
+  // 到 4000ms 保底边界时自动回到当前 intent（idle），并清掉预览标记。
+  await harness.step(100);   // 4000ms → setTimeout 到点
   assert.equal(harness.shadow.querySelector('[data-spg-preview]'), null, '预览结束后清掉 data-spg-preview');
   assert.equal(harness.plays.length, playsBefore + 2, '预览结束后回播当前 intent');
   assert.equal(harness.plays.at(-1).action, 'idle', '结束回到当前 intent');

@@ -32,8 +32,9 @@ test('新动作「老七拳」「乐恩脚」：追加进 atlas，label 无 dash
     assert.ok(!a.label.includes('-'), name + ' 的 label 不能含短横线（菜单会按短横线分组）');
     assert.ok(a.frames.length >= 60, name + ' 必须是完整动作而不是静帧：' + a.frames.length + ' 帧');
   }
-  assert.ok(atlas.actions['老七拳'].frames.length >= 80, '老七拳至少 80 帧（>3s 连击）');
-  assert.ok(atlas.actions['乐恩脚'].frames.length >= 60, '乐恩脚至少 60 帧');
+  // 2026-12-23 返工：老七拳按原 GIF 81 帧 / 2.71s 的 24fps 重映射 = 65 帧；乐恩脚换成两条腿的正确版 = 121 帧。
+  assert.equal(atlas.actions['老七拳'].frames.length, 65, '老七拳必须 65 帧（原 GIF 2.71s @24fps）');
+  assert.equal(atlas.actions['乐恩脚'].frames.length, 121, '乐恩脚必须 121 帧（5.04s）');
   // 运行时页缓存默认 maxPages=3：一个动作不能散到 4 页（会超过页缓存，导致换页抖动）。
   for (const name of NEW) {
     const pageCount = new Set(atlas.actions[name].frames.map((f) => f.page)).size;
@@ -41,9 +42,9 @@ test('新动作「老七拳」「乐恩脚」：追加进 atlas，label 无 dash
   }
 });
 
-test('新动作只引用新页 p46..p49；页面矩形合法、无重叠', () => {
+test('新动作只引用新页 p46..p48；页面矩形合法、无重叠', () => {
   const newPages = atlas.pages.slice(46);
-  assert.deepEqual(newPages.map((p) => p.id), ['p46', 'p47', 'p48', 'p49']);
+  assert.deepEqual(newPages.map((p) => p.id), ['p46', 'p47', 'p48']);
   for (const p of newPages) {
     assert.equal(p.image, 'atlas-' + p.id.slice(1) + '.webp');
     assert.ok(existsSync(DIR + p.image), '缺页文件 ' + p.image);
@@ -79,10 +80,10 @@ test('新帧 union bbox 不扩大原图集包围盒（不会改变桌宠 canvas 
     '新帧 union 越出旧包围盒：' + JSON.stringify(nu));
 });
 
-test('旧 46 页页面定义保持不变，新页按 atlas-46..49 接续', () => {
-  assert.equal(atlas.pages.length, 50);
+test('旧 46 页页面定义保持不变，新页按 atlas-46..48 接续', () => {
+  assert.equal(atlas.pages.length, 49);
   assert.equal(atlas.pages[45].id, 'p45');
   assert.equal(atlas.pages[45].image, 'atlas-45.webp');
-  assert.equal(atlas.pages[46].image, 'atlas-46.webp');
+  assert.deepEqual(atlas.pages.slice(46).map((p) => p.image), ['atlas-46.webp', 'atlas-47.webp', 'atlas-48.webp']);
   assert.deepEqual(atlas.pages.map((p) => p.id).slice(0, 46), Array.from({ length: 46 }, (_, i) => 'p' + i));
 });

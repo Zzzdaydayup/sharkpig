@@ -267,3 +267,12 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
   `test/run.ps1` 的宿主断言下限 114（V6 后未整套跑，避免碰真实宿主）。
 - **线上 3080（2026-12-17 00:08 左右）**：用户仍在 Queenstown 行程（startedAt 2026-12-16 00:17:09，dueAt 2026-12-17 00:17:09），
   `rhythmVersion=3`；到点由 `tickSecondLifeHost` 自然归来。
+
+
+## 11. 2026-12-23 中午：老七拳 / 乐恩脚返工（用户打回后）
+
+- 老七拳改为用原 GIF 当 `reference_video` 的 Seedance 视频编辑复刻（65 帧 / 24fps / 2.708s / p46），不再用手写七拳脚本；旧 105 帧版本已删。
+- 乐恩脚从新的正确首帧重做（121 帧 / 24fps / 5.042s / p47–p48）：全程只有两条腿两只脚，旧 95 帧三脚版本已删。
+- atlas：57 actions / 49 pages / 2475 帧 / 27.26 MiB；旧 55 actions + p0–p45 不变，union 不变，孤儿 atlas-49.webp 已清。
+- 门禁：atlas-gate 409 PASS、core 710、client 294、integration 225、load-plugin PASS；build-client build `694f5888…` / fileSha `3e59f506…`；线上 reload 后由登录态核验 state/runtime/atlas 一致。
+- 详情：`design/new-actions-20261223/REWORK-REPORT.md`；独立复验：`_diag/rework_20261223/verifier/REVIEW-REWORK.md`。
