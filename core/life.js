@@ -291,6 +291,12 @@ function resolveFeature(state, at) {
     // 用户的新一次点击/完成可以打断同层的旧 user-touch 动作（DND 之类的用户指令本身不声明）。
     if (current.spec.priority === best.spec.priority
       && !(best.spec.preemptSame === true && best.rec.at >= current.rec.at)) return;
+  } else {
+    // 产生当前动作的 feature 记录已经不在（tick 到期删掉 / featureClear 删掉）。不能
+    // 直接让「下一个」feature 接位：底层 work(60) 可能比残余的 mood(50) 更该先恢复。
+    // 先 settleBase 回 work/wait/idle 再比优先级；否则 工作→点击→睡→工作 来回跳。
+    settleBase(state, at);
+    if (state.action.priority > best.spec.priority) return;
   }
   putFeatureAction(state, best);
 }

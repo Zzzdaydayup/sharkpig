@@ -947,3 +947,36 @@ test('cloneLife 深拷贝 features；lifeDigest 对功能层敏感', () => {
   assert.equal(state.features.focus.until, 0);
   assert.notEqual(lifeDigest(state), lifeDigest(copy));
 });
+
+test('工作(60)+faint：feature click 到期 / featureClear 后回到 work，不被较低 mood(50) 抢成 sleep', () => {
+  // 2026-12-25 用户：工作状态 → 点一下做动作 → 做完又昏倒 → 又工作，很乱。
+  // 根因：feature 动作的 until 到期时 tick 只 resolveFeature；底层 work(60) 没有先恢复，
+  // 仍在的 mood(50) 就直接把动作写成 sleep。feature/clear 同样。
+  let state = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  state = reduce(state, { type: 'feature/set', kind: 'mood' }, 1000);
+  assert.equal(state.action.kind, 'work', 'work(60) 应压过 mood(50)');
+  state = reduce(state, { type: 'feature/set', kind: 'click', restart: true }, 2000);
+  assert.equal(state.action.kind, 'react');
+  assert.equal(state.action.until, 4600);
+  state = tick(state, 4600);
+  assert.equal(state.action.kind, 'work', 'click 到期应恢复底层 work，不能被 mood 抢成 sleep');
+  assert.equal(state.action.priority, PRIORITY.work);
+
+  // featureClear 同理：工作+faint 时关勿扰，应回 work 而不是立刻昏倒。
+  let cleared = reduce(createLife({ now: 0 }), {
+    type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
+  }, 0);
+  cleared = reduce(cleared, { type: 'feature/set', kind: 'mood' }, 1000);
+  cleared = reduce(cleared, { type: 'feature/set', kind: 'dnd' }, 2000);
+  assert.equal(cleared.action.kind, 'sleep');
+  cleared = reduce(cleared, { type: 'feature/clear', kind: 'dnd' }, 3000);
+  assert.equal(cleared.action.kind, 'work', 'dnd 清掉后应回 work(60)，不是 mood(50) sleep');
+
+  // 没有底层 work 时才应落回 mood sleep（不能把原本正确的睡姿覆盖逻辑改坏）。
+  let idle = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'mood' }, 1000);
+  idle = reduce(idle, { type: 'feature/set', kind: 'click', restart: true }, 2000);
+  idle = tick(idle, 4600);
+  assert.equal(idle.action.kind, 'sleep', '无 work 时 click 到期仍回 mood sleep');
+});

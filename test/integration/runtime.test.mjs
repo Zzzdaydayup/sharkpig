@@ -1539,3 +1539,21 @@ test('routes：pose 不要求 build、忽略 scale、落盘 settings.pose；用�
   assert.equal(state.pomodoro.settings.runtime, 'off');
   assert.equal(persists, 4, '403 不能写盘');
 });
+
+test('工作(60)+mood(50)：feature click 到期恢复 work，不再工作↔昏迷乱跳（2026-12-25 用户）', () => {
+  const clock = makeClock(700_000);
+  const rt = createRuntime({ now: clock.now });
+  rt.setEnabled(true);
+  rt.onSessionEvent(SID, { type: 'turn/start', seq: 1 });
+  rt.tick(clock.advance(100));
+  assert.equal(rt.snapshot().intent.action, 'work', '前置：DSH 工作态 work');
+  assert.equal(rt.feature('mood').intent.action, 'work', 'work(60) 压过 mood(50)');
+  const clicked = rt.feature('click');
+  assert.equal(clicked.intent.action, 'react', '点击回应暂压 work');
+  assert.equal(clicked.intent.durationMs, 2600);
+  rt.tick(clock.advance(2600));
+  assert.equal(rt.snapshot().intent.action, 'work', 'click 到期应恢复底层 work，不能被 mood 抢成 sleep');
+  rt.tick(clock.advance(100));
+  assert.equal(rt.snapshot().intent.action, 'work', '下一拍仍是 work，不会立刻又昏倒');
+  rt.dispose();
+});

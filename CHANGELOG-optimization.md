@@ -3810,3 +3810,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **测试**：core 712（13 项 2s 断言改 2.6s）、client 297（池=互动14 + 全轮转）、integration 225（5 处 click 过期等待 2.15/2.2s → 2.7s）；build-client --check 过；build `4522c79d…` / fileSha `c1b644a5…` / 2,320,441 B / 39,591 行。
 - **线上**：deploy reload 后 state client hash `c1b644a5…` == 仓库、runtime build `4522c79d…`、instance epoch 6。
 - **独立复验**：verifier **PASS**（无 P0/P1）——池集合==互动14（14/14 unique，全部 atlas action），固定池28次=14段完整×2无连重、1000次洗牌全14可达；user/click 与 feature click @1000→duration2600/until3600，tick3599仍react / 3600 idle，userUntil9000不变；client 297 / core 712 / integration 225 / harness 191 / atlas 423 / load-plugin / precommit 全过；live client c1b644a5… == repo、runtime build 4522c79d…、instance epoch 6。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-CLICK14.md`。P2 仅剩注释/历史文档文案，已顺手改 client 池注释与 roam 2.6s 注释。
+
+### 2026-12-25 21:40 · 状态机：工作 + 昏迷时点击结束不再「做完昏倒 → 又工作」乱跳
+
+**用户反馈**：工作状态 → 点一下做动作 → 做完又昏倒 → 又工作状态，很乱。
+- **根因**：`core/life.js resolveFeature` 在当前 action 来自 feature、但产生它的 feature 记录已经被删（tick 到期删 `click` / `featureClear` 删 `dnd`）时，直接 `putFeatureAction(best)`。底层 `work.state=working` 的 work(60) 本应压过 mood(50)，但这里没有先 `settleBase`，残余 `mood` 就把动作写成 `sleep`；下一份 `work/snapshot` 又把 work 顶回来。旧 `user/click`（source=user）到期走 `settle()` 会先 settleBase 所以没事；新运行时点击走 `questEvent→runtime.feature('click')`（feature source）后暴露。
+- **修法**：`resolveFeature` 的 `fromFeature && !current` 分支先 `settleBase(state, at)`（恢复 WORK_ACTIVE→work/wait 60，或 idle），再按 `state.action.priority > best.spec.priority` 决定是否让残余 feature 接位。这样 click 到期恢复 work；没有 work 时照旧落回 mood sleep；`featureClear(dnd)` 同理。
+- **回归**：`test/core/life.test.mjs` 新增 work(60)+faint click 到期 / dnd clear / 无 work 仍 sleep 三类断言（core 713）；`test/integration/runtime.test.mjs` 新增 runtime 级 work+mood+click 到期恢复 work 的用例（integration 226）；client 297 不变。
+- **线上**：deploy reload 后 instance epoch 7；client hash 仍 `c1b644a5…`（本轮只改 core/life，无 client 重建）、runtime build 仍 `4522c79d…`。注意 state.debug.build.modules 从未包含 core/life.js，无法用该 hash 自证；由 reload 实例与独立 host 测试证明。
+- **独立复验**：verifier **PASS**（无 P0/P1）——旧 core 重放新用例 1 fail（sleep !== work），新代码通过；work+mood+click 到期→work，waiting→wait60，dnd clear→work，无 work→sleep50，dnd 压 click 仍正常；2000 随机序列×20 步=40000 步 work+sleep 异常 0；core 713 / integration 226 / client 297 / harness 191；build 不变 4522c79d…。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-STATE-FIX.md`。P2：work 活跃时 meal 到期现在直接回 work、不接 aftertaste（既有仅 idle 才接的条件，合理）。

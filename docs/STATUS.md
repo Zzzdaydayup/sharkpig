@@ -315,3 +315,11 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - `core/life.js` 的 `REACT_MS` 2000→2600（最长 60 帧/24=2.5s +100ms 余量），避免点击动作被窗口截断；8s 用户窗口不变。core 712 / client 297 / integration 225 全过；build `4522c79d…` / fileSha `c1b644a5…` / 2,320,441 B / 39,591 行。
 - 线上：state client hash == repo `c1b644a5…`、runtime build `4522c79d…`、instance epoch 6。
 - **独立复验**：verifier **PASS**（无 P0/P1）——池=互动14 精确、1000次洗牌全14可达；用户点击/功能点击 3600 到期、8s 窗口不变；报告 `_diag/rework_20261223/verifier/REVIEW-CLICK14.md`。
+
+## 16. 2026-12-25 21:40：状态机修复——工作 + 昏迷时点击结束不再乱跳
+
+- **用户反馈**：工作状态 → 点一下做动作 → 做完又昏倒 → 又工作，很乱。
+- **根因**：`resolveFeature` 在 `fromFeature && !current`（click 到期 / featureClear 删除）时直接 put best feature，没先恢复底层 work(60)，残余 mood(50) 就把动作写成 sleep；下一拍 work/snapshot 又顶回 work。旧 user-source click 走 settle 所以正常，新运行时点击走 `runtime.feature(click)` 才暴露。
+- **修法**：该分支先 `settleBase(state,at)` 恢复 work/wait/idle，再按优先级让残余 feature 接位。新增 core 断言（click 到期、dnd clear、无 work 仍 sleep）+ integration runtime 用例；core **713**、integration **226**、client **297**。
+- **线上**：deploy reload instance epoch 7；client hash `c1b644a5…`、runtime build `4522c79d…` 未变（只改 core/life）。state.debug.build.modules 不含 core/life.js（既有），不能以它自证。
+- **独立复验**：verifier **PASS**（无 P0/P1）——旧 core 重放新用例 1 fail、新代码过；click 到期→work / waiting→wait60 / dnd clear→work / 无 work→sleep50；40000步随机序列异常0；报告 `_diag/rework_20261223/verifier/REVIEW-STATE-FIX.md`。
