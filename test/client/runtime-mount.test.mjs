@@ -76,17 +76,17 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
-  // R69：点击候选 3→7；2026-12-25 补回 R70 后新增的两个点击回应 → 9 段；都必须是图集真实存在的动作名。
+  // 2026-12-25：点击池最终扩成动作菜单「互动」14 整组（点击回应5 + 小动作6 + 玩耍3），
+  // 不再只限几个点击回应；全部动作必须真实存在于图集，轮转才有效。
   assert.ok(Array.isArray(M.reactClips), 'reactClips 应是数组');
-  assert.equal(M.reactClips.join(','), 'react,tilt,pat,hop,lookup,scratch,shy,点击回应-开心跃动,点击回应-比心');
-  // 锁定「全部 label=点击回应-* 的动作都能被点击到」——R70 加了好素材但池子没同步过，
-  // 正是 2026-12-25 用户反馈“点击只有几个动作”的根因。
-  for (const name of Object.keys(ATLAS.actions)) {
-    const label = String((ATLAS.actions[name] && ATLAS.actions[name].label) || '');
-    if (label.indexOf('点击回应-') === 0) {
-      assert.ok(M.reactClips.indexOf(name) >= 0, '点击回应动作必须进点击池：' + name + '（' + label + '）');
-    }
-  }
+  assert.equal(M.reactClips.join(','),
+    'react,shy,tilt,点击回应-开心跃动,点击回应-比心,stretch,scratch,pat,shake,lookup,小动作-拍脸提神,celebrate,hop,玩耍-左右横跳');
+  const interactionClips = Object.keys(ATLAS.actions).filter((name) =>
+    M.actionMenuCluster(name, M.actionMenuLabel(name, ATLAS.actions[name])) === '互动');
+  assert.equal(interactionClips.length, 14, '互动组应为 14 段');
+  assert.deepEqual([...M.reactClips].sort(), interactionClips.slice().sort(),
+    '点击池必须正好等于「互动」14 整组（不丢点击回应，也不再漏小动作/玩耍）');
+  for (const name of M.reactClips) assert.ok(ATLAS.actions[name], '点击池引用了不存在的图集动作：' + name);
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
 });
@@ -2112,7 +2112,7 @@ test('R6-A 点击回应选段：确定性轮转、不连续重复、缺素材时
   assert.deepEqual(pick(['react'], 0, ''), { clip: 'react', turn: 0 });
   assert.deepEqual(pick([], 0, ''), { clip: '', turn: 0 });
 
-  // 9 段全池都轮得到（不是只在前几段里打转），且全程不连重。
+  // 14 段全池都轮得到（不是只在前几段里打转），且全程不连重。
   const pool = [...M.reactClips];
   let tr = 0, lt = '';
   const seen = new Set();
@@ -2121,7 +2121,7 @@ test('R6-A 点击回应选段：确定性轮转、不连续重复、缺素材时
     assert.notEqual(got.clip, lt, '不得连播同一回应');
     seen.add(got.clip); tr = got.turn; lt = got.clip;
   }
-  assert.deepEqual([...seen].sort(), [...pool].sort(), '点击池全部 9 段都轮得到');
+  assert.deepEqual([...seen].sort(), [...pool].sort(), '点击池全部 14 段都轮得到');
 });
 
 

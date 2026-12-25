@@ -61,13 +61,13 @@ test('用户动作在 work=working 之上仍然给出用户强度与 mood=busy�
 test('durationMs 是该动作从 startedAt 到 until 的总时长；tick 不改变它', () => {
   const state = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
   assert.equal(deriveIntent(state).at, 1000);
-  assert.equal(deriveIntent(state).durationMs, 2000);
+  assert.equal(deriveIntent(state).durationMs, 2600);
   const later = tick(state, 1600);
   assert.equal(deriveIntent(later).at, 1000);
-  assert.equal(deriveIntent(later).durationMs, 2000);
-  const ended = tick(later, 3000);
+  assert.equal(deriveIntent(later).durationMs, 2600);
+  const ended = tick(later, 3600);
   assert.equal(deriveIntent(ended).action, 'idle');
-  assert.equal(deriveIntent(ended).at, 3000);
+  assert.equal(deriveIntent(ended).at, 3600);
   assert.equal(deriveIntent(ended).durationMs, 0);
 });
 
@@ -75,7 +75,7 @@ test('同一动作连续 tick 10 次：rev 递增、at 不变、durationMs 是�
   let state = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
   const first = deriveIntent(state);
   assert.equal(first.at, 1000);
-  assert.equal(first.durationMs, 2000);
+  assert.equal(first.durationMs, 2600);
   let lastRev = first.rev;
 
   for (let i = 0; i < 10; i += 1) {
@@ -84,7 +84,7 @@ test('同一动作连续 tick 10 次：rev 递增、at 不变、durationMs 是�
     assert.equal(intent.action, 'react');
     assert.ok(intent.rev > lastRev, 'rev 必须每拍递增');
     assert.equal(intent.at, 1000, 'at 在动作持续期间必须稳定');
-    assert.equal(intent.durationMs, 2000, 'durationMs 是总时长，不随 tick 变');
+    assert.equal(intent.durationMs, 2600, 'durationMs 是总时长，不随 tick 变');
     lastRev = intent.rev;
   }
 });
@@ -99,7 +99,7 @@ test('react 期间再次 click：at 变成新的 startedAt', () => {
   assert.equal(restarted.action, 'react');
   assert.equal(restarted.at, 1500);
   assert.ok(restarted.at > first.at);
-  assert.equal(restarted.durationMs, 2000);
+  assert.equal(restarted.durationMs, 2600);
 });
 
 test('work 持续 10 分钟：at 稳定，durationMs 为 0（until=0）', () => {
@@ -127,11 +127,11 @@ test('idle：at 等于 idle 的 startedAt，durationMs 为 0', () => {
   assert.equal(fresh.durationMs, 0);
 
   let state = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
-  state = tick(state, 3000);
+  state = tick(state, 3600);
   assert.equal(state.action.kind, 'idle');
-  assert.equal(state.action.startedAt, 3000);
+  assert.equal(state.action.startedAt, 3600);
   const settled = deriveIntent(state);
-  assert.equal(settled.at, 3000);
+  assert.equal(settled.at, 3600);
   assert.equal(settled.durationMs, 0);
 });
 
@@ -143,8 +143,8 @@ test('每拍一个纯输出：连续 derive 不会排队，也不共享对象', 
   assert.deepEqual(first, second);
   const changed = deriveIntent(tick(state, 200));
   assert.equal(changed.action, 'react');
-  assert.equal(first.durationMs, 2000);
-  assert.equal(changed.durationMs, 2000);
+  assert.equal(first.durationMs, 2600);
+  assert.equal(changed.durationMs, 2600);
 });
 
 test('Intent 不含片段名、URL、资源后缀、动画路由或坐标', () => {

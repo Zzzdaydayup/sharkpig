@@ -100,12 +100,12 @@ test('createLife：可选 screen 初值通过校验后合并，scale 用传入�
   assert.equal(createLife({ screen: { scale: -2 } }).screen.scale, 0.5, '越界数字夹取而不是回落');
 });
 
-test('user/click：2s react、user 优先级、8s 用户窗口', () => {
+test('user/click：2.6s react、user 优先级、8s 用户窗口', () => {
   const before = createLife({ now: 1000 });
   const after = reduce(before, { type: 'user/click', at: 2000 }, 2000);
   assert.equal(after.action.kind, 'react');
   assert.equal(after.action.startedAt, 2000);
-  assert.equal(after.action.until, 4000);
+  assert.equal(after.action.until, 4600);
   assert.equal(after.action.priority, PRIORITY.user);
   assert.equal(after.action.source, 'user');
   assert.equal(after.userUntil, 10_000);
@@ -221,7 +221,7 @@ test('canReplace 不把 until=0 的状态驱动动作当成已到期', () => {
   assert.equal(canReplace(work, PRIORITY.user, 1e12), true);
 
   const clicked = reduce(createLife({ now: 0 }), { type: 'user/click' }, 1000);
-  assert.equal(clicked.action.until, 3000);
+  assert.equal(clicked.action.until, 3600);
   assert.equal(canReplace(clicked, PRIORITY.idle, 5000), true, '真正到期的限时动作可以替换');
 });
 
@@ -271,7 +271,7 @@ test('用户动作演完要回到 work；窗口内只更新 work 数据，不抢
   assert.equal(state.action.kind, 'react', '用户动作还没演完，work 不能压');
   assert.equal(state.work.state, 'waiting', '但 work 数据要更新');
 
-  state = tick(state, 3000);
+  state = tick(state, 3700);
   assert.equal(state.action.kind, 'wait', 'react 到期 → 按最新 work 状态回到 wait');
   assert.equal(state.action.until, 0);
   assert.equal(state.userUntil, 9000);
@@ -280,12 +280,12 @@ test('用户动作演完要回到 work；窗口内只更新 work 数据，不抢
   assert.equal(state.action.kind, 'work', '用户窗口只挡正在演的用户动作，不挡 work');
 });
 
-test('click 2s / feed 6s 到期后分别回到 work，而不是 idle', () => {
+test('click 2.6s / feed 6s 到期后分别回到 work，而不是 idle', () => {
   let clicked = reduce(createLife({ now: 0 }), {
     type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0,
   }, 0);
   clicked = reduce(clicked, { type: 'user/click' }, 1000);
-  clicked = tick(clicked, 3000);
+  clicked = tick(clicked, 3700);
   assert.equal(clicked.action.kind, 'work');
   assert.equal(clicked.action.priority, PRIORITY.work);
 
@@ -405,13 +405,13 @@ test('ambient/request 只在 idle、无用户窗口、work 非 active、冷却�
 
   // 用户窗口（userUntil）内即使 roamReadyAt 早就到点，也不能 roam。
   let gated = reduce(createLife({ now: 0, seed: 1 }), { type: 'user/click' }, 40 * 1000);
-  gated = tick(gated, 42 * 1000);   // react 2s 结束 → idle（userUntil=48s）
+  gated = tick(gated, 42.6 * 1000);   // react 2.6s 结束 → idle（userUntil=48s）
   assert.equal(gated.action.kind, 'idle');
   assert.equal(reduce(gated, { type: 'ambient/request' }, 47 * 1000).action.kind, 'idle', 'userUntil 内不 ambient');
-  // 48s 用户窗口放开时 idleFor 才 6s（< ROAM_MIN_IDLE 15s）→ 仍然 idle；
-  // 57s idleFor=15s → roam 就绪钟放行，马上 roam。
+  // 48s 用户窗口放开时 idleFor 才 5.4s（< ROAM_MIN_IDLE 15s）→ 仍然 idle；
+  // 58s idleFor=15.4s → roam 就绪钟放行，马上 roam。
   assert.equal(reduce(gated, { type: 'ambient/request' }, 48 * 1000).action.kind, 'idle');
-  const roamAfterUser = reduce(gated, { type: 'ambient/request' }, 57 * 1000);
+  const roamAfterUser = reduce(gated, { type: 'ambient/request' }, 58 * 1000);
   assert.ok(ROAM_ACTIONS.includes(roamAfterUser.action.kind), '安静 15s 后 roam 就绪');
 });
 
@@ -712,7 +712,7 @@ test('功能映射固定：break=sleep、pause=wait、finish=celebrate、meal=ea
     ['dnd', 'sleep', FEATURE_PRIORITY.userTouch, 0],
     ['mood', 'sleep', FEATURE_PRIORITY.forcedMood, 0],
     ['moodFull', FULL_MOOD_ACTION, FEATURE_PRIORITY.forcedMood, 0],
-    ['click', 'react', FEATURE_PRIORITY.userTouch, 2000],
+    ['click', 'react', FEATURE_PRIORITY.userTouch, 2600],
   ];
   for (const [kind, action, priority, ms] of cases) {
     const state = reduce(createLife({ now: 0 }), { type: 'feature/set', kind }, 1000);
@@ -808,7 +808,7 @@ test('限时功能动作：meal 6s，到期自动回 idle；restart 才换新 at
   assert.equal(clicked.features.click.at, 1000, '默认幂等：不 restart 不换 at');
   clicked = reduce(clicked, { type: 'feature/set', kind: 'click', restart: true }, 2000);
   assert.equal(clicked.features.click.at, 2000, 'restart 才重新起一段');
-  assert.equal(clicked.action.until, 4000);
+  assert.equal(clicked.action.until, 4600);
 });
 
 test('功能压 ambient：mood 的 sleep 顶掉 walk；clear 后回 idle（不补演 walk）', () => {
@@ -830,8 +830,8 @@ test('低优先级功能不抢用户动作；用户动作演完再落到功能�
   assert.equal(state.action.priority, PRIORITY.user);
   assert.equal(state.features.mood.at, 1100, '被压住的功能仍要记下来');
 
-  state = tick(state, 3000);
-  assert.equal(state.action.kind, 'sleep', 'react 2s 结束后落到 mood');
+  state = tick(state, 3700);
+  assert.equal(state.action.kind, 'sleep', 'react 2.6s 结束后落到 mood');
   assert.equal(state.action.source, 'feature');
   assert.equal(state.action.startedAt, 1100);
 });

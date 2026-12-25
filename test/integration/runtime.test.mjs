@@ -280,7 +280,7 @@ test('input click → react，pose 仍在 0..1；非法 type 拒绝', () => {
   assert.equal(bad.reason, 'bad-input');
 
   // 渲染器点击也走功能层：DND 开着时新的点击仍能 react
-  rt.tick(clock.advance(2200));   // 让上一段 click（2s）到期
+  rt.tick(clock.advance(2800));   // 让上一段 click（2.6s）到期
   rt.feature('dnd');
   assert.equal(rt.snapshot().intent.action, 'sleep');
   const wake = rt.input({ type: 'click' });
@@ -1023,8 +1023,8 @@ test('runtime.feature：优先级（work > mood、userTouch 同层后发生的�
   assert.equal(snap.intent.action, 'react');
   assert.equal(snap.intent.intensity, 1);
 
-  // click 2s 到期 → 回到 dnd sleep
-  rt.tick(clock.advance(2200));
+  // click 2.6s 到期 → 回到 dnd sleep
+  rt.tick(clock.advance(2800));
   assert.equal(rt.snapshot().intent.action, 'sleep');
 
   // 关 dnd → idle；单独测限时 meal 6s
@@ -1162,7 +1162,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔔 勿扰：开' });
     await post('/click');
     assert.equal((await intent()).action, 'react', '/click → react（打断 dnd）');
-    await sleep(2150);
+    await sleep(2700);   // click 窗口 2.6s，等它过期
     assert.equal((await intent()).action, 'sleep', '点击演完回 dnd sleep');
     await post('/menu/action', { label: '🔕 勿扰：关' });
     assert.equal((await intent()).action, 'idle', 'dnd 关 → idle');
@@ -1172,7 +1172,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     await post('/menu/action', { label: '🔔 勿扰：开' });
     assert.equal((await intent()).action, 'sleep', 'DND 开立即打断正在进行的 click');
     await post('/menu/action', { label: '🔕 勿扰：关' });
-    await sleep(2200);   // click 时限 2s，等它过期
+    await sleep(2700);   // click 时限 2.6s，等它过期
     assert.equal((await intent()).action, 'idle', 'DND 关后 click 已过期 → idle');
 
     // finishFocus 真实路径：把 now 拨过 endsAt，再 /pause → routes.js 走 finishFocus(true)。
@@ -1265,7 +1265,7 @@ test('宿主接线：runtime 开启时 /start /pause /resume /click /meal /dnd /
     assert.equal(mealSnap.overlay, null, '/meal 不应注入食物叠层');
     await post('/click');
     assert.equal((await intent()).action, 'react', '/click → react');
-    await sleep(2150);
+    await sleep(2700);   // click 窗口 2.6s，等它过期
     assert.equal((await intent()).action, 'idle', '点击演完回 idle');
 
     // ── R1 姿态契约：旧页面（无 build / 错 build）也能拖；scale 永远 = display.scale ──

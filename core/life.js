@@ -49,10 +49,12 @@ export const FEATURE_PRIORITY = Object.freeze({
   forcedMood: 50,
 });
 
-const REACT_MS = 2000;
+// 点击回应池=动作菜单「互动」14 整组；最长 玩耍-左右横跳 60 帧/24fps=2500ms，原 2s 会截断。
+// 统一留 100ms 余量 → 2.6s（2026-12-25，互动14 全接进点击池）。
+const REACT_MS = 2600;
 const EAT_MS = 6000;
-// 直接喂接食片是 5.04s 的素材；图集取的是中间张嘴循环（44 帧 / 1.83s），
-// 保持 5s 让食物（1.55–3.4s）落完再收尾。比旧 6s 短，避免闭不上嘴的空白期太长。
+// 直接喂接食片是完整 121 帧 / 5.04s 的素材（2026-12-25 已把图集裁掉的尾段补回）；
+// 保持 5s 让食物（1.55–3.4s）落完、合嘴/吐舌收尾。
 const DIRECT_EAT_MS = 5000;
 const CELEBRATE_MS = 3000;
 const AFTER_MS = 2800;

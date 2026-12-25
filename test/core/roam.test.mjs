@@ -288,7 +288,7 @@ test('优先级 / userUntil 不变量：click 打断 roam，work(60)/mood(50) �
   assert.equal(mood.action.kind, 'sleep', 'mood(50) 压过 ambient(40)');
   assert.equal(mood.action.source, 'feature');
 
-  // 让 roam 提前到期：点击 → react 2s → idle；8s 用户窗口 + 45s 打断冷却结束前都不出手。
+  // 让 roam 提前到期：点击 → react 2.6s → idle；8s 用户窗口 + 45s 打断冷却结束前都不出手。
   const due = { ...r.state, roamReadyAt: r.t };
   const clickedDue = reduce(due, { type: 'user/click' }, at);
   const after = tick(clickedDue, clickedDue.action.until);

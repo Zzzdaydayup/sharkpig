@@ -3801,3 +3801,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **修法**：把两段补进 `SPG_REACT_CLIPS` → 9 段（5 个 `label=点击回应-*` 全部入池 + 4 个既有的短小动作/玩耍）。新增断言：图集里每个 `label` 以「点击回应-」开头的动作都必须在 `reactClips` 中；并验证 9 段全池轮转可达、不连播。`互动14` 中其余 5 段（伸懒腰/抖抖身体/拍脸提神/鼓掌/左右横跳，含长于 2s 的）本轮未扩入点击池——要全 14 需同时把 2s 点击窗口调长，避免截断。
 - **验证**：client **297** pass（断言数增加、测试数不变），build-client --check 通过；build `3e0dcc75…` / fileSha `35f987d0…` / 2,320,299 B / 39,590 行；live state client hash `35f987d0…` == 仓库、runtime build `3e0dcc75…`、instance epoch 4。
 - **独立复验**：verifier **PASS**（无 P0/P1）——旧 7 项原样 + 新增 2 项；5/5 点击回应 label 与 config clicks 5 全在池；18 步固定池轮转 9 段完整×2 无连重，1000 次随机洗牌也 9/9 可达；client 297 / core 712 / harness 191 / build-check / precommit。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-CLICKPOOL.md`。P2 保留：本轮 9/14 互动段（长段未纳入）；2s 阈值原本并非严格规则（shy 58f 仍留），未改。
+
+### 2026-12-25 21:24 · 点击回应池扩到「互动14」整组 + 点击窗口 2s→2.6s
+
+**用户决定**：“都接进来吧。”——上一轮 9 段把点击回应补齐；本轮把「互动」余下 5 段也接进点击池。
+- **点击池 = 动作菜单「互动」14 整组**：`react, shy, tilt, 点击回应-开心跃动, 点击回应-比心, stretch, scratch, pat, shake, lookup, 小动作-拍脸提神, celebrate, hop, 玩耍-左右横跳`。测试锁「M.reactClips 的集合 == actionMenuCluster==互动 的14段」+ 轮转全池可达不连播。
+- **点击窗口 2s→2.6s**：最长 `玩耍-左右横跳` 60 帧/24fps=2.5s，旧 `REACT_MS=2000` 会截断最后几帧。`core/life.js` 的 `REACT_MS=2600`（留 100ms 余量）同时作用于 `user/click` 与 `feature click`；8s 用户窗口不变。顺带修正了 `DIRECT_EAT_MS` 上方仍说「44 帧循环」的旧注释。
+- **测试**：core 712（13 项 2s 断言改 2.6s）、client 297（池=互动14 + 全轮转）、integration 225（5 处 click 过期等待 2.15/2.2s → 2.7s）；build-client --check 过；build `4522c79d…` / fileSha `c1b644a5…` / 2,320,441 B / 39,591 行。
+- **线上**：deploy reload 后 state client hash `c1b644a5…` == 仓库、runtime build `4522c79d…`、instance epoch 6。
+- **独立复验**：verifier **PASS**（无 P0/P1）——池集合==互动14（14/14 unique，全部 atlas action），固定池28次=14段完整×2无连重、1000次洗牌全14可达；user/click 与 feature click @1000→duration2600/until3600，tick3599仍react / 3600 idle，userUntil9000不变；client 297 / core 712 / integration 225 / harness 191 / atlas 423 / load-plugin / precommit 全过；live client c1b644a5… == repo、runtime build 4522c79d…、instance epoch 6。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-CLICK14.md`。P2 仅剩注释/历史文档文案，已顺手改 client 池注释与 roam 2.6s 注释。
