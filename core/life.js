@@ -327,6 +327,11 @@ function closeAmbient(state, at) {
   state.ambientReadyAt = until;
 }
 
+/**
+ * 局部判定：当前 action 是否可被 priority 替换（只看当前动作的时间/优先级）。
+ * 这不是最终裁决——事件 handlers 在 canReplace 放行新动作后还会 resolveFeature，活跃 feature 的
+ * 优先级仍会压回来（例如已到期未 tick 的 click 被 work/snapshot 接手时，dnd90 不能被 work60 挤掉）。
+ */
 export function canReplace(state, priority, now) {
   if (state.action.kind === 'idle') return true;
   if (state.action.until > 0 && now >= state.action.until) return true;
@@ -471,6 +476,7 @@ export function reduce(state, event, now) {
       if (canReplace(next, PRIORITY.user, t)) {
         closeAmbient(next, t);
         startTimed(next, 'react', t, REACT_MS, PRIORITY.user, 'user');
+        resolveFeature(next, t);
       }
       break;
     }
@@ -482,6 +488,7 @@ export function reduce(state, event, now) {
         // 默认（旧调用方 / 不传 mode）仍走背身 eat；直接喂显式 mode:'direct'。
         const direct = event.mode === 'direct';
         startTimed(next, direct ? DIRECT_EAT_ACTION : 'eat', t, direct ? DIRECT_EAT_MS : EAT_MS, PRIORITY.user, 'user');
+        resolveFeature(next, t);
       }
       break;
     }
@@ -496,11 +503,13 @@ export function reduce(state, event, now) {
         if (canReplace(next, PRIORITY.work, t)) {
           closeAmbient(next, t);
           putAction(next, 'wait', t, 0, PRIORITY.work, 'work');
+          resolveFeature(next, t);
         }
       } else if (WORK_ACTIVE.has(work.state)) {
         if (canReplace(next, PRIORITY.work, t)) {
           closeAmbient(next, t);
           putAction(next, 'work', t, 0, PRIORITY.work, 'work');
+          resolveFeature(next, t);
         }
       } else if (next.action.source === 'work') {
         // A terminal snapshot has no work action of its own; release the old
@@ -627,6 +636,9 @@ export function reduce(state, event, now) {
         next, 'walk', t, t + ms, PRIORITY.user, 'host-walk',
         clampUnit(x), clampUnit(y), next.screen.x, next.screen.y,
       );
+      // walk/to 以前直接 put 80 级 walk（不看 feature）→ 能越过仍活跃的 click/dnd/meal 90。
+      // 放行后再按权威 feature 优先级 resolve：focus70/mood50 让路步行，90 级仍压住。
+      resolveFeature(next, t);
       break;
     }
 

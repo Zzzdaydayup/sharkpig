@@ -980,3 +980,28 @@ test('工作(60)+faint：feature click 到期 / featureClear 后回到 work，�
   idle = tick(idle, 4600);
   assert.equal(idle.action.kind, 'sleep', '无 work 时 click 到期仍回 mood sleep');
 });
+test('状态机边界：已到期未 tick 的 click 遇到 work/snapshot，不能越过仍活跃的 dnd90 变成 work', () => {
+  let s = createLife({ now: 0 });
+  s = reduce(s, { type: 'feature/set', kind: 'dnd' }, 1000);
+  s = reduce(s, { type: 'feature/set', kind: 'click', restart: true }, 1500);
+  assert.equal(s.action.kind, 'react');
+  assert.equal(s.action.until, 4100);
+  // 4100 = click.until，故意不 tick：以前 canReplace 因 until<=now 放行 work60，dnd90 仍在。
+  s = reduce(s, { type: 'work/snapshot', state: 'working', task: 't', sessionId: 's', ts: 0 }, 4100);
+  assert.equal(s.action.kind, 'sleep', '仍活跃的 dnd(90) 必须压过刚被 work/snapshot 放入的 work(60)');
+  assert.equal(s.action.priority, FEATURE_PRIORITY.userTouch);
+  assert.equal(s.action.source, 'feature');
+});
+
+test('状态机优先级：walk/to 不能把仍活跃的 click(90) 抢成 walk(80)；较低 mood(50) 仍可让路步行', () => {
+  let clicked = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'click', restart: true }, 1000);
+  clicked = reduce(clicked, { type: 'walk/to', x: 0.7, y: 0.5, ms: 1500 }, 1200);
+  assert.equal(clicked.action.kind, 'react', 'walk/to 不能越过仍活跃的 click90');
+  assert.equal(clicked.action.priority, FEATURE_PRIORITY.userTouch);
+  assert.equal(clicked.action.source, 'feature');
+
+  let sleepy = reduce(createLife({ now: 0 }), { type: 'feature/set', kind: 'mood' }, 1000);
+  sleepy = reduce(sleepy, { type: 'walk/to', x: 0.7, y: 0.5, ms: 1500 }, 1200);
+  assert.equal(sleepy.action.kind, 'walk', 'mood(50) 低于 walk(80)，落桌走路仍应开始');
+  assert.equal(sleepy.action.source, 'host-walk');
+});

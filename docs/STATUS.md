@@ -323,3 +323,11 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - **修法**：该分支先 `settleBase(state,at)` 恢复 work/wait/idle，再按优先级让残余 feature 接位。新增 core 断言（click 到期、dnd clear、无 work 仍 sleep）+ integration runtime 用例；core **713**、integration **226**、client **297**。
 - **线上**：deploy reload instance epoch 7；client hash `c1b644a5…`、runtime build `4522c79d…` 未变（只改 core/life）。state.debug.build.modules 不含 core/life.js（既有），不能以它自证。
 - **独立复验**：verifier **PASS**（无 P0/P1）——旧 core 重放新用例 1 fail、新代码过；click 到期→work / waiting→wait60 / dnd clear→work / 无 work→sleep50；40000步随机序列异常0；报告 `_diag/rework_20261223/verifier/REVIEW-STATE-FIX.md`。
+
+## 17. 2026-12-25 22:05：全量状态机审计——canReplace 到期窗口 / walk/to 优先级倒挂
+
+- **审计**：通读 core/life；新增 `test/core/state-machine-invariants.test.mjs`（30k 步 LCG fuzz 不变量）+ 2 条定向：到期未 tick 的 click + work/snapshot 不能越过活跃 dnd90；walk/to 不能越过 click90（mood50 可让路）。外部 500k 步全事件 fuzz 0 违例（修前有 highest-feature 被跳过）。
+- **发现**：canReplace 在 until<=now 时无条件放行，随后 putAction 不 resolveFeature → 到期瞬间的 work/snapshot（或 walk/to）可用低优先级动作压过仍活跃的 dnd90/click90/meal90。修法：在这四处放行动作后调用 resolveFeature；不在 reduce 末尾无条件 resolve（会抢在 tickLife 前 settle 掉到期 eat，aftertaste 丢）。
+- **验证**：core **716**、integration **226**、client **297** 全过；build 不变 `4522c79d…`/`c1b644a5…`；deploy 后 instance epoch 8。
+
+- **独立复验**：verifier **PASS**（无 P0/P1）——旧 core 3 条新测失败、新代码全过；500k 事件 588,457 checks bad0（aftertaste 3263）；报告 `_diag/rework_20261223/verifier/REVIEW-STATE-AUDIT.md`。P2：walk/to 被90压回仍改 flip、user click/feed resolve 缺定向（fuzz 过）。
