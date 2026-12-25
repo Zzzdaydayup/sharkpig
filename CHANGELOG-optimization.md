@@ -3793,3 +3793,11 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **回归**：`test/client/runtime-mount.test.mjs` 新增动作菜单靠下/大视口回归（777.6 高菜单）：修前 top 400 → bottom 1177.6，修后 top 294.4 → bottom 1072；client **297**、core **712**、harness **191** 全过；build `eb6f726d…` / fileSha `77fb2b66…` / 39,589 行。
 - **线上真机**：1280×1354 CDP 在低处宠物（rect top 483.7）真右键：主菜单 601–930.9；点「动作」→ 菜单 top 355.125、bottom 1346（innerHeight 1354，8px 边距）、height 990.875、scrollable=true，滚到底最后一项 bottom 1337.5 仍在屏内；截图 `_diag/rework_20261223/menu-fixed-1354.png`。live state client hash `77fb2b66…` == repo、runtime build.id `eb6f726d…`、instance epoch 3。
 - **独立复验**：verifier **PASS**（无 P0/P1）——把旧的 86-runtime-mount 放临时目录用新回归重放 → 1 fail（400 !== 294.4），当前 client 297 pass；live 1280×1354 真右键：动作菜单 top 355.125 / bottom 1346、36 按钮、滚到底最后一项 bottom 1337.53 可命中；live hash == 仓库。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-MENUCLIP.md`。
+
+### 2026-12-25 晚上（续 2）· 点击回应池漏掉两个 R70 新素材：7→9 段
+
+**用户反馈**：点击鲨猪时只有几个动作轮换，记得很多素材可以作为点击回应。
+- **根因**：`SPG_REACT_CLIPS` 还是 R69 的 7 段（react / tilt / pat / hop / lookup / scratch / shy）。R70 把 45 段原素材全入图集后，`点击回应-开心跃动`（42 帧）与 `点击回应-比心`（43 帧）也进来了；这两段就是 `config/character.json` 的 `clicks` 5 段里的 2 段（另外 3 段是挥手/歪头/害羞），却从未加入运行时的点击池，所以点击永远选不到——配置里 5 个点击回应实际只用了 3 个。
+- **修法**：把两段补进 `SPG_REACT_CLIPS` → 9 段（5 个 `label=点击回应-*` 全部入池 + 4 个既有的短小动作/玩耍）。新增断言：图集里每个 `label` 以「点击回应-」开头的动作都必须在 `reactClips` 中；并验证 9 段全池轮转可达、不连播。`互动14` 中其余 5 段（伸懒腰/抖抖身体/拍脸提神/鼓掌/左右横跳，含长于 2s 的）本轮未扩入点击池——要全 14 需同时把 2s 点击窗口调长，避免截断。
+- **验证**：client **297** pass（断言数增加、测试数不变），build-client --check 通过；build `3e0dcc75…` / fileSha `35f987d0…` / 2,320,299 B / 39,590 行；live state client hash `35f987d0…` == 仓库、runtime build `3e0dcc75…`、instance epoch 4。
+- **独立复验**：verifier **PASS**（无 P0/P1）——旧 7 项原样 + 新增 2 项；5/5 点击回应 label 与 config clicks 5 全在池；18 步固定池轮转 9 段完整×2 无连重，1000 次随机洗牌也 9/9 可达；client 297 / core 712 / harness 191 / build-check / precommit。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-CLICKPOOL.md`。P2 保留：本轮 9/14 互动段（长段未纳入）；2s 阈值原本并非严格规则（shy 58f 仍留），未改。

@@ -300,3 +300,11 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - **修法**：`86-runtime-mount` `attachMenu` 挂载后读 `getBoundingClientRect()` 真实宽高，再调 `positionMenu` 二次夹取（主菜单/动作菜单都生效；无真实 rect 时保留估算兜底）。
 - **验证**：`test/client/runtime-mount.test.mjs` 新增 777.6 高菜单回归 → 修前 400/1177.6，修后 top 294.4/bottom 1072；client **297**、core **712**、harness **191**。build `eb6f726d…` / fileSha `77fb2b66…` / 39,589 行。live 1280×1354 真机：动作菜单 top 355.125、bottom 1346（8px 边距），可滚动，最后一项 bottom 1337.5；截图 `_diag/rework_20261223/menu-fixed-1354.png`。live state client hash `77fb2b66…` == repo、runtime build.id `eb6f726d…`、instance epoch 3。
 - **独立复验**：verifier **PASS**（无 P0/P1）——旧 86 重放新回归 1 fail、当前 client 297 pass；live 1280×1354 菜单 top 355.125 / bottom 1346，36 按钮，滚动到最后一项可命中；报告 `_diag/rework_20261223/verifier/REVIEW-MENUCLIP.md`。
+
+## 14. 2026-12-25 晚上：点击回应池 7→9 段（补回 R70 新素材）
+
+- **用户反馈**：点击鲨猪只有几个动作轮换，记得很多素材可以作为点击回应。
+- **根因**：`SPG_REACT_CLIPS` 仍是 R69 的 7 段；R70 新入图集且 `config/character.json` 的 clicks 5 段之一 `点击回应-开心跃动` 和 `点击回应-比心` 没同步进池（5 个点击回应只用了 3 个）。
+- **修法**：补两段→9 段（全部 5 个 label=点击回应-* 都在池里）；加断言锁「所有点击回应 label 都进池」与「9 段轮转可达不连播」。其余互动长段未进池（2s 点击窗口约束，要全 14 需另调窗口）。
+- **验证**：client **297** pass、build `3e0dcc75…` / fileSha `35f987d0…` / 2,320,299 B / 39,590 行；live state client hash == repo、runtime build `3e0dcc75…`、instance epoch 4。
+- **独立复验**：verifier **PASS**（无 P0/P1）——全部 5 个点击回应入池、旧7原样；18步轮转9段完整×2无连重 / 1000次随机洗牌9/9可达；报告 `_diag/rework_20261223/verifier/REVIEW-CLICKPOOL.md`。

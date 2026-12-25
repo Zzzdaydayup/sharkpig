@@ -76,9 +76,17 @@ test('片段：不 import/export，顶层不依赖 DOM/React，并暴露纯函�
   ]) {
     assert.equal(typeof M[name], 'function', name + ' 应是函数');
   }
-  // R69：点击候选从 3 段扩到 7 段，且都必须是图集里真实存在的动作名。
+  // R69：点击候选 3→7；2026-12-25 补回 R70 后新增的两个点击回应 → 9 段；都必须是图集真实存在的动作名。
   assert.ok(Array.isArray(M.reactClips), 'reactClips 应是数组');
-  assert.equal(M.reactClips.join(','), 'react,tilt,pat,hop,lookup,scratch,shy');
+  assert.equal(M.reactClips.join(','), 'react,tilt,pat,hop,lookup,scratch,shy,点击回应-开心跃动,点击回应-比心');
+  // 锁定「全部 label=点击回应-* 的动作都能被点击到」——R70 加了好素材但池子没同步过，
+  // 正是 2026-12-25 用户反馈“点击只有几个动作”的根因。
+  for (const name of Object.keys(ATLAS.actions)) {
+    const label = String((ATLAS.actions[name] && ATLAS.actions[name].label) || '');
+    if (label.indexOf('点击回应-') === 0) {
+      assert.ok(M.reactClips.indexOf(name) >= 0, '点击回应动作必须进点击池：' + name + '（' + label + '）');
+    }
+  }
   assert.equal(typeof part.RuntimeMount, 'function');
   assert.doesNotMatch(SOURCE, /^\s*(?:import|export)\b/m);
 });
@@ -2103,6 +2111,17 @@ test('R6-A 点击回应选段：确定性轮转、不连续重复、缺素材时
   // 旧图集只有 react：保持原动作；空图集也不抛。
   assert.deepEqual(pick(['react'], 0, ''), { clip: 'react', turn: 0 });
   assert.deepEqual(pick([], 0, ''), { clip: '', turn: 0 });
+
+  // 9 段全池都轮得到（不是只在前几段里打转），且全程不连重。
+  const pool = [...M.reactClips];
+  let tr = 0, lt = '';
+  const seen = new Set();
+  for (let i = 0; i < pool.length * 2; i += 1) {
+    const got = M.reactClip(pool, tr, lt);
+    assert.notEqual(got.clip, lt, '不得连播同一回应');
+    seen.add(got.clip); tr = got.turn; lt = got.clip;
+  }
+  assert.deepEqual([...seen].sort(), [...pool].sort(), '点击池全部 9 段都轮得到');
 });
 
 
