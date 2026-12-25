@@ -2198,3 +2198,43 @@ test('桌面模式设置：tick.desktop=true → 隐藏网页并调 /desktop/lau
   assert.equal(harness.root.style.display, '', '关闭桌面模式后恢复网页显示');
   harness.cleanup();
 });
+
+test('R70 动作菜单靠下/大视口：挂载后用真实排版高度二次夹取，菜单底边不得出屏', async () => {
+  // 真浏览器 1354 高视口：动作菜单 CSS max-height:72vh≈975，但 openActionMenu 原先只按 estH=540
+  // 去 clamp；clientY=400 时 top 仍是 400 → 底边 1177 出屏（用户截图）。
+  const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' }, { atlasActions: ATLAS.actions });
+  const create = harness.document.createElement;
+  harness.document.createElement = (tag) => {
+    const el = create(tag);
+    if (el && el.setAttribute) {
+      const setAttr = el.setAttribute;
+      el.setAttribute = function (name, value) {
+        setAttr.call(this, name, value);
+        if (name === 'data-spg-menu-actions') {
+          // 模拟 1354 高视口下 36 段菜单实际 72vh = 975 高（这里取 777.6 方便断言）。
+          this.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 777.6, width: 300, height: 777.6 });
+        }
+      };
+    }
+    return el;
+  };
+  harness.inputHandler({ type: 'contextmenu', x: 600, y: 400 });
+  await harness.flush();
+  const menuEl = harness.shadow.querySelector('[data-spg-menu]');
+  const actionsItem = menuEl.children.find((c) => c.getAttribute && c.getAttribute('data-spg-menu-item') === 'actions');
+  assert.ok(actionsItem, '右键菜单应有动作入口');
+  // 主菜单被夹到 clientY=400 打开；点它后动作菜单的初始 anchor 也是 top=400。
+  menuEl.getBoundingClientRect = () => ({ left: 100, top: 400, right: 290, bottom: 570, width: 190, height: 170 });
+  menuEl.dispatch('click', { target: actionsItem, preventDefault() {}, stopPropagation() {} });
+  await harness.flush();
+  const actionMenu = harness.shadow.querySelector('[data-spg-menu-actions]');
+  assert.ok(actionMenu, '动作菜单应打开');
+  const top = parseFloat(actionMenu.style.top);
+  const left = parseFloat(actionMenu.style.left);
+  assert.ok(Number.isFinite(top) && Number.isFinite(left), '菜单必须设置数字 left/top');
+  assert.equal(Math.round(top * 10) / 10, 294.4, '应用真实高度 777.6 重新夹取：1080 - 777.6 - 8 = 294.4');
+  assert.ok(top + 777.6 <= harness.window.innerHeight - 8 + 0.01,
+    '菜单底边不得出屏：top=' + top + ' vh=' + harness.window.innerHeight);
+  assert.ok(left + 300 <= harness.window.innerWidth - 8, '横向也要夹在视口内');
+  harness.cleanup();
+});

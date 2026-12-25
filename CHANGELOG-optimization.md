@@ -3784,3 +3784,12 @@ R6-A 解决了"活起来"，但喂食的食物还顶在背上、放桌上在新�
 - **staging 实测**：点喂后 `.spg-fly` 1.55s 出现、2.0s 可见在头顶 → 3.42s 张嘴 → 3.89s 合嘴 → 5.09s 吐舌 → 5.5s 回 idle；截图序列 `_diag/rework_20261223/shots_contact_direct_crop.png`。
 - **线上**：deploy reload 后 `/state.debug.build.client` == `ab6a177c…`（== 仓库）、runtime `build.id` == `b54d4bb7…`、instance epoch 2；served atlas 410,901 B 与本地逐字节相同（51 页 / 121 帧，p49/p50 字节一致）。deploy 退出码 1 来自既有 probe-http 的未登录 401（另有既有 `/bento` 探针表未登记），reload 本身已由上述 hash 自证。
 - **独立复验**：verifier **PASS**（无 P0/P1）——自写 CDP 在 staging 真点「喂给它」→ `.spg-fly` 0.03s 挂上、1.56s 显形、3.25/3.44s opacity/scale 与 feedFx 公式吻合、3.67s 消失、fly.end hadNode:true；121 帧 atlas 逐 bbox 核对 0 mismatch、旧 44 帧/49 页逐字节不变；core 712 / client 296 / harness 191 / integration 225；live hash/atlas 与磁盘一致，live 全程只读。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-FEEDFIX.md`。P2 保留：`DIRECT_EAT_MS=5000` 比 121/24=5041.7ms 少约 1 帧，但 staging 5.09s 仍见尾帧，当前可见完整，未动该契约。
+
+### 2026-12-25 晚上（续）· 右键动作菜单在屏幕下方被裁：用实测高度二次夹取
+
+**用户反馈（附图）**：动作菜单 36 段（4 大类）已经有；猪在偏下位置右键时，菜单从光标往下伸出屏幕，底部展示不全。
+- **根因**：`openActionMenu` 只传 estW=300 / estH=540 给 `positionMenu`；菜单 CSS `max-height:72vh` 的实际 border-box 高度在大视口（高 1354）≈991，比 540 大。首次按估算夹 top 后整块仍可出屏（1080 高视口 + 777.6 高菜单、clientY 400 → bottom 1177.6）。
+- **修法**：`86-runtime-mount` 的 `attachMenu` 在 append 并初夹后读 `getBoundingClientRect()` 的真实宽高、再用 `positionMenu` 夹一次；主菜单与动作菜单都生效。取不到真实 rect（测试桩/旧环境）时保留估算兜底。仍是 max-height:72vh 内部滚动。
+- **回归**：`test/client/runtime-mount.test.mjs` 新增动作菜单靠下/大视口回归（777.6 高菜单）：修前 top 400 → bottom 1177.6，修后 top 294.4 → bottom 1072；client **297**、core **712**、harness **191** 全过；build `eb6f726d…` / fileSha `77fb2b66…` / 39,589 行。
+- **线上真机**：1280×1354 CDP 在低处宠物（rect top 483.7）真右键：主菜单 601–930.9；点「动作」→ 菜单 top 355.125、bottom 1346（innerHeight 1354，8px 边距）、height 990.875、scrollable=true，滚到底最后一项 bottom 1337.5 仍在屏内；截图 `_diag/rework_20261223/menu-fixed-1354.png`。live state client hash `77fb2b66…` == repo、runtime build.id `eb6f726d…`、instance epoch 3。
+- **独立复验**：verifier **PASS**（无 P0/P1）——把旧的 86-runtime-mount 放临时目录用新回归重放 → 1 fail（400 !== 294.4），当前 client 297 pass；live 1280×1354 真右键：动作菜单 top 355.125 / bottom 1346、36 按钮、滚到底最后一项 bottom 1337.53 可命中；live hash == 仓库。报告 `D:/pet/_diag/rework_20261223/verifier/REVIEW-MENUCLIP.md`。

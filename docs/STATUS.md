@@ -291,4 +291,12 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - **staging 真机**：`.spg-fly` 1.55s 出现 → 2.0s 在头顶 → 3.42s 张嘴 → 3.89s 合嘴 → 5.09s 吐舌 → 5.5s 回 idle；截图 `_diag/rework_20261223/shots_contact_direct_crop.png`。
 - **线上（deploy 后）**：`state.debug.build.client` = `ab6a177c…`（== 仓库 `lib/client.js`）、runtime `build.id` = `b54d4bb7…`、instance epoch 2；served atlas 410,901 B == 本地（51 页 / 121 帧，p49/p50 字节一致）。deploy 返回 1 为既有 probe-http 未带登录态 401 与既有 `/bento` 探针缺口，reload 已由 hash 自证。
 - **独立复验**：verifier **PASS**（无 P0/P1）——自写 CDP 复现 fly 轨迹与 121 帧 atlas、旧 44 帧/49 页不变、live hash 匹配；报告 `_diag/rework_20261223/verifier/REVIEW-FEEDFIX.md`。P2：`DIRECT_EAT_MS=5000` 比 121/24=5041.7ms 差约 1 帧，staging 5.09s 仍见尾帧，未动。
-- **待确认**：用户提到的「叽叽叽」在全仓库、/state、dsh-web.log 均无命中（无对应文案/音效字符串），待截图确认来源；不影响本轮直接投喂修复。
+- **用户澄清（21:05）**：之前语音识别的「叽叽叽」其实是进食时旁边的「ZZZ」浮层；全仓没有「叽叽叽」文案。ZZZ 是 R4.2 的「吃 + 困/勿扰同屏」：当时 mood=faint（水分约 2）所以喂食仍叠 zzz，不是乱码。
+
+## 13. 2026-12-25 晚上：右键动作菜单靠下被裁修复
+
+- **用户反馈（附图）**：动作菜单 36 段已展示，但猪偏下时右键，菜单底部伸出屏幕展示不全。
+- **根因**：`openActionMenu` 按 estW=300 / estH=540 估算夹取，实际菜单 CSS max-height:72vh 在 1354 高视口 border-box≈991；估算偏小使 top 仍为 400 → bottom 1177.6（1080 视口）。
+- **修法**：`86-runtime-mount` `attachMenu` 挂载后读 `getBoundingClientRect()` 真实宽高，再调 `positionMenu` 二次夹取（主菜单/动作菜单都生效；无真实 rect 时保留估算兜底）。
+- **验证**：`test/client/runtime-mount.test.mjs` 新增 777.6 高菜单回归 → 修前 400/1177.6，修后 top 294.4/bottom 1072；client **297**、core **712**、harness **191**。build `eb6f726d…` / fileSha `77fb2b66…` / 39,589 行。live 1280×1354 真机：动作菜单 top 355.125、bottom 1346（8px 边距），可滚动，最后一项 bottom 1337.5；截图 `_diag/rework_20261223/menu-fixed-1354.png`。live state client hash `77fb2b66…` == repo、runtime build.id `eb6f726d…`、instance epoch 3。
+- **独立复验**：verifier **PASS**（无 P0/P1）——旧 86 重放新回归 1 fail、当前 client 297 pass；live 1280×1354 菜单 top 355.125 / bottom 1346，36 按钮，滚动到最后一项可命中；报告 `_diag/rework_20261223/verifier/REVIEW-MENUCLIP.md`。
