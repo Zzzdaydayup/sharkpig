@@ -623,16 +623,17 @@
   {
    "action": "进食-张嘴接食",
    "source": "进食-张嘴接食",
-   "start": 28,
-   "len": 44,
-   "end": 71,
-   "loop": "cycle",
+   "start": 0,
+   "len": 121,
+   "end": 120,
+   "loop": false,
    "seamMse": 78.068,
    "avgFrameDiff": 70.47,
    "ratio": 1.108,
    "clipMedianPairMse": 80.174,
    "windowMotionVsMedian": 0.88,
-   "selection": "min-seam (motion floor met)"
+   "selection": "manual full-clip override (2026-12-25): direct feed 需合嘴/咀嚼/舔嘴尾段，不能只保留 min-seam 张嘴窗口",
+   "note": "原窗口 28..71(44帧/cycle) 把合嘴+舔嘴裁掉；seamMse 等指标只描述那个旧窗口，当前值已不适用。atlas 修复脚本 scripts/repair-direct-eat-atlas.mjs。"
   },
   {
    "action": "进食-狼吞虎咽",

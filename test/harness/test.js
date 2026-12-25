@@ -200,6 +200,44 @@
       poke();
       await wait(1500);
       check('重新打开食堂（后续用例前置）', !!one('.spg'));
+
+      // ---------- 新运行时（没有旧 .dsh-pet-root）直接喂：.spg-fly 不能被 idle 早退吞掉 ----------
+      // 真机上 petRef.current 恒为 null；只 hide 假宠物节点，等 petRef 250ms 刷成 null。
+      var petRootEl = one('.dsh-pet-root');
+      if (petRootEl) petRootEl.style.display = 'none';
+      await wait(450);
+      // 假 /feed 会换整份 state（mkState 没有 feedFx），再补一次；真实 /state 常带。
+      window.__state.feedFx = {
+        clip: '进食-张嘴接食', mouth: { u: 0.498, v: 0.52 },
+        appearSec: 1.55, fallStartSec: 1.75, fallSec: 1.45,
+        suckStartSec: 3.2, suckSec: 0.2, endSec: 3.5,
+      };
+      var signNoPet = all('.spg-sign')[0];
+      if (signNoPet) { click(signNoPet); await wait(350); }
+      var feedNoPet = all('.spg-actions .spg-btn').filter(function (b) { return text(b).indexOf('喂给它') >= 0; })[0];
+      check('无旧宠物节点（新运行时）仍能选中并出现喂给它按钮', !!feedNoPet,
+        'sign=' + !!signNoPet + ' feedBtns=' + all('.spg-actions .spg-btn').length);
+      // harness 的单槽假实现不挂运行时挂载层（order 39）：直接给新运行时的 __spgRuntimePetRect 兜底，
+      // 否则 findFlyRect 会因没有旧 pet 节点而 skip（那测的是另一个条件，不是 idle 早退）。
+      var oldRuntimeRect = window.__spgRuntimePetRect;
+      window.__spgRuntimePetRect = function () { return { left: 900, top: 300, w: 420, h: 236.25 }; };
+      if (feedNoPet) {
+        click(feedNoPet);
+        await wait(500);
+        var flyNoPet = one('.spg-fly');
+        check('新运行时无 .dsh-pet-root 时 .spg-fly 仍挂上（不再被 !pet+idle 早退吞掉）',
+          !!flyNoPet, flyNoPet ? ('transform=' + String(flyNoPet.style.transform || '')) : '没有 .spg-fly（直接喂无食物）');
+      }
+      // 等飞食收尾、恢复假宠物，重新打开食堂给后面的用例继续。
+      for (var fnp = 0; fnp < 30 && one('.spg-fly'); fnp += 1) await wait(200);
+      if (oldRuntimeRect === undefined) { try { delete window.__spgRuntimePetRect; } catch (e) { window.__spgRuntimePetRect = undefined; } }
+      else window.__spgRuntimePetRect = oldRuntimeRect;
+      if (petRootEl) petRootEl.style.display = '';
+      await wait(350);
+      window.__state.openAt = Date.now() + 6;
+      window.__state.openPanel = 'canteen';
+      poke();
+      await wait(1200);
     }
 
     // ---------- 图鉴 / 菜单：12 道菜都能翻看，不再"有货才看得到" ----------

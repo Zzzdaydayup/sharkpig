@@ -279,3 +279,16 @@ R6 只有一条主线：**把唯一的鲨猪做好**。验收按"一个工作日
 - 门禁：atlas-gate 409 PASS、core 710、client 294、integration 225、load-plugin PASS；build-client build `694f5888…` / fileSha `3e59f506…`；线上 reload 后由登录态核验 state/runtime/atlas 一致。
 - 详情：`design/new-actions-20261223/REWORK-REPORT.md`；独立复验：`_diag/rework_20261223/verifier/REVIEW-REWORK.md`。
 - 傍晚：修复「点我一下，打个招呼」委托点击不完成——新运行时 `/runtime/input` 的 click 补写 `pet.click` 事件 + travel touch；拖飞唤醒 `wake:true` 不算点击；回归 integration 225 / core 710 / client 295。
+
+## 12. 2026-12-25 晚上：直接投喂修复（食物不掉 + 接食动画截断）
+
+- **用户反馈**：直接喂一直张着大嘴、没有任何东西掉下来，也没有吃/嚼/舔嘴的完整动画，几秒后硬切到别的动作。
+- **根因 A（没食物）**：新运行时没有旧 `.dsh-pet-root`，`petRef.current=null`；点喂先 `setWhich(null)`，Panels 在 `!pet && !which && idle` 时早退 `return null`，把刚 `setFly` 的 `flyNode` 吞掉。`window.__spgDomFly` 已置 true → runtime 不再画 canvas 兜底，两边都空。staging 复现：`fly.start` 有记录但 `.spg-fly` 计数 0、`fly.end hadNode:false`。
+- **根因 B（动画截断）**：图集 `进食-张嘴接食` 是 12-11 的 min-seam 窗口（源帧 28..71，44 帧 / 1.83s / cycle），源片 121 帧/5.04s 的合嘴（~3.5s）、咀嚼（~3.9–4.2s）、舔嘴（~4.4–5.0s）全被裁掉。
+- **修法 A**：`50-panels-core.js` 的 idle 早退豁免 `fly/placing/food`，加 `virtualPet` 标记不在虚拟锚点时露 idle chip；focus/break/paused 收起态补 `foodNode/flyNode`（任何相位喂食都有演出）。
+- **修法 B**：`scripts/repair-direct-eat-atlas.mjs` 复用 p42 的 44 帧 + 补 p49(63 帧)/p50(14 帧)，121 帧 one-shot `loop:false`；union `[-119.58,-281,117.42,-3]` 不变。atlas 51 页 / 57 actions / 2552 帧 / 28.18 MiB；`design/runtime-spike-v2/actions.json` 记全片手工覆盖。
+- **回归**：新增 `test/core/direct-eat-atlas.test.mjs`、`test/client/v7-shell-fixes.test.mjs` 的 Panels 早退契约、`test/harness/test.js` 的「隐藏 `.dsh-pet-root` + 假 `__spgRuntimePetRect`」真 React no-pet 用例。core **712** / client **296** / harness **191 PASS** / integration **225** / atlas-gate **423**；build `b54d4bb7…` / fileSha `ab6a177c…` / 39,580 行。
+- **staging 真机**：`.spg-fly` 1.55s 出现 → 2.0s 在头顶 → 3.42s 张嘴 → 3.89s 合嘴 → 5.09s 吐舌 → 5.5s 回 idle；截图 `_diag/rework_20261223/shots_contact_direct_crop.png`。
+- **线上（deploy 后）**：`state.debug.build.client` = `ab6a177c…`（== 仓库 `lib/client.js`）、runtime `build.id` = `b54d4bb7…`、instance epoch 2；served atlas 410,901 B == 本地（51 页 / 121 帧，p49/p50 字节一致）。deploy 返回 1 为既有 probe-http 未带登录态 401 与既有 `/bento` 探针缺口，reload 已由 hash 自证。
+- **独立复验**：verifier **PASS**（无 P0/P1）——自写 CDP 复现 fly 轨迹与 121 帧 atlas、旧 44 帧/49 页不变、live hash 匹配；报告 `_diag/rework_20261223/verifier/REVIEW-FEEDFIX.md`。P2：`DIRECT_EAT_MS=5000` 比 121/24=5041.7ms 差约 1 帧，staging 5.09s 仍见尾帧，未动。
+- **待确认**：用户提到的「叽叽叽」在全仓库、/state、dsh-web.log 均无命中（无对应文案/音效字符串），待截图确认来源；不影响本轮直接投喂修复。

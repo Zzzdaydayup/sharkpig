@@ -43,7 +43,8 @@ test('新动作「老七拳」「乐恩脚」：追加进 atlas，label 无 dash
 });
 
 test('新动作只引用新页 p46..p48；页面矩形合法、无重叠', () => {
-  const newPages = atlas.pages.slice(46);
+  // 2026-12-25：直接喂接食补帧在后面的 p49..p50，不再属于这两个新动作的追加页。
+  const newPages = atlas.pages.slice(46, 49);
   assert.deepEqual(newPages.map((p) => p.id), ['p46', 'p47', 'p48']);
   for (const p of newPages) {
     assert.equal(p.image, 'atlas-' + p.id.slice(1) + '.webp');
@@ -80,10 +81,12 @@ test('新帧 union bbox 不扩大原图集包围盒（不会改变桌宠 canvas 
     '新帧 union 越出旧包围盒：' + JSON.stringify(nu));
 });
 
-test('旧 46 页页面定义保持不变，新页按 atlas-46..48 接续', () => {
-  assert.equal(atlas.pages.length, 49);
+test('旧 46 页页面定义保持不变，新动作页 46..48、直接喂补帧页 49..50 接续', () => {
+  assert.equal(atlas.pages.length, 51);
   assert.equal(atlas.pages[45].id, 'p45');
   assert.equal(atlas.pages[45].image, 'atlas-45.webp');
-  assert.deepEqual(atlas.pages.slice(46).map((p) => p.image), ['atlas-46.webp', 'atlas-47.webp', 'atlas-48.webp']);
+  assert.deepEqual(atlas.pages.slice(46, 49).map((p) => p.image), ['atlas-46.webp', 'atlas-47.webp', 'atlas-48.webp']);
+  assert.deepEqual(atlas.pages.slice(49).map((p) => p.id), ['p49', 'p50']);
+  assert.deepEqual(atlas.pages.slice(49).map((p) => p.image), ['atlas-49.webp', 'atlas-50.webp']);
   assert.deepEqual(atlas.pages.map((p) => p.id).slice(0, 46), Array.from({ length: 46 }, (_, i) => 'p' + i));
 });

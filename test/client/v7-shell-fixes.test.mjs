@@ -103,3 +103,16 @@ test('桌面浮窗位移动作同步：与 86 同一套 5 个 move clips，apply
   // 拖拽/抛出的 setPose 仍不传 opts（setPose 会立刻清过渡，不拖慢跟手）。
   assert.ok(DESKTOP.includes('try { renderer.setPose(lastPose); } catch { /* ignore */ }'));
 });
+
+test('新运行时无旧 pet 时直接喂：!pet+idle 早退必须给 fly/placing/food 让路，flyNode 在两种收起态都在', () => {
+  // 2026-12-25 用户实测：点喂给它后只张嘴没有食物——setWhich(null) 后 !pet+idle 早退 return null，
+  // flyNode 从未挂载。此断言锁住修复条件；真 DOM 行为由 test/harness/test.js 的 no-pet 用例兜底。
+  assert.ok(PANELS.includes('let virtualPet = false;'), '需标记虚拟锚点，避免早退后新露出 idle chip');
+  assert.ok(PANELS.includes('if (!which && st.phase === \'idle\' && !fly && !placing && !food) return null;'),
+    'idle 早退必须检查 fly/placing/food 三个瞬时叠层');
+  assert.ok(PANELS.includes('virtualPet ? null : mealReady'), '虚拟锚点时不露出领饭/开始专注 chip');
+  const closed = PANELS.slice(PANELS.indexOf('// ---------- 收起态小胶囊'), PANELS.indexOf('// ---------- 通用小部件'));
+  assert.ok(closed.includes('flyNode'), '收起态 idle 分支要有 flyNode');
+  const nonIdle = closed.slice(closed.indexOf('const chipCls'));
+  assert.ok(nonIdle.includes('flyNode') && nonIdle.includes('foodNode'), 'focus/break/paused 收起态也要带 flyNode（任何相位喂食都有演出）');
+});
