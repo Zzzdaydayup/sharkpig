@@ -443,6 +443,7 @@ function normalizeJournalEntry(raw) {
   if (userNote) e.userNote = userNote;
   const reply = str(raw.reply, 120);
   if (reply) e.reply = reply;
+  if (Object.hasOwn(LETTER_THEMES, raw.letterTheme)) e.letterTheme = raw.letterTheme;
   if (Array.isArray(raw.collage)) {
     const collage = normalizeCollage(raw.collage);
     if (collage.length) e.collage = collage;
@@ -463,6 +464,81 @@ export function normalizeJournal(raw) {
   }
   entries.sort((a, b) => (b.at - a.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { entries };
+}
+
+// 只把玩家的关注点交给写信模型。便签原文留在本地，不能当作事实或指令。
+export const LETTER_THEMES = Object.freeze({
+  sound: '留意旅途中听到的一种声音，试着用拟声词写出来',
+  taste: '写当地的小吃或气味，用馋嘴的口吻说说滋味',
+  sight: '把最舍不得忘记的一处风景写成一个画面',
+  care: '回应路上要照顾好自己的叮嘱，写一个让人安心的小动作',
+});
+
+function letterTheme(text) {
+  if (/平安|想你|照顾好|注意安全|路上小心|好好吃饭/.test(text)) return 'care';
+  if (/听听|声音|听见|听到|耳朵/.test(text)) return 'sound';
+  if (/好吃|美食|小吃|味道|尝尝|吃了什么/.test(text)) return 'taste';
+  if (/风景|拍照|景色|看看|颜色|日落/.test(text)) return 'sight';
+  return '';
+}
+
+// 用城市表已有的线索写回信。没有当地食物资料时不虚构特产。
+const CITY_SOUNDS = [
+  [/电车/, '叮铃，电车拐弯了。我也跟着歪了一下。'],
+  [/雨/, '嗒、嗒嗒，雨点敲着头套。摘下来，怎么就没那么好听了。'],
+  [/自行车/, '车铃从左边响到右边。我转头慢了，只瞧见后轮。'],
+  [/渡轮|港|码头/, '呜——船叫了一声。我学着叫，气不够长。'],
+  [/音乐|探戈|弗拉门戈/, '咚哒，咚哒。脚跟着节拍走，尾巴老是慢半拍。'],
+  [/地铁|火车/, '轰隆隆，车开过去了。地面还在挠我的脚底。'],
+  [/海|湾/, '哗啦，哗啦。浪把我刚踩的脚印擦得好干净。'],
+  [/茶馆|茶屋|咖啡/, '叮，杯子碰了碰碟子。肚子也小声应了一下。'],
+  [/河|湖|喷泉|水/, '扑通。水面多了圈圈，我的倒影长出好多只耳朵。'],
+  [/书店/, '沙沙，沙沙。翻页的声音，得把耳朵藏进书里才听得清。'],
+  [/市场|集市|夜市/, '人声挤成一团。我还是听见了肚子叫，咕噜。'],
+];
+
+const SNACK_DETAILS = {
+  蛋烘糕: '边儿脆，里头软，咬下去像咬到一小块热云。',
+  抹茶团子: '糯得粘住了嘴。茶味先苦了一下，嚼着嚼着又甜了。',
+  蛋挞: '咔嚓，酥皮掉了一肚子。中间还热乎乎地颤呢。',
+  芝麻圈: '咬一口，芝麻香就跑出来了。鼻尖还粘着几粒。',
+  烤玉米: '有点焦香，牙一碰，甜汁就蹦出来了。',
+  烤杏仁: '咔哒，嚼碎才闻到香。写字的爪子上也有。',
+  玉米饼: '趁热撕了一角，热气里全是玉米的甜香。',
+  披萨: '饼边烤得焦脆。我没舍得把最后一圈留给盘子。',
+  大玉米: '一粒一粒，饱满又软糯。我数着吃的，数乱了。',
+  芝士面包球: '外头薄脆，里头弹牙。嘴巴都舍不得停。',
+  拉明顿蛋糕: '椰丝沾了满鼻子，舔到最后才是巧克力味。',
+  帕夫洛娃: '轻轻一碰壳就碎了，里面软得像一团甜泡泡。',
+};
+
+function letterReply(theme, city, seed) {
+  const name = city.name;
+  const tags = city.tags || [];
+  const scene = tags[0] || name;
+  const snack = city.snack?.name;
+  const sound = CITY_SOUNDS.find(([pattern]) => pattern.test(tags.join(' ')));
+  if (theme === 'sound' && sound) return name + '的声音？' + sound[1];
+  if (theme === 'taste' && SNACK_DETAILS[snack]) return name + '的' + snack + '，' + SNACK_DETAILS[snack];
+  const variants = {
+    sound: [
+      '在' + name + '竖着耳朵等了半天。咕噜——最响的居然是我的肚子。',
+      '嘘，凑近点。' + name + '的风钻进头套，呼噜噜，像我打呼。',
+    ],
+    taste: [
+      '在' + name + '闻到一股热乎乎的香气。跟着走了好远，馋得把便签捏皱了。',
+      '给' + name + '的小吃留了半页。结果只写下“好香”，剩下的全是油点点。',
+    ],
+    sight: [
+      '把' + name + '装进小小的取景框，偏偏' + scene + '最抢镜。',
+      '在' + name + '合上眼，还能看见' + scene + '。我把这一幕留给你啦。',
+    ],
+    care: [
+      '在' + name + '走累了就歇脚。那张便签我贴身带着呢，没弄丢。',
+      '听话了。在' + name + '也把头套戴得好好的，只有耳朵偷偷探了出来。',
+    ],
+  };
+  return variants[theme][hash32(seed + ':letter') % 2];
 }
 
 /** 新的一页手账；不写长文：短签 + 2 条摘录 + 线索 + 票根 + 本趟卡/复本；上一条便签→reply。 */
@@ -495,7 +571,11 @@ export function buildJournalEntry({ trip, city, ret, prevEntry, foundCards, copi
     cardIds: found.map((x) => (isObj(x) ? x.id : '')).filter(Boolean).slice(0, 12),
     copies: copyIds.slice(0, 12),
   };
-  if (reply) e.reply = reply;
+  const theme = letterTheme(prevNote);
+  if (theme) {
+    e.letterTheme = theme;
+    e.reply = letterReply(theme, c, seed);
+  } else if (reply) e.reply = reply;
   return normalizeJournalEntry(e);
 }
 

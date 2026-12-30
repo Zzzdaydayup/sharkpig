@@ -6,6 +6,9 @@
   "main": "lib/index.js",
   "scripts": {
     "standalone": "node standalone/host.mjs",
+    "accept": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/accept.ps1",
+    "profile:travel": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/accept.ps1 -TravelProfile",
+    "verify": "npm test && node --test \"test/client/*.test.mjs\" && npm run accept",
     "test": "node --test \"test/core/*.test.mjs\" \"test/integration/*.test.mjs\""
   },
   "exports": {
@@ -53,6 +56,9 @@
     "desktop-pet",
     "game"
   ],
+  "devDependencies": {
+    "playwright-core": "^1.56.0"
+  },
   "peerDependencies": {
     "react": ">=18"
   }

@@ -153,6 +153,37 @@ export function isPerfectCharge(charge) {
   return Number(charge) >= 0.6 && Number(charge) <= 0.9;
 }
 
+// 三次命中攒满，松早或松晚不清空。完美格挡也可蓄满一整排。
+export const STAR_POWER = 3;
+export function starPunch(stars, charge) {
+  return stars === STAR_POWER && isPerfectCharge(charge) ? 160 : 0;
+}
+
+// 每脚一枚星环，往较空的一边布置。宽高均按实际可移动区域计算。
+export function kickRing(home, geometry, viewport, bottom, shot) {
+  const { W, H } = geometry;
+  const dx = viewport.w - W;
+  const dy = Math.max(0, viewport.h - H - bottom);
+  if (dx < 120) return null;
+  const right = home.x <= dx / 2;
+  const n = Math.max(0, Math.min(2, shot));
+  const distance = Math.min(560, (right ? dx - home.x : home.x) * [0.54, 0.73, 0.88][n]);
+  const r = Math.min(58, Math.max(22, dy * 0.12), distance * 0.52);
+  const y = fightClamp(home.y + [-42, -150, 72][n], 0, dy);
+  return {
+    x: W / 2 + home.x + (right ? distance : -distance),
+    y: H / 2 + y, r, points: 100 + 50 * n,
+  };
+}
+
+// 按每帧中心点走过的线段判定，完美踢高速掠过也能命中。
+export function crossesRing(ring, a, b) {
+  if (!ring) return false;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = fightClamp(((ring.x - a.x) * dx + (ring.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(a.x + t * dx - ring.x, a.y + t * dy - ring.y) <= ring.r;
+}
+
 /** 地鼠敲头伤害：连击越高越疼，封顶 50。 */
 export function moleHitDamage(combo) {
   const c = Number.isFinite(Number(combo)) ? Math.max(0, Number(combo)) : 0;
@@ -291,6 +322,10 @@ export function initialFightState(options = {}) {
     combo: 0,
     lastHit: 0,
     maxCombo: 0,
+    stars: 0,
+    starHits: 0,
+    ring: null,
+    ringsHit: 0,
     dmg: 0,
     hits: 0,
     score: 0,

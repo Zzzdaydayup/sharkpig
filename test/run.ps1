@@ -1,11 +1,11 @@
 ﻿param(
   [switch]$Reload,
-  [string]$Api = 'http://127.0.0.1:3080/sharkpig-games'
+  [string]$Api = 'http://127.0.0.1:3099/sharkpig-games'
 )
 
 # ── 自愈：如果上次重载被打断，cordis.patch.yml.bak 还在，先还原它（避免留下损坏/禁用的配置）
 function Repair-PatchLeftover {
-  $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+  $dshHome = $sandbox
   $patch = Join-Path $dshHome 'profiles\web\cordis.patch.yml'
   $bak = "$patch.bak"
   if (Test-Path $bak) {
@@ -18,7 +18,7 @@ function Repair-PatchLeftover {
 function Invoke-PluginReload {
   # 通过 cordis.patch.yml 里 disable/enable 触发宿主重载（约 13 秒）
   # 安全措施：先备份 → 写临时候选 → 原子替换 → finally 还原；被打断也能靠 .bak 自愈
-  $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+  $dshHome = $sandbox
   $patch = Join-Path $dshHome 'profiles\web\cordis.patch.yml'
   if (-not (Test-Path $patch)) { Write-Host "  跳过重载：找不到 $patch" -ForegroundColor DarkGray; return }
   $bak = "$patch.bak"
@@ -42,18 +42,39 @@ function Invoke-PluginReload {
 }
 
 # 一键回归测试：前端面板（真机 harness） + 宿主 API 冒烟
-# 用法: pwsh -File D:\pet\dsh-pet-games\test\run.ps1 [-Reload] [-Api http://127.0.0.1:3099/sharkpig-games]
+# 用法: npm run accept 自动安装并启动沙箱，或传入已启动沙箱的 -Api 和 DSH_HOME。
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 # 2026-11-27 事故后加固：任何脚本都先过 DSH_HOME 校验，路径算错一级就在这里停下，
 # 而不是等到某段清理代码把真实 home 删掉。见 docs/INCIDENT-2026-11-27.md
 . (Join-Path $root 'scripts\dsh-home-guard.ps1')
-[void](Assert-DshHomeSafe (Get-DshHomePath) 'test/run.ps1')
+$sandbox = Assert-DshHomeSafe (Get-DshHomePath) 'test/run.ps1'
+if ((Split-Path $sandbox -Parent) -ine [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') -or
+    ((Get-Item -LiteralPath $sandbox).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+  throw '测试只允许在临时目录的独立沙箱运行。使用 npm run accept。'
+}
 $harness = Join-Path $PSScriptRoot 'harness'
 $harnessUrl = 'file:///' + ($harness -replace '\\', '/') + '/index.html'
 $api = $Api.TrimEnd('/')
 # 宠物本体接口也跟随 -Api 的宿主：跑 staging 时绝不能把菜单点击/动画投到真实 3080。
 $apiOrigin = ([uri]$api).GetLeftPart([System.UriPartial]::Authority)
+$stagePort = ([uri]$api).Port
+if ($api -ne "http://127.0.0.1:$stagePort/sharkpig-games" -or $stagePort -eq 3080 -or
+    !(Test-Path "$sandbox\.spg-sandbox") -or !(Test-Path "$sandbox\web-$stagePort.pid")) {
+  throw '测试会写档，只能连接 staging.ps1 启动的沙箱。使用 npm run accept。'
+}
+$owner = (Get-NetTCPConnection -LocalPort $stagePort -State Listen | Select-Object -First 1).OwningProcess
+$server = Get-Process -Id $owner
+if ((Get-Content "$sandbox\web-$stagePort.pid" -Raw).Trim() -ne "$owner/$($server.StartTime.Ticks)") {
+  throw 'DSH_HOME 与监听进程不匹配，拒绝测试'
+}
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+if (Test-Path "$sandbox\token.txt") {
+  $token = (Get-Content "$sandbox\token.txt" -Raw).Trim()
+  $null = Invoke-WebRequest -UseBasicParsing -WebSession $session -Uri "$apiOrigin/?token=$token" -TimeoutSec 8
+}
+$PSDefaultParameterValues = @{ 'Invoke-WebRequest:WebSession' = $session }
+$canvasRuntime = ((Invoke-WebRequest -UseBasicParsing "$api/runtime").Content | ConvertFrom-Json).enabled -eq $true
 $petApi = $apiOrigin + '/dsh-pet-7340'
 $enc = [Text.Encoding]::UTF8
 $fail = 0
@@ -67,7 +88,8 @@ $floorHost = 114
 
 function Section($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 function Ok($t) { Write-Host ("  PASS  " + $t) -ForegroundColor Green; $script:okCount++ }
-function Bad($t) { Write-Host ("  FAIL  " + $t) -ForegroundColor Red; $script:fail++ }
+$script:failures = @()
+function Bad($t) { Write-Host ("  FAIL  " + $t) -ForegroundColor Red; $script:fail++; $script:failures += $t }
 # GAP = 已知缺口：SPEC 里要求、但当前实现还没做到。**单独计数，不让整套测试变红**，
 # 但每次都会把证据打出来，并且必须在 docs/KNOWN-GAPS.md 里登记（id + 移除条件）。
 # 某条 GAP 变成 PASS 时，脚本会提醒你去删登记——只许减，不许增。
@@ -173,79 +195,25 @@ if ($ready) {
     Bad ("构建自证失败（读不到 /state.debug.build）：" + $_.Exception.Message.Split("`n")[0])
   }
 }
-# 存档体检：库存种类 < 8 说明存档被清空过（曾因误用 /reset 发生），先恢复再跑测试
-$dshHomePre = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE ".dsh" }
-$savePre = Join-Path $dshHomePre "dsh-pet\sharkpig-games.json"
-if (Test-Path $savePre) {
-  try {
-    $pre = Get-Content $savePre -Raw | ConvertFrom-Json
-    $kindsPre = @($pre.inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
-    if ($kindsPre -lt 8) {
-      # 上一次测试被强杀时，存档可能停在测试值（库存种类掉到个位数）。
-      # 正确的恢复源是「测试前的硬备份」（用户真实数据），**不是** test\fixtures 里的示例档 ——
-      # 拷 fixture 等于把用户库存换成示例数据（2026-11-27 差点踩到）。
-      $hardPre = Join-Path $PSScriptRoot 'out\_usersave-before-test.json'
-      $recovered = $false
-      if (Test-Path $hardPre) {
-        try {
-          $hb = Get-Content $hardPre -Raw -Encoding UTF8 | ConvertFrom-Json
-          $hk = @($hb.inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
-          if ($hk -ge 8) {
-            Copy-Item $savePre ($savePre + '.dirty-' + (Get-Date -Format 'HHmmss')) -Force
-            Copy-Item $hardPre $savePre -Force
-            try { (Invoke-WebRequest "$api/reload" -Method Post -Headers @{ 'x-dsh-games-dev' = '1' } -Body $enc.GetBytes('{}') -ContentType 'application/json' -UseBasicParsing -TimeoutSec 10) | Out-Null } catch { }
-            Start-Sleep -Milliseconds 800
-            $kindsAfter = @((Get-Content $savePre -Raw -Encoding UTF8 | ConvertFrom-Json).inventory.PSObject.Properties | Where-Object { $_.Value -gt 0 }).Count
-            Write-Host ("  [自愈] 存档已被上次测试弄脏（" + $kindsPre + " 种），已从测试前硬备份还原为 " + $kindsAfter + " 种") -ForegroundColor Yellow
-            $recovered = ($kindsAfter -ge 8)
-          }
-        } catch { }
-      }
-      if (-not $recovered) {
-        Write-Host ("  [中止] 库存只剩 " + $kindsPre + " 种，存档疑似被清空，且没有可用的测试前硬备份。") -ForegroundColor Red
-        Write-Host ("         人工处理：备份目录 " + (Join-Path (Split-Path $savePre -Parent) 'backups') + " 里挑一份最近的 json 覆盖回去（先另存当前档）。") -ForegroundColor Red
-        exit 1
-      }
-    }
-  } catch { }
+# 每个沙箱的恢复标记与备份都留在自己的目录。全新沙箱只有新手礼包，不能按
+# 老用户的库存种数判损，更不能用 test/out 里其他会话的备份覆盖它。
+$stateFile = Join-Path $sandbox 'dsh-pet\sharkpig-games.json'
+$stateBak = Join-Path $sandbox 'test-save.bak'
+$hardBak = Join-Path $sandbox 'test-save-before.json'
+$marker = Join-Path $sandbox 'test-in-progress.txt'
+if (Test-Path -LiteralPath $marker) {
+  if (!(Test-Path -LiteralPath $hardBak)) { throw '上次验收被打断，缺少对应的沙箱备份' }
+  Copy-Item -LiteralPath $hardBak -Destination $stateFile -Force
+  $null = Invoke-WebRequest "$api/reload" -Method Post -Headers @{ 'x-dsh-games-dev' = '1' } -Body $enc.GetBytes('{}') -ContentType 'application/json' -UseBasicParsing -TimeoutSec 10
+  Remove-Item -LiteralPath $marker -Force
+  Write-Host '  已从当前沙箱备份恢复，重新执行全部测试。'
 }
-# 〔数值归一已下移〕原来这里调 PostJson 'grant' 把饱食压到 60，但此时 PostJson 还没定义
-# （PowerShell 不提升函数，定义在第 275 行之后）→ CommandNotFoundException 被 catch 吞掉，
-# 这一步从来没执行过；而且它排在备份之前，真执行了反而会把脏数值写进「测试前硬备份」。
-# 现在挪到函数定义之后、第一个用例之前 —— 既真的生效，又保证备份里是用户原始存档。
-
-# 备份真实存档，测试结束后恢复（否则会把库存/饱食/设置改成测试值）
-$dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE ".dsh" }
-$stateFile = Join-Path $dshHome "dsh-pet\sharkpig-games.json"
-$stateBak = $stateFile + ".bak"
-$hadState = Test-Path $stateFile
-if ($hadState) { Copy-Item $stateFile $stateBak -Force }
-
-$hardBak = Join-Path $PSScriptRoot "out\_usersave-before-test.json"
-if ($hadState) {
-  New-Item -ItemType Directory -Force -Path (Split-Path $hardBak) | Out-Null
-  Copy-Item $stateFile $hardBak -Force
-}
-
-
-# ── 崩溃保护：标记「测试进行中」；万一脚本被强杀没跑到还原，下次运行先自动恢复 ──
-$marker = Join-Path $PSScriptRoot "out\_test-in-progress.txt"
-if (Test-Path $marker) {
-  $prevBak = (Get-Content $marker -Raw -Encoding UTF8).Trim()
-  if ($prevBak -and (Test-Path $prevBak)) {
-    Write-Host "  检测到上次测试未正常收尾，先恢复存档：" -ForegroundColor Yellow
-    Copy-Item $prevBak $stateFile -Force
-    try { (Invoke-WebRequest "$api/reload" -Method Post -Headers @{ "x-dsh-games-dev" = "1" } -Body $enc.GetBytes("{}") -ContentType "application/json" -UseBasicParsing -TimeoutSec 10) | Out-Null } catch { }
-    Write-Host "  已恢复（如需重跑请再次执行本脚本）" -ForegroundColor Yellow
-  }
-  Remove-Item $marker -Force -ErrorAction SilentlyContinue
-  if ($hadState) { exit 0 }
-}
-
-if ($hadState) {
-  New-Item -ItemType Directory -Force -Path (Split-Path $marker) | Out-Null
-  Set-Content -Path $marker -Value $hardBak -Encoding UTF8
-}
+$hadState = Test-Path -LiteralPath $stateFile
+if (!$hadState) { throw '沙箱插件尚未生成存档，无法验证备份和还原' }
+$null = Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json
+Copy-Item -LiteralPath $stateFile -Destination $stateBak -Force
+Copy-Item -LiteralPath $stateBak -Destination $hardBak -Force
+Set-Content -LiteralPath $marker -Value 'testing' -Encoding ASCII
 
 # 存档指纹：解锁种类 / 库存件数 / 签到天数 —— 测试后用来核对有没有被污染
 function Get-SaveFingerprint([string]$path) {
@@ -455,7 +423,7 @@ try {
     @{ n = '防抖 thirsty 水43(<44) 31s'; s = 50; t = 43; prev = 'thirsty'; ago = 31000; code = 'thirsty'; forced = $false },
     @{ n = '防抖 thirsty 水44 31s'; s = 50; t = 44; prev = 'thirsty'; ago = 31000; code = 'ok'; forced = $false },
     @{ n = '防抖 thirsty 水50 10s'; s = 50; t = 50; prev = 'thirsty'; ago = 10000; code = 'thirsty'; forced = $false },
-    # 昏迷：进入即时；退出 90s + 饱食/水分都 ≥25；保持期内不降级
+    # 与 core/mood.js 一致：任一值 <15 即昏迷，两项 ≥15 即醒，不受保持期限制。
     @{ n = '昏迷 饱14渴50'; s = 14; t = 50; prev = 'ok'; ago = 0; code = 'faint'; forced = $true },
     @{ n = '昏迷 饱14渴14'; s = 14; t = 14; prev = 'ok'; ago = 0; code = 'faint'; forced = $true },
     @{ n = '昏迷 饱60渴14 仍faint'; s = 60; t = 14; prev = 'faint'; ago = 10000; code = 'faint'; forced = $true },
@@ -464,8 +432,10 @@ try {
     @{ n = '昏迷 退出91s 30/30→thirsty'; s = 30; t = 30; prev = 'faint'; ago = 91000; code = 'thirsty'; forced = $false },
     @{ n = '昏迷 退出91s 30/45→hungry'; s = 30; t = 45; prev = 'faint'; ago = 91000; code = 'hungry'; forced = $false },
     @{ n = '昏迷 被喂醒 30/45 立即→hungry'; s = 30; t = 45; prev = 'faint'; ago = 10000; code = 'hungry'; forced = $false },
-    @{ n = '昏迷 退出91s 但饱24→faint'; s = 24; t = 30; prev = 'faint'; ago = 91000; code = 'faint'; forced = $true },
-    @{ n = '昏迷 退出91s 但水24→faint'; s = 30; t = 24; prev = 'faint'; ago = 91000; code = 'faint'; forced = $true },
+    @{ n = '昏迷 退出91s 饱24→thirsty'; s = 24; t = 30; prev = 'faint'; ago = 91000; code = 'thirsty'; forced = $false },
+    @{ n = '昏迷 退出91s 水24→thirsty'; s = 30; t = 24; prev = 'faint'; ago = 91000; code = 'thirsty'; forced = $false },
+    @{ n = '昏迷 饱15水15 立即醒'; s = 15; t = 15; prev = 'faint'; ago = 1; code = 'thirsty'; forced = $false },
+    @{ n = '昏迷 饱14水25 仍昏迷'; s = 14; t = 25; prev = 'faint'; ago = 91000; code = 'faint'; forced = $true },
     @{ n = '昏迷 进入即时 渴14（full保持中）'; s = 50; t = 14; prev = 'full'; ago = 0; code = 'faint'; forced = $true },
     @{ n = '昏迷 进入即时 覆盖thirsty保持'; s = 14; t = 50; prev = 'thirsty'; ago = 5000; code = 'faint'; forced = $true }
   )
@@ -596,6 +566,8 @@ try {
   } while ((Get-Date) -lt $idleDeadline -and $idleProbe.debug.moodAnim.phase -ne 'idle')
 
   # ---------- P2 强制状态动画仲裁 ----------
+  # 旧客户端由宿主重投片段，Canvas 版由浏览器循环图集，真机断言在下面 E2E 里。
+  if (!$canvasRuntime) {
   Write-Host ""
   Write-Host "  —— 强制状态动画（moodAnim）——" -ForegroundColor DarkCyan
 
@@ -753,6 +725,7 @@ if ($petNow -and $petNow.Locked -eq $false) {
   PostJson 'abandon' '{}' | Out-Null
   Start-Sleep -Milliseconds 800
 
+  }
   # ---------- P3 碎碎念门禁（纯函数探针） ----------
   Write-Host ""
   Write-Host "  —— 碎碎念（mutter）——" -ForegroundColor DarkCyan
@@ -837,6 +810,13 @@ try {
 # ---------------- 4. SPEC 不变量断言（A1 / A3 / A6） ----------------
 # 三条都对应历史上被反复修坏、用户反复投诉的行为。放在最后，避免污染前面的用例。
 Section "SPEC 不变量"
+if ($canvasRuntime) {
+  & node "$root\test\e2e\accept.mjs" $apiOrigin $chrome | ForEach-Object {
+    if ($_ -match '^Evidence (.+)$') { $evidence = $Matches[1] }
+    if ($_ -match '^PASS (.+)$') { Ok $Matches[1] } else { Write-Host $_ }
+  }
+  if ($LASTEXITCODE) { Bad 'Canvas 宿主与真机验收失败' }
+} else {
 
 # SPEC-A1：强制状态（好饱/昏迷）下，宠物不许出现任何"自主动作"
 #   做法：把饱食拉到 95 进入 full → 等 pose 起 → 12 秒每 300ms 采样宠物真实片段。
@@ -1010,6 +990,7 @@ try {
   if ($foundA6) { Ok "SPEC-A6 勿扰开启后菜单文案已自愈" } else { Gap "SPEC-A6" ("勿扰已开，但菜单文案仍是：" + ($labelsA6 -join ' | ')) }
   $null = PostJson 'settings' @{ dnd = $false }
 } catch { Bad ("SPEC-A6 执行异常: " + $_.Exception.Message.Split("`n")[0]) }
+}
 
 } catch {
   Bad ("API 测试异常: " + $_.Exception.Message.Split("`n")[0])
@@ -1030,12 +1011,12 @@ if ($hadState -and (Test-Path $stateBak)) {
   }
   Remove-Item $stateBak -Force -ErrorAction SilentlyContinue
   # 正常结束：删掉「进行中」标记，避免下次被误判为崩溃并空跑（白盒 BUG-46）
-  Remove-Item (Join-Path $PSScriptRoot "out\_test-in-progress.txt") -Force -ErrorAction SilentlyContinue
+  if ($restored) { Remove-Item -LiteralPath $marker -Force }
   if ($restored) {
     Write-Host ("  已恢复测试前的存档并核对通过（" + $saveFpBefore + "）") -ForegroundColor DarkGray
   } else {
     Write-Host "  [!] 存档恢复后仍不一致（试了 3 轮）" -ForegroundColor Red
-    Write-Host "      备份在 test/out/_usersave-before-test.json，可手工覆盖回去" -ForegroundColor Red
+    Write-Host "      沙箱备份位于 $hardBak" -ForegroundColor Red
     Bad "存档恢复失败"
   }
 }
@@ -1062,4 +1043,22 @@ if ($gapCount -gt 0) {
   }
 }
 Write-Host ""
+if ($canvasRuntime -and $evidence -and (Test-Path -LiteralPath "$evidence\result.json")) {
+  $record = Get-Content -LiteralPath "$evidence\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+  $result = if ($fail -eq 0 -and $record.ok) { '通过' } else { '未通过' }
+  $report = @(
+    "# 鲨猪桌宠验收 · $result", '',
+    "前端面板通过 $passCount 项，宿主通过 $okCount 项，其中浏览器实测 $($record.passed.Count) 项。失败 $fail 项，已知缺口 $gapCount 项。", '',
+    "客户端构建 $($record.build)", '',
+    '使用临时 DSH 存档。旅行提前设置到期时间，由宿主完成归来结算。本轮未接入外部模型。', '',
+    '[浏览器原始记录](result.json)', ''
+  )
+  if ($failures.Count) { $report += '## 未通过的检查'; $report += $failures | ForEach-Object { "- $_" } }
+  $report += '## 浏览器实测'
+  $report += $record.passed | ForEach-Object { "- $_" }
+  $report += '## 现场截图'
+  $report += Get-ChildItem -LiteralPath $evidence -Filter '*.png' | Sort-Object LastWriteTime | ForEach-Object { "- [$($_.BaseName)]($($_.Name))" }
+  Set-Content -LiteralPath "$evidence\report.md" -Value $report -Encoding UTF8
+  Write-Host "  验收报告 $evidence\report.md"
+}
 if ($fail -eq 0) { Write-Host "===== 全部通过 =====" -ForegroundColor Green } else { Write-Host ("===== " + $fail + " 项失败 =====") -ForegroundColor Red; exit 1 }

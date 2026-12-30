@@ -34,6 +34,7 @@
  * 宁可误杀回退模板，也不让不合规的便条写进存档。
  */
 import { readLlm, readSelection, resolveEffort } from './pig-llm.js';
+import { LETTER_THEMES } from '../../core/second-life-v6.js';
 import { CITY_LIST, CONTINENTS, cityById } from '../../core/cities.js';
 
 /** 便条上限：按字符（码点）计，标点也算；80 个字符比“80 个汉字”更严。 */
@@ -228,6 +229,7 @@ export function normalizeLifeFacts(input = {}) {
     lines: [...new Set(story.lines.filter(Boolean))],
     change: story.change,
     promise: story.promise,
+    ...(Object.hasOwn(LETTER_THEMES, src.letterTheme) ? { letterTheme: src.letterTheme } : {}),
   };
 }
 
@@ -274,6 +276,7 @@ function renderLifeNoteUserPrompt(rawFacts) {
     '【已知事实】',
     ...lines,
     '【写便条】',
+    ...(f.letterTheme ? ['上次收到的便签有个小心愿。' + LETTER_THEMES[f.letterTheme] + '。只写这趟真实素材里的细节。'] : []),
     '写一张便条正文：1~2 句，最多 80 个汉字；只输出正文。',
   ].join('\n');
 }

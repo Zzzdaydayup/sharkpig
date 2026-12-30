@@ -18,7 +18,33 @@ import {
 import { secondLifeView } from '../../core/second-life-view.js';
 import { shopBuy, shopRemove, setJournalNote, setJournalCollage } from '../../core/second-life-v6.js';
 import { cityById } from '../../core/cities.js';
-import { composeLifeNote } from './life-llm.js';
+import { composeLifeNote, LIFE_NOTE_TIMEOUT_MS } from './life-llm.js';
+
+// 多窗口同时拆同一趟，只调用一次模型。超时同样收口，即使供应商不响应 AbortSignal。
+const voiceRequests = new WeakMap();
+function voiceOnce(state, ret, llmCtx, persist) {
+  let pending = voiceRequests.get(state);
+  if (!pending) voiceRequests.set(state, pending = new Map());
+  if (pending.has(ret.id)) return pending.get(ret.id);
+  const entry = state.secondLife.journal?.entries?.find(e => e.tripId === ret.id);
+  const task = async () => {
+    let timer, result;
+    try {
+      result = await Promise.race([
+        composeLifeNote(llmCtx, { city: cityById(ret.cityId), return: ret, letterTheme: entry?.letterTheme }),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), LIFE_NOTE_TIMEOUT_MS); }),
+      ]);
+    } catch { result = null; }
+    finally { clearTimeout(timer); }
+    const current = state.secondLife?.returns?.find(r => r.id === ret.id);
+    if (!current || current.at !== ret.at || !current.voicePending) return;
+    const applied = applyLifeVoice(state, { id: ret.id, note: result?.text, ok: !!result?.ok });
+    if (applied.changed && takeResult(state, applied)) persist();
+  };
+  const promise = task().finally(() => pending.delete(ret.id));
+  pending.set(ret.id, promise);
+  return promise;
+}
 
 function bad(res, json, reason) {
   json(res, 400, { ok: false, reason });
@@ -99,7 +125,7 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     return json(res, 200, {
       ok: true,
       serverNow: now,
-      dnd: !!(state.settings && state.settings.dnd),
+      dnd: !!state.pomodoro?.settings?.dnd,
       status: v.status,
       away: v.away,
       day: v.day,
@@ -168,21 +194,7 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     const ret = list.find((x) => x && x.id === body.id);
     if (!ret) return json(res, 200, snapshot()), true;
     if (!ret.voicePending || ret.noteSource === 'model') return json(res, 200, snapshot()), true;
-    let r = null;
-    try {
-      r = await composeLifeNote(llmCtx, { city: cityById(ret.cityId) || null, return: ret });
-    } catch {
-      r = { ok: false, reason: 'llm-error' };
-    }
-    const applied = applyLifeVoice(state, {
-      id: body.id,
-      note: r && r.ok ? r.text : '',
-      ok: !!(r && r.ok),
-    });
-    if (applied && applied.ok !== undefined) {
-      const changed = takeResult(state, applied);
-      if (changed) persist();
-    }
+    await voiceOnce(state, ret, llmCtx, persist);
     return json(res, 200, snapshot()), true;
   }
 
@@ -264,12 +276,15 @@ export async function handleLifeRoutes(req, res, rest, ctx) {
     const body = await readJsonBody(req);
     if (!body) return bad(res, json, 'bad-request');
     const entryId = typeof body.entryId === 'string' ? body.entryId : '';
-    const text = typeof body.text === 'string' ? body.text : '';
+    if (typeof body.text !== 'string') return bad(res, json, 'bad-text');
+    const text = body.text;
     const life = normalizeSecondLife(state.secondLife);
     const r = setJournalNote(life.journal, { entryId, text });
     if (!r || !r.ok) return bad(res, json, (r && r.reason) || 'bad-entry');
-    state.secondLife = { ...life, journal: r.journal || life.journal };
-    persist();
+    if (r.changed) {
+      state.secondLife = { ...life, journal: r.journal };
+      persist();
+    }
     const view = secondLifeView(state, nowMs());
     const entry = view.journal.entries.find((e) => e && e.id === entryId) || null;
     return json(res, 200, { ...snapshot(), ok: true, entry }), true;

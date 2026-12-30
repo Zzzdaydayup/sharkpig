@@ -36,7 +36,7 @@ $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
 
 if ($p -ieq $realHome) { throw ('拒绝：staging home 不能是真实 home：' + $p) }
 [void](Assert-DshHomeSafe $p 'scripts/staging.ps1')
-if (-not $p.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) {
+if ((Split-Path $p -Parent) -ine $tempRoot -or ((Get-Item -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
   throw ('拒绝：staging home 必须在 %TEMP% 下，实际 ' + $p)
 }
 if (-not (Test-Path (Join-Path $p '.spg-sandbox'))) {
@@ -46,6 +46,7 @@ if (-not (Test-Path (Join-Path $p '.spg-sandbox'))) {
 $dsh = Join-Path $env:APPDATA 'npm\node_modules\@deepseek-ai\dsh\lib\bin.js'
 $log = Join-Path $p 'web.log'
 $err = Join-Path $p 'web.err.log'
+$pidPath = Join-Path $p "web-$Port.pid"
 
 function Port-Owner([int]$port) {
   return (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess
@@ -59,7 +60,14 @@ function Wait-PortFree([int]$port, [int]$seconds = 20) {
 switch ($Action) {
   'stop' {
     $owner = Port-Owner $Port
-    if ($owner) { Log ('停止 pid ' + $owner); Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue }
+    if ($owner) {
+      $proc = Get-Process -Id $owner -ErrorAction Stop
+      if (!(Test-Path $pidPath) -or (Get-Content $pidPath -Raw).Trim() -ne "$owner/$($proc.StartTime.Ticks)") {
+        throw "端口 $Port 不属于这个沙箱，拒绝停止"
+      }
+      Log ('停止 pid ' + $owner)
+      Stop-Process -InputObject $proc -Force
+    }
     if (Wait-PortFree $Port) { Log ('端口 ' + $Port + ' 已释放') } else { throw ('端口 ' + $Port + ' 仍被占用') }
   }
   'status' {
@@ -73,18 +81,28 @@ switch ($Action) {
   'start' {
     if (-not (Test-Path $dsh)) { throw ('找不到 dsh bin.js：' + $dsh) }
     $owner = Port-Owner $Port
-    if ($owner) { Log ('先停掉旧进程 pid ' + $owner); Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue; [void](Wait-PortFree $Port) }
+    if ($owner) { throw "端口 $Port 已占用，拒绝抢占" }
     if ((Test-Path $log) -and (Get-Item $log).Length -gt 2MB) { Remove-Item $log -Force -ErrorAction SilentlyContinue }
     $env:DSH_HOME = $p
-    $proc = Start-Process -FilePath node -ArgumentList @($dsh, 'web', '--no-open', '--port', "$Port") `
+    $nodePath = Join-Path $env:LOCALAPPDATA 'Programs\node-v24.24.0-win-x64\node.exe'
+    if (!(Test-Path $nodePath)) { $nodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source }
+    $proc = Start-Process -FilePath $nodePath -ArgumentList @(('"' + $dsh + '"'), 'web', '--no-open', '--port', "$Port") `
       -RedirectStandardOutput $log -RedirectStandardError $err -WindowStyle Hidden -PassThru
+    Set-Content -LiteralPath $pidPath -Value "$($proc.Id)/$($proc.StartTime.Ticks)" -Encoding ASCII
     Log ('已启动 pid ' + $proc.Id + '，home=' + $p)
 
     $up = $false
     for ($i = 0; $i -lt 40; $i++) {
       Start-Sleep -Seconds 1
       try {
-        $null = Invoke-WebRequest -UseBasicParsing ('http://127.0.0.1:' + $Port + '/sharkpig-games/state') -TimeoutSec 2
+        $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+        $token = $null
+        $m0 = Select-String -LiteralPath $log -Pattern 'token=([A-Za-z0-9_-]+)' -ErrorAction SilentlyContinue | Select-Object -Last 1
+        if ($m0) { $token = $m0.Matches[0].Groups[1].Value }
+        if ($token) {
+          $null = Invoke-WebRequest -UseBasicParsing -Uri ('http://127.0.0.1:' + $Port + '/?token=' + $token) -TimeoutSec 2 -WebSession $session
+        }
+        $null = Invoke-WebRequest -UseBasicParsing ('http://127.0.0.1:' + $Port + '/sharkpig-games/state') -TimeoutSec 2 -WebSession $session
         $up = $true
         break
       } catch { }
@@ -96,7 +114,6 @@ switch ($Action) {
       $token = $m.Matches[0].Groups[1].Value
       Set-Content -Path (Join-Path $p 'token.txt') -Value $token -Encoding ASCII
       Log ('token 已写入 ' + (Join-Path $p 'token.txt'))
-      Log ('页面：http://127.0.0.1:' + $Port + '/?token=' + $token)
     } else {
       Log ('WARN 没在日志里找到 token：' + $log)
     }

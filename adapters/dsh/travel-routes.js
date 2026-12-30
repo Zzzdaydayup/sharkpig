@@ -26,19 +26,20 @@ export async function handleTravelRoutes(req, res, rest, ctx) {
   if (rest === '/travel/tick' && req.method === 'GET') {
     const trip = normalizeTravel(state.travel);
     const life = secondLifeView(state, nowMs());
+    const settings = state.pomodoro?.settings;
     // 新 V3 在途且旧旅行不在途：浮窗只拿「不在家/第几天」，不拿归期和目的地。
     if (trip.status !== 'away' && life.away) {
       return json(res, 200, {
-        ok: true, serverNow: nowMs(), dnd: !!(state.settings && state.settings.dnd),
-        desktop: !!(state.settings && state.settings.desktop),
+        ok: true, serverNow: nowMs(), dnd: !!settings?.dnd,
+        desktop: !!settings?.desktop,
         trip: { status: 'away', day: life.day, city: null, resting: false },
       }), true;
     }
     return json(res, 200, {
       ok: true,
       serverNow: nowMs(),
-      dnd: !!(state.settings && state.settings.dnd),
-      desktop: !!(state.settings && state.settings.desktop),
+      dnd: !!settings?.dnd,
+      desktop: !!settings?.desktop,
       trip: {
         status: trip.status,
         dest: trip.dest,

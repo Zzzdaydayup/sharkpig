@@ -45,11 +45,12 @@ test('源码守卫：88 用真实 /runtime/atlas 动作图集，不是静态贴�
   for (const act of ['sleep', 'eat', 'aftertaste']) {
     assert.ok(!atlasList.includes("'" + act + "'"), '加载表不应再有系统专属动作 ' + act);
   }
-  // V7：atlas 已有的 4 个移动片段 + 原地转圈都必须进加载表（引擎才会预加载并播放）
+  // 4 个移动片段 + 原地转圈都必须能按需加载并播放。
   for (const clip of ['移动-小跑', '移动-摇摆走', '移动-滑行', '移动-蹦跳前进', '转向-原地转一圈']) {
     assert.ok(atlasList.includes("'" + clip + "'"), 'V5W_ATLAS_ACTIONS 缺移动片段 ' + clip);
   }
-  assert.ok(SRC_88.includes("V5W_ATLAS_ACTIONS.filter((n) => n !== 'idle')"), '加载链遍历 V5W_ATLAS_ACTIONS（新片段会被预加载）');
+  assert.ok(SRC_88.includes("V5W_OPTIONAL_ACTIONS.has(name)"), '按需加载的动作须在图集表内');
+  assert.ok(SRC_88.includes('loadOne(ai.walk.act)'), '出发时备好到站动作');
   assert.ok(SRC_88.includes('V5W_MOVE_RATE[action]'), 'drawMain 按片段调步频（小跑更快）');
   assert.ok(SRC_88.includes("atlas = (ai.phase === 'walk' && atl.walk) ? atl.walk : atl.idle"), '新片段还没加载时走路先退 walk');
   assert.ok(SRC_88.includes('function WorldStage('), '必须导出 WorldStage React 组件函数');
@@ -822,6 +823,34 @@ test('drawPigFrame：按 off 把锚点对到脚底（dx=ax-off.x*s, dy=ay-off.y*
   assert.equal(W.drawPigFrame(ctx, { ...atlas, pages: {} }, 0, box, 0.9), false, '缺页不画也不抛');
   assert.equal(W.drawPigFrame(null, atlas, 0, box, 0.9), false);
   assert.equal(W.drawPigFrame(ctx, { frames: [] }, 0, box, 0.9), false);
+});
+
+test('合成器插值沿原有缓动和绕行折线行走，720px 舞台脚底误差小于半像素', () => {
+  for (const scene of W.SCENES) for (const from of W.ANCHORS[scene]) for (const to of W.ANCHORS[scene]) {
+    if (from === to) continue;
+    const route = W.planRoute(scene, from, to);
+    const frames = W.walkKeyframes({ from, route, routeLen: W.routeLen(from, route) }).map(f => {
+      const m = /^translate3d\(([^%]+)%,([^%]+)%,0\)$/.exec(f.transform);
+      return { t:f.offset, x:Number(m[1])*7.2*340/1536, y:Number(m[2])*4.5*300/960 };
+    });
+    assert.equal(frames[0].t, 0);
+    assert.equal(frames.at(-1).t, 1);
+    let j=1;
+    for (let i=0; i<=400; i++) {
+      const t=i/400;
+      while (frames[j].t<t) j++;
+      const a=frames[j-1], b=frames[j], s=(t-a.t)/(b.t-a.t);
+      const p=W.routePos(from,route,t<.5 ? 2*t*t : 1-2*(1-t)**2);
+      const err=Math.hypot(a.x+(b.x-a.x)*s-p.x*7.2, a.y+(b.y-a.y)*s-p.y*4.5);
+      assert.ok(err<.5, scene+' '+from.id+' → '+to.id+' @ '+t+' 偏差 '+err);
+    }
+  }
+});
+
+test('水纹只插值变换与透明度，不按帧改尺寸', () => {
+  const ripple=SRC_33.split('@keyframes v5wRipple{')[1].split('}}')[0];
+  assert.match(ripple,/scale\(/);
+  assert.doesNotMatch(ripple,/width|height|left|top/);
 });
 
 test('actorStyle：340×300 的盒子按脚底锚点换算 left/top（百分比）', () => {

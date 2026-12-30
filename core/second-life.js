@@ -1487,7 +1487,12 @@ export function applyLifeVoice(state, { id, note, ok } = {}) {
       ? { ...r, note: cleaned, noteSource: 'model', voicePending: false }
       : r
   ));
-  return { ok: true, secondLife: { ...life, returns }, changed: true };
+  // 模型可能晚于下一次拆包/编辑返回。按归来 id 更新对应页，其余拼贴、便签和奖励原样保留。
+  const entries = life.journal.entries.map((entry) => {
+    if (entry.tripId !== rid) return entry;
+    return entry.letterTheme ? { ...entry, reply: cleaned } : { ...entry, note: cleaned };
+  });
+  return { ok: true, secondLife: { ...life, returns, journal: { ...life.journal, entries } }, changed: true };
 }
 
 /* ── 旅行邮局：抽卡状态转移（V3.1 §4；纯规则在 second-life-gacha.js）────────── */
