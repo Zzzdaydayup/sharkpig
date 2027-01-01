@@ -10,6 +10,7 @@ import { travel } from './travel.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 const origin = process.argv[2];
+const testDesktop = process.argv[3] === '--desktop';
 const home = realpathSync.native(process.env.DSH_HOME);
 assert.equal(dirname(home), realpathSync.native(tmpdir()));
 assert.match(basename(home), /^spg-[\w-]+$/);
@@ -20,11 +21,11 @@ assert.ok(port && port !== '3080' && existsSync(join(home, 'web-' + port + '.pid
 const tokenFile = join(home, 'token.txt');
 const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '';
 const manifest = JSON.parse(readFileSync(new URL('../../lib/client-build.json', import.meta.url)));
-const out = join(import.meta.dirname, '../out', 'accept-' + Date.now());
+const out = join(import.meta.dirname, '../out', (testDesktop ? 'desktop-' : 'accept-') + Date.now());
 mkdirSync(out, { recursive: true });
 console.log('Evidence ' + out);
 const browser = await chromium.launch({
-  executablePath: process.argv[3] || process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: (!testDesktop && process.argv[3]) || process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -104,6 +105,28 @@ try {
     await page.keyboard.press('Escape');
     await start.waitFor({ state: 'hidden' });
   }
+  if (testDesktop) {
+    const {desktop} = await import('./desktop.mjs');
+    await desktop({...ctx, chromium, origin, out, errors});
+  } else await verifyHost(rt);
+  check(!errors.length, '无页面异常、战斗异常或插件 HTTP 错误 ' + errors.join(', '));
+} catch (e) {
+  await shot('failed').catch(() => {});
+  failure = token ? String(e.stack).replaceAll(token,'[hidden]') : String(e.stack);
+  console.error(failure, errors);
+  process.exitCode = 1;
+} finally {
+  writeFileSync(join(out, 'result.json'), JSON.stringify({build:manifest.id, passed, errors, calls, failure, ok:!process.exitCode}, null, 2));
+  if (testDesktop) writeFileSync(join(out, 'report.md'), [
+    '# 桌面模式验收 · ' + (process.exitCode ? '失败' : '通过'), '',
+    '使用隔离的 DSH、Chrome 和 Electron。多屏通过模拟显示器布局及鼠标屏幕坐标验证，窗口、渲染、命中和拖动逻辑运行在真实 Electron 中。', '',
+    '[原始结果](result.json) · [屏幕坐标](displays.json) · [木牌菜单](sign.png)', '',
+    '## 已通过 ' + passed.length + ' 项', '', ...passed.map(title => '- ' + title), '',
+  ].join('\n'));
+  await browser.close();
+}
+
+async function verifyHost(rt) {
   const pixels = () => pet.evaluate(el => {
     const box = el.getBoundingClientRect();
     const rgba = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
@@ -173,13 +196,4 @@ try {
   await at('.spg-close').click();
   await playFight(ctx);
   await travel(ctx);
-  check(!errors.length, '无页面异常、战斗异常或插件 HTTP 错误 ' + errors.join(', '));
-} catch (e) {
-  await shot('failed').catch(() => {});
-  failure = token ? String(e.stack).replaceAll(token,'[hidden]') : String(e.stack);
-  console.error(failure, errors);
-  process.exitCode = 1;
-} finally {
-  writeFileSync(join(out, 'result.json'), JSON.stringify({build:manifest.id, passed, errors, calls, failure, ok:!process.exitCode}, null, 2));
-  await browser.close();
 }

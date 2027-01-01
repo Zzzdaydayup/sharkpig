@@ -459,31 +459,6 @@ export function createRouteHandler(deps) {
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
         const rest = url.pathname.slice(ROUTE.length) || '/';
         try {
-          // R71 桌面模式：PiP 独立文档（自己的帧循环，不依赖 DSH 标签页的 rAF）。
-          if (rest === '/desktop' && req.method === 'GET') {
-            res.statusCode = 200;
-            res.setHeader('content-type', 'text/html; charset=utf-8');
-            res.setHeader('cache-control', 'no-store');
-            return res.end('<!doctype html><html><head><meta charset="utf-8">'
-              + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-              + '<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}'
-              + 'body{position:relative}#stage{position:fixed;inset:0}</style></head>'
-              + '<body><div id="stage"></div>'
-              + '<script src="' + ROUTE + '/runtime/renderer.js"></script>'
-              + '<script src="' + ROUTE + '/bongo/controller.js"></script>'
-              + '<script src="' + ROUTE + '/desktop.js"></script></body></html>');
-          }
-          if (rest === '/desktop.js' && req.method === 'GET') {
-            try {
-              const buf = await readFile(new URL('../../assets/desktop/desktop.js', import.meta.url));
-              res.statusCode = 200;
-              res.setHeader('content-type', 'text/javascript; charset=utf-8');
-              res.setHeader('cache-control', 'no-store');
-              return res.end(buf);
-            } catch {
-              return json(res, 404, { ok: false, error: 'not found' });
-            }
-          }
           if (await desktopRoutes(req, res, rest)) return;
           if (rest === '/runtime/renderer.js' && req.method === 'GET') {
             try {
@@ -656,7 +631,8 @@ export function createRouteHandler(deps) {
 
           // ---------- 新运行时（P1 / W3a）---------- 宿主算、客户端演：只投影与输入转发（规则在 core）；投影**不**进 /state，关闭回 disabled，打开含 intent/pose/atlas。
           if (rest === '/runtime' && req.method === 'GET') {
-            return json(res, 200, deps.runtime.snapshot());
+            const snap = deps.runtime.snapshot();
+            return json(res, 200, snap.enabled ? { ...snap, desktop: desktopRoutes.status() } : snap);
           }
           // 用户输入（click / feed / pose）：非法字段 400；pose 不要求 build（SPEC-C9）、忽略 scale（SPEC-C6），写入 settings.pose 并 persist。
           if (rest === '/runtime/input' && req.method === 'POST') {
@@ -1100,6 +1076,8 @@ return json(res, 200, { ok: true, phase: pose.moodAnim.phase, stopped: true });
             const { patch, bad } = settingsPatch(body);
             if (bad.length) return json(res, 200, { ...snapshot(), ok: false, reason: 'bad-settings', fields: bad });
             Object.assign(s.settings, patch);
+            if (patch.desktop === false) void desktopRoutes.stop();
+            if (patch.desktop === true) desktopRoutes.popup();
             persist();
             await syncMealTokens();
             await syncMenu(true);

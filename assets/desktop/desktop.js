@@ -1,5 +1,5 @@
 /**
- * R71 桌面模式（Document PiP 独立文档）的最小运行时。
+ * 桌面模式的独立渲染器，运行于 Electron、Document PiP 或浏览器弹窗。
  *
  * 为什么不是把 DSH 页面里的 canvas 搬过去：PiP 文档可见时 DSH 标签页可能在后台，
  * 后台标签的 rAF 会被节流/暂停，宠物就会冻住。这里在 PiP 文档里独立跑一个渲染器，
@@ -31,6 +31,8 @@
   let lastPose = { x: 0.5, y: 0.92, scale: 1, flip: false };
   let lastSpeechKey = '';
   let menuEl = null;
+  let menuLeftAt = 0;
+  let locked = false;
 
   try {
     if (nativeBridge && typeof nativeBridge.onGlobalInput === 'function') {
@@ -49,6 +51,8 @@
   } catch { /* ignore */ }
 
   function setLock(value) {
+    if (locked === value) return;
+    locked = value;
     try { nativeBridge && nativeBridge.setLock(value === true); } catch { /* ignore */ }
   }
 
@@ -56,29 +60,75 @@
   let flightRaf = 0;
   let holdPoseUntil = 0;
 
-  function petLimits() {
-    let b = null;
-    try { b = renderer && typeof renderer.bounds === 'function' ? renderer.bounds() : null; } catch { b = null; }
-    if (!b || !(b.w > 0) || !(b.h > 0) || !(innerWidth > 0) || !(innerHeight > 0)) {
-      return { left: 0.04, right: 0.96, top: 0.2, floor: 0.96 };
-    }
-    const s = lastPose.scale || 1;
-    const left = Math.max(0.01, (b.anchorX * s) / innerWidth);
-    const right = Math.min(0.99, 1 - ((b.w - b.anchorX) * s) / innerWidth);
-    const top = Math.max(0.01, (b.anchorY * s) / innerHeight);
-    const floor = Math.min(0.99, 1 - ((b.h - b.anchorY) * s) / innerHeight - 0.012);
-    if (!(right > left) || !(floor > top)) return { left: 0.04, right: 0.96, top: 0.2, floor: 0.96 };
-    return { left, right, top, floor };
+  // Electron 的工作区相对于透明窗口左上角。宿主的 x/y 始终相对单个屏幕，
+  // 不把多屏接缝、负原点或两块屏之间的空白写进网页姿态。
+  const DISPLAY_KEY = 'sharkpig-games:desktop-display';
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let topology = null;
+  let displayId = null;
+  let signEl = null;
+  let physics = true;
+  try { displayId = localStorage.getItem(DISPLAY_KEY); } catch { /* 存储不可用 */ }
+
+  function areas() {
+    const list = topology?.displays;
+    return list?.length ? list : [{id:'web',x:0,y:0,width:innerWidth,height:innerHeight}];
   }
 
+  function areaById(id) {
+    const list = areas();
+    return list.find(a => String(a.id) === String(id))
+      || list.find(a => a.id === topology?.primary) || list[0];
+  }
+
+  function nearest(x, y) {
+    let best, distance = Infinity;
+    for (const a of areas()) {
+      const d = Math.hypot(x - clamp(x,a.x,a.x+a.width), y - clamp(y,a.y,a.y+a.height));
+      if (d < distance) { best = a; distance = d; }
+    }
+    return best;
+  }
+
+  function inside(v, start, length, before, after) {
+    return before + after > length ? start + length / 2 : clamp(v, start + before, start + length - after);
+  }
+
+  function fitRect(x, y, w, h, a = nearest(x,y)) {
+    return { x:inside(x,a.x,a.width,w/2,w/2), y:inside(y,a.y,a.height,h/2,h/2), id:a.id };
+  }
+
+  function choose(a) {
+    displayId = a.id;
+    try { localStorage.setItem(DISPLAY_KEY, String(a.id)); } catch { /* 本次仍生效 */ }
+  }
+
+  function petLimits(a = areaById(displayId), scale = lastPose.scale) {
+    const b = renderer?.bounds() || { w:640,h:360,anchorX:320,anchorY:330 };
+    // 小窗比画布窄时允许透明边缘越界，但身体和脚底要留在工作区。
+    const side = Math.min(a.width * .45, Math.max(b.anchorX, b.w-b.anchorX) * scale);
+    const foot = Math.min(a.height*.15, (b.h-b.anchorY)*scale + 8);
+    return {
+      left:(a.x+side)/innerWidth, right:(a.x+a.width-side)/innerWidth,
+      top:(a.y+Math.min(a.height-foot,b.anchorY*scale))/innerHeight,
+      floor:(a.y+a.height-foot)/innerHeight,
+    };
+  }
+
+  function constrain(pose, a) {
+    const lim = petLimits(a, pose.scale);
+    return { ...pose, x:clamp(pose.x,lim.left,lim.right), y:clamp(pose.y,lim.top,lim.floor) };
+  }
   function postPose(pose) {
     holdPoseUntil = Date.now() + 1200;
+    const a = areaById(displayId);
+    const x = clamp((pose.x * innerWidth - a.x) / a.width, 0, 1);
+    const y = clamp((pose.y * innerHeight - a.y) / a.height, 0, 1);
     fetch(API + '/runtime/input', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ type: 'pose', x: pose.x, y: pose.y, flip: pose.flip, build: 'desktop' }),
-    }).catch(() => {});
+      body: JSON.stringify({ type:'pose', x, y, flip:pose.flip, build:lastSnap?.build?.id }),
+    }).catch(() => { holdPoseUntil = 0; });
   }
-
   function stopFlight(commit) {
     if (flightRaf) {
       try { cancelAnimationFrame(flightRaf); } catch { /* ignore */ }
@@ -94,13 +144,16 @@
   function startFlight(vx, vy) {
     if (!renderer) return false;
     if (Math.hypot(vx, vy) < 0.42) return false;
-    const lim = petLimits();
+    // 速度和重力按落点屏幕的工作区计算，接入第二块屏幕不会改变抛掷手感。
+    const area = areaById(displayId);
+    const sx = area.width / innerWidth, sy = area.height / innerHeight;
+    const lim = petLimits(area);
     const cap = 2.6;
     let svx = Math.max(-cap, Math.min(cap, vx));
     let svy = Math.max(-cap, Math.min(cap, vy));
     let x = Math.max(lim.left, Math.min(lim.right, lastPose.x));
     let y = Math.max(lim.top, Math.min(lim.floor, lastPose.y));
-    if (y >= lim.floor - 0.012 && svy > -0.2) {
+    if (y >= lim.floor - 0.012 * sy && svy > -0.2) {
       svy = -Math.max(1.0, Math.min(1.35, Math.abs(svx) * 0.3));
     }
     lastPose = { ...lastPose, x, y };
@@ -123,8 +176,8 @@
       flight.last = nowT;
       flight.vy += G * dt;
       flight.vx *= Math.max(0, 1 - AIR_DRAG * dt);
-      let nx = lastPose.x + flight.vx * dt;
-      let ny = lastPose.y + flight.vy * dt;
+      let nx = lastPose.x + flight.vx * dt * sx;
+      let ny = lastPose.y + flight.vy * dt * sy;
       if (nx < flight.left) { nx = flight.left; flight.vx = Math.abs(flight.vx) * REST; }
       else if (nx > flight.right) { nx = flight.right; flight.vx = -Math.abs(flight.vx) * REST; }
       if (ny < flight.top) { ny = flight.top; flight.vy = Math.abs(flight.vy) * REST; }
@@ -165,8 +218,6 @@
     if (!menuEl) return;
     try { menuEl.remove(); } catch { /* ignore */ }
     menuEl = null;
-    setLock(false);
-    
   }
 
   function menuContains(x, y) {
@@ -181,8 +232,8 @@
     el.id = 'spg-desktop-menu';
     Object.assign(el.style, {
       position: 'fixed', left: Math.max(8, Math.min(window.innerWidth - 150, x)) + 'px',
-      top: Math.max(8, Math.min(window.innerHeight - 80, y)) + 'px',
-      minWidth: '132px', padding: '5px', zIndex: '30',
+      top: y + 'px',
+      minWidth: '132px', padding: '5px', zIndex: '2147483000',
       background: 'rgba(43,32,24,.97)', border: '1px solid rgba(255,255,255,.16)',
       borderRadius: '9px', boxShadow: '0 8px 24px rgba(0,0,0,.35)',
       font: '12px/1.4 "Microsoft YaHei UI",sans-serif', color: '#fff',
@@ -222,15 +273,25 @@
     el.appendChild(close);
     document.body.appendChild(el);
     menuEl = el;
-    setLock(true);
-    
+    menuLeftAt = 0;
+    const a = nearest(x,y), r = el.getBoundingClientRect();
+    el.style.left = clamp(x, a.x+4, a.x+a.width-r.width-4) + 'px';
+    el.style.top = clamp(y, a.y+4, a.y+a.height-r.height-4) + 'px';
   }
 
   // 原生壳的主进程会按屏幕坐标轮询这个函数；返回 true 时窗口才接收鼠标。
   window.__spgDesktopHitAt = (x, y) => {
-    if (menuContains(x, y)) return true;
+    // 空白区保持穿透，菜单不能靠拦截下一次桌面点击才能关闭。
+    if (menuEl) {
+      if (menuContains(x,y)) { menuLeftAt = 0; return true; }
+      if (!menuLeftAt) menuLeftAt = Date.now();
+      else if (Date.now()-menuLeftAt > 2000) closeDesktopMenu();
+    }
     if (bongoCtrl) { try { return !!bongoCtrl.hitAt(x, y); } catch { return false; } }
-    if (awayNow) return false;
+    if (awayNow) {
+      const r = signEl?.getBoundingClientRect();
+      return !!(r && r.width && r.height && x >= r.left && x < r.right && y >= r.top && y < r.bottom);
+    }
     try { return !!(renderer && renderer.hitTest(x, y)); } catch { return false; }
   };
 
@@ -239,6 +300,23 @@
   document.addEventListener('mousedown', (e) => {
     if (menuEl && !menuContains(e.clientX, e.clientY)) closeDesktopMenu();
   }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDesktopMenu(); });
+  // 第一帧 drag 之前先锁住原生输入。即使快速移动越过透明区也能收到松手。
+  let press = null;
+  window.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.isPrimary === false || !stage.contains(e.target)) return;
+    press = {target:e.target,id:e.pointerId};
+    setLock(true);
+  }, true);
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) {
+    window.addEventListener(name, e => {
+      if (press && press.id === e.pointerId) {
+        if (drag && name === 'pointerup') drag.target = nearest(e.clientX,e.clientY);
+        press = null;
+        setLock(false);
+      }
+    }, true);
+  }
 
   const bubble = document.createElement('div');
   bubble.id = 'spg-desktop-speech';
@@ -251,13 +329,18 @@
   });
   document.body.appendChild(bubble);
 
+  function positionSpeech() {
+    const a = areaById(displayId);
+    bubble.style.left = (a.x+a.width/2) + 'px';
+    bubble.style.top = (a.y+8) + 'px';
+  }
+
   function saySpeech(rec) {
     if (!rec || typeof rec !== 'object' || typeof rec.text !== 'string') {
       if (lastSpeechKey !== '') {
         lastSpeechKey = '';
         bubble.style.display = 'none';
         bubble.textContent = '';
-        
       }
       return;
     }
@@ -279,8 +362,8 @@
     const span = document.createElement('span');
     span.textContent = rec.text;
     bubble.appendChild(span);
+    positionSpeech();
     bubble.style.display = 'block';
-    
   }
 
   function input(evt) {
@@ -292,12 +375,14 @@
       }
       if (evt.type === 'click') {
         closeDesktopMenu();
-        try {
-          audio = audio || new Audio(API + '/sound/click-duck.wav');
-          audio.volume = 0.5;
-          audio.currentTime = 0;
-          audio.play().catch(() => {});
-        } catch { /* ignore */ }
+        if (lastSnap?.desktop?.clickSound !== false) {
+          try {
+            audio = audio || new Audio(API + '/sound/click-duck.wav');
+            audio.volume = 0.5;
+            audio.currentTime = 0;
+            audio.play().catch(() => {});
+          } catch { /* 无音频设备也能交互 */ }
+        }
         if (renderer && typeof renderer.squash === 'function') renderer.squash();
         fetch(API + '/runtime/input', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'click' }) }).catch(() => {});
         return;
@@ -305,7 +390,8 @@
       if (evt.type === 'drag') {
         if (!drag) {
           stopFlight(true);
-          drag = { x: lastPose.x, y: lastPose.y, flip: lastPose.flip, vx: 0, vy: 0, lastAt: Date.now(), lastMoveAt: Date.now() };
+          drag = { x: lastPose.x, y: lastPose.y, flip: lastPose.flip, area:areaById(displayId),
+            vx: 0, vy: 0, lastAt: Date.now(), lastMoveAt: Date.now() };
           setLock(true);
         }
         const nowAt = Date.now();
@@ -314,27 +400,37 @@
         const dt = Math.max(0.008, (nowAt - drag.lastAt) / 1000);
         drag.lastAt = nowAt;
         drag.lastMoveAt = nowAt;
-        drag.vx = drag.vx * 0.55 + Math.max(-3.2, Math.min(3.2, (dx / innerWidth) / dt)) * 0.45;
-        drag.vy = drag.vy * 0.55 + Math.max(-3.2, Math.min(3.2, (dy / innerHeight) / dt)) * 0.45;
-        const lim = petLimits();
-        drag.x = Math.max(lim.left, Math.min(lim.right, drag.x + dx / innerWidth));
-        drag.y = Math.max(lim.top, Math.min(lim.floor, drag.y + dy / innerHeight));
-        lastPose = { x: drag.x, y: drag.y, scale: lastPose.scale, flip: drag.flip };
+        drag.vx = drag.vx * 0.55 + clamp(dx / drag.area.width / dt,-3.2,3.2) * 0.45;
+        drag.vy = drag.vy * 0.55 + clamp(dy / drag.area.height / dt,-3.2,3.2) * 0.45;
+        // 保留未夹取的累计位移，跨接缝时不能把被屏幕边缘吃掉的距离再算一遍。
+        drag.x += dx / innerWidth;
+        drag.y += dy / innerHeight;
+        // 拖动经过接缝时允许身体跨屏，松开后再完整收回到目标工作区。
+        lastPose = { x:clamp(drag.x,0,1), y:clamp(drag.y,0,1), scale:lastPose.scale, flip:drag.flip };
         if (renderer) {
           try { renderer.setPose(lastPose); } catch { /* ignore */ }
         }
         return;
       }
       if (evt.type === 'dragend' && drag) {
-        const stale = Date.now() - (drag.lastMoveAt || drag.lastAt || 0) > 140;
-        const vx = stale ? 0 : drag.vx;
-        const vy = stale ? 0 : drag.vy;
-        const finalPose = { ...lastPose };
-        drag = null;
+        const stale = Date.now() - drag.lastMoveAt > 140;
+        const {vx,vy} = drag;
+        const crossed = dropPet();
         setLock(false);
-        if (!startFlight(vx, vy)) postPose(finalPose);
+        if (stale || crossed || !physics || !startFlight(vx, vy)) postPose(lastPose);
       }
     } catch { /* 输入失败不影响画面 */ }
+  }
+
+  function dropPet() {
+    const a = drag.target || nearest(drag.x * innerWidth, drag.y * innerHeight);
+    const crossed = areaById(displayId).id !== a.id;
+    choose(a);
+    positionSpeech();
+    drag = null;
+    lastPose = constrain(lastPose,a);
+    renderer?.setPose(lastPose);
+    return crossed;
   }
 
   /** 默认帧图集渲染器；bongo 进入时销毁、退出/回家时从这里重建。 */
@@ -378,13 +474,18 @@
         api: API,
         rect: bongoRectFromCanvas(),
         getViewport: () => ({ w: innerWidth, h: innerHeight }),
+        fitPosition(left, top, width, height) {
+          const p = fitRect(left+width/2, top+height/2, width, height);
+          return {left:p.x-width/2, top:p.y-height/2};
+        },
         onDragStart() { setLock(true); },
         onDragEnd(info) {
           setLock(false);
           if (!info || !info.moved || !bongoCtrl) return;
-          const x = Math.max(0, Math.min(1, lastPose.x + (Number(info.dx) || 0) / Math.max(1, innerWidth)));
-          const y = Math.max(0, Math.min(1, lastPose.y + (Number(info.dy) || 0) / Math.max(1, innerHeight)));
-          lastPose = { ...lastPose, x, y };
+          const x = info.left + info.width/2, y = info.top + info.height;
+          const a = nearest(x,y-info.height/2);
+          choose(a);
+          lastPose = constrain({ ...lastPose, x:x / innerWidth, y:y / innerHeight }, a);
           postPose(lastPose);
         },
         onContextMenu(evt) { openDesktopMenu(evt.clientX, evt.clientY); },
@@ -426,13 +527,8 @@
       if (p && typeof p.image === 'string' && p.image.charAt(0) !== '/') p.image = API + '/runtime/atlas/' + p.image;
     }
     atlasData = atlas;
-    ensureRenderer();
-    const first = await (await fetch(API + '/runtime', { cache: 'no-store' })).json();
-    apply(first);
-    window.setInterval(async () => {
-      try { apply(await (await fetch(API + '/runtime', { cache: 'no-store' })).json()); } catch { /* ignore */ }
-    }, 100);
-
+    if (nativeBridge) topology = await nativeBridge.info();
+    if (!ensureRenderer()) throw Error('桌面渲染器初始化失败');
     // ── 出门：浮窗里也要换成木牌 ────────────────────────────────────────
     // 主页面有木牌，但置顶浮窗是另一套渲染（只吃 /runtime），以前 away 时浮窗里还是宠物。
     const sign = document.createElement('div');
@@ -447,111 +543,178 @@
     const signHead = sign.querySelector('#spg-desk-sign-head');
     const signDay = sign.querySelector('#spg-desk-sign-day');
     // V7：浮窗里的「出门啦」木牌也能拖到任意位置（存本机；双击回中间）。
-    sign.title = '拖动木牌可换位置，双击归位';
+    sign.title = '单击打开菜单，拖动换位置，双击归位';
     const DSIGN_KEY = 'sharkpig-games:desk-sign-pos-v1';
+    signEl = sign;
     let dsPos = null;
     try {
-      const dsRaw = window.localStorage.getItem(DSIGN_KEY);
-      if (dsRaw) {
-        const ds = JSON.parse(dsRaw);
-        if (ds && Number.isFinite(Number(ds.x)) && Number.isFinite(Number(ds.y))) dsPos = { x: Number(ds.x), y: Number(ds.y) };
-      }
-    } catch { /* ignore */ }
+      const saved = JSON.parse(localStorage.getItem(DSIGN_KEY));
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) dsPos = saved;
+    } catch { /* 默认位置 */ }
     const applyDsPos = () => {
-      if (!dsPos) { sign.style.left = '50%'; sign.style.top = '50%'; return; }
-      sign.style.left = (Math.max(0.04, Math.min(0.96, dsPos.x)) * 100) + '%';
-      sign.style.top = (Math.max(0.06, Math.min(0.94, dsPos.y)) * 100) + '%';
+      const a = areaById(dsPos?.id ?? displayId);
+      const x = a.x + a.width * (dsPos?.x ?? .5);
+      const y = a.y + a.height * (dsPos?.y ?? .5);
+      const p = fitRect(x,y,sign.offsetWidth+12,sign.offsetHeight+12,a);
+      sign.style.left = p.x + 'px';
+      sign.style.top = p.y + 'px';
     };
-    applyDsPos();
     let dsDrag = null;
     sign.addEventListener('pointerdown', (ev) => {
-      if (ev.button != null && ev.button !== 0) return;
-      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
-      const sr = stage.getBoundingClientRect();
+      if (ev.button !== 0 || ev.isPrimary === false || dsDrag) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      closeDesktopMenu();
       const r = sign.getBoundingClientRect();
-      dsDrag = { id: ev.pointerId, startX: ev.clientX, startY: ev.clientY, cx: r.left + r.width / 2 - sr.left, cy: r.top + r.height / 2 - sr.top, sw: sr.width || 1, sh: sr.height || 1, moved: false };
-      try { sign.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      dsDrag = { id:ev.pointerId, startX:ev.clientX, startY:ev.clientY,
+        cx:r.left+r.width/2, cy:r.top+r.height/2, moved:false };
+      try { sign.setPointerCapture(ev.pointerId); } catch { /* window 兜底 */ }
       sign.style.cursor = 'grabbing';
     });
-    sign.addEventListener('pointermove', (ev) => {
+    function dsMove(ev) {
       if (!dsDrag || ev.pointerId !== dsDrag.id) return;
-      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
-      const dx = ev.clientX - dsDrag.startX;
-      const dy = ev.clientY - dsDrag.startY;
-      if (!dsDrag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      const dx = ev.clientX - dsDrag.startX, dy = ev.clientY - dsDrag.startY;
+      if (!dsDrag.moved && Math.abs(dx)+Math.abs(dy)<4) return;
       dsDrag.moved = true;
-      dsPos = { x: Math.max(0.04, Math.min(0.96, (dsDrag.cx + dx) / dsDrag.sw)), y: Math.max(0.06, Math.min(0.94, (dsDrag.cy + dy) / dsDrag.sh)) };
+      const x = dsDrag.cx+dx, y = dsDrag.cy+dy;
+      const a = nearest(ev.clientX,ev.clientY);
+      dsPos = { id:a.id, x:clamp((x-a.x)/a.width,0,1), y:clamp((y-a.y)/a.height,0,1) };
       applyDsPos();
-    });
+    }
+    sign.addEventListener('pointermove', dsMove);
     const dsEnd = (ev) => {
-      if (!dsDrag) return;
-      try { if (sign.releasePointerCapture && ev && ev.pointerId != null) sign.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
-      try { ev.stopPropagation(); } catch { /* ignore */ }
-      sign.style.cursor = 'grab';
-      if (dsDrag.moved) { try { window.localStorage.setItem(DSIGN_KEY, JSON.stringify(dsPos)); } catch { /* ignore */ } }
+      if (!dsDrag || (ev?.pointerId != null && ev.pointerId !== dsDrag.id)) return;
+      if (ev?.type === 'pointerup') dsMove(ev);
+      const d = dsDrag;
       dsDrag = null;
+      try { sign.releasePointerCapture(d.id); } catch { /* 已释放 */ }
+      setLock(false);
+      sign.style.cursor = 'grab';
+      if (d.moved) {
+        try { window.localStorage.setItem(DSIGN_KEY, JSON.stringify(dsPos)); } catch { /* ignore */ }
+      } else if (ev?.type === 'pointerup' && awayNow) {
+        const r = sign.getBoundingClientRect();
+        const a = nearest(r.left + r.width/2, r.top + r.height/2);
+        openDesktopMenu(r.right + 156 <= a.x + a.width ? r.right + 4 : r.left - 152, r.top);
+      }
     };
-    sign.addEventListener('pointerup', dsEnd);
+    window.addEventListener('pointerup', dsEnd, true);
     sign.addEventListener('pointercancel', dsEnd);
+    sign.addEventListener('lostpointercapture', dsEnd);
+    sign.addEventListener('contextmenu', ev => {
+      ev.preventDefault();
+      openDesktopMenu(ev.clientX,ev.clientY);
+    });
     sign.addEventListener('dblclick', (ev) => {
-      try { ev.stopPropagation(); ev.preventDefault(); } catch { /* ignore */ }
+      ev.stopPropagation(); ev.preventDefault();
+      closeDesktopMenu();
       dsPos = null;
       try { window.localStorage.removeItem(DSIGN_KEY); } catch { /* ignore */ }
       applyDsPos();
     });
+    function cancelInteraction() {
+      closeDesktopMenu();
+      dsEnd();
+      if (press) {
+        try { press.target.releasePointerCapture(press.id); } catch { /* 已释放 */ }
+        press = null;
+      }
+      setLock(false);
+      if (drag) { dropPet(); postPose(lastPose); }
+      stopFlight(true);
+    }
+    window.addEventListener('blur', cancelInteraction);
+    function reflow() {
+      cancelInteraction();
+      positionSpeech();
+      holdPoseUntil = 0;
+      if (awayNow) applyDsPos();
+      else if (bongoCtrl) bongoCtrl.reflow();
+      else if (lastSnap) apply(lastSnap);
+    }
+    nativeBridge?.onLayout(value => { topology = value; reflow(); });
+    window.addEventListener('resize', reflow);
     try { signHead.style.backgroundImage = 'url(' + API + '/travel/art/desk-sign-head.jpg?v=4)'; } catch { /* ignore */ }
 
-    window.setInterval(async () => {
-      try {
-        const r = await fetch(API + '/travel/tick', { cache: 'no-store' });
-        if (!r.ok) return;
-        const j = await r.json();
-        const away = !!(j && j.trip && j.trip.status === 'away');
-        if (away !== awayNow) {
-          awayNow = away;
-          if (away) {
-            if (bongoCtrl) {
-              const ctrl = bongoCtrl;
-              bongoCtrl = null;
-              try { ctrl.close(); } catch { /* ignore */ }
-              try { if (nativeBridge && nativeBridge.stopGlobalInput) nativeBridge.stopGlobalInput(); } catch { /* ignore */ }
-            }
-            closeDesktopMenu();
-            if (renderer) {
-              const cv = stage.querySelector('canvas');
-              if (cv) cv.style.display = 'none';
-            }
-            sign.style.display = 'block';
-          } else {
-            sign.style.display = 'none';
-            if (!renderer && !bongoCtrl) {
-              lastKey = '';
-              ensureRenderer();
-              if (lastSnap) { try { apply(lastSnap); } catch { /* ignore */ } }
-            }
-            if (renderer && !bongoCtrl) {
-              const cv = stage.querySelector('canvas');
-              if (cv) cv.style.display = '';
-            }
-          }
+    function travel(tick) {
+      const away = tick?.trip?.status === 'away';
+      if (away !== awayNow) {
+        cancelInteraction();
+        awayNow = away;
+        lastKey = '';
+        if (away) {
+          exitBongo();
+          const cv = stage.querySelector('canvas');
+          if (cv) cv.style.display = 'none';
+          bubble.style.display = 'none';
+          lastSpeechKey = '';
+          sign.style.display = 'block';
+          applyDsPos();
+        } else {
+          sign.style.display = 'none';
+          if (ensureRenderer()) lastKey = '';
+          const cv = stage.querySelector('canvas');
+          if (cv) cv.style.display = '';
+          if (lastSnap) apply(lastSnap);
         }
-        if (away) signDay.textContent = '第 ' + (Number(j.trip.day) || 1) + ' 天';
-      } catch { /* 读不到就保持现状 */ }
-    }, 4000);
-  }
+      }
+      if (away) signDay.textContent = '第 ' + (Number(tick.trip.day) || 1) + ' 天';
+    }
 
+    async function read(path) {
+      const r = await fetch(API+path,{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      return r.json();
+    }
+    // 同一路由的下一次轮询在上一次完成后才排队，避免旧响应倒灌。
+    const [first, tick] = await Promise.all([read('/runtime'),read('/travel/tick')]);
+    if (!first.enabled) throw Error('桌宠运行时未启用');
+    travel(tick);
+    apply(first);
+    let failures = 0;
+    async function poll() {
+      try {
+        const snap = await read('/runtime');
+        if (!snap.enabled) { nativeBridge?.close(); return; }
+        apply(snap);
+        failures = 0;
+      } catch {
+        if (++failures >= 8 && nativeBridge) { nativeBridge.close(); return; }
+      }
+      setTimeout(poll, failures || awayNow ? 800 : 100);
+    }
+    async function pollTrip() {
+      try { travel(await read('/travel/tick')); } catch { /* 保留最后一次有效状态 */ }
+      setTimeout(pollTrip, 1800);
+    }
+    setTimeout(poll, 100);
+    setTimeout(pollTrip, 1800);
+    // 图集异步解码完毕或木牌实际可见后，宿主才能隐藏网页。
+    const ready = () => {
+      const stats = renderer?.stats();
+      if (awayNow ? sign.offsetWidth > 0 : stats?.capabilities.canvas2d && stats.framesDrawn > 0) {
+        window.__spgDesktopReady = true;
+        nativeBridge?.ready();
+      } else setTimeout(ready, 40);
+    };
+    ready();
+  }
   function apply(snap) {
     if (!snap || typeof snap !== 'object') return;
     lastSnap = snap;
-    if (snap.enabled === false || !renderer) return;
+    if (snap.desktop) physics = snap.desktop.physics !== false;
+    if (snap.enabled === false || !renderer || awayNow) return;
     if (snap.pose && !flight && !drag && Date.now() >= holdPoseUntil) {
       const pose = { x: Number(snap.pose.x), y: Number(snap.pose.y), scale: Number(snap.pose.scale), flip: snap.pose.flip === true };
       if (pose.x >= 0 && pose.x <= 1 && pose.y >= 0 && pose.y <= 1 && pose.scale > 0) {
+        const a = areaById(displayId);
+        pose.x = (a.x + pose.x * a.width) / innerWidth;
+        pose.y = (a.y + pose.y * a.height) / innerHeight;
+        Object.assign(pose, constrain(pose, a));
         lastPose = pose;
         // 位移动作给过渡；非移动（含刚离开移动动作）传 null 让 setPose 清掉旧 transition。
         const moving = !!(snap.intent && isMoveAction(snap.intent.action));
         try { renderer.setPose(pose, moving ? { transitionMs: MOVE_TRANSITION_MS } : null); } catch { /* ignore */ }
-        if (drag) { drag.x = pose.x; drag.y = pose.y; drag.flip = pose.flip; }
       }
     }
     if (snap.intent && typeof snap.intent.action === 'string') {
@@ -564,5 +727,5 @@
     saySpeech(snap.speech);
   }
 
-  boot().catch(() => {});
+  boot().catch(() => { nativeBridge?.close(); });
 })();

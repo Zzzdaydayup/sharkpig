@@ -2197,6 +2197,57 @@ test('bongo 拖动：dragEnd 的位移写回宿主 pose（x 向右加、y 向下
   harness.cleanup();
 });
 
+test('桌面模式等待首帧时保留网页，关闭后忽略迟到的启动回复', async t => {
+  const h = await startEnabled({rev:1, action:'idle', at:5000, mood:'ok'});
+  t.after(h.cleanup);
+  const fetch = h.sandbox.fetch;
+  let finish;
+  h.sandbox.fetch = (url,opts) => String(url).endsWith('/desktop/launch')
+    ? new Promise(resolve => { finish = resolve; }) : fetch(url,opts);
+  const pending = h.window.__spgOpenDesktop();
+  await h.flush();
+  assert.notEqual(h.root.style.display,'none');
+  await h.window.__spgCloseDesktop();
+  finish({ok:true,json:async () => ({ok:true})});
+  assert.equal(await pending,false);
+  assert.notEqual(h.root.style.display,'none');
+});
+
+test('持久化的桌面模式启动失败，网页保持可见且不循环启动', async t => {
+  const h = makeMountHarness();
+  t.after(h.cleanup);
+  const fetch = h.sandbox.fetch;
+  let launches = 0;
+  h.sandbox.fetch = (url,opts) => {
+    if (!String(url).endsWith('/desktop/launch')) return fetch(url,opts);
+    launches++;
+    return Promise.resolve({ok:true,json:async () => ({ok:false,reason:'desktop-unavailable'})});
+  };
+  h.setSnapshot({...builtSnapshot(), desktop:{enabled:true,active:false}});
+  for (const ms of [16,7000,7000]) {
+    await h.step(ms);
+    assert.notEqual(h.root.style.display,'none');
+  }
+  assert.equal(launches,1);
+});
+
+test('宿主确认桌面退出后，过期的旅行状态不能再隐藏网页或重开进程', async t => {
+  const h = makeMountHarness();
+  t.after(h.cleanup);
+  const fetch = h.sandbox.fetch;
+  h.sandbox.fetch = (url,opts) => String(url).endsWith('/travel/tick')
+    ? Promise.resolve({ok:true,json:async () => ({ok:true,desktop:true,trip:{status:'idle'}})}) : fetch(url,opts);
+  h.setSnapshot({...builtSnapshot(), desktop:{enabled:true,active:true}});
+  await h.step(16);
+  assert.equal(h.root.style.display,'none');
+  h.setSnapshot({...builtSnapshot(), desktop:{enabled:false,active:false}});
+  await h.step(500);
+  await h.step(7000);
+  assert.equal(h.root.style.display,'');
+  assert.equal(h.root.hidden,false);
+  assert.equal(h.fetches.some(url => String(url).endsWith('/desktop/launch')),false);
+});
+
 test('桌面模式设置：tick.desktop=true → 隐藏网页并调 /desktop/launch；false → 恢复网页', async () => {
   const harness = await startEnabled({ rev: 1, action: 'idle', at: 5000, mood: 'ok' });
   const baseFetch = harness.sandbox.fetch;

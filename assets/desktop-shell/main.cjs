@@ -3,7 +3,7 @@
  *
  * 为什么还要这个：Document PiP 只能是带边框的置顶网页窗，做不到透明、整屏、
  * 点击穿透。真正“桌面宠物”需要一个原生透明窗口，窗口覆盖整块屏幕，默认鼠标
- * 穿透；只有指针落在猪身上时才切回可交互，离开立刻恢复穿透。
+ * 穿透。仅在命中角色、木牌、菜单或拖动期间接收鼠标。
  *
  * 渲染仍复用 /sharkpig-games/desktop 的 Canvas2D 运行时；本进程只负责窗口。
  */
@@ -18,10 +18,13 @@ const argOf = (name, dflt) => {
   return hit ? hit.slice(name.length + 3) : dflt;
 };
 const URL_ = argOf('url', 'http://127.0.0.1:3080/sharkpig-games/desktop');
-const API_BASE = argOf('api', 'http://127.0.0.1:3080/sharkpig-games');
+const isolated = process.argv.includes('--spg-sandbox');
+// Windows 上整块透明窗只有一个缩放因子。固定其坐标系，防止跨不同 DPI 时鼠标和画面分离。
+if (process.platform === 'win32') app.commandLine.appendSwitch('force-device-scale-factor', '1');
 // dsh web 的浏览器登录 cookie：desktop-routes 把发起 /desktop/launch 的请求 Cookie 传进来。
 // Electron 是独立会话，不注入就会在 /sharkpig-games/desktop 上拿到 401（透明空窗）。
 const AUTH_COOKIE = process.env.SPG_DESKTOP_COOKIE || '';
+delete process.env.SPG_DESKTOP_COOKIE;
 const SHOT = argOf('shot', '');
 const TRACE = argOf('trace', process.env.TEMP ? path.join(process.env.TEMP, 'sharkpig-desktop-trace.log') : '');
 
@@ -30,7 +33,9 @@ let ignoring = true;
 let hover = false;
 let locked = false;
 let pollBusy = false;
-let hitStreak = 0;
+let hitEpoch = 0;
+let lastCursor = null;
+let lastPoll = 0;
 let tray = null;
 let globalKeys = null;
 let globalKeyBuf = '';
@@ -143,16 +148,67 @@ app.on('second-instance', () => {
 });
 
 function quitDesktop() {
-  trace('quit requested');
-  try {
-    fetch(API_BASE + '/settings', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ desktop: false }),
-    }).finally(() => app.quit()).catch(() => app.quit());
-  } catch { app.quit(); }
-  setTimeout(() => app.quit(), 800);
+  // 宿主监听自己创建的子进程退出，统一收回桌面模式，包括 Alt+F4 和异常崩溃。
+  app.quit();
+}
+if (process.connected) {
+  process.on('message', msg => { if (msg === 'close') quitDesktop(); });
+  process.once('disconnect', quitDesktop);
 }
 
+function desktopBounds() {
+  const displays = screen.getAllDisplays();
+  const x = Math.min(...displays.map(d => d.bounds.x));
+  const y = Math.min(...displays.map(d => d.bounds.y));
+  return {
+    x, y,
+    width: Math.max(...displays.map(d => d.bounds.x + d.bounds.width)) - x,
+    height: Math.max(...displays.map(d => d.bounds.y + d.bounds.height)) - y,
+  };
+}
+
+function layout() {
+  const b = win.getContentBounds();
+  return { native:true, bounds:b, primary:screen.getPrimaryDisplay().id,
+    displays:screen.getAllDisplays().map(({id,workArea:a}) => ({
+      id, x:a.x-b.x, y:a.y-b.y, width:a.width, height:a.height,
+    })) };
+}
+
+function unlock() {
+  hitEpoch++;
+  locked = hover = false;
+  lastCursor = null;
+  setInteractive(false);
+}
+
+function refreshDisplays() {
+  if (!win || win.isDestroyed()) return;
+  unlock();
+  win.setBounds(desktopBounds(), false);
+  win.webContents.send('spg-desktop-layout', layout());
+}
+
+async function pollHit() {
+  if (!win || win.isDestroyed() || pollBusy || locked) return;
+  const p = screen.getCursorScreenPoint();
+  const now = Date.now();
+  if (lastCursor && p.x === lastCursor.x && p.y === lastCursor.y && now - lastPoll < 72) return;
+  lastCursor = p;
+  lastPoll = now;
+  const b = win.getContentBounds();
+  const x = p.x - b.x, y = p.y - b.y;
+  const epoch = hitEpoch;
+  pollBusy = true;
+  try {
+    const hit = await win.webContents.executeJavaScript(
+      '!!(window.__spgDesktopHitAt && window.__spgDesktopHitAt(' + x + ',' + y + '))'
+    ).catch(() => false);
+    if (epoch !== hitEpoch || locked) return;
+    hover = hit;
+    setInteractive(hit);
+  } finally { pollBusy = false; }
+}
 function installTray() {
   try {
     const iconPath = path.join(__dirname, '..', '..', 'pet', '鲨猪-memes', '生气.png');
@@ -172,24 +228,12 @@ function installTray() {
 app.whenReady().then(async () => {
   if (!gotLock) return;
   trace('ready url=' + URL_);
-  globalShortcut.register('CommandOrControl+Alt+Q', () => quitDesktop());
-  installTray();
-  const displays = screen.getAllDisplays();
-  // 主屏优先；跨屏时用所有屏幕的并集，宠物可以跨屏活动。
-  const primary = screen.getPrimaryDisplay();
-  let x = primary.bounds.x;
-  let y = primary.bounds.y;
-  let right = primary.bounds.x + primary.bounds.width;
-  let bottom = primary.bounds.y + primary.bounds.height;
-  for (const d of displays) {
-    x = Math.min(x, d.bounds.x);
-    y = Math.min(y, d.bounds.y);
-    right = Math.max(right, d.bounds.x + d.bounds.width);
-    bottom = Math.max(bottom, d.bounds.y + d.bounds.height);
+  if (!isolated) {
+    globalShortcut.register('CommandOrControl+Alt+Q', quitDesktop);
+    installTray();
   }
-
   win = new BrowserWindow({
-    x, y, width: right - x, height: bottom - y,
+    ...desktopBounds(),
     transparent: true, frame: false, hasShadow: false, resizable: false,
     movable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, focusable: true, show: false,
@@ -202,23 +246,12 @@ app.whenReady().then(async () => {
     },
   });
   win.setMenuBarVisibility(false);
+  const origin = new URL(URL_).origin;
   if (AUTH_COOKIE) {
-    try {
-      const authUrls = ['http://127.0.0.1/*', 'http://localhost/*'];
-      try { authUrls.unshift(new URL(URL_).origin + '/*'); } catch { /* ignore */ }
-      win.webContents.session.webRequest.onBeforeSendHeaders(
-        { urls: authUrls },
-        (details, callback) => {
-          try {
-            const old = details.requestHeaders.Cookie;
-            details.requestHeaders.Cookie = old ? (old + '; ' + AUTH_COOKIE) : AUTH_COOKIE;
-          } catch { /* ignore */ }
-          callback({ requestHeaders: details.requestHeaders });
-        },
-      );
-    } catch (e) {
-      trace('cookie-filter-error=' + String(e && e.message || e));
-    }
+    win.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
+      if (new URL(details.url).origin === origin) details.requestHeaders.Cookie = AUTH_COOKIE;
+      callback({ requestHeaders:details.requestHeaders });
+    });
   }
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -226,26 +259,27 @@ app.whenReady().then(async () => {
   ignoring = true;
   setInterval(enforceIgnore, 1000);
 
-  ipcMain.on('spg-desktop-hover', (_event, over) => {
-    hover = over === true;
-    setInteractive(hover || locked);
-  });
   ipcMain.on('spg-desktop-lock', (_event, value) => {
-    locked = value === true;
-    setInteractive(hover || locked);
+    if (value !== true) { unlock(); return; }
+    hitEpoch++;
+    locked = true;
+    setInteractive(true);
   });
   ipcMain.on('spg-desktop-global', (_event, value) => {
-    if (value === true) startGlobalKeys();
+    if (value === true && !isolated) startGlobalKeys();
     else stopGlobalKeys();
   });
-  ipcMain.on('spg-desktop-close', () => {
-    quitDesktop();
+  ipcMain.on('spg-desktop-close', quitDesktop);
+  ipcMain.handle('spg-desktop-info', layout);
+  ipcMain.once('spg-desktop-ready', () => {
+    trace('desktop-ready');
+    if (process.connected) process.send('ready');
   });
-  ipcMain.handle('spg-desktop-info', () => ({
-    native: true,
-    bounds: win ? win.getBounds() : null,
-  }));
-
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(event, refreshDisplays);
+  }
+  win.on('blur', unlock);
+  win.on('unresponsive', quitDesktop);
   win.once('ready-to-show', () => {
     win.showInactive();
     trace('shown bounds=' + JSON.stringify(win.getBounds()));
@@ -264,32 +298,10 @@ app.whenReady().then(async () => {
       }, 2200);
     }
   });
-  win.webContents.on('render-process-gone', (_e, details) => trace('render-gone ' + JSON.stringify(details)));
+  win.webContents.on('render-process-gone', quitDesktop);
   win.on('closed', () => { win = null; app.quit(); });
   await win.loadURL(URL_);
-  trace('url=' + URL_);
-
-  // 兜底命中轮询：不依赖 setIgnoreMouseEvents(forward) 在每台 Windows 上都能收到 mousemove。
-  setInterval(async () => {
-    if (!win || win.isDestroyed() || pollBusy) return;
-    pollBusy = true;
-    try {
-      const p = screen.getCursorScreenPoint();
-      const b = win.getContentBounds();
-      const x = p.x - b.x;
-      const y = p.y - b.y;
-      const hit = await win.webContents.executeJavaScript(
-        '!!(window.__spgDesktopHitAt && window.__spgDesktopHitAt(' + x + ',' + y + '))',
-        true,
-      ).catch(() => false);
-      // 两次连续命中才切换，避免动画边缘/坐标抖动让窗口在穿透和可交互之间闪。
-      hitStreak = hit === true ? Math.min(3, hitStreak + 1) : Math.max(-3, hitStreak - 1);
-      hover = hitStreak >= 2;
-      setInteractive(hover || locked);
-    } finally {
-      pollBusy = false;
-    }
-  }, 90);
+  setInterval(pollHit, 20);
 }).catch((e) => {
   trace('fatal=' + String(e && e.stack || e));
   try { fs.appendFileSync(TRACE || path.join(__dirname, 'desktop-shell-error.log'), String(e && e.stack || e) + '\n'); } catch { /* ignore */ }

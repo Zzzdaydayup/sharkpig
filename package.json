@@ -7,6 +7,7 @@
   "scripts": {
     "standalone": "node standalone/host.mjs",
     "accept": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/accept.ps1",
+    "accept:desktop": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/accept.ps1 -Desktop -Port 3119",
     "profile:travel": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/accept.ps1 -TravelProfile",
     "verify": "npm test && node --test \"test/client/*.test.mjs\" && npm run accept",
     "test": "node --test \"test/core/*.test.mjs\" \"test/integration/*.test.mjs\""

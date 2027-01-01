@@ -159,6 +159,69 @@ export function starPunch(stars, charge) {
   return stars === STAR_POWER && isPerfectCharge(charge) ? 160 : 0;
 }
 
+// 上菜的出脚和落地在同一水平面。布局、摆动、锁定与落地使用同一套单位。
+export const SERVE = Object.freeze({ gravity: 2300, minSpeed: 620, maxSpeed: 1880, radius: 96 });
+
+export function serveShot(angle, power) {
+  const v = SERVE.minSpeed + fightClamp(power, 0, 1) * (SERVE.maxSpeed - SERVE.minSpeed);
+  const vx = v * Math.cos(angle), vy = -v * Math.sin(angle);
+  const duration = -2 * vy / SERVE.gravity;
+  return { vx, vy, duration, range: vx * duration };
+}
+
+export function servePlan(view, geometry, seed) {
+  const { w, h } = view;
+  // 用可见身体的宽度作边距。图集两侧的透明留白可在窄窗外。
+  const margin = Math.min(180, w * .245);
+  const start = Math.min(w * .36, Math.max(Math.min(geometry.W / 2 + 8, w * .25), w * (.14 + .22 * seed.start)));
+  const headroom = Math.max(80, h - geometry.H - 58);
+  const maxDistance = Math.min(1190, headroom * 4.6, w - margin - start);
+  const distance = Math.min(maxDistance, Math.max(230, Math.min(940 + 250 * seed.pot, w * (.58 + .30 * seed.pot) - start)));
+  const potX = start + distance;
+  // 留出力度摆动空间。短距离用较平的出脚角度，长距离限制最高点。
+  const lowSpeed = SERVE.minSpeed + 60;
+  const flat = Math.asin(Math.min(1, distance * SERVE.gravity / (lowSpeed * lowSpeed))) / 2;
+  const targetAngle = Math.min(.56 + .29 * seed.angle, Math.atan(4 * headroom / distance), distance < 202 ? flat : 1);
+  const speed = Math.sqrt(distance * SERVE.gravity / Math.sin(2 * targetAngle));
+  const targetPower = (speed - SERVE.minSpeed) / (SERVE.maxSpeed - SERVE.minSpeed);
+  const swing = Math.min(.23, targetAngle * .52);
+  return {
+    potX, floor: h - 26, targetAngle, targetPower,
+    pigHome: { x:start - geometry.W / 2, y:h - 26 - geometry.H },
+    angMin:targetAngle - swing, angMax:targetAngle + swing,
+    powMin:Math.max(0, targetPower - .21), powMax:Math.min(1, targetPower + .21)
+  };
+}
+
+// 每 1.8 秒两根指针同时经过解。中段放缓，低帧率和宽屏也有连续可点击的窗口。
+export function serveAim(plan, seconds) {
+  const t = seconds * Math.PI / 1.8;
+  const a = Math.sin(t), p = Math.sin(2 * t);
+  const swing = (x, min, mid, max) => mid + (x < 0 ? mid - min : max - mid) * x * (.32 + .68 * x * x);
+  return {
+    angle:swing(a, plan.angMin, plan.targetAngle, plan.angMax),
+    power:swing(p, plan.powMin, plan.targetPower, plan.powMax)
+  };
+}
+
+export function servePosition(plan, shot, elapsed) {
+  const t = fightClamp(elapsed, 0, shot.duration);
+  const done = t >= shot.duration;
+  return {
+    x: plan.pigHome.x + shot.vx * t,
+    y: plan.pigHome.y + (done ? 0 : (shot.vy + .5 * SERVE.gravity * t) * t),
+    done
+  };
+}
+
+// 只标出当前角度下能进锅的力度范围，不预测或展示落点。
+export function serveBand(angle, distance) {
+  const toPower = d => (Math.sqrt(Math.max(0,d) * SERVE.gravity / Math.sin(2 * angle)) - SERVE.minSpeed)
+    / (SERVE.maxSpeed - SERVE.minSpeed);
+  const lo = toPower(distance - SERVE.radius), hi = toPower(distance + SERVE.radius);
+  return lo > 1 || hi < 0 ? null : { min:Math.max(0,lo), max:Math.min(1,hi) };
+}
+
 // 每脚一枚星环，往较空的一边布置。宽高均按实际可移动区域计算。
 export function kickRing(home, geometry, viewport, bottom, shot) {
   const { W, H } = geometry;

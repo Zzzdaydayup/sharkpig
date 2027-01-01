@@ -1,10 +1,13 @@
 'use strict';
-// 原生桌面壳只暴露这三个能力，页面拿不到 Node/Electron 任意 API。
+// 页面只能通知窗口状态、接收工作区和敲键盘事件。
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('spgDesktop', {
   native: true,
-  setHover(over) { ipcRenderer.send('spg-desktop-hover', over === true); },
+  ready() { ipcRenderer.send('spg-desktop-ready'); },
+  onLayout(cb) {
+    if (typeof cb === 'function') ipcRenderer.on('spg-desktop-layout', (_event, value) => cb(value));
+  },
   setLock(value) { ipcRenderer.send('spg-desktop-lock', value === true); },
   startGlobalInput() { ipcRenderer.send('spg-desktop-global', true); },
   stopGlobalInput() { ipcRenderer.send('spg-desktop-global', false); },

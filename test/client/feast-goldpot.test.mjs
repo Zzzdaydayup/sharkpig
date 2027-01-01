@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
+import { SERVE } from '../../core/fight.js';
 
 const source = readFileSync(new URL('../../lib/client/parts/83-fight.js', import.meta.url), 'utf8');
 const assetUrl = new URL('../../assets/food/fight.goldpot.png', import.meta.url);
@@ -14,7 +15,8 @@ test('金锅 v2 使用独立新素材，不再复用 snack.hotpot.png', () => {
   assert.equal(block.includes('images.food.hotpot'), false, '金锅渲染不得再引用旧 hotpot 素材');
   assert.equal(block.includes('images.food && images.food.hotpot'), false, '金锅渲染不得再引用旧 hotpot 素材');
   assert.match(source, /loadImg\(API \+ '\/pic\/fight\.goldpot\.png'/);
-  assert.match(source, /potR:\s*96/);
+  assert.equal(SERVE.radius, 96);
+  assert.match(source, /potR:\s*F\.SERVE\.radius/);
   // 新锅约 322px 宽（r×3.35）；旧锅 142px（r×1.78）被放大到约 2.3 倍
   assert.match(block, /potW = r \* 3\.35/);
   // 用户 2026-12-16：锅上不要再写“金锅”二字；feastDrawPot 不再接收/绘制 label
