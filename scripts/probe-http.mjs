@@ -256,12 +256,27 @@ const entries = [
       const r = await hit(P + '/feed', { method: 'POST', body: { key: 'snack.corn', dryRun: true }, header: DEV });
       if (r.error) return bad(r.error);
       if (r.status !== 200) return bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
+      // 出门时在 dryRun 之前拒绝直接投喂，拒绝原因必须与同一响应里的旅行状态一致。
+      if (r.json?.secondLife?.status === 'away' || r.json?.travel?.trip?.status === 'away') {
+        return r.json.ok === false && r.json.reason === 'away' && !r.json.applied
+          ? good('200 away（旅行中拒绝直接投喂）')
+          : bad('旅行中应拒绝投喂并返回 away');
+      }
       if (r.json && r.json.ok === true && r.json.applied) {
         return good(r.status + ' applied=' + JSON.stringify(r.json.applied));
       }
       // 库存里没有这个食材时走的是 out-of-stock：路由本身是通的，只是这次没东西可试算
       if (r.json && r.json.reason === 'out-of-stock') return good('200 out-of-stock（路由通，无库存可试算）');
       return bad(r.status + ' ' + JSON.stringify(r.json && r.json.reason));
+    },
+  },
+  {
+    route: '/bento', label: 'POST /bento（无效请求不寄便当）', mode: 'probe',
+    run: async () => {
+      // JSON null 在解析时就必须被拒绝，不占用每趟旅行唯一的寄送机会。
+      const r = await hit(P + '/bento', { method: 'POST', body: null });
+      return r.status === 400 && r.json?.ok === false && r.json.reason === 'bad-request'
+        ? good('400 bad-request') : bad(r.error || r.status + ' ' + r.json?.reason);
     },
   },
   // ★ 这条就是"缺 import 就 500"的回归网：正确实现必须 404 not-found，而不是 500。
